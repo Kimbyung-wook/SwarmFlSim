@@ -22,6 +22,7 @@
 | 12 | 2026-11-24 | `qa/out/conformance/2026-11-24-late2` | `e012aab` (dirty) | 0.24.0 | `9714604` | `e012aab` | 20261117 | 3 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 | 13 | 2026-11-24 | `qa/out/conformance/2026-11-24-raw2` | `e012aab` (dirty) | 0.24.0 | `9714604` | `e012aab` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 | 14 | 2026-11-24 | `qa/out/conformance/2026-11-24-env2` | `e012aab` (dirty) | 0.24.0 | `9714604` | `e012aab` | 20261117 | 3 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
+| 15 | 2026-11-24 | `qa/out/conformance/2026-11-24-agra` | `f559697` (dirty) | 0.24.0 | `f559697` | `e012aab` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 
 - 실행 1은 결과 폴더의 `result.json`에서 소급 기록했다. git에서 얻은 값: criteria_commit, tool_commit.
 - 실행 7: C3 실패는 시작 때 Gateway가 sim/ctrl/scenario보다 기체 보고를 먼저 받아 시각 기준을 바꾼 것이다(O-53, docs/21 §47.4). 원인이 D-36(벽시계 Timestamp)과 다르다 (도구 자동 분류: D-36)
@@ -34,6 +35,8 @@
 - 실행 12: 봉투 on, Gateway 늦게 붙음(late_gw). run1: query=1 by_query=1 by_subscription=0 duplicate=0 query_none=0 query_error=0; run2: query=1 by_query=1 by_subscription=0 duplicate=0 query_none=0 query_error=0; run3: query=1 by_query=1 by_subscription=0 duplicate=0 query_none=0 query_error=0
 - 실행 13: 봉투 off. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
 - 실행 14: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0; run2: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0; run3: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
+- 실행 15: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
+- 실행 15: A-GRA 하네스 1.2.2.a · MA-C2 208건 · SUT Gateway `--transport stomp --schema-version 005.0a.ASK` 봉투 on · 시드 42: 응답 필요 187건 중 통과 8·실패 179, 응답 불요 21건(통과 0, 점수 아님); 시드 1: 응답 필요 187건 중 통과 33·실패 154, 응답 불요 21건(통과 0, 점수 아님) (C1~C7과 별개)
 
 핵심 수치:
 
@@ -53,6 +56,7 @@
 | 12 | XSD 860(MA_ 179), 대응 UCI 23, 송신 14·수신 4, 실패 0 | 수신 8084건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 1914쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 103·발행 122키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 | 13 | XSD 860(MA_ 179), 대응 UCI 23, 송신 14·수신 4, 실패 0 | 수신 9313건·실패 0, 부정 입력 10종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 103·발행 125키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 | 14 | XSD 860(MA_ 179), 대응 UCI 23, 송신 14·수신 4, 실패 0 | 수신 9313건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 103·발행 125키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
+| 15 | XSD 860(MA_ 179), 대응 UCI 23, 송신 14·수신 4, 실패 0 | 수신 9313건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 103·발행 125키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 
 ## 2. 점검 조건 변경 이력
 
@@ -60,6 +64,7 @@
 
 | 커밋 | 날짜 | 바뀐 것 | 제목 | 관련 DEC |
 |---|---|---|---|---|
+| `f559697` | 2026-11-24 | 기준(docs/44) | DEC-114: A-GRA 시험 하네스 사용 기준 (OPN-094 해소, docs/48 사용 하네스·범위·한계) | DEC-114 |
 | `e012aab` | 2026-11-24 | 도구(qa/conformance) | QA 39차 도구 수정: 늦은 Gateway 짝짓기, 봉투 끔 조회 응답 구독 | — |
 | `fdcc245` | 2026-11-24 | 도구(qa/conformance) | QA 39차 도구: 외부 교환 봉투(DEC-111)·늦은 Gateway·조회 응답 점검 (TC-QA-214~215) | DEC-111 |
 | `4f046d6` | 2026-11-24 | 기준(docs/44), 도구(qa/conformance) | QA 38차 후속: C3 시각 기준 = 시나리오 조건(O-53, DEC-109), 반복 실행 C3 합산, 이력 정정 줄 (TC-QA-213) | DEC-095, DEC-109 |
