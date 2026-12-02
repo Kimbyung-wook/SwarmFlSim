@@ -99,6 +99,7 @@ def main() -> int:  # noqa: PLR0915
     ap.add_argument("--agra", action="store_true",
                     help="40차: A-GRA 하네스 단계(DEC-114)를 선택 실행한다. 로컬 설치가 없으면 건너뜀으로 적는다")
     ap.add_argument("--agra-seeds", default="42,1")
+    ap.add_argument("--agra-bundles", default="MA-C2,MA-VI,MA-MS")
     ap.add_argument("--agra-summary", default="", help="하네스 단계를 다시 돌리지 않고 이전 agra_summary.json을 싣는다")
     a = ap.parse_args()
     t0 = time.time()
@@ -189,7 +190,8 @@ def main() -> int:  # noqa: PLR0915
         R["agra"] = read_json(Path(a.agra_summary))
     elif a.agra:
         import agra_harness
-        R["agra"] = agra_harness.run_stage(out / "agra", [int(x) for x in a.agra_seeds.split(",") if x.strip()])
+        R["agra"] = agra_harness.run_stage(out / "agra", [int(x) for x in a.agra_seeds.split(",") if x.strip()],
+                                          [x for x in a.agra_bundles.split(",") if x.strip()])
     R["meta"]["elapsed_s"] = round(time.time() - t0)
     write_json(out / "result.json", {k: v for k, v in R.items()})
     write_json(out / "c1_table.json", res["C1"]["rows"])

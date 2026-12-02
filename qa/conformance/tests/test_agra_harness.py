@@ -102,3 +102,52 @@ def test_parse_report_separates_no_response() -> None:
 def test_last_counters() -> None:
     log = 'x counters {"a": 1}\ny counters {"a": 2, "b": 3}\n'
     assert G.last_counters(log) == {"a": 2, "b": 3} and G.last_counters("") == {}
+
+
+LOG = """compliance_test_harness/MA/VI/test_a.py::test_a 
+INFO     compliance_test_harness.MA.VI.test_a:test_a.py:90 Received MA_FlightCommand
+PASSED
+compliance_test_harness/MA/VI/test_b.py::test_b 
+INFO     compliance_test_harness.MA.VI.test_b:test_b.py:70 Received SubsystemStatus
+PASSED
+compliance_test_harness/MA/VI/test_c.py::test_c 
+PASSED
+compliance_test_harness/MA/VI/test_d.py::test_d 
+FAILED
+"""
+
+
+def test_runtime_classification() -> None:
+    """실행 로그 기준: SUT 토픽 메시지를 받은 통과만 SUT 출력으로 센다. 하네스가 자기 메시지를 받은 통과(test_b)와
+    꺼진 OPT 조각이라 아무것도 받지 않은 통과(test_c, 정적으로는 Wait 단계 있음)는 응답 불요"""
+    rec = G.received_by_test(LOG)
+    assert rec == {"test_a": ["MA_FlightCommand"], "test_b": ["SubsystemStatus"], "test_c": [], "test_d": []}
+    tests = [{"nodeid": f"compliance_test_harness/MA/VI/{n}.py::{n}", "outcome": o}
+             for n, o in (("test_a", "passed"), ("test_b", "passed"), ("test_c", "passed"), ("test_d", "failed"))]
+    need = {"test_a": True, "test_b": True, "test_c": True, "test_d": False}
+    c = G.parse_report({"tests": tests}, need, rec, G.AGENT_OUT)
+    assert (c["pass_response"], c["pass_no_response"], c["fail"], c["fail_no_response"]) == (1, 2, 1, 0)
+    assert c["via"] == {"test_a": ["MA_FlightCommand"]} and c["basis"].startswith("실행")
+    s = {"status": "완료", "release": "1.2.2.a", "bundles": [{"bundle": "MA-VI", "bundle_n": 4, "runs": [
+        {"seed": 1, "counts": c}], "sut": {"component": "Agent", "schema_version": "005.0a.ASK", "vehicles": 1,
+                                         "vehicle": "uav-001"}}]}
+    assert "SUT 출력으로 통과 1, 응답 불요 통과 2(점수 아님), 실패 1 (계 4)" in G.line(s)
+
+
+def test_one_vehicle_scenario() -> None:
+    src = {"entities": [{"id": "gcs-01", "kind": "gcs"}, {"id": "uav-001", "kind": "uav", "autonomy": {"ma_plugin": "x"}},
+                        {"id": "uav-002", "kind": "uav"}, {"id": "tgt-1", "kind": "ground_target"}],
+           "mission_plan": {"plan_id": "p", "tasks": [
+               {"task_id": "t1", "assignees": ["uav-001", "uav-002"], "move_to": {}},
+               {"task_id": "t2", "assignees": ["uav-001"], "strike": {}}], "formations": [{}]},
+           "run": {"mode": "realtime", "rate": 10.0, "duration_s": 10}}
+    sc = G.one_vehicle_scenario(src)
+    assert [e["id"] for e in sc["entities"]] == ["gcs-01", "uav-001", "tgt-1"]
+    assert sc["entities"][1]["autonomy"] == {"ma_plugin": "waypoint"}
+    assert sc["mission_plan"]["tasks"] == [{"task_id": "t1", "assignees": ["uav-001"], "move_to": {}}]
+    assert sc["run"]["mode"] == "lockstep" and sc["run"]["rate"] == 1.0
+
+
+def test_fail_kind_message_name_not_xsd() -> None:
+    assert G.fail_kind("AssertionError: No RoutePlanValidationCommand message received within 6.0 seconds") == "시간초과(미수신)"
+    assert G.fail_kind("XSD validation failed: element x") == "XSD·형식"
