@@ -103,7 +103,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -146,7 +146,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -180,7 +180,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -219,10 +219,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
-        "ma_params": {
-          "group": "alpha"
-        }
+        "ma_plugin": "waypoint"
       },
       "link_profile": "uav_default",
       "controlling_gcs": "gcs-01"
@@ -259,7 +256,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -293,7 +290,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -336,7 +333,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -370,7 +367,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -409,7 +406,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -449,7 +446,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -483,7 +480,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -526,7 +523,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -560,7 +557,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -599,7 +596,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -639,7 +636,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -673,7 +670,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -716,7 +713,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -750,7 +747,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -789,7 +786,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "bravo"
         }
@@ -877,7 +874,6 @@
           "uav-002",
           "uav-003",
           "uav-004",
-          "uav-005",
           "uav-006",
           "uav-007",
           "uav-008",
@@ -937,7 +933,7 @@
       {
         "task_id": "task-003",
         "assignees": [
-          "uav-001"
+          "uav-006"
         ],
         "strike": {
           "target_id": "tgt-001",
@@ -978,7 +974,7 @@
           "uav-009",
           "uav-010"
         ],
-        "leader": "uav-001",
+        "leader": "uav-006",
         "shape": "wedge",
         "spacing_m": 150.0
       },

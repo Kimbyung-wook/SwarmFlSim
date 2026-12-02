@@ -69,7 +69,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -113,10 +113,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
-        "ma_params": {
-          "group": "alpha"
-        }
+        "ma_plugin": "waypoint"
       },
       "link_profile": "uav_default",
       "controlling_gcs": "gcs-01"
@@ -153,10 +150,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
-        "ma_params": {
-          "group": "alpha"
-        }
+        "ma_plugin": "waypoint"
       },
       "link_profile": "uav_default",
       "controlling_gcs": "gcs-01"
@@ -199,7 +193,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -233,7 +227,7 @@
         }
       ],
       "autonomy": {
-        "ma_plugin": "flocking_basic",
+        "ma_plugin": "formation",
         "ma_params": {
           "group": "alpha"
         }
@@ -454,8 +448,6 @@
         "group_id": "alpha",
         "members": [
           "uav-001",
-          "uav-002",
-          "uav-003",
           "uav-004",
           "uav-005"
         ],

@@ -147,6 +147,8 @@
 | 작업별 링크 상실 정책 | S2-4, S4-1 | `TaskCommand.lost_link_policy` 있음(지금은 MA 변수로 대신) | IMP-UI-088 |
 | 작업 취소 단추 | S2-8 | `TaskCommand.cancel` 있음, UI 모델에 `cancel()`이 있으나 화면에 없다 | IMP-UI-088 |
 | 받은 트랙(`TrackShare`)·무장 잔량·리더 표시 | S1-5, S3-2, S5-6 | 메시지는 GCS까지 온다 | IMP-UI-090 |
+| 승인·수신 정보 저장소 연결 및 패널 배치(리셋 초기화) | S1~S6 공통 | App 연결·패널 배치(`App.tsx`, `styles.css`) | IMP-UI-092 |
+| 목 소스 운용 흐름 흉내(승인·고장 주입·무장·리더·트랙) | S1~S6 목 운용 | 목 소스(`mockOps.ts`, `mockSource.ts`)에서 실행 흐름 모사 | IMP-UI-093 |
 
 ## 5. 시나리오 문서와 다른 점
 

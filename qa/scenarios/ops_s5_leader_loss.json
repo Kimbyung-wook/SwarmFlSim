@@ -1,0 +1,305 @@
+{
+  "schema_version": "0.1",
+  "name": "ops-s5-leader-loss",
+  "description": "운용 시나리오 S5(docs/50): LINE 편대 grp-3(uav-001~005, 간격 250 m, 리더 uav-001)과 교차 공중 표적 air-001. InjectFault(uav-001, KILL) 후 추종기 침로 유지 및 GCS 수동 재구성(uav-002 리더 지정) 확인",
+  "map": {
+    "origin": {
+      "lat_deg": 37.37,
+      "lon_deg": 128.39,
+      "alt_m": 500.0
+    },
+    "extent": {
+      "south_deg": 37.0,
+      "north_deg": 38.0,
+      "west_deg": 128.0,
+      "east_deg": 129.2
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261205,
+    "rate": 10.0,
+    "duration_s": 900.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 500.0
+        }
+      },
+      "link_profile": "gcs_default"
+    },
+    {
+      "id": "uav-001",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-3",
+          "leader_timeout_s": 3.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-002",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.393,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-3",
+          "leader_timeout_s": 3.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-003",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.387,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-3",
+          "leader_timeout_s": 3.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-004",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.396,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-3",
+          "leader_timeout_s": 3.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-005",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.384,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-3",
+          "leader_timeout_s": 3.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "air-001",
+      "kind": "air_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.44,
+          "lon_deg": 128.48,
+          "alt_m": 1600.0
+        },
+        "velocity_ned_mps": {
+          "x": 0.0,
+          "y": -30.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.44,
+          "lon_deg": 128.48,
+          "alt_m": 1600.0
+        },
+        {
+          "lat_deg": 37.44,
+          "lon_deg": 128.4,
+          "alt_m": 1600.0
+        },
+        {
+          "lat_deg": 37.44,
+          "lon_deg": 128.32,
+          "alt_m": 1600.0
+        }
+      ]
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-s5-leader-loss",
+    "formations": [
+      {
+        "group_id": "grp-3",
+        "members": [
+          "uav-001",
+          "uav-002",
+          "uav-003",
+          "uav-004",
+          "uav-005"
+        ],
+        "leader": "uav-001",
+        "shape": "line",
+        "spacing_m": 250.0
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "s5-route",
+        "assignees": [
+          "uav-001"
+        ],
+        "route": {
+          "waypoints": [
+            {
+              "position": {
+                "lat_deg": 37.42,
+                "lon_deg": 128.39,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.47,
+                "lon_deg": 128.41,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.52,
+                "lon_deg": 128.43,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
