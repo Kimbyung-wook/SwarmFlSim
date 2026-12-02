@@ -28,6 +28,8 @@ TOOL_PATH = HERE.relative_to(ROOT).as_posix()                       # qa/conform
 # 도구 커밋에서 뺀다: 이력 파일은 실행마다 늘어나 도구 변경이 아니다
 TOOL_EXCLUDE = f":!{TOOL_PATH}/history.jsonl"
 DEC_RE = re.compile(r"DEC-\d{3}")
+IMP_RE = re.compile(r"IMP-[A-Z]+-\d{3}")
+FINDING_RE = re.compile(r"\b[DO]-\d+\b")
 
 
 # ------------------------------------------------------------------------------------------------ 실행 기록
@@ -153,6 +155,28 @@ def changes_between(a: str, b: str) -> list[str] | str:
     return out
 
 
+def product_changes_between(a: str, b: str) -> list[dict] | str:
+    """두 실행 대상 커밋 사이(a..b)에 제품 코드(docs/·qa/·*/TRACE.md 제외)를 바꾼 커밋 목록.
+    각 항목은 {commit, imps, decs, findings} (해소 원인에서 제품 변경과 기준 변경을 구분하는 데 쓴다)"""
+    if UNKNOWN in (a, b) or not a or not b:
+        return UNKNOWN
+    fmt = "%h%x1f%s%n%b%x1e"
+    raw = git("log", "--no-merges", f"--format={fmt}", f"{a}..{b}", "--", ".", ":!docs", ":!qa", ":!*/TRACE.md")
+    out: list[dict] = []
+    for rec in raw.split("\x1e"):
+        rec = rec.strip("\n")
+        if not rec.strip():
+            continue
+        h, msg = (rec.split("\x1f", 1) + [""])[:2]
+        out.append({
+            "commit": h.strip(),
+            "imps": sorted(set(IMP_RE.findall(msg))),
+            "decs": sorted(set(DEC_RE.findall(msg))),
+            "findings": sorted(set(FINDING_RE.findall(msg))),
+        })
+    return out
+
+
 # ------------------------------------------------------------------------------------------------ docs/47
 
 def _cell(x) -> str:
@@ -195,23 +219,46 @@ def run_rows(entries: list[dict]) -> list[list]:
     return rows
 
 
-def gone_cause(changes: list[str] | str, resolution: str) -> str:
-    """해소 원인: 발견의 조치 문구(findings.py resolution)에 적힌 DEC가 사이의 기준 커밋 DEC와 겹치면 기준 변경, 아니면 제품 변경"""
+def gone_cause(changes: list[str] | str, resolution: str,
+               product_changes: list[dict] | str | None = None,
+               finding_id: str = "") -> str:
+    """해소 원인: 제품 커밋 변경과 기준 커밋 변경을 구분한다.
+    1) 조치 문구(resolution)의 IMP-*나 발견 ID(finding_id)가 사이 제품 커밋과 맞으면 '제품 변경',
+       조치 문구에 IMP-*가 적혀 있어도(제품 커밋 목록이 없을 때) '제품 변경'.
+    2) 그 외에 조치 문구의 DEC가 사이 기준 커밋 DEC와 겹치면 '기준 변경'.
+    3) 나머지(조건 변경 없음 등)는 '제품 변경'."""
     if isinstance(changes, str):
         return UNKNOWN
-    want = set(DEC_RE.findall(resolution or ""))
+    want_imp = set(IMP_RE.findall(resolution or ""))
+    want_dec = set(DEC_RE.findall(resolution or ""))
+    if isinstance(product_changes, list):
+        prod_hit: list[str] = []
+        for pc in product_changes:
+            h = pc.get("commit", "")
+            matched_imps = [imp for imp in pc.get("imps", []) if imp in want_imp]
+            if matched_imps:
+                prod_hit += [f"{imp} `{h}`" for imp in matched_imps]
+            elif finding_id and finding_id in pc.get("findings", []):
+                prod_hit.append(f"`{h}`")
+        if prod_hit:
+            return f"제품 변경({', '.join(prod_hit)})"
+    if want_imp:
+        return f"제품 변경({', '.join(sorted(want_imp))})"
     hit = []
     for c in changes:
         if "기준" in c:
             h = c.split("`")[1]
-            hit += [f"{d} `{h}`" for d in DEC_RE.findall(c) if d in want]
+            hit += [f"{d} `{h}`" for d in DEC_RE.findall(c) if d in want_dec]
     return f"기준 변경({', '.join(hit)})" if hit else "제품 변경"
 
 
 def finding_rows(entries: list[dict], known: list[str] | None = None, between=None,  # noqa: ANN001
-                 resolutions: dict[str, str] | None = None) -> list[list]:
+                 resolutions: dict[str, str] | None = None, product_between=None) -> list[list]:  # noqa: ANN001
     """발견 추적 표: 처음 나온 실행·커밋, 마지막 재현, 사라진 실행·커밋, 상태, 사라질 때 바뀐 점검 조건.
-    between(a, b): 두 대상 커밋 사이의 조건 변경 커밋 목록(기본 changes_between). 비어 있으면 제품 변경으로 사라진 것이다"""
+    between(a, b): 두 대상 커밋 사이의 조건 변경 커밋 목록(기본 changes_between). 비어 있으면 제품 변경으로 사라진 것이다.
+    product_between(a, b): 두 대상 커밋 사이의 제품 코드 변경 커밋 목록(기본 product_changes_between)"""
+    if product_between is None:
+        product_between = product_changes_between if between is None else (lambda a, b: [])
     between = between or changes_between
     ids: list[str] = []
     for i in known or []:
@@ -234,9 +281,12 @@ def finding_rows(entries: list[dict], known: list[str] | None = None, between=No
         status = "재현" if last == len(entries) else ("해소" if gone else UNKNOWN)
         cond = cause = "—"
         if gone:
-            ch = between(el.get("commit", UNKNOWN), entries[gone - 1].get("commit", UNKNOWN))
+            c_last = el.get("commit", UNKNOWN)
+            c_gone = entries[gone - 1].get("commit", UNKNOWN)
+            ch = between(c_last, c_gone)
+            pch = product_between(c_last, c_gone)
             cond = ch if isinstance(ch, str) else (", ".join(ch) or "없음(제품 변경)")
-            cause = gone_cause(ch, (resolutions or {}).get(fid, ""))
+            cause = gone_cause(ch, (resolutions or {}).get(fid, ""), pch, finding_id=fid)
         rows.append([fid, f"{first} (`{e1.get('commit', UNKNOWN)}`)",
                      f"{last} (`{el.get('commit', UNKNOWN)}`)",
                      f"{gone} (`{entries[gone - 1].get('commit', UNKNOWN)}`)" if gone else "—", status, cond, cause])
@@ -244,7 +294,7 @@ def finding_rows(entries: list[dict], known: list[str] | None = None, between=No
 
 
 def build_md(entries: list[dict], changes: list[dict], known: list[str] | None = None, between=None,  # noqa: ANN001
-             resolutions: dict[str, str] | None = None) -> str:
+             resolutions: dict[str, str] | None = None, product_between=None) -> str:  # noqa: ANN001
     L = ["# 표준 점검 이력 (DEC-095)", "",
          "이 문서는 `qa/conformance/history.py`가 `qa/conformance/history.jsonl`과 git 기록으로 만든다(손으로 고치지 않는다). "
          "기준은 [44_standards_conformance.md](44_standards_conformance.md) §6이고, 마지막 실행의 상세 결과는 "
@@ -283,9 +333,10 @@ def build_md(entries: list[dict], changes: list[dict], known: list[str] | None =
           "발견 ID는 `qa/conformance/findings.py`의 match 규칙으로 실행마다 같은 현상에 같은 ID가 붙는다. "
           "상태: 재현 = 마지막 실행에서도 나왔다, 해소 = 나온 뒤 이후 실행에서 사라졌다. "
           "'사이 조건 변경'은 마지막 재현 실행과 사라진 실행의 대상 커밋 사이에 점검 조건(2절)을 바꾼 커밋이다. "
-          "'해소 원인'은 발견의 조치 문구(`findings.py` resolution)에 적힌 DEC가 그 사이 기준 커밋의 DEC와 겹치면 "
-          "'기준 변경', 아니면 '제품 변경'이다.", ""]
-    frows = finding_rows(entries, known, between, resolutions)
+          "'해소 원인'은 사이 제품 커밋에 발견 ID·조치 `IMP-*`가 있거나 조치 문구에 `IMP-*`가 적혀 있으면 '제품 변경', "
+          "그렇지 않고 조치 문구(`findings.py` resolution)의 DEC가 사이 기준 커밋의 DEC와 겹치면 '기준 변경', "
+          "나머지는 '제품 변경'이다.", ""]
+    frows = finding_rows(entries, known, between, resolutions, product_between)
     L += _table(["발견", "처음 나온 실행 (커밋)", "마지막 재현 (커밋)", "사라진 실행 (커밋)", "상태", "사이 조건 변경",
                  "해소 원인"], frows)
     L.append("")

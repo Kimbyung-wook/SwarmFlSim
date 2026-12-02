@@ -67,7 +67,10 @@ FINDINGS = [
      "detail": "Agent 런타임은 맡은 기체 수신만 쓰지만 구독은 엔티티 자리를 '*'로 연다. gcs-01(Gateway가 맡음)의 수신 표본도 "
                "Agent 프로세스로 온다. MA 포트 기록에는 SIM 표시 메시지가 없어 경계 위반은 아니고 받는 양만 늘어난다."},
     {"id": "O-50", "item": "C4", "wp": "WP0(계약 문서)", "level": "문서",
-     "match": [],
+     "match": ["Agent 구독 swarm/*/rx/**: 허용 키 밖"],
+     "match_any": [["Agent 구독 swarm/*/rx/**: 허용 키 밖"],
+                   ["Agent 구독 sim/ctrl/cmd: 허용 키 밖"],
+                   ["Agent 구독 sim/clock/done/*: 허용 키 밖"]],
      "title": "계약 §3.2 키 표와 §3.3 본문의 Agent 구독 키가 다르다 (3개)",
      "detail": "sim/ctrl/cmd(set_params, DEC-035)와 sim/clock/done/*(DEC-040·044)는 §3.3 본문이 Agent 구독을 정하지만 §3.2 표의 "
                "구독자 칸에는 Agent가 없다. swarm/<e>/rx/**는 §3.3(DEC-044) 표기이고 §3.2 표는 swarm/<dst>/rx/<iface>/<msg>다"
@@ -85,13 +88,22 @@ FINDINGS = [
                "끝내 오지 않으면 첫 메시지 기준이 남는다. 38차 적합성 8회 중 3회. 이때 'UCI Timestamp가 모의 시각을 따르지 "
                "않음' 문구가 같이 나오면 D-36(벽시계 Timestamp)이 아니라 이 관찰 때문이다. epoch_changed와 epoch 불일치 문구도 "
                "시작 때 기준이 바뀐 결과라 이 관찰로 묶는다(적합성 실행은 실행 중 시나리오를 다시 적재하지 않는다).",
-     "resolution": "DEC-109(계약 0.24.0): Core가 sim/ctrl/scenario 조회에 답하고(WP1) Gateway가 시작 때 조회한다(WP9). "
-                   "구현·병합 뒤 다시 시험한다"},
+     "resolution": "DEC-109(계약 0.24.0), IMP-API-026(17d2016)·IMP-CORE-032(5152a42)·IMP-GW-035(cc774d6): "
+                   "Core가 sim/ctrl/scenario 조회에 답하고 Gateway가 시작 때 조회한다. 39차 17회 실행(봉투 켬·끔·늦게 붙음, "
+                   "TC-QA-215·216) 모두 시각 기준 = 시나리오로 해소"},
     {"id": "O-45", "item": "C6", "wp": "WP3", "level": "낮음 (28차)",
-     "match": [],
+     "match": ["StrikeActivity", "선언했지만 교환되지 않음"],
      "title": "기본 MA에 무장 경로가 없어 StrikeActivity는 시험 전용 주입으로만 나온다 (기존 O-45)",
      "detail": "계획 strike(task-003)는 기본 TaskTracker가 보고 없이 거른다. 이번 실행은 관측기가 모의 30 s에 "
-               "onboard/uav-005/StrikeCommand를 직접 내 StrikeActivity 흐름을 만들었다(Agent 발행이 아니라 C4 대상 밖)."},
+               "onboard/uav-005/StrikeCommand를 직접 내 StrikeActivity 흐름을 만들었다(Agent 발행이 아니라 C4 대상 밖).",
+     "resolution": "IMP-AGT-050(TC-QA-198): 시작 계획 미지원 작업도 TaskTracker가 REJECTED(unsupported)로 보고해 "
+                   "36차에서 해소. DEC-106(IMP-AGT-060)으로 기본 MA MS 타격 경로도 추가됨"},
+    {"id": "O-54", "item": "C5", "wp": "WP9 (OPN-095)", "level": "낮음 (39차)",
+     "match": ["합류 시점"],
+     "title": "늦게 붙은 Gateway가 합류 전 작업 상태·미결 승인 요청을 외부에 주지 못한다 (OPN-095)",
+     "detail": "작업 상태 보고와 ApprovalRequest는 바뀔 때만 나온다. 실행 중 합류(late_gw)한 Gateway는 합류 전에 "
+               "시작한 작업의 현재 상태를 외부에 주지 못하고, 합류 전 ApprovalRequest에 외부가 답할 수 없다. "
+               "DEC-109는 시나리오만 조회한다. 합류 시점 상태 복구 수단이 필요한지는 OPN-095에서 정한다."},
 ]
 
 
@@ -102,6 +114,8 @@ def attach(results: dict) -> tuple[list[dict], list[tuple[str, str]]]:
         for t in r.get("fail", []):
             texts.append((item, "fail", t))
         for t in r.get("info", []):
+            texts.append((item, "info", t))
+        for t in r.get("joined_mid", []):
             texts.append((item, "info", t))
     used = set()
     out = []
