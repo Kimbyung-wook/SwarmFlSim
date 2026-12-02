@@ -2438,6 +2438,23 @@ void test_scenario_query() {
   CHECK(query().size() == 1);  // 남은 sim 하나만 답한다
 }
 
+// TC-CORE-048: RunSpec.duration_s 도달 시 시뮬레이션 자동 종료
+void test_duration_stop() {
+  InMemoryBus bus;
+  auto sc = core::builtin_scenario(1);
+  sc.mode = v1::RUN_MODE_FREERUN;
+  sc.rate = 0.0;
+  sc.frame_hz = 50;
+  sc.duration_s = 0.2;  // 50 Hz × 0.2 s = 10 프레임
+  core::SimCore sim(bus, core::mock::provider(), quiet());
+  CHECK(sim.load(sc));
+  sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+  const auto now = Clock::now();
+  for (int i = 0; i < 30 && sim.state() != v1::SIM_RUN_STATE_STOPPED; ++i) sim.poll(now);
+  CHECK(sim.state() == v1::SIM_RUN_STATE_STOPPED);
+  CHECK(sim.frame() == 10);
+}
+
 int main() {
   test_freerun_progress();
   test_realtime_pacing();
@@ -2481,6 +2498,7 @@ int main() {
   test_control_batch();
   test_epoch_utc();
   test_scenario_query();
+  test_duration_stop();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -58,6 +58,20 @@ def test_unknown_entity_in_mission_plan(gateway, bus):
     assert out.status == "rejected" and UNKNOWN in out.reason and got == []
 
 
+def test_unknown_entity_mission_plan_notifies_task_status(gateway, bus, sent):
+    """알려지지 않은 기체의 MA_MissionPlan도 MA_TaskStatus(DROPPED)를 외부에 알린다 (D-35)"""
+    external(gateway, "MA_RoutePlan", route_data(target=S.UAV))
+    S.load_scenario(bus, "uav-002")  # 새 시나리오로 바뀌어 uav-001이 모르는 기체가 됨
+    sent.clear()
+    got = capture(bus)
+    out = external(gateway, "MA_MissionPlan", mission_data(target=S.UAV))
+    assert out.status == "rejected" and S.UAV in out.reason and got == []
+    assert any(t == "swarm.c2" and next(iter(o)) == "MA_TaskStatus"
+               and o["MA_TaskStatus"]["MessageData"]["ExecutionState"] == "DROPPED"
+               and o["MA_TaskStatus"]["MessageData"]["ExecutingSystemOrPackage"]["SystemID"]["DescriptiveLabel"] == S.UAV
+               for t, o in sent)
+
+
 def test_known_from_scenario_or_reports_only(bus, codec):
     """알려진 기체 = 시나리오의 UAV + 이 GCS rx로 보고를 보낸 엔티티. 시나리오가 바뀌면 새로 시작한다"""
     gw = Gateway(bus, GatewayConfig(S.GCS), codec=codec, sink=lambda t, o: None)

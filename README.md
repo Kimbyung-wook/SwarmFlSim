@@ -110,7 +110,7 @@ uv run pytest
 
 ## 7. 로드맵
 
-| 단계 | 내용 | 상태 (2026-11-15) |
+| 단계 | 내용 | 상태 (2026-12-02) |
 |---|---|---|
 | P0 | 2-DoF + 2D UI 골격 | 완료 |
 | P1 | 3-DoF + 편대 + Traffic Monitor | 완료 (DEC-087) |
@@ -142,7 +142,10 @@ uv run pytest
 | [41_dev/](docs/41_dev/README.md) | 개발자 매뉴얼: 환경, 빌드, 플러그인 작성, WP별 기여 안내 |
 | [42_user/](docs/42_user/README.md) | 사용자 매뉴얼: 시나리오, 실행, UI 조작, 기록·재생 |
 | [43_architecture_views.md](docs/43_architecture_views.md) | 관점별 아키텍처 그림: 구성, 데이터 흐름, lockstep, 기체 계층, 유도·제어 체인, 데이터링크, 성능. 설계 피드백 질문 포함 |
-| [en/](docs/en/README.md) | 영문판 (개괄·개발자·사용자 매뉴얼, 국문 `7affdae` 기준) |
+| [44~48 표준·하네스](docs/44_standards_conformance.md) | 표준 적용 점검 기준(44)·보고서(45)·AMS-GRA 적용성(46)·이력(47)·A-GRA 하네스 기준(48) |
+| [50_operational_scenarios.md](docs/50_operational_scenarios.md) | 편대 전장 운용 시나리오(S1~S6) 및 [수행률 판정(51)](docs/51_scenario_feasibility.md) |
+| [52_gap_audit_report.md](docs/52_gap_audit_report.md) | 0.24.0 베이스라인 전수 검토 보고서 (미결정·미진행·미구현) |
+| [en/](docs/en/README.md) | 영문판 (개괄·개발자·사용자 매뉴얼, 국문 `0a331b0` 기준) |
 
 ## 9. 개발 규칙
 - 모든 구현은 REQ 또는 DEC에 연결하고 `IMP-*`·`TC-*` ID를 부여한다

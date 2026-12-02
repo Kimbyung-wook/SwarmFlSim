@@ -32,7 +32,7 @@ flowchart LR
   B["ActiveMQ<br/>STOMP 61613<br/>/topic/&lt;UCI 이름&gt;"]
   subgraph S["우리 SUT"]
     G["Gateway<br/>--transport stomp<br/>(DEC-110)"]
-    A["Agent 시험 어댑터<br/>(DEC-113, 진행 중)"]
+    A["Agent 시험 어댑터<br/>(DEC-113)"]
   end
   T <-- "UCI XML<br/>외부: 봉투 Rx/Tx" --> B
   B <-- "MA-C2, MA-MA" --> G

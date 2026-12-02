@@ -82,6 +82,8 @@ void validate_scenario(const Scenario& sc) {
     throw std::invalid_argument("frame_hz must be 50..100, got " + std::to_string(sc.frame_hz));
   if (!valid_rate(sc.rate))
     throw std::invalid_argument("rate must be finite and within 0.." + std::to_string(static_cast<int>(kMaxRate)));
+  if (!std::isfinite(sc.duration_s) || sc.duration_s < 0.0)
+    throw std::invalid_argument("duration_s must be finite and >= 0");
 
   if (sc.source) check_finite(*sc.source, "scenario");
   for (const auto& e : sc.entities) {
@@ -149,6 +151,7 @@ Scenario from_proto(const v1::Scenario& msg) {
   if (run.frame_hz() != 0) sc.frame_hz = run.frame_hz();
   if (run.mode() != v1::RUN_MODE_UNSPECIFIED) sc.mode = run.mode();
   if (run.rate() != 0.0) sc.rate = run.rate();
+  if (run.duration_s() != 0.0) sc.duration_s = run.duration_s();
   sc.seed = run.seed();
   sc.epoch_utc_us = run.epoch_utc_us();
   sc.participants.assign(run.participants().begin(), run.participants().end());
@@ -182,6 +185,7 @@ v1::Scenario to_proto(const Scenario& sc) {
   run->set_frame_hz(sc.frame_hz);
   run->set_seed(sc.seed);
   run->set_rate(sc.rate);
+  run->set_duration_s(sc.duration_s);
   run->set_epoch_utc_us(sc.epoch_utc_us);
   for (const auto& p : sc.participants) run->add_participants(p);
   for (const auto& e : sc.entities) *msg.add_entities() = e;

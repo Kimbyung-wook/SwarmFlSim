@@ -25,6 +25,7 @@ struct Scenario {
   std::uint32_t frame_hz = 50;
   v1::RunMode mode = v1::RUN_MODE_REALTIME;
   double rate = 1.0;
+  double duration_s = 0.0;  // 0이면 제한 없음 (RunSpec.duration_s)
   std::uint64_t seed = 0;
   std::vector<std::string> participants;  // lockstep 장벽 참여자 (sim/clock/done/<participant>)
   std::vector<v1::EntitySpec> entities;

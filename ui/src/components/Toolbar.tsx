@@ -103,7 +103,7 @@ export function Toolbar(p: Props) {
           <button onClick={running ? p.onPause : p.onResume} disabled={replay || (!running && !paused)} title={replay ? "재생 중에는 쓸 수 없다" : undefined}>{running ? "일시정지" : "재개"}</button>
         )}
         <button onClick={p.onStep} disabled={replay || !paused} title={replay ? "재생 중에는 쓸 수 없다" : "한 프레임 진행"}>스텝</button>
-        <button onClick={p.onReset} disabled={!status || state === SimRunState.IDLE} title="처음 상태로">리셋</button>
+        <button onClick={p.onReset} disabled={!status || replay || state === SimRunState.IDLE} title={replay ? "재생 중에는 쓸 수 없다" : "처음 상태로"}>리셋</button>
         {fixedRate && !replay && <span className="muted rate-note">실시간에서는 배속 고정</span>}
         {RATES.map((r) => (
           <button key={r} className={status?.rateTarget === r ? "on" : undefined} onClick={() => onRate(r)} disabled={!status || replay || fixedRate} title={fixedRate ? "실시간에서는 배속 고정" : undefined}>

@@ -472,8 +472,12 @@ export function App() {
     : cfg.kind === "bus" && conn?.state !== "open"
       ? "브리지 미연결"
       : null;
-  /** 시뮬레이션 통제(sim/ctrl/cmd)는 GCS 지정과 무관하다 */
-  const simCtrlReason = cfg.kind === "bus" && conn?.state !== "open" ? "브리지 미연결" : null;
+  /** 시뮬레이션 통제(sim/ctrl/cmd)는 GCS 지정과 무관하나 재생 중·브리지 미연결에는 막는다 */
+  const simCtrlReason = live.status?.replay
+    ? "재생 중에는 쓸 수 없다"
+    : cfg.kind === "bus" && conn?.state !== "open"
+      ? "브리지 미연결"
+      : null;
 
   // 교전 기준 받는 기체: 선택한 아군 비행체, 없으면 살아 있는 아군 비행체 모두
   const allFriendly = live.frame.entities.filter((e) => e.alive && isControllable(e) && isAirborneKind(e.kind)).map((e) => e.id);
@@ -609,7 +613,7 @@ export function App() {
               store={params}
               version={params.version}
               ids={selection}
-              disabledReason={null}
+              disabledReason={simCtrlReason}
               onSet={setParams}
             />
           )}

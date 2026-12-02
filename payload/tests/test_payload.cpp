@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -1024,6 +1025,70 @@ void tc_018() {
   check(!a.empty() && a == b, "same input twice: identical output");
 }
 
+// TC-PAY-019: 비유한 조준점(NaN) 거부 및 센서 짐벌 지향 3모드(az/el·geo·track) 확인 (DEC-038, DEC-066, REQ-PAY-002)
+void tc_019() {
+  const auto lib = ProfileLibrary::builtin();
+  const auto uav = spec("uav-001", v1::ENTITY_KIND_UAV, {pay("cam1", "camera"), pay("fpv1", "fpv", 2)});
+  const auto tgt = spec("tgt-001", v1::ENTITY_KIND_GROUND_TARGET);
+
+  const std::vector<v1::EntitySpec> specs = {uav, tgt};
+  PayloadSystem ps(lib, specs, nullptr, nullptr);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const Ent u{"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, {kOrigin.lat_deg, kOrigin.lon_deg, 500.0}, {20.0, 0.0, 0.0}, 0.0};
+  // 동쪽 800 m 지점 표적 (기수 북쪽 기준 방위 +90°, 기본 전방 카메라 FOV 밖)
+  Geo east_geo = at(kOrigin, 90.0, 800.0);
+  east_geo.alt_m = 0.0;
+  const Ent t{"tgt-001", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, east_geo, {0.0, 0.0, 0.0}, 0.0};
+
+  // 1) NaN 조준점 FPV 발사 → invalid_aim_point 거부, 잔량 유지
+  {
+    FrameInput in = frame_in(0, {u, t});
+    in.strike_cmds.push_back(strike_point("uav-001", "fpv1", {nan, kOrigin.lon_deg, 0.0}));
+    const auto o = ps.step(in);
+    const auto s = strikes(o, "uav-001");
+    check(!s.empty() && s.back()->state() == v1::STRIKE_STATE_REJECTED && s.back()->reason() == "invalid_aim_point",
+          "NaN aim_point rejected");
+    check(o.spawned.empty() && ps.loadout("uav-001")[1].count() == 2, "NaN aim_point: no launch");
+  }
+  // 2) 짐벌 az/el 지향: 동쪽(+90°, 아래 32°)으로 돌리면 동쪽 표적 탐지
+  {
+    FrameInput in = frame_in(1, {u, t});
+    v1::SensorCommand sc;
+    sc.set_payload_id("cam1");
+    sc.set_enable(true);
+    sc.mutable_pointing()->mutable_az_el_deg()->set_x(90.0);
+    sc.mutable_pointing()->mutable_az_el_deg()->set_y(-32.0);
+    in.sensor_cmds.push_back({"uav-001", sc});
+    const auto o = ps.step(in);
+    check(detected(o, "uav-001", "tgt-001"), "gimbal az/el detects east target");
+  }
+  // 3) 짐벌 geo_point 지향: 동쪽 표적 좌표 지정 → 탐지
+  {
+    FrameInput in = frame_in(2, {u, t});
+    v1::SensorCommand sc;
+    sc.set_payload_id("cam1");
+    sc.set_enable(true);
+    auto* gp = sc.mutable_pointing()->mutable_geo_point();
+    gp->set_lat_deg(east_geo.lat_deg);
+    gp->set_lon_deg(east_geo.lon_deg);
+    gp->set_alt_m(0.0);
+    in.sensor_cmds.push_back({"uav-001", sc});
+    const auto o = ps.step(in);
+    check(detected(o, "uav-001", "tgt-001"), "gimbal geo_point detects east target");
+  }
+  // 4) 짐벌 track_entity 지향: 표적 ID 추적 → 탐지
+  {
+    FrameInput in = frame_in(3, {u, t});
+    v1::SensorCommand sc;
+    sc.set_payload_id("cam1");
+    sc.set_enable(true);
+    sc.mutable_pointing()->set_track_entity("tgt-001");
+    in.sensor_cmds.push_back({"uav-001", sc});
+    const auto o = ps.step(in);
+    check(detected(o, "uav-001", "tgt-001"), "gimbal track_entity detects east target");
+  }
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1037,7 +1102,8 @@ int main(int argc, char** argv) {
                         {"TC-PAY-007", tc_007}, {"TC-PAY-008", tc_008}, {"TC-PAY-009", tc_009},
                         {"TC-PAY-010", tc_010}, {"TC-PAY-011", tc_011}, {"TC-PAY-012", tc_012},
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
-                        {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018}};
+                        {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
+                        {"TC-PAY-019", tc_019}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

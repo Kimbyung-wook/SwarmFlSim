@@ -33,9 +33,9 @@ ctest --preset msvc-debug -R "^pay\."
 ## 알려진 제약
 
 - `StrikeActivity`의 IMPACT는 유도 객체의 도달만 뜻한다. 효과는 `truth/event/kill`로 판단한다(DEC-067).
-- 엔티티당 재머 하나만 받는다.
-- 비행 중 FOV를 벗어나면 유도를 멈추고 다시 획득하지 않는다.
-- 기본 MA는 장비 명령을 내지 않는다. 시험과 MA 플러그인이 `ms.command`로 보낸다.
+- 엔티티당 재머 하나만 받으며(DEC-049), 원형 영역만 생성한다(주파수대 미지원).
+- 비행 중 DEM 가시선을 잃으면 마지막 위치로 좌표 유도하며 조건 충족 시 재획득한다(DEC-064). 반면 탐색기 FOV를 벗어나면 유도를 멈추고 다시 획득하지 않는다.
+- 기본 MA 중 `waypoint`와 `formation` 리더는 `PayloadTasker`(DEC-106)로 장비 명령(`SensorCommand`·`JammerCommand`·`StrikeCommand`)을 낸다. `flocking`·`hold`는 장비 명령을 내지 않는다.
 
 추적: [payload/TRACE.md](../../../payload/TRACE.md).
 

@@ -215,9 +215,12 @@ export class MonitorStore {
     if (dir === "tx") {
       const old = this.txRing.push(rec);
       if (old) {
-        const k = `${old.key}#${old.seq}`;
-        if (this.txIndex.get(k) === old) this.txIndex.delete(k);
+        const opk = `${old.key}#${old.env.publisher || ""}#${old.seq}`;
+        if (this.txIndex.get(opk) === old) this.txIndex.delete(opk);
+        const ok = `${old.key}#${old.seq}`;
+        if (this.txIndex.get(ok) === old) this.txIndex.delete(ok);
       }
+      this.txIndex.set(`${key}#${rec.env.publisher || ""}#${rec.seq}`, rec);
       this.txIndex.set(`${key}#${rec.seq}`, rec);
     }
   }

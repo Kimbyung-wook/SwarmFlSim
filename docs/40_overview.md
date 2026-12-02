@@ -162,11 +162,11 @@ uv run python scripts/run_p0_demo.py live --monitor
 |---|---|---|---|
 | P0 | 2-DoF 20대가 2D 지도에 표시되고, 드래그 선택으로 이동 명령 가능 | 완료 | [20_p0_demo.md §5](20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF 편대 기본 알고리즘, Traffic Monitor 기본 화면, 가속 벤치마크 1차 | 완료 | DEC-087. 판정 구성(3-DoF 100대 waypoint, lockstep 최대 배속, Agent 1개, Logger 켬, 긴 창 7,500 프레임, 서로 다른 시간대 2묶음 6회 중앙값)에서 12.43배(1.61 ms)다. TC-QA-148~154([21_qa_report.md §34](21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15)). 남은 관찰 O-42: E 코어에 배치되면 한 번 실행이 10배 아래로 떨어질 수 있다. 그 뒤 기체별 구독(DEC-100)과 발행자 캐시(DEC-108)를 거친 최신 측정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms), 배경 부하가 들기 전 4회 10.94배다([21_qa_report.md §49.7](21_qa_report.md#497-p1-판정-구성-tc-qa-220)). 10배까지 여유는 약 5%다 |
-| P2 | GCS 재밍, 개별 기체 두절, 링크 상실 행동 시연 | 완료 | DEC-085. 실스택 판정 TC-QA-119~126([21_qa_report.md §30](21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10)). 남은 관찰 O-34, O-36, O-37은 후속 개선 대상 |
+| P2 | GCS 재밍, 개별 기체 두절, 링크 상실 행동 시연 | 완료 | DEC-085. 실스택 판정 TC-QA-119~126([21_qa_report.md §30](21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10)). O-34는 DEC-101로 해소, O-36·O-37은 설계대로 정리(QA 36차) |
 | P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 부분 | RK45·RK4와 오차 시험은 있다. 5·6-DoF 미구현 |
 | P4 | 4대 PC에 분산해 300대 실행 | 미착수 | 단일 PC에서 100기까지 QA 부하 시험 |
 | P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 기능 구현 | WP8 Payload Core 통합, QA 종단 시험([21_qa_report.md §14](21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
-| P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 통합 실행 확인 TC-QA-069~074, 078~084([21_qa_report.md §24.12](21_qa_report.md#2412-p6-완료-판정-의견)). 미결: CR-GW-007(`TaskPlanID` 내용, 경로가 아닌 외부 작업), CR-GW-009(패키지·`ALL` 대상), 발신 코드가 없는 UCI 4종(ApprovalRequest, LeaderUpdate, MA_Entity, StoreLoadout), O-16, O-19 |
+| P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 통합 실행 확인 TC-QA-069~074, 078~084([21_qa_report.md §24.12](21_qa_report.md#2412-p6-완료-판정-의견)). UCI 4종 송신(DEC-088)과 변화 보고 복구(DEC-089, O-16·O-19)는 이후 해소. 잔여 미결: CR-GW-007(`TaskPlanID` 내용, 경로가 아닌 외부 작업), CR-GW-009(패키지·`ALL` 대상), OPN-092(`MA_SystemNotification`), OPN-095(늦게 합류한 Gateway 작업·승인), OPN-096(유도 객체 외부 보고) |
 | P7 | L1 컴플라이언스 하네스 통과 | 미착수 | |
 | P8 | PX4/ArduPilot SITL 기체 1대 이상 연동 | 미착수 | |
 
@@ -195,4 +195,5 @@ uv run python scripts/run_p0_demo.py live --monitor
 | 키·메시지·프로토콜·빌드의 정확한 규칙 | [10_contracts.md](10_contracts.md) |
 | 설계 근거와 결정 이력 | [00_proposal.md](00_proposal.md), [02_registry.md](02_registry.md) |
 | 시험 결과와 알려진 결함 | [21_qa_report.md](21_qa_report.md) |
-| 표준 적용 범위와 점검 결과 | 기준 [44](44_standards_conformance.md), 보고서 [45](45_standards_report.md), AMS-GRA 적용성 [46](46_amsgra_applicability.md), 점검 이력 [47](47_conformance_history.md) |
+| 표준 적용 범위와 점검 결과 | 기준 [44](44_standards_conformance.md), 보고서 [45](45_standards_report.md), AMS-GRA 적용성 [46](46_amsgra_applicability.md), 점검 이력 [47](47_conformance_history.md), 하네스 기준 [48](48_agra_test_harness.md) |
+| 미결정·미진행·미구현 전수 검토 | [52_gap_audit_report.md](52_gap_audit_report.md) |

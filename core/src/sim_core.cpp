@@ -558,7 +558,10 @@ bool SimCore::poll(Clock::time_point now) {
     anchor(now);
   }
   if (frame_ % frame_hz_ == 0) publish_status(now);
-  if (cfg_.stop_after_frames && frame_ >= cfg_.stop_after_frames) set_state(v1::SIM_RUN_STATE_STOPPED, now);
+  const bool hit_frames = cfg_.stop_after_frames && frame_ >= cfg_.stop_after_frames;
+  const bool hit_duration =
+      scenario_.duration_s > 0.0 && sim_time_us_ >= static_cast<std::uint64_t>(std::llround(scenario_.duration_s * 1e6));
+  if (hit_frames || hit_duration) set_state(v1::SIM_RUN_STATE_STOPPED, now);
   return true;
 }
 
@@ -634,9 +637,11 @@ void SimCore::integrate_frame() {
   if (frame_ == 0)
     for (const auto& b : below_start_)
       if (store_.alive(b.index)) kill(b.index, "ground", sim_time_us_, frame_ + 1);
-  // 임무장비는 프레임 시작 상태로 계산한다. 살상 결과는 적분 뒤에 반영한다 (IMP-CORE-022)
+  // 임무장비는 프레임 시작 상태로 계산한다. 피격 살상된 엔티티는 같은 프레임 적분·지면 충돌 중복을 막기 위해 먼저 비활성화한다
   const std::vector<std::string> killed =
       step_payload(std::move(sensor_cmds), std::move(jammer_cmds), std::move(strike_cmds));
+  for (const auto& id : killed)
+    if (const auto idx = store_.find(id)) store_.set_alive(*idx, false);  // KillEvent는 payload가 냈다
   for (std::size_t i = 0; i < store_.size(); ++i) {
     const auto* model = store_.model(i);
     if (!model || !store_.alive(i)) continue;
@@ -655,8 +660,6 @@ void SimCore::integrate_frame() {
     // 교차 시점 상태에서 멈춘다. 이벤트 프레임은 엔티티가 죽은 채 처음 발행되는 프레임(N+1)이다
     if (r.event) kill(i, "ground", static_cast<std::uint64_t>(std::llround(r.t_end * 1e6)), frame_ + 1);
   }
-  for (const auto& id : killed)
-    if (const auto idx = store_.find(id)) store_.set_alive(*idx, false);  // KillEvent는 payload가 냈다
 }
 
 // IMP-CORE-022: 임무장비·무장 한 프레임. 명령은 엔티티 ID 순으로 정렬해 도착 순서와 무관하게 한다 (DEC-044, DEC-045)

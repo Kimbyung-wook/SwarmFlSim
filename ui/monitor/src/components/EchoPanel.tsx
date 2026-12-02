@@ -21,6 +21,7 @@ function EnvelopeView({ rec }: { rec: EnvelopeRecord }) {
     dst: e.dst.length ? e.dst : "(브로드캐스트)",
     iface: IFACE_KEY[e.iface],
     msgType: e.msgType,
+    publisher: e.publisher || undefined,
     priority: e.priority,
     rxTimeUs: e.rxTimeUs || undefined,
     payloadBytes: e.payload.length,

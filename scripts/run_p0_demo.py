@@ -192,7 +192,7 @@ def cmd_live(args: argparse.Namespace) -> int:
               f"&bridge=ws://127.0.0.1:{args.bridge_port}/bus")
     if args.monitor:
         print(f"[p0] Monitor: http://localhost:{args.monitor_port}/?source=bridge"
-              f"&url=ws://127.0.0.1:{args.bridge_port}/bus")
+              f"&bridge=ws://127.0.0.1:{args.bridge_port}/bus")
     print(f"[p0] probe: uv run python scripts/run_p0_demo.py probe --connect tcp/127.0.0.1:{args.base_port + 1}")
     print(f"[p0] 종료: Ctrl+C 또는 {d / 'STOP'} 파일 생성")
     return supervise(procs, args.duration, d / "STOP")
@@ -214,7 +214,7 @@ def cmd_replay(args: argparse.Namespace) -> int:
               f"&bridge=ws://127.0.0.1:{args.bridge_port}/bus")
         if args.monitor:
             print(f"[p0] Monitor: http://localhost:{args.monitor_port}/?source=bridge&replay=1"
-                  f"&url=ws://127.0.0.1:{args.bridge_port}/bus")
+                  f"&bridge=ws://127.0.0.1:{args.bridge_port}/bus")
         time.sleep(args.settle)
         # 재생기가 끝나면 종료한다. 기록한 sim/ctrl/cmd·tx는 받는 쪽(Core·Datalink)이 없으므로 버스에 흘려도 무해하다
         procs.append(Proc("replay", [exe(build, "logger", "swarm_logger"), "replay", args.file, "--rate",
@@ -253,7 +253,7 @@ def cmd_probe(args: argparse.Namespace) -> int:
 
 def _probe(args: argparse.Namespace, bus) -> int:
     from swarm.v1 import c2_pb2, common_pb2, link_pb2, options_pb2, truth_pb2
-    from swarm_agent.geo import ned_offset
+    from swarm_api.geo import ned_offset
 
     lock = threading.Lock()
     pos: dict[str, tuple[float, float, float]] = {}
@@ -391,7 +391,7 @@ def _offset(lat: float, lon: float, n_m: float, e_m: float) -> tuple[float, floa
 def _probe_mission(args: argparse.Namespace, bus) -> int:
     """hold / racetrack / route 임무 명령을 UI와 같은 TaskCommand로 보내 실제 비행 궤적을 판정한다"""
     from swarm.v1 import c2_pb2
-    from swarm_agent.geo import ned_offset
+    from swarm_api.geo import ned_offset
 
     tap = _Tap(bus)
     try:

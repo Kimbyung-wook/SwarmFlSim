@@ -79,12 +79,12 @@ def ma_imports(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms") -> 
 
 
 def ma_key_literals(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms") -> list[str]:
-    """MA 소스의 문자열에 버스 키 접두어가 있는지 (truth/, sim/ctrl/, link/, swarm/, onboard/)"""
+    """MA 소스의 문자열에 버스 키 접두어가 있는지 (truth/, sim/ctrl/, link/, swarm/, onboard/, onboard_batch/)"""
     hits = []
     for f in sorted(src.glob("*.py")):
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and re.match(
-                    r"^(truth|sim/ctrl|link|swarm|onboard)/", node.value):
+                    r"^(truth|sim/ctrl|link|swarm|onboard|onboard_batch)/", node.value):
                 hits.append(f"{f.relative_to(ROOT).as_posix()}:{node.lineno} {node.value!r}")
     return hits
 

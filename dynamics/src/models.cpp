@@ -114,6 +114,8 @@ const std::vector<double Dof3Model::Params::*> kDof3Fields = {
 std::span<const ParamDesc> Dof2Model::param_descs() const { return kDof2Descs; }
 double Dof2Model::get_param(std::string_view name) const { return get_field(p_, kDof2Fields, kDof2Descs, name); }
 bool Dof2Model::set_param(std::string_view name, double value) {
+  if (name == "min_speed_mps" && value > p_.max_speed_mps) return false;
+  if (name == "max_speed_mps" && value < p_.min_speed_mps) return false;
   return set_field(p_, kDof2Fields, kDof2Descs, name, value);
 }
 
@@ -175,6 +177,8 @@ void Dof2Model::error_scale(std::span<double> abs_scale, std::span<double> rel_s
 std::span<const ParamDesc> Dof3Model::param_descs() const { return kDof3Descs; }
 double Dof3Model::get_param(std::string_view name) const { return get_field(p_, kDof3Fields, kDof3Descs, name); }
 bool Dof3Model::set_param(std::string_view name, double value) {
+  if (name == "min_speed_mps" && value > p_.max_speed_mps) return false;
+  if (name == "max_speed_mps" && value < p_.min_speed_mps) return false;
   return set_field(p_, kDof3Fields, kDof3Descs, name, value);
 }
 

@@ -95,11 +95,11 @@ flowchart LR
 | `sim/param/<entity>/<owner>` | `EntityParams` (`owner`: `dynamics`, `fa`, `ma`) | Core(`dynamics`), Agent 런타임(`fa`, `ma`) | UI, Monitor, Logger |
 | `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임, UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
 | `swarm/<dst>/rx/<iface>/<msg>` | `LinkEnvelope` | Datalink | 수신 엔티티의 Agent 런타임(맡은 기체마다 `swarm/<dst>/rx/**`로 따로 구독, 엔티티 자리 와일드카드 금지 DEC-100, DEC-044 개수 확인 단위), UI(GCS), Gateway(GCS 쪽) |
-| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
+| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `StoreLoadout`(DEC-088), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
 | `onboard_batch/ControlBatch/<participant>` | `ControlBatch` (DEC-081) | Agent 런타임 | Core, Logger |
 | `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink | Monitor, Logger |
-| `link/state/<a>/<b>` | `LinkState` (a < b 사전순). 쌍마다 주기(`--state-period`, 기본 1 s)당 1건이고, 한 프레임에 몰지 않고 주기 안의 프레임에 나눠 낸다 (DEC-084) | Datalink | UI, Monitor |
+| `link/state/<a>/<b>` | `LinkState` (a < b 사전순). 쌍마다 주기(`--state-period`, 기본 1 s)당 1건이고, 한 프레임에 몰지 않고 주기 안의 프레임에 나눠 낸다 (DEC-084) | Datalink | Monitor, Logger (UI 미구독) |
 | `truth/state` | `TruthFrame` | Core | Datalink, UI, Monitor, Logger |
 | `truth/event/<kind>` | `TruthEvent` (`launch`, `impact`, `kill`, `jam_zone`, `spawn`) | Core | UI, Monitor, Logger |
 
@@ -114,7 +114,7 @@ flowchart LR
 - 기체 간·지상-기체 간 메시지는 반드시 `tx` → Datalink → `rx`로 흐른다. 런타임은 다른 엔티티의 `rx`에 직접 발행하지 않는다.
 - 한 엔티티의 `tx` 키에 발행자가 여럿이면(GCS 키의 UI와 Gateway) 각 발행자는 `LinkEnvelope.publisher`에 자기 참여자 ID를 채운다. `header.seq`는 발행자·키별로 매긴다. Datalink는 이 필드를 바꾸지 않고 `rx`로 넘긴다. 기체 런타임처럼 발행자가 하나면 비워도 된다. `publisher`가 비어 있으면 `header.sim_time_us == 0`은 유효한 시각 0으로 처리한다. 시각을 모르고 보내는 발행자는 `publisher`를 채워야 한다 (DEC-077, DEC-039, QA O-23).
 - `onboard/**`는 같은 기체 안의 신호다. 데이터링크를 거치지 않는다. FA→MA 간 VI도 같은 기체 안이면 런타임 내부 호출로 처리하고 버스에 싣지 않아도 된다.
-- MA 플러그인은 버스에 직접 접근하지 않는다. 런타임은 `sim/ctrl/`, `truth/`, `link/` 접두어를 플러그인에 노출하지 않는다 (`MA_FORBIDDEN_PREFIXES`).
+- MA 플러그인은 버스에 직접 접근하지 않는다. 런타임은 `sim/ctrl/`, `truth/`, `link/`, `onboard_batch/` 접두어를 플러그인에 노출하지 않는다 (`MA_FORBIDDEN_PREFIXES`, DEC-081).
 - MCAP 채널은 키와 1:1로 대응한다 (PRP-LOG-001).
 - 시나리오 배포와 lockstep 시작 (DEC-037)
   - Core는 시나리오를 적재한 직후(`LoadScenario` 또는 `--scenario`)와 적재 상태와 lockstep 준비 대기 중(첫 틱 전)에 1초(벽시계)마다 `sim/ctrl/scenario`에 `Scenario` 전체를 발행한다. CLI의 실행 모드·배속 재정의(`--mode`, `--rate`)는 발행하는 `Scenario.run`에 반영한다. 그래서 준비 대기 중에 늦게 켠 참여자도 시나리오와 실행 모드를 받는다. 다른 참여자는 `LoadScenario`를 받지 못했어도 이 키에서 시나리오를 얻는다.
@@ -142,8 +142,8 @@ flowchart LR
   - 항로: `RouteTask`. 항로점마다 고도(`position.alt_m`)·속력·행위(`LoiterAction`, `ReconAction`)를 둔다. 같은 `task_id`로 다시 보내면 항로 전체를 바꾼다.
   - 레이스트랙 선회 대기: `HoldTask.racetrack` 또는 `LoiterAction.racetrack`(직선 길이·축 방향). 중심은 두 원 중심의 중점이다. MA는 VI `CurveCommand.racetrack`으로 FA에 넘긴다. 유도 방식은 FA 매개변수 `racetrack_guidance`(`dubins` 기본, `vector_field`)로 고른다 (DEC-034).
   - 지원하지 않는 작업을 받은 MA는 `TaskStatus` REJECTED로 답한다.
-- 임무장비 상태 보고 (DEC-051)
-  - Agent 런타임은 자기 기체의 `onboard/<id>/{SensorActivity,JammerActivity,StrikeActivity}`를 받아 값이 바뀔 때와 1 Hz(모의 시간)로 GCS에 `swarm/<id>/tx/ms/<Msg>`로 보낸다. MA 플러그인 구현과 무관하다.
+- 임무장비 상태 보고 (DEC-051, DEC-088)
+  - Agent 런타임은 자기 기체의 `onboard/<id>/{SensorActivity,JammerActivity,StrikeActivity,StoreLoadout}`를 받아 값이 바뀔 때와 1 Hz(모의 시간)로 GCS에 `swarm/<id>/tx/ms/<Msg>`로 보낸다. MA 플러그인 구현과 무관하다.
   - 변화 보고는 (메시지, payload_id)별 최대 빈도를 둔다. 기본 10 Hz이고 Agent 런타임 설정(CLI `--activity-max-hz`)으로 바꾼다. 제한으로 미룬 변화는 다음 허용 시점에 최신 값으로 보낸다. 1 Hz 전체 보고는 제한과 별개다 (DEC-056).
   - `StrikeActivity`는 키를 (메시지, payload_id, weapon_entity)로 한다. 무장마다 상태를 따로 두므로 같은 스테이션의 다른 무장 변화가 서로 덮지 않는다. `weapon_entity`가 비어 있는 보고(발사 전 REJECTED 등)는 (메시지, payload_id, "") 키를 쓴다. 종료 상태(IMPACT, MISSED, REJECTED)를 한 번 보낸 무장 키는 1 Hz 전체 보고에서 뺀다 (DEC-063).
   - IMPACT는 유도 객체의 도달(근접 신관·지면 교차)만 뜻한다. 파괴 효과는 `truth/event/kill`로 판단한다. 비행 중 목표 엔티티가 사라진 경우도 IMPACT로 끝날 수 있다 (DEC-067).
@@ -153,7 +153,7 @@ flowchart LR
   - `NavigationReport`는 모의 시간 기준 주기로 보낸다. 기본 1 Hz이고 Agent 런타임 CLI `--vi-report-hz`로 바꾼다(0이면 끈다).
   - `SystemStatus`(Core가 `onboard/<id>/SystemStatus`로 바뀔 때와 1 Hz로 발행, DEC-073)·`FlightCommandStatus`는 값이 바뀔 때 보내고, `FlightCapability`는 시작할 때 한 번 보낸다. 변화 보고의 최대 빈도는 `--activity-max-hz`를 따른다(DEC-056).
   - Datalink를 거치므로 GCS 링크 상태가 반영된다. UI·Gateway는 `swarm/<gcs>/rx/vi/<Msg>`만 읽는다.
-  - 링크 복구 재보고 (DEC-101): GCS 링크 상실 판정 뒤 복구로 판정하면 현재 `FlightCommandStatus`와 진행 중인 작업의 `TaskStatus`를 한 번 다시 보낸다.
+  - 링크 복구 재보고 (DEC-089, DEC-101): GCS 링크 상실 판정 뒤 복구로 판정하면 변화 보고 상태(`SystemStatus`, `StoreLoadout`, `*Activity`, `FlightCapability`)와 현재 `FlightCommandStatus`, 진행 중인 작업의 `TaskStatus`를 한 번 다시 보낸다.
 - GCS Heartbeat와 링크 상실 행동 (DEC-078)
   - Datalink가 GCS마다 자기가 통제하는 기체(`controlling_gcs`, 비면 ID순 첫 GCS)로 `GcsHeartbeat`를 모의 시간 기준 주기로 발생시킨다. 기본 1 Hz이고 CLI `--heartbeat-hz`로 바꾼다(0이면 끈다).
   - Heartbeat는 일반 tx와 같은 링크 판정(생존·고장·재밍·거리·가시선·손실·지연)을 거쳐 `swarm/<uav>/rx/c2/GcsHeartbeat`로 전달되고 `link/outcome`을 남긴다. `swarm/<gcs>/tx/**`에는 발행하지 않으므로 lockstep 송신 개수 장벽(DEC-044)의 대상이 아니다.
@@ -165,7 +165,7 @@ flowchart LR
   - Core는 활성 구역을 바뀔 때와 1 s(모의 시간)마다 `truth/event/jam_zone`에 다시 발행한다. 수신 측은 owner 기준으로 멱등 처리한다(같은 owner면 덮어씀, 비활성이면 제거).
 - 데이터링크 판정
   - 순서: 같은 (송신, 수신, 인터페이스) 링크 안에서는 송신 순서대로 전달한다. rx 시각은 같은 링크 직전 rx 시각보다 앞서지 않는다. lockstep·realtime 모두 적용한다 (DEC-102).
-  - 재밍: 수신 엔티티가 재밍 영역(`JamZoneEvent.area`) 안이면 그 메시지는 JAMMED로 손실된다. 송신자 위치는 보지 않는다(DEC-055). `link/state`는 양쪽 중 하나라도 영역 안이면 jammed다 (DEC-028, DEC-030).
+  - 재밍: 수신 엔티티가 재밍 영역(`JamZoneEvent.area`) 안이면 그 메시지는 JAMMED로 손실된다. 단, 그 영역의 `JamZoneEvent.owner`가 수신 엔티티 자신이면 면제한다(DEC-107). 송신자 위치는 보지 않는다(DEC-055). `link/state`도 같은 면제 규칙으로 양쪽 중 하나라도 영역 안이면 jammed다 (DEC-028, DEC-030, DEC-107).
   - 브로드캐스트(`dst` 비움): 같은 편 무전기 엔티티 전원이 수신 대상이다. 닿지 않는 수신자마다 사유를 담은 `LinkOutcome`을 낸다 (DEC-032).
   - 링크 프로파일: `EntitySpec.link_profile`이 내장 프로파일 또는 시나리오 `link_profiles`의 이름을 참조한다. 시나리오 항목은 `base`(비우면 같은 이름의 내장, 없으면 `default`)를 복사한 뒤 값이 있는 필드만 덮어쓴다 (DEC-029).
 
@@ -204,7 +204,7 @@ flowchart LR
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
 | C → S | `{"op":"hello","client":"ui-01","role":"control","gcs":"gcs-01"}` | 첫 메시지. `role`: `control`(발행 가능) / `observer`(구독만). `gcs`: 이 UI가 맡은 GCS 엔티티 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.16.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
+| S → C | `{"op":"welcome","protocol":1,"contract":"0.24.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
 | S → C | `{"op":"error","code":"forbidden","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` |
@@ -227,6 +227,7 @@ flowchart LR
 - 패키지: `swarm.v1`. 호환을 깨는 변경은 `swarm.v2`로 한다.
 - 각 메시지에 커스텀 옵션으로 A-GRA 매핑을 단다 (`options.proto`).
   - `uci_name`: 공개 XSD의 UCI 메시지명
+  - `uci_also`: 추가 대응 UCI 메시지명 목록 (DEC-072)
   - `mapping`: `STD`(외부로 내보냄) / `EXT`(확장, 외부 비공개) / `SIM`(내부 전용)
   - `l1`: L1 인터페이스
 - Gateway(WP9)는 디스크립터에서 이 옵션을 읽어 매핑 표를 만든다. 등록부 §5 매핑 표와 어긋나면 proto가 기준이다.
@@ -235,12 +236,12 @@ flowchart LR
 |---|---|---|
 | `common.proto` | Header, 좌표, 영역, CommandState | - |
 | `entity.proto` | EntityKind, Side, DynamicsKind, EntityState, EntitySpec(`dynamics_params`), ParamLayer, ParamSpec | - |
-| `vi.proto` | FlightCommand(HSA/Waypoint/Curve), FlightCommandStatus, FlightCapability, NavigationReport, SystemStatus | STD |
-| `c2.proto` | TaskCommand, TaskStatus, ApprovalRequest (STD) / FormationCommand, GroupAssignment, ApprovalResponse, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
+| `vi.proto` | FlightCommand(HSA/Waypoint/Curve), FlightCommandStatus, FlightCapability, NavigationReport, SystemStatus (STD) / NavigationBatch (SIM) | STD/SIM |
+| `c2.proto` | TaskCommand, TaskStatus, ApprovalRequest, ApprovalResponse (STD, DEC-075) / FormationCommand, GroupAssignment, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
 | `p2p.proto` | PeerStatus, LeaderUpdate, TrackShare (STD) / PeerAlgorithmMessage (EXT) | STD/EXT |
 | `ms.proto` | Sensor/Jammer/Strike Command·Activity, StoreLoadout (STD) / Detection (EXT) | STD/EXT |
 | `mp.proto` | MissionPlan, RoutePlan, EngagementCriteria | STD |
-| `fa.proto` | ControlOutput (Kinematic/Attitude/Actuator) | SIM |
+| `fa.proto` | ControlOutput (Kinematic/Attitude/Actuator), ControlBatch | SIM |
 | `link.proto` | LinkEnvelope, LinkOutcome, LinkState, LinkProfile | SIM |
 | `sim.proto` | SimCommand(`set_params`), SimStatus(`replay`, `waiting_participants`), ClockTick, FrameDone, Scenario(MapSpec, RunSpec, link_profiles), ParamOwner, EntityParams | SIM |
 | `truth.proto` | TruthFrame, TruthEvent(JamZoneEvent.area) | SIM |

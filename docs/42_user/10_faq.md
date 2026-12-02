@@ -24,11 +24,11 @@
 
 | 증상 | 원인 | 조치 |
 |---|---|---|
-| 임무 패널이 `REJECTED`, 사유 `unsupported task` | 이 MA가 지원하지 않는 작업이다 | [3.6](03_scenario.md#36-자율-플러그인-autonomy)의 표를 본다. 기본 MA는 `track`, `strike`, `jam`을 수행하지 않는다 |
+| 임무 패널이 `REJECTED`, 사유 `unsupported task` | 이 MA가 지원하지 않는 작업이다 | [3.6](03_scenario.md#36-자율-플러그인-autonomy)의 표를 본다. `track`, `jam`, `strike`는 `waypoint`와 `formation` 리더가 지원하며 `flocking`·`hold`는 거부한다(DEC-106) |
 | 항로(Route) 전송이 `REJECTED` | flocking은 Route를 지원하지 않는다 | `waypoint`를 쓴다 |
 | `StrikeActivity`가 `REJECTED`, 사유 `out_of_fov` | 조준점이 발사 기체 기준 탐색 FOV 밖이다(DEC-066) | 정상 판정이다. 플러그인이 보낸 조준점을 확인한다 |
 | `StrikeActivity`가 IMPACT인데 대상이 그대로다 | IMPACT는 유도 객체의 도달만 뜻한다(DEC-067) | 효과는 `truth/event/kill`로 판단한다 |
-| 상태가 수행과 수락 순서가 바뀌어 보인다 | 데이터링크 지연·지터 때문이다 | 판정에는 영향이 없다 |
+| 같은 링크의 `TaskStatus` 순서 | 같은 (송신, 수신, 인터페이스) 링크 안에서는 송신 순서대로 전달한다(DEC-102) | 서로 다른 링크·경로를 거친 메시지만 순서가 달라질 수 있다 |
 | 명령을 보내도 기체 일부가 안 움직인다 | 링크가 끊겼거나 재밍 구역 안이다 | Traffic Monitor에서 손실 사유를 본다([7장](07_link.md#72-메시지가-사라지는-이유)) |
 | 배속 버튼이 꺼져 있다 | realtime은 배속 1로 고정이다. 재생 중에도 꺼진다 | lockstep으로 실행한다 |
 

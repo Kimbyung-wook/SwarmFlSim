@@ -463,6 +463,7 @@ def main() -> int:
     comp_dir: Path = args.comp_dir / tag
     t_all = time.monotonic()
 
+    failed: list[str] = []
     if args.tiles_only:
         dirs = sorted(args.comp_dir.glob("*/index.json"), key=lambda p: p.stat().st_mtime)
         if not dirs:
@@ -481,7 +482,7 @@ def main() -> int:
         if args.list:
             for g, v in by_grid.items():
                 print(f"  {g}: {len(v)} scenes, best {v[0]['id']} cloud {v[0]['cloud']:.1f} %", file=sys.stderr)
-            return 0
+            return 1 if failed else 0
         comp_dir.mkdir(parents=True, exist_ok=True)
         cfg = dict(comp_dir=str(comp_dir), src_res=args.src_res, scl_valid=args.scl_valid, method=args.method,
                    candidates=args.candidates, max_scenes=args.max_scenes, min_gain=args.min_gain)
@@ -533,7 +534,7 @@ def main() -> int:
     size = sum(p.stat().st_size for p in args.out.rglob("*.jpg"))
     print(f"{args.out}: {total} tiles, {size / 1e6:.1f} MB, tiles {time.monotonic() - t0:.0f} s, "
           f"all {time.monotonic() - t_all:.0f} s", file=sys.stderr)
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

@@ -141,6 +141,7 @@ export class BridgeSource implements FrameSource {
     }
     if (m.op === "welcome") {
       if (m.protocol !== BRIDGE_PROTOCOL) {
+        this.closed = true;
         this.statusCb({ state: "error", detail: `브리지 프로토콜 ${m.protocol} (기대 ${BRIDGE_PROTOCOL})` });
         this.ws?.close();
         return;

@@ -6,7 +6,7 @@ MD 포트로 내부 값을 기록하는 방법도 보여 준다.
 """
 
 from swarm.v1 import vi_pb2
-from swarm_algorithms.common import TaskPilot
+from swarm_algorithms.common import CommandIds, TaskPilot
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 
 
@@ -19,6 +19,7 @@ class Patrol(MissionAutonomy):
         self.idle_radius_m = float(ctx.params.get("idle_radius_m", 400.0))
         # 여기 없는 작업(track 등)은 TaskPilot이 REJECTED로 보고한다
         self.pilot = TaskPilot(ctx, supported=("move_to", "hold", "return_to_base"))
+        self.ids = CommandIds()
         self.idle = False
 
     def on_params(self, ctx: AgentContext, changed: dict) -> None:
@@ -36,7 +37,7 @@ class Patrol(MissionAutonomy):
         nav = ctx.ports.vi.nav()
         if self.idle or nav is None:
             return
-        cmd = vi_pb2.FlightCommand(command_id=f"{ctx.entity_id}-idle")
+        cmd = vi_pb2.FlightCommand(command_id=self.ids.new(f"{ctx.entity_id}-idle"))
         orbit = cmd.curve.orbit
         orbit.center.CopyFrom(nav.kinematics.position)
         orbit.radius_m = self.idle_radius_m

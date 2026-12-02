@@ -214,7 +214,8 @@ def main() -> int:  # noqa: PLR0915
     for k, _ in report.ITEMS:
         print(f"[conf] {k} {res[k]['verdict']}  {R['key'][k]}", flush=True)
     print(f"[conf] 미분류 실패 {len(loose)}, 걸린 시간 {R['meta']['elapsed_s']} s", flush=True)
-    return 0
+    failed = any(res[k]["verdict"] != "통과" for k in ("C1", "C2", "C3", "C4", "C5", "C6"))
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

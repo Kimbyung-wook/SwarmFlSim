@@ -213,14 +213,20 @@ struct PayloadSystem::Impl {
     const auto& p = c.msg.pointing();
     switch (p.target_case()) {
       case v1::GimbalPointing::kAzElDeg:
+        if (!std::isfinite(p.az_el_deg().x()) || !std::isfinite(p.az_el_deg().y())) return;
         s->pmode = PointMode::kBody;
         s->az_deg = p.az_el_deg().x();
         s->el_deg = p.az_el_deg().y();
         break;
-      case v1::GimbalPointing::kGeoPoint:
+      case v1::GimbalPointing::kGeoPoint: {
+        const Geo g = to_geo(p.geo_point());
+        if (!std::isfinite(g.lat_deg) || !std::isfinite(g.lon_deg) || !std::isfinite(g.alt_m) ||
+            g.lat_deg < -90.0 || g.lat_deg > 90.0 || g.lon_deg < -180.0 || g.lon_deg > 180.0)
+          return;
         s->pmode = PointMode::kGeo;
-        s->geo_point = to_geo(p.geo_point());
+        s->geo_point = g;
         break;
+      }
       case v1::GimbalPointing::kTrackEntity:
         s->pmode = PointMode::kTrack;
         s->track = p.track_entity();
@@ -233,6 +239,7 @@ struct PayloadSystem::Impl {
     if (!body_alive(c.entity)) return;
     Station* s = find_station(c.entity, c.msg.payload_id());
     if (!s || s->cat != Cat::kJammer) return;
+    if (!std::isfinite(c.msg.radius_m())) return;
     s->enabled = c.msg.enable();
     const double max_r = need(s->params, "max_radius_m");
     s->radius_m = c.msg.radius_m() > 0.0 ? std::min(c.msg.radius_m(), max_r) : need(s->params, "radius_m");
@@ -241,10 +248,14 @@ struct PayloadSystem::Impl {
   }
 
   std::string next_weapon_id(Carrier& c) {
+    constexpr std::size_t kMaxId = 32;  // keys::kMaxEntityId (DEC-050)
     for (;;) {
       char buf[16];
       std::snprintf(buf, sizeof(buf), "%02u", c.next_seq++);
-      std::string id = "wpn-" + c.id + "-" + buf;
+      const std::string suffix = std::string("-") + buf;
+      const std::size_t max_base = kMaxId > (4 + suffix.size()) ? (kMaxId - 4 - suffix.size()) : 1;
+      const std::string base = c.id.size() > max_base ? c.id.substr(0, max_base) : c.id;
+      std::string id = "wpn-" + base + suffix;
       if (!scenario_ids.count(id) && !spawned_ids.count(id)) return id;
     }
   }
@@ -272,14 +283,18 @@ struct PayloadSystem::Impl {
       if (it == bodies.end() || !it->second.alive || it->first == c.entity) return reject("unknown_target");
       const Vec3 r = ned_between(sh.pos, it->second.pos);
       const double range = norm(r);
-      if (range > p.max_range_m) return reject("out_of_range");
+      if (!std::isfinite(range) || range > p.max_range_m) return reject("out_of_range");
       if (range > p.lock_range_m || !in_launch_fov(r) || !visible(sh.pos, it->second.pos)) return reject("lock_failed");
       tgt = {true, it->second.pos, it->second.vel};
     } else if (c.msg.has_aim_point()) {
       if (s->wtype == WeaponType::kAam) return reject("no_target");
       const Geo aim = to_geo(c.msg.aim_point());
+      if (!std::isfinite(aim.lat_deg) || !std::isfinite(aim.lon_deg) || !std::isfinite(aim.alt_m) ||
+          aim.lat_deg < -90.0 || aim.lat_deg > 90.0 || aim.lon_deg < -180.0 || aim.lon_deg > 180.0)
+        return reject("invalid_aim_point");
       const Vec3 r = ned_between(sh.pos, aim);
-      if (norm(r) > p.max_range_m) return reject("out_of_range");
+      const double range = norm(r);
+      if (!std::isfinite(range) || range > p.max_range_m) return reject("out_of_range");
       if (!in_launch_fov(r)) return reject("out_of_fov");  // IMP-PAY-009 (DEC-066)
       tgt = {true, aim, {}};
       coordinate = true;

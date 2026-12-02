@@ -606,11 +606,26 @@ void tc016() {
   check(Dof3Model(p3b).params().tau_bank_s == 0.7, "tc016 dof3 params");
 }
 
+// TC-DYN-017: 속도 상·하한 교차 설정 거부 (min_speed_mps <= max_speed_mps 유지)
+void tc017() {
+  Dof2Model m2;
+  check(m2.set_param("max_speed_mps", 30.0), "tc017 dof2 set max 30");
+  check(!m2.set_param("min_speed_mps", 40.0), "tc017 dof2 reject min > max");
+  check(m2.set_param("min_speed_mps", 20.0), "tc017 dof2 set min 20");
+  check(!m2.set_param("max_speed_mps", 10.0), "tc017 dof2 reject max < min");
+
+  Dof3Model m3;
+  check(m3.set_param("max_speed_mps", 30.0), "tc017 dof3 set max 30");
+  check(!m3.set_param("min_speed_mps", 40.0), "tc017 dof3 reject min > max");
+  check(m3.set_param("min_speed_mps", 20.0), "tc017 dof3 set min 20");
+  check(!m3.set_param("max_speed_mps", 10.0), "tc017 dof3 reject max < min");
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
-    {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016},
+    {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
 };
 
 }  // namespace

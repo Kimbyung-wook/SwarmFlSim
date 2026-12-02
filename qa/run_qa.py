@@ -1137,6 +1137,7 @@ def main() -> int:
     res_path = OUT / "results.json"
     results = json.loads(res_path.read_text(encoding="utf-8")) if res_path.exists() else {}
     OUT.mkdir(parents=True, exist_ok=True)
+    any_fail = False
     for n, (title, fn) in TESTS.items():
         if only and n not in only:
             continue
@@ -1153,11 +1154,13 @@ def main() -> int:
         finally:
             Stack.down_all()
         status = "PASS" if not c.fails else "FAIL"
+        if c.fails:
+            any_fail = True
         print(f"   → {status} ({time.monotonic() - t0:.0f} s)" + "".join(f"\n     ✗ {x}" for x in c.fails))
         results[n] = {"title": title, "status": status, "fails": c.fails, "notes": c.obs, "data": c.data,
                       "wall_s": round(time.monotonic() - t0, 1)}
         res_path.write_text(json.dumps(results, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-    return 0
+    return 1 if any_fail else 0
 
 
 if __name__ == "__main__":

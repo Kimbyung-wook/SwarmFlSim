@@ -20,7 +20,7 @@ from typing import Awaitable, Callable
 
 from google.protobuf.message import DecodeError
 from lxml import etree
-from swarm.v1 import c2_pb2, common_pb2, link_pb2, options_pb2, sim_pb2
+from swarm.v1 import c2_pb2, common_pb2, link_pb2, mp_pb2, options_pb2, sim_pb2
 from swarm_api import keys
 from swarm_api.bus import Bus, Sample, protobuf_encoding
 
@@ -583,15 +583,26 @@ class Gateway:
         return key
 
     def _notify_rejected(self, msg, entities: list[str], reason: str) -> None:
-        """거부한 외부 작업 명령을 외부에 알린다 (D-35): 기체별 MA_TaskStatus(DROPPED).
+        """거부한 외부 작업 명령·임무 계획을 외부에 알린다 (D-35): 기체별 MA_TaskStatus(DROPPED).
         작업 ID가 없는 것(항로 계획만)은 거부 기록만 남는다"""
-        if not isinstance(msg, c2_pb2.TaskCommand) or not msg.task_id:
+        pairs: list[tuple[str, str]] = []
+        unknown_set = set(entities)
+        if isinstance(msg, c2_pb2.TaskCommand) and msg.task_id:
+            pairs = [(eid, msg.task_id) for eid in entities]
+        elif isinstance(msg, mp_pb2.MissionPlan):
+            for task in msg.tasks:
+                if not task.task_id:
+                    continue
+                for eid in task.assignees:
+                    if eid in unknown_set:
+                        pairs.append((eid, task.task_id))
+        if not pairs:
             return
         entry = self.table.by_full_name(c2_pb2.TaskStatus.DESCRIPTOR.full_name)
         at = self.ctx.now()
         ctx = replace(self.ctx, now=lambda: at)
-        for eid in entities:
-            st = c2_pb2.TaskStatus(task_id=msg.task_id, state=common_pb2.COMMAND_STATE_REJECTED,
+        for eid, task_id in pairs:
+            st = c2_pb2.TaskStatus(task_id=task_id, state=common_pb2.COMMAND_STATE_REJECTED,
                                    reason=f"rejected by gateway: {reason}"[:200])
             st.header.source = eid
             if self.clock.last_us is not None:
