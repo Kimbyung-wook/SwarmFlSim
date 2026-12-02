@@ -5,7 +5,7 @@ import pytest
 from jsonschema import Draft202012Validator
 
 from swarm_scenario import ScenarioError, check, schema, validate
-from swarm_scenario.validate import IMPLEMENTED_DYNAMICS
+from swarm_scenario.validate import BUILTIN_LINK_PROFILES, IMPLEMENTED_DYNAMICS, MAX_ENTITY_ID_LEN, MAX_RATE
 from swarm_scenario.cli import main
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -175,5 +175,93 @@ def test_epoch_utc_rejected(doc, value):
     doc["run"]["epoch_utc"] = value
     issues = validate(doc)
     assert any(i.path == "/run/epoch_utc" for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)
+
+
+# TC-SCN-017: 엔티티 ID 25자 제한 (DEC-050, Core kMaxScenarioEntityId 일치)
+def test_entity_id_length_25_limit(doc):
+    doc.pop("mission_plan", None)
+    id_25 = "uav-" + "a" * (MAX_ENTITY_ID_LEN - 4)
+    assert len(id_25) == 25
+    _uav(doc)["id"] = id_25
+    assert validate(doc) == []
+
+    # lockstep participants는 프로세스 ID로 32자까지 허용한다
+    doc["run"]["participants"] = ["agent-host-" + "1" * 21]
+    assert len(doc["run"]["participants"][0]) == 32
+    assert validate(doc) == []
+
+    # 26자 엔티티 ID는 거부한다
+    id_26 = "uav-" + "b" * 22
+    assert len(id_26) == 26
+    _uav(doc, 2)["id"] = id_26
+    issues = validate(doc)
+    assert any(i.path == "/entities/2/id" for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)
+
+
+# TC-SCN-018: 엔티티당 재머(type=='jammer') 1개 제한 (DEC-049)
+def test_jammer_max_one_per_entity(doc):
+    _uav(doc, 1)["payloads"].append({"id": "jam0", "type": "jammer", "profile": "jammer_default"})
+    _uav(doc, 2)["payloads"].append({"id": "jam0", "type": "jammer", "profile": "jammer_default"})
+    assert validate(doc) == []
+
+    # 같은 엔티티에 재머 2개 추가 시 거부한다
+    _uav(doc, 1)["payloads"].append({"id": "jam1", "type": "jammer", "profile": "jammer_default"})
+    issues = validate(doc)
+    assert any(i.path == "/entities/1/payloads" for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)
+
+
+# TC-SCN-019: entity.link_profile 참조 무결성 및 link_profiles[].name 중복 검사 (DEC-029)
+@pytest.mark.parametrize("profile", sorted(BUILTIN_LINK_PROFILES))
+def test_builtin_link_profiles_accepted(doc, profile):
+    _uav(doc)["link_profile"] = profile
+    assert validate(doc) == []
+
+
+def test_custom_link_profile_and_duplicates(doc):
+    # 시나리오 정의 프로파일 및 내장 이름 1회 재정의 허용, 생략 허용
+    doc["link_profiles"] = [
+        {"name": "uav_long", "base": "uav_default", "tx_power_dbm": 37.0},
+        {"name": "uav_default", "latency_ms": 15.0},
+    ]
+    _uav(doc, 1)["link_profile"] = "uav_long"
+    _uav(doc, 2).pop("link_profile", None)
+    assert validate(doc) == []
+
+    # 존재하지 않는 link_profile 참조는 거부한다
+    _uav(doc, 3)["link_profile"] = "no_such_profile"
+    issues = validate(doc)
+    assert any(i.path == "/entities/3/link_profile" for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)
+
+    # link_profiles[].name 중복은 거부한다
+    _uav(doc, 3)["link_profile"] = "uav_long"
+    doc["link_profiles"].append({"name": "uav_long", "latency_ms": 50.0})
+    issues = validate(doc)
+    assert any(i.path == "/link_profiles/2/name" for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)
+
+
+# TC-SCN-020: run.rate <= 1000.0 상한 검사 (DEC-038, core::kMaxRate 일치)
+@pytest.mark.parametrize("mode,rate", [("lockstep", 100.0), ("lockstep", MAX_RATE), ("freerun", MAX_RATE)])
+def test_run_rate_within_limit(doc, mode, rate):
+    doc["run"]["mode"] = mode
+    doc["run"]["rate"] = rate
+    assert validate(doc) == []
+
+
+@pytest.mark.parametrize("mode,rate", [("lockstep", 1000.1), ("freerun", 2000.0), ("lockstep", float("inf"))])
+def test_run_rate_exceeds_limit_rejected(doc, mode, rate):
+    doc["run"]["mode"] = mode
+    doc["run"]["rate"] = rate
+    issues = validate(doc)
+    assert any(i.path == "/run/rate" for i in issues), issues
     with pytest.raises(ScenarioError):
         check(doc)

@@ -1,4 +1,5 @@
 // IMP-LNK-011: 실행 파일 swarm_datalink (PRP-LNK-002, DEC-026)
+// IMP-LNK-029: --terrain-dem DEM 지형 적재 및 --terrain-flat 동시 지정 시 DEM 우선 경고 (DEC-053, DEC-061)
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -24,6 +25,8 @@ constexpr const char* kUsage = R"(usage: swarm_datalink [options]
   --no-frame-done          FrameDone을 보내지 않는다
   --seed <n>               난수 시드 (LoadScenario.run.seed, Start.seed가 0이 아니면 그 값을 쓴다)
   --terrain-flat <m>       평지 지형 고도 (기본 0). 가시선 판정에 쓴다
+  --terrain-dem <json>     DEM 지형 머리글(scripts/fetch_dem.py가 만든 data/dem/korea_glo90.json, DEC-053).
+                           --terrain-flat 대신 가시선 판정에 쓴다. 격자 밖은 0 m
   --no-los                 가시선 판정을 끈다
   --state-period <s>       link/state 발행 주기, 시뮬레이션 초 (기본 1, 0이면 끔)
   --heartbeat-hz <hz>      GCS Heartbeat 주기, 시뮬레이션 시각 기준 (기본 1, 0이면 끔)
@@ -59,7 +62,9 @@ swarm::v1::Scenario read_scenario(const std::string& path) {
 int main(int argc, char** argv) {
   using namespace swarm;
   std::string scenario_file;
+  std::string dem_file;
   double terrain_flat_m = 0.0;
+  bool flat_given = false;
   bool los = true, quiet = false;
   lnk::DatalinkConfig cfg;
   bus::BusConfig bus_cfg;
@@ -77,7 +82,11 @@ int main(int argc, char** argv) {
     else if (a == "--participant") cfg.participant_id = next();
     else if (a == "--no-frame-done") cfg.participant_id.clear();
     else if (a == "--seed") cfg.seed = std::stoull(next());
-    else if (a == "--terrain-flat") terrain_flat_m = std::stod(next());
+    else if (a == "--terrain-flat") {
+      terrain_flat_m = std::stod(next());
+      flat_given = true;
+    }
+    else if (a == "--terrain-dem") dem_file = next();
     else if (a == "--no-los") los = false;
     else if (a == "--state-period") cfg.state_period_s = std::stod(next());
     else if (a == "--heartbeat-hz") cfg.heartbeat_hz = std::stod(next());
@@ -93,20 +102,42 @@ int main(int argc, char** argv) {
   try {
     const std::string bus_kind = bus_cfg.backend.empty() ? bus::default_backend() : bus_cfg.backend;
     std::unique_ptr<Bus> bus = bus::open_bus(bus_cfg);
-    // DEM 로더가 생기면 GridTerrain으로 바꾼다 (DEC-016)
-    dyn::FlatTerrain terrain(terrain_flat_m);
-    lnk::Datalink link(*bus, los ? &terrain : nullptr, cfg);
+    // IMP-LNK-029: --terrain-dem이면 RawDemLoader + GridTerrain을 쓰고, --terrain-flat과 동시 지정 시 DEM 우선 + 경고 (DEC-053, DEC-061)
+    std::unique_ptr<dyn::Terrain> terrain;
+    std::string terrain_desc = "off";
+    if (los) {
+      if (!dem_file.empty()) {
+        if (flat_given)
+          std::fprintf(stderr,
+                       "[swarm_datalink] warning: both --terrain-flat and --terrain-dem given; using DEM, flat value "
+                       "%g m ignored (DEC-061)\n",
+                       terrain_flat_m);
+        std::unique_ptr<dyn::GridTerrain> dem = dyn::RawDemLoader{}.load(dem_file);
+        const auto& g = dem->spec();
+        char buf[200];
+        std::snprintf(buf, sizeof buf, "dem %zux%zu lat %.4f..%.4f lon %.4f..%.4f", g.rows, g.cols, g.lat0_deg,
+                      g.lat0_deg + static_cast<double>(g.rows - 1) * g.dlat_deg, g.lon0_deg,
+                      g.lon0_deg + static_cast<double>(g.cols - 1) * g.dlon_deg);
+        terrain_desc = buf;
+        terrain = std::move(dem);
+      } else {
+        terrain_desc = "flat " + std::to_string(terrain_flat_m) + " m";
+        terrain = std::make_unique<dyn::FlatTerrain>(terrain_flat_m);
+      }
+    }
+    lnk::Datalink link(*bus, terrain.get(), cfg);
     if (!scenario_file.empty()) link.load(read_scenario(scenario_file));
 
     g_link = &link;
     std::signal(SIGINT, on_signal);
     std::signal(SIGTERM, on_signal);
 #ifdef SIGBREAK
-    // Windows: 별도 프로세스 그룹으로 띄운 경우 Ctrl+Break로 멈춘다 (IMP-LNK-015)
+    // Windows: 별도 프로세스 그룹으로 띄운 경우 Ctrl+Break로 멈춘다 (IMP-LNK-011)
     std::signal(SIGBREAK, on_signal);
 #endif
-    std::fprintf(stderr, "[swarm_datalink] bus=%s, participant=%s, waiting for sim/clock/tick\n", bus_kind.c_str(),
-                 cfg.participant_id.empty() ? "(none)" : cfg.participant_id.c_str());
+    std::fprintf(stderr, "[swarm_datalink] bus=%s, participant=%s, terrain=%s, waiting for sim/clock/tick\n",
+                 bus_kind.c_str(), cfg.participant_id.empty() ? "(none)" : cfg.participant_id.c_str(),
+                 terrain_desc.c_str());
     link.wait_shutdown();
     g_link = nullptr;
     std::fprintf(stderr, "[swarm_datalink] stopped at sim_time %.3f s\n", link.sim_time_us() * 1e-6);

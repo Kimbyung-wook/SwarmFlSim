@@ -3,7 +3,7 @@
 // - swarm/*/tx/** (LinkEnvelope)를 받아 링크 모델을 적용하고 swarm/<dst>/rx/<iface>/<msg>로 전달한다.
 // - 위치·생존은 truth/state, 재밍 영역은 truth/event/jam_zone, 엔티티 목록·링크 프로파일은
 //   sim/ctrl/cmd의 LoadScenario.scenario(또는 load())에서 얻는다.
-// - 시간은 sim/clock/tick만 따른다. 받은 송신은 다음 tick에서 (송신 시각, src, 키, seq) 순으로 처리하고,
+// - 시간은 sim/clock/tick만 따른다. 받은 송신은 다음 tick에서 (송신 시각, priority, src, 키, seq) 순으로 처리하고,
 //   도착 시각이 지난 메시지를 그 tick에 전달한다. 난수는 방향 링크(src→dst)마다 따로 두어
 //   메시지 도착 순서가 프로세스마다 달라도 결과가 같다(lockstep 결정론).
 // - 구독 콜백은 버스 스레드에서 불린다. 내부 상태는 뮤텍스로 보호하고, 발행은 잠금 밖에서 한다.
@@ -104,6 +104,7 @@ class Datalink {
 
   struct Pending {
     std::uint64_t tx_time_us;
+    std::uint32_t priority;  // LinkEnvelope.priority (0이 가장 높음, IMP-LNK-031)
     std::string src;
     std::string key;
     std::uint32_t seq;

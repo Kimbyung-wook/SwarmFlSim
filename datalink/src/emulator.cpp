@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <tuple>
@@ -167,7 +169,8 @@ void Datalink::enqueue_locked(const std::string& src, const std::string& suffix,
   // 마지막 tick 시각을 쓴다 (QA O-23)
   const bool no_time = env.header().sim_time_us() == 0 && !env.publisher().empty();
   const std::uint64_t tx_us = no_time ? now_us_ : env.header().sim_time_us();
-  Pending p{tx_us, src, s.key, env.header().seq(), arrival_++, suffix, s.payload.size(), std::move(env)};
+  const std::uint32_t prio = env.priority();
+  Pending p{tx_us, prio, src, s.key, env.header().seq(), arrival_++, suffix, s.payload.size(), std::move(env)};
   if (pending_.size() >= cfg_.max_pending) {
     overflow_locked(std::move(p));
     return;
@@ -250,11 +253,21 @@ void Datalink::on_cmd(const Sample& s) {
       // LINK_CUT·GCS_LINK_CUT만 처리한다. 나머지 고장은 Core 담당
       const auto& f = cmd.fault();
       if (f.fault() != v1::FAULT_KIND_LINK_CUT && f.fault() != v1::FAULT_KIND_GCS_LINK_CUT) break;
+      // IMP-LNK-030: 비유한·음수 duration_s 차단 (DEC-038). 기존 고장도 유지한다
+      if (!std::isfinite(f.duration_s()) || f.duration_s() < 0.0) {
+        log("reject InjectFault with invalid duration_s for " + f.entity_id());
+        break;
+      }
       std::lock_guard lock(mu_);
       std::erase_if(faults_, [&](const Fault& x) { return x.entity == f.entity_id() && x.kind == f.fault(); });
       if (!f.clear()) {
-        const std::uint64_t until =
-            f.duration_s() > 0.0 ? now_us_ + static_cast<std::uint64_t>(f.duration_s() * 1e6) : 0;
+        std::uint64_t until = 0;
+        if (f.duration_s() > 0.0) {
+          const double dur_us = f.duration_s() * 1e6;
+          const std::uint64_t max_add = std::numeric_limits<std::uint64_t>::max() - now_us_;
+          until = dur_us >= static_cast<double>(max_add) ? std::numeric_limits<std::uint64_t>::max()
+                                                         : now_us_ + static_cast<std::uint64_t>(dur_us);
+        }
         faults_.push_back(Fault{f.entity_id(), f.fault(), until});
       }
       break;
@@ -358,10 +371,11 @@ void Datalink::run_tick() {
     std::erase_if(faults_, [&](const Fault& f) { return f.until_us != 0 && now_us_ >= f.until_us; });
 
     // 이전 틱 시각에 송신된 메시지만 처리한다. 도착이 tick보다 앞서든 뒤서든 같은 틱에서 처리해 결정론을 지킨다.
-    // 프레임 0의 송신(시각 0)도 예외 없이 틱 1에서 처리한다. 틱 0은 기다리지 않으므로 틱 0에 넣으면 도착 경쟁이 된다
+    // 프레임 0의 송신(시각 0)도 예외 없이 틱 1에서 처리한다. 틱 0은 기다리지 않으므로 틱 0에 넣으면 도착 경쟁이 된다.
+    // IMP-LNK-031: 같은 tx_time에서는 LinkEnvelope.priority(0이 가장 높음)가 낮은 메시지를 먼저 라우팅한다
     auto by_order = [](const Pending& a, const Pending& b) {
-      return std::tie(a.tx_time_us, a.src, a.key, a.seq, a.arrival) <
-             std::tie(b.tx_time_us, b.src, b.key, b.seq, b.arrival);
+      return std::tie(a.tx_time_us, a.priority, a.src, a.key, a.seq, a.arrival) <
+             std::tie(b.tx_time_us, b.priority, b.src, b.key, b.seq, b.arrival);
     };
     const std::uint64_t cutoff = now_us_;
     auto held = std::stable_partition(pending_.begin(), pending_.end(),
@@ -674,7 +688,7 @@ void Datalink::route_locked(const Pending& p, const std::string& dst, std::vecto
   if (reason == v1::DROP_REASON_NONE) {
     // DEC-102: 같은 (송신, 수신, 인터페이스) 링크는 송신 순서대로 전달한다. 지연 표본이 앞 메시지보다 짧아도 도착은
     // 직전 도착보다 앞서지 않는다. 같은 도착 시각이면 in_flight_ 순서(= 처리 순서)가 deliver_locked의 안정 정렬로
-    // 유지된다. 처리 순서는 (tx 시각, 송신, 키, seq)라 같은 키 안에서는 송신 순서와 같다. 처리량 상한 대기(depart)와
+    // 유지된다. 처리 순서는 (tx 시각, priority, 송신, 키, seq)라 같은 키·우선순위 안에서는 송신 순서와 같다. 처리량 상한 대기(depart)와
     // 틱 상한 이월(다음 틱 처리)도 이 한 곳을 지난다. 브로드캐스트는 수신자별로 이 함수를 부르므로 수신자별 링크다
     std::uint64_t& last = ch.last_arrive_us[static_cast<int>(p.env.iface())];
     const std::uint64_t arrive = std::max(depart + sample_delay_us(prof, ch.rng), last);
@@ -748,7 +762,8 @@ void Datalink::heartbeats_locked(std::vector<Out>& out) {
     env.set_msg_type(v1::GcsHeartbeat::descriptor()->full_name());
     env.set_payload(beat.SerializeAsString());
     const std::size_t size = env.ByteSizeLong();
-    Pending p{now_us_, hb.gcs, keys::tx(hb.gcs, keys::Iface::C2, msg), hb.sequence, 0, suffix, size, std::move(env)};
+    Pending p{now_us_, env.priority(), hb.gcs, keys::tx(hb.gcs, keys::Iface::C2, msg), hb.sequence, 0, suffix, size,
+              std::move(env)};
     route_locked(p, hb.uav, out);
   }
 }

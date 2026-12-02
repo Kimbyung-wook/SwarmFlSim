@@ -1,10 +1,13 @@
-// TC-LNK-001~036: 데이터링크 시험. InMemoryBus에 Datalink를 붙이고 tick·truth·tx를 직접 발행한다.
+// TC-LNK-001~039: 데이터링크 시험. InMemoryBus에 Datalink를 붙이고 tick·truth·tx를 직접 발행한다.
 // 인자로 TC ID를 받아 해당 시험만 실행한다
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <span>
@@ -168,7 +171,7 @@ struct Rig {
 
   void tx(const std::string& src, std::vector<std::string> dst, std::size_t payload = 32,
           keys::Iface iface = keys::Iface::P2P, const std::string& msg = "PeerStatus",
-          std::optional<std::uint64_t> sim_time_us = std::nullopt) {
+          std::optional<std::uint64_t> sim_time_us = std::nullopt, std::uint32_t priority = 0) {
     v1::LinkEnvelope env;
     auto* h = env.mutable_header();
     h->set_source(src);
@@ -184,6 +187,7 @@ struct Rig {
     env.set_iface(static_cast<v1::L1Interface>(static_cast<int>(iface) + 1));
     env.set_msg_type("swarm.v1." + msg);
     env.set_payload(std::string(payload, 'x'));
+    env.set_priority(priority);
     put(bus, key, env);
   }
 
@@ -2086,6 +2090,232 @@ void tc036() {
   check(a.reasons == b.reasons && a.states == b.states && !a.states.empty(), "deterministic");
 }
 
+// ---- TC-LNK-037: RawDemLoader + GridTerrain DEM LOS (DEC-053) ----
+void tc037() {
+  namespace fs = std::filesystem;
+  const fs::path dir = fs::temp_directory_path() / "swarm_lnk_tc037_dem";
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  const fs::path raw_path = dir / "ridge.raw";
+  const fs::path hdr_path = dir / "ridge.json";
+  struct Cleanup {
+    fs::path p;
+    ~Cleanup() {
+      std::error_code e;
+      fs::remove_all(p, e);
+    }
+  } cleanup{dir};
+
+  // 11x5 격자: lat [36.99..37.09] (dlat=0.01), lon [127.48..127.52] (dlon=0.01)
+  // 중앙 행(r=5, lat=37.04, 북쪽 약 4.44 km)에 2000 m 산능선을 둔다
+  constexpr std::size_t rows = 11, cols = 5;
+  {
+    std::ofstream rf(raw_path, std::ios::binary);
+    check(static_cast<bool>(rf), "open temp DEM raw file");
+    for (std::size_t r = 0; r < rows; ++r) {
+      const std::int16_t h = (r == 5) ? 2000 : 0;
+      const unsigned char lo = static_cast<unsigned char>(static_cast<std::uint16_t>(h) & 0xffu);
+      const unsigned char hi = static_cast<unsigned char>((static_cast<std::uint16_t>(h) >> 8) & 0xffu);
+      for (std::size_t c = 0; c < cols; ++c) {
+        rf.put(static_cast<char>(lo));
+        rf.put(static_cast<char>(hi));
+      }
+    }
+  }
+  {
+    std::ofstream hf(hdr_path, std::ios::binary);
+    check(static_cast<bool>(hf), "open temp DEM json header");
+    hf << R"({
+  "format": "swarm-dem-grid",
+  "version": 1,
+  "data_file": "ridge.raw",
+  "sample_type": "int16",
+  "byte_order": "little",
+  "row_order": "south_to_north",
+  "rows": 11,
+  "cols": 5,
+  "lat0_deg": 36.99,
+  "lon0_deg": 127.48,
+  "dlat_deg": 0.01,
+  "dlon_deg": 0.01,
+  "units": "m"
+})";
+  }
+
+  std::unique_ptr<dyn::GridTerrain> dem = dyn::RawDemLoader{}.load(hdr_path);
+  check(dem != nullptr, "RawDemLoader loads GridTerrain");
+  check_near(dem->elevation_m(37.04, 127.50), 2000.0, 1e-6, "DEM ridge height 2000 m");
+  check_near(dem->elevation_m(37.00, 127.50), 0.0, 1e-6, "DEM valley height 0 m");
+
+  // 평지에서는 같은 9 km·500 m 고도에서 가시선이 열린다
+  {
+    dyn::FlatTerrain flat(0.0);
+    Rig rf({{"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 0.0, 500.0},
+            {"uav-002", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 9000.0, 500.0}},
+           {}, &flat);
+    rf.tick();
+    check(rf.send_one("uav-001", "uav-002") == v1::DROP_REASON_NONE, "flat terrain 500 m: LOS open");
+    check(rf.dl->pair_state("uav-001", "uav-002").los, "flat pair_state LOS true");
+  }
+  // DEM 능선(2000 m)에서는 500 m 고도가 NO_LOS로 차단되고 2500 m로 오르면 통과한다
+  {
+    Rig rd({{"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 0.0, 500.0},
+            {"uav-002", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 9000.0, 500.0}},
+           {}, dem.get());
+    rd.tick();
+    check(rd.send_one("uav-001", "uav-002") == v1::DROP_REASON_NO_LOS, "DEM ridge blocks 500 m LOS");
+    check(!rd.dl->pair_state("uav-001", "uav-002").los, "DEM pair_state LOS false at 500 m");
+
+    rd.ent("uav-001").alt_m = 2500.0;
+    rd.ent("uav-002").alt_m = 2500.0;
+    rd.truth();
+    check(rd.send_one("uav-001", "uav-002") == v1::DROP_REASON_NONE, "DEM ridge cleared at 2500 m");
+    check(rd.dl->pair_state("uav-001", "uav-002").los, "DEM pair_state LOS true at 2500 m");
+  }
+}
+
+// ---- TC-LNK-038: InjectFault.duration_s 비유한·음수 차단 (DEC-038) ----
+void tc038() {
+  std::vector<std::string> logs;
+  DatalinkConfig cfg;
+  cfg.log = [&](const std::string& m) { logs.push_back(m); };
+  Rig r({{"gcs-01", v1::ENTITY_KIND_GCS, v1::SIDE_BLUE, 0.0, 50.0},
+         {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 1000.0}},
+        cfg);
+  r.tick();
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_NONE, "baseline delivered");
+
+  const double bad_vals[] = {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
+                             -std::numeric_limits<double>::infinity(), -0.001, -10.0};
+  for (const v1::FaultKind kind : {v1::FAULT_KIND_LINK_CUT, v1::FAULT_KIND_GCS_LINK_CUT}) {
+    for (const double d : bad_vals) {
+      const std::size_t before_logs = logs.size();
+      r.fault("uav-001", kind, d, false);
+      check(logs.size() > before_logs, "invalid duration_s logged");
+      check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_NONE, "invalid duration_s does not cut link");
+    }
+  }
+
+  // 기존 유효 고장이 있을 때 비유한·음수 InjectFault가 들어와도 기존 고장을 지우지 않는다
+  r.fault("uav-001", v1::FAULT_KIND_LINK_CUT, 0.0, false);
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_FAULT_INJECTED, "valid permanent LINK_CUT active");
+  r.fault("uav-001", v1::FAULT_KIND_LINK_CUT, std::numeric_limits<double>::quiet_NaN(), false);
+  r.fault("uav-001", v1::FAULT_KIND_LINK_CUT, -1.0, false);
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_FAULT_INJECTED, "invalid fault preserves existing fault");
+
+  // 정상 해제 및 유한 양수 duration_s 만료는 그대로 동작한다
+  r.fault("uav-001", v1::FAULT_KIND_LINK_CUT, 0.0, true);
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_NONE, "valid clear recovers link");
+  r.fault("uav-001", v1::FAULT_KIND_GCS_LINK_CUT, 0.04, false);
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_FAULT_INJECTED, "valid positive duration cuts link");
+  r.tick();
+  r.tick();
+  check(r.send_one("gcs-01", "uav-001") == v1::DROP_REASON_NONE, "valid positive duration expires");
+}
+
+// ---- TC-LNK-039: LinkEnvelope.priority 정렬 및 lockstep 결정성 (IMP-LNK-031) ----
+void tc039() {
+  // (1) 틱 처리량 상한(max_routes_per_tick=1)에서 같은 tx_time의 고우선순위(0) C2가
+  //     먼저 도착하고 사전순도 앞선 저우선순위(10) P2P보다 먼저 라우팅된다
+  {
+    DatalinkConfig cfg;
+    cfg.max_routes_per_tick = 1;
+    Rig r({{"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 0.0},
+           {"uav-002", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 500.0},
+           {"uav-003", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 1000.0}},
+          cfg);
+    r.tick();  // T=0
+    const std::uint64_t t0 = 0;
+    // uav-001 < uav-002이지만 priority 10 > 0이므로 uav-002의 C2가 먼저 라우팅되어야 한다
+    r.tx("uav-001", {"uav-003"}, 32, keys::Iface::P2P, "PeerStatus", t0, 10);
+    r.tx("uav-002", {"uav-003"}, 32, keys::Iface::C2, "TaskCommand", t0, 0);
+    r.tick();  // T=20 ms: 1건만 라우팅
+    check(r.rx.size() == 1, "max_routes_per_tick=1 routes exactly 1 message");
+    if (r.rx.size() == 1) {
+      check(r.rx[0].second.priority() == 0 && r.rx[0].first.ends_with("/c2/TaskCommand"),
+            "priority 0 C2 routed before priority 10 P2P");
+    }
+    r.tick();  // T=40 ms: 이월된 저우선순위 메시지 라우팅
+    check(r.rx.size() == 2, "deferred priority 10 routed on next tick");
+    if (r.rx.size() == 2) {
+      check(r.rx[1].second.priority() == 10 && r.rx[1].first.ends_with("/p2p/PeerStatus"),
+            "second tick delivers priority 10 P2P");
+    }
+  }
+
+  // (2) 토큰 버킷 혼잡 시 같은 tx_time의 고우선순위(0) 메시지가 먼저 수용되고 저우선순위(5)가 밀린다
+  {
+    DatalinkConfig cfg;
+    LinkProfile tight = clean_profile();
+    tight.bandwidth_bps = 8000.0;  // 1000 B/s
+    tight.bucket_bytes = 64.0;
+    tight.queue_len = 1;  // 대기 1건만 허용
+    cfg.profiles["tight"] = tight;
+    Rig r({{"gcs-01", v1::ENTITY_KIND_GCS, v1::SIDE_BLUE, 0.0, 50.0, "tight"},
+           {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 1000.0, 1000.0, "tight"}},
+          cfg);
+    r.tick();  // T=0
+    // 저우선순위 3건을 먼저 보내고 고우선순위 C2 1건을 마지막에 보낸다(모두 tx_time=0)
+    for (int i = 0; i < 3; ++i) r.tx("gcs-01", {"uav-001"}, 200, keys::Iface::P2P, "PeerStatus", 0, 5);
+    r.tx("gcs-01", {"uav-001"}, 200, keys::Iface::C2, "TaskCommand", 0, 0);
+    for (int k = 0; k < 20; ++k) r.tick();
+    bool c2_delivered = false;
+    int low_dropped = 0;
+    for (const auto& o : r.outcomes) {
+      if (o.msg_type() == "swarm.v1.TaskCommand" && o.reason() == v1::DROP_REASON_NONE) c2_delivered = true;
+      if (o.msg_type() == "swarm.v1.PeerStatus" && o.reason() == v1::DROP_REASON_QUEUE_OVERFLOW) ++low_dropped;
+    }
+    check(c2_delivered, "congested bucket admits priority 0 C2 first");
+    check(low_dropped >= 2, "excess low-priority messages suffer QUEUE_OVERFLOW");
+  }
+
+  // (3) 같은 (src, dst) 전달 순서 및 도착 순서 반전에도 lockstep 결정성 유지
+  auto run_prio = [](bool reverse_arrival) {
+    DatalinkConfig cfg;
+    LinkProfile p = clean_profile();
+    p.ge = {0.05, 0.3, 0.0, 0.5};
+    cfg.profiles["clean"] = p;
+    Rig r({{"gcs-01", v1::ENTITY_KIND_GCS, v1::SIDE_BLUE, 0.0, 50.0},
+           {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 1000.0}},
+          cfg, nullptr, 42);
+    r.tick();  // T=0
+    struct Msg {
+      keys::Iface iface;
+      const char* name;
+      std::uint32_t prio;
+    };
+    std::vector<Msg> msgs = {{keys::Iface::P2P, "LowMsg", 5},
+                             {keys::Iface::C2, "HighMsg", 0},
+                             {keys::Iface::P2P, "MidMsg", 2}};
+    if (reverse_arrival) std::reverse(msgs.begin(), msgs.end());
+    for (const auto& m : msgs) r.tx("gcs-01", {"uav-001"}, 32, m.iface, m.name, 0, m.prio);
+    r.tick();  // T=20 ms
+    std::vector<std::string> trace;
+    for (const auto& [k, env] : r.rx)
+      trace.push_back(k + ":" + std::to_string(env.priority()) + ":" + std::to_string(env.rx_time_us()));
+    for (const auto& o : r.outcomes)
+      trace.push_back("O:" + o.msg_type() + ":" + std::to_string(o.reason()) + ":" + std::to_string(o.rx_time_us()));
+    return trace;
+  };
+  const auto a = run_prio(false), b = run_prio(true);
+  check(a == b && !a.empty(), "priority ordering is deterministic regardless of arrival order");
+  // 지연 0 손실 없음 확인용으로 직접 순서 검증
+  {
+    Rig r({{"gcs-01", v1::ENTITY_KIND_GCS, v1::SIDE_BLUE, 0.0, 50.0},
+           {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 1000.0}});
+    r.tick();
+    r.tx("gcs-01", {"uav-001"}, 32, keys::Iface::P2P, "LowMsg", 0, 5);
+    r.tx("gcs-01", {"uav-001"}, 32, keys::Iface::C2, "HighMsg", 0, 0);
+    r.tx("gcs-01", {"uav-001"}, 32, keys::Iface::P2P, "MidMsg", 0, 2);
+    r.tick();
+    check(r.rx.size() == 3, "all 3 priority messages delivered");
+    if (r.rx.size() == 3) {
+      check(r.rx[0].second.priority() == 0 && r.rx[1].second.priority() == 2 && r.rx[2].second.priority() == 5,
+            "delivered in priority order 0 -> 2 -> 5");
+    }
+  }
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -2101,7 +2331,7 @@ const Case kCases[] = {
     {"TC-LNK-023", tc023}, {"TC-LNK-024", tc024}, {"TC-LNK-025", tc025}, {"TC-LNK-026", tc026},
     {"TC-LNK-027", tc027}, {"TC-LNK-028", tc028}, {"TC-LNK-029", tc029},
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
-    {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036},
+    {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
 };
 
 }  // namespace
