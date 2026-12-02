@@ -283,3 +283,70 @@ def test_correction_line_reclassifies_without_new_row(tmp_path):
     es = H2.load(p)
     assert len(es) == 2 and es[0]["findings"] == ["O-53"] and es[0]["findings_tool"] == ["D-36"]
     assert es[0]["notes"] == ["원인은 O-53"] and "notes" not in es[1]
+
+
+def test_gone_cause_distinguishes_product_and_criteria_commits():
+    """O-53 해소 원인이 DEC-109 기준 커밋(4f046d6)과 겹쳐 '기준 변경'으로 오분류되지 않고 '제품 변경'으로 분류된다"""
+    ch_o53 = ["`fdcc245` 도구", "`4f046d6` 기준·도구(DEC-095, DEC-109)", "`f5d7ef0` 기준"]
+    pch_o53 = [
+        {"commit": "cc774d6", "imps": ["IMP-GW-035"], "decs": ["DEC-109"], "findings": ["O-53"]},
+        {"commit": "5152a42", "imps": ["IMP-CORE-032"], "decs": ["DEC-109"], "findings": []},
+        {"commit": "17d2016", "imps": ["IMP-API-026"], "decs": ["DEC-108", "DEC-109"], "findings": []},
+    ]
+    res_new = "DEC-109, IMP-API-026(17d2016)·IMP-CORE-032(5152a42)·IMP-GW-035(cc774d6): 해소"
+    assert H.gone_cause(ch_o53, res_new, pch_o53, finding_id="O-53") == (
+        "제품 변경(IMP-GW-035 `cc774d6`, IMP-CORE-032 `5152a42`, IMP-API-026 `17d2016`)"
+    )
+    # 제품 커밋 목록이 없어도 조치 문구에 IMP-*가 있으면 제품 변경
+    assert H.gone_cause(ch_o53, res_new) == "제품 변경(IMP-API-026, IMP-CORE-032, IMP-GW-035)"
+    # 조치 문구에 IMP-*가 없더라도 사이 제품 커밋이 발견 ID(O-53)를 다루면 제품 변경
+    res_old = "DEC-109(계약 0.24.0): Core 조회 응답, Gateway 조회"
+    assert H.gone_cause(ch_o53, res_old, pch_o53, finding_id="O-53") == "제품 변경(`cc774d6`)"
+    # 반대로 O-47은 같은 DEC-097을 다루는 제품 커밋(D-40용 IMP-GW-032)이 있어도 O-47이 아니므로 기준 변경 유지
+    ch_o47 = ["`fd1b8e1` 도구", "`da9287c` 기준(DEC-097)"]
+    pch_o47 = [{"commit": "e92ac52", "imps": ["IMP-GW-032"], "decs": ["DEC-097"], "findings": []}]
+    assert H.gone_cause(ch_o47, "DEC-097: 첫 보고 CANCELLED 허용", pch_o47, finding_id="O-47") == "기준 변경(DEC-097 `da9287c`)"
+
+
+def test_real_history_finding_causes():
+    """실제 history.jsonl과 git 기록에서 D-38·O-47은 기준 변경, O-53과 결함·관찰 수정분은 제품 변경으로 구분된다"""
+    resolutions = {f["id"]: f.get("resolution", "") for f in F.FINDINGS}
+    rows = {r[0]: r for r in H.finding_rows(H.load(), [f["id"] for f in F.FINDINGS], resolutions=resolutions)}
+    assert rows["D-38"][6] == "기준 변경(DEC-094 `9538a3e`)"
+    assert rows["O-47"][6] == "기준 변경(DEC-097 `da9287c`)"
+    assert rows["O-53"][6].startswith("제품 변경(")
+    for imp in ("IMP-GW-035", "IMP-CORE-032", "IMP-API-026"):
+        assert imp in rows["O-53"][6]
+    for fid in ("D-35", "D-36", "D-37", "D-39", "O-48", "O-49"):
+        assert rows[fid][6].startswith("제품 변경")
+
+
+def test_findings_o50_o45_not_shown_on_clean_run_and_o53_o54_updated():
+    """O-50·O-45는 빈 match가 아니어서 정상 실행 요약표에 출력되지 않고, O-53 해소 문구와 O-54(OPN-095)가 반영된다"""
+    by_id = {f["id"]: f for f in F.FINDINGS}
+    assert all(f["match"] for f in F.FINDINGS), "match가 빈 발견은 보고서 요약표에 매번 출력된다"
+
+    clean = {k: {"fail": [], "info": []} for k in H.ITEMS}
+    fnd, loose = F.attach(clean)
+    assert not loose and all(not f["hits"] for f in fnd)
+    # report.py §1 요약표 조건(f['hits'] or not f['match'])으로 어느 항목에도 출력되지 않는다
+    summary_shown = [f["id"] for f in fnd if f["hits"] or not f["match"]]
+    assert summary_shown == []
+
+    # O-50·O-45 회귀 매칭 및 해소 문구 확인
+    fnd_o50, _ = F.attach({"C4": {"fail": ["Agent 구독 swarm/*/rx/**: 허용 키 밖"], "info": []}})
+    assert [f["id"] for f in fnd_o50 if f["hits"]] == ["O-50"]
+    fnd_o45, _ = F.attach({"C6": {"fail": ["swarm_gateway pub MA_StrikeActivity@swarm.ms: 선언했지만 교환되지 않음"], "info": []}})
+    assert [f["id"] for f in fnd_o45 if f["hits"]] == ["O-45"]
+    assert "IMP-AGT-050" in by_id["O-45"].get("resolution", "")
+
+    # O-53 해소 문구 현행화
+    o53_res = by_id["O-53"].get("resolution", "")
+    assert "IMP-CORE-032" in o53_res and "IMP-GW-035" in o53_res and "구현·병합 뒤 다시 시험한다" not in o53_res
+
+    # 39차 신규 O-54(OPN-095) 등록 및 late_gw joined_mid 매칭
+    assert "O-54" in by_id and by_id["O-54"]["item"] == "C5" and "OPN-095" in by_id["O-54"]["wp"]
+    fnd_o54, loose_o54 = F.attach({
+        "C5": {"fail": [], "info": [], "joined_mid": ["MA_TaskStatus(외부) uav-001/task-001: 합류 시점 EXECUTING"]},
+    })
+    assert [f["id"] for f in fnd_o54 if f["hits"]] == ["O-54"] and loose_o54 == []
