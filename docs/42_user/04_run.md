@@ -54,7 +54,7 @@ cd ui/monitor && npm run dev
 |---|---|
 | `swarm_core` | `--scenario`, `--autostart`, `--mode`, `--rate`, `--hz`, `--seed`, `--frames`, `--integrator rk4\|rk45`, `--terrain-flat <m>`, `--terrain-dem <json>` |
 | `swarm_datalink` | `--scenario`, `--participant`, `--no-frame-done`, `--seed`, `--terrain-flat <m>`, `--no-los`, `--state-period <s>`, `--heartbeat-hz <hz>` |
-| `swarm-agent` | `--scenario`, `--participant`, `--entities`, `--frames`, `--activity-max-hz`, `--vi-report-hz` |
+| `swarm-agent` | `--scenario`, `--participant`, `--entities`, `--frames`, `--activity-max-hz`, `--vi-report-hz`, `--profile`, 시험 하네스 전용 `--harness-stomp`·`--harness-vehicle`·`--harness-system-uuid`·`--harness-schema-version`·`--harness-no-inject`(기본 꺼짐, DEC-113) |
 | `swarm-bridge` | `--host`, `--port`, `--queue-limit` |
 | 공통 버스 옵션 | `--bus`, `--zenoh-config`, `--zenoh-mode`, `--connect`, `--listen`, `--no-multicast` |
 
