@@ -29,6 +29,9 @@ data/dem/
 # Claude Code 세션 worktree
 .claude/
 
-# Claude Code 프로젝트 지침(로컬 전용)
+# 에이전트 프로젝트 지침(로컬 전용)
 CLAUDE.md
+GEMINI.md
+AGENTS.md
+.agents/
 data/s2composite/
