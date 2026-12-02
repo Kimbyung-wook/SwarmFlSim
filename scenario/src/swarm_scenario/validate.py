@@ -1,6 +1,7 @@
 """IMP-SCN-002: 시나리오 검증기. JSON Schema 검증 후 의미 검증을 한다 (REQ-CFG-002, PRP-CFG-001)."""
 
 import json
+import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import cache
@@ -11,6 +12,13 @@ from jsonschema import Draft202012Validator
 
 # DEC-016: 한반도 전역 (제주 남단 ~ 함경북도 북단, 서해 ~ 독도)
 KOREA_BOUNDS = {"south_deg": 33.0, "north_deg": 43.1, "west_deg": 124.0, "east_deg": 131.9}
+
+# IMP-SCN-013: Core 적재 검증(core/include/swarm/core/scenario.hpp, core/src/scenario.cpp)과 일치
+MAX_ENTITY_ID_LEN = 25      # DEC-050: 무장 ID wpn-<id>-NN이 32자 안에 들게 한다
+MAX_JAMMERS_PER_ENTITY = 1  # DEC-049: JamZoneEvent.owner는 엔티티 ID다
+MAX_RATE = 1000.0           # DEC-038: core::kMaxRate
+# datalink/src/profile.cpp 내장 링크 프로파일 목록 (DEC-029)
+BUILTIN_LINK_PROFILES = frozenset({"default", "uav_default", "gcs_default", "fpv_default", "ideal"})
 
 
 # IMP-SCN-011: Core가 받는 동역학 종류. 스키마·proto는 dof5·dof6를 담지만 구현은 로드맵 P3다.
@@ -84,6 +92,11 @@ def _semantic(doc: dict[str, Any]) -> list[Issue]:
     if not _inside(extent, doc["map"]["origin"]):
         issues.append(Issue("/map/origin", "맵 범위 밖이다"))
 
+    if "rate" in doc["run"]:
+        rate = doc["run"]["rate"]
+        if not math.isfinite(rate) or rate > MAX_RATE:
+            issues.append(Issue("/run/rate", f"배속은 유한하고 {MAX_RATE:g} 이하여야 한다 (DEC-038)"))
+
     if "epoch_utc" in doc["run"]:
         try:
             if parse_epoch_utc(doc["run"]["epoch_utc"]) == 0:
@@ -91,25 +104,44 @@ def _semantic(doc: dict[str, Any]) -> list[Issue]:
         except ValueError as e:
             issues.append(Issue("/run/epoch_utc", f"올바른 ISO 8601 시각이 아니다: {e}"))
 
+    custom_profiles: set[str] = set()
+    for i, lp in enumerate(doc.get("link_profiles", [])):
+        name = lp["name"]
+        if name in custom_profiles:
+            issues.append(Issue(f"/link_profiles/{i}/name", f"중복 link_profile 이름 {name!r} (DEC-029)"))
+        custom_profiles.add(name)
+    valid_profiles = BUILTIN_LINK_PROFILES | custom_profiles
+
     kinds: dict[str, str] = {}
     for i, ent in enumerate(doc["entities"]):
         base = f"/entities/{i}"
+        if len(ent["id"]) > MAX_ENTITY_ID_LEN:
+            issues.append(Issue(f"{base}/id", f"엔티티 ID는 {MAX_ENTITY_ID_LEN}자 이하여야 한다 (DEC-050)"))
         if ent["id"] in kinds:
             issues.append(Issue(f"{base}/id", f"중복 ID {ent['id']!r}"))
         kinds.setdefault(ent["id"], ent["kind"])
         if ent["dynamics"] not in IMPLEMENTED_DYNAMICS:
             issues.append(Issue(f"{base}/dynamics", f"{ent['dynamics']!r}는 미구현(로드맵 P3)이다. "
                                                     f"사용 가능: {', '.join(sorted(IMPLEMENTED_DYNAMICS))}"))
+        lp_name = ent.get("link_profile")
+        if lp_name and lp_name not in valid_profiles:
+            issues.append(Issue(f"{base}/link_profile", f"없는 링크 프로파일 {lp_name!r} (DEC-029)"))
         if not _inside(extent, ent["initial"]["position"]):
             issues.append(Issue(f"{base}/initial/position", "맵 범위 밖이다"))
         for j, p in enumerate(ent.get("script_path", [])):
             if not _inside(extent, p):
                 issues.append(Issue(f"{base}/script_path/{j}", "맵 범위 밖이다"))
         seen: set[str] = set()
+        jammers = 0
         for j, pl in enumerate(ent.get("payloads", [])):
             if pl["id"] in seen:
                 issues.append(Issue(f"{base}/payloads/{j}/id", f"기체 안에서 중복 {pl['id']!r}"))
             seen.add(pl["id"])
+            if pl["type"] == "jammer":
+                jammers += 1
+        if jammers > MAX_JAMMERS_PER_ENTITY:
+            issues.append(Issue(f"{base}/payloads",
+                                f"재머(type='jammer')는 엔티티당 {MAX_JAMMERS_PER_ENTITY}개까지다 (DEC-049)"))
 
     for i, ent in enumerate(doc["entities"]):
         gcs = ent.get("controlling_gcs")

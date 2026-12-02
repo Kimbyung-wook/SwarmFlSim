@@ -26,6 +26,13 @@
   },
   "$defs": {
     "EntityId": {
+      "description": "엔티티 ID (최대 25자, DEC-050: 무장 ID wpn-<id>-NN이 32자 안에 들게 한다)",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$",
+      "maxLength": 25
+    },
+    "ParticipantId": {
+      "description": "lockstep 장벽 참여자(프로세스) ID (최대 32자)",
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$",
       "maxLength": 32
@@ -125,7 +132,7 @@
         "mode": { "$ref": "#/$defs/RunMode" },
         "frame_hz": { "type": "integer", "minimum": 50, "maximum": 100 },
         "seed": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
-        "rate": { "type": "number", "exclusiveMinimum": 0, "description": "목표 배속. 생략하면 1" },
+        "rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "목표 배속 (최대 1000, DEC-038). 생략하면 1" },
         "duration_s": { "type": "number", "exclusiveMinimum": 0 },
         "epoch_utc": {
           "description": "모의 시각 0의 UTC (DEC-098). ISO 8601, 시간대(Z 또는 +hh:mm) 필수. 생략하면 Core가 적재 때 채운다",
@@ -137,7 +144,7 @@
           "description": "lockstep 장벽 참여자(프로세스) ID. sim/clock/done/<participant> (DEC-025)",
           "type": "array",
           "uniqueItems": true,
-          "items": { "$ref": "#/$defs/EntityId" }
+          "items": { "$ref": "#/$defs/ParticipantId" }
         }
       },
       "if": { "properties": { "mode": { "const": "realtime" } } },
