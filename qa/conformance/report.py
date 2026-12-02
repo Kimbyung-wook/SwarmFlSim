@@ -58,7 +58,11 @@ def build(R: dict) -> str:  # noqa: C901, PLR0912, PLR0915
     L.append("")
     L.append(f"이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 "
              f"[44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `{meta['out']}`에 있다.")
-    L.append("자체 점검이다(기준 §4). 공식 A-GRA 적합성 도구와 Distribution D 문서는 쓰지 않았다.")
+    if R.get("agra"):
+        L.append("자체 점검이다(기준 §4). C1~C7 판정에는 A-GRA 시험 하네스와 Distribution D 문서를 쓰지 않았다. 하네스 단계"
+                 "(DEC-114, [48_agra_test_harness.md](48_agra_test_harness.md))는 §1 끝에 별도 줄로 적는다.")
+    else:
+        L.append("자체 점검이다(기준 §4). 공식 A-GRA 적합성 도구와 Distribution D 문서는 쓰지 않았다.")
     L.append("")
     # 1. 요약
     L.append("## 1. 요약")
@@ -73,6 +77,15 @@ def build(R: dict) -> str:  # noqa: C901, PLR0912, PLR0915
     n = Counter(res[k]["verdict"] for k, _ in ITEMS)
     L.append(f"통과 {n.get('통과', 0)}, 실패 {n.get('실패', 0)}, 정보 {n.get('정보', 0)}. 실패 항목은 고치지 않고 아래 발견으로 "
              "담당 WP에 보낸다.")
+    if R.get("agra"):
+        import agra_harness
+        g = R["agra"]
+        L.append("")
+        L.append(f"**하네스 단계 (C1~C7과 별개, DEC-114):** {agra_harness.line(g)}.")
+        for r in g.get("runs", []):
+            miss = ", ".join(f"{k} {v}" for k, v in list(r["counts"].get("missing", {}).items())[:6])
+            if miss:
+                L.append(f"시드 {r['seed']} 실패에서 기다린 메시지(상위): {miss}.")
     L.append("")
     # 2. 발견
     L.append("## 2. 발견")
@@ -405,6 +418,7 @@ def build(R: dict) -> str:  # noqa: C901, PLR0912, PLR0915
         ["`qa/conformance/agent_probe.py`", "Agent 진입점 래퍼(구독·발행 키, L1 포트 메시지)"],
         ["`qa/conformance/mcap_lite.py`", "압축 없는 MCAP 최소 읽기(채널·건수)"],
         ["`qa/conformance/findings.py`", "발견 목록과 판정 문구 대응"],
+        ["`qa/conformance/agra_harness.py`", "A-GRA 하네스 단계(DEC-114, 선택 실행, 로컬 설치 없으면 건너뜀)"],
         ["`qa/conformance/tests/test_judges.py`", "판정 로직 단위 시험(위반 입력은 실패해야 한다)"],
     ])
     L.append("")

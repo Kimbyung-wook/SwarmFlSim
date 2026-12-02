@@ -28,7 +28,7 @@ import history as H  # noqa: E402
 import judges as J  # noqa: E402
 import report  # noqa: E402
 import static  # noqa: E402
-from confcommon import CONFORMANCE_DOC, REPORT_DOC, ROOT, versions, write_json  # noqa: E402
+from confcommon import CONFORMANCE_DOC, REPORT_DOC, ROOT, read_json, versions, write_json  # noqa: E402
 
 DET_TEXT = ("docs/21_qa_report.md §28(20차, TC-QA-106~113): 같은 시드 lockstep 반복에서 truth 궤적·LinkOutcome·GCS 수신이 "
             "같았다(손실 없음·있음, 고장 주입, 임무장비, 50기, Gateway 포함 외부 입력 없는 구성). §31(23차 회귀)에서 다시 같았다")
@@ -96,6 +96,11 @@ def main() -> int:  # noqa: PLR0915
     ap.add_argument("--no-doc", action="store_true", help="docs/45를 쓰지 않고 <out>/report.md만 쓴다")
     ap.add_argument("--envelope", choices=("on", "off"), default="on", help="39차: 봉투(DEC-111). off면 lacal_server_raw.yaml")
     ap.add_argument("--late-gw", action="store_true", help="39차: Gateway를 Core가 돈 뒤에 띄운다(시나리오 조회 경로)")
+    ap.add_argument("--agra", action="store_true",
+                    help="40차: A-GRA 하네스 단계(DEC-114)를 선택 실행한다. 로컬 설치가 없으면 건너뜀으로 적는다")
+    ap.add_argument("--agra-seeds", default="42,1")
+    ap.add_argument("--agra-bundles", default="MA-C2,MA-VI,MA-MS")
+    ap.add_argument("--agra-summary", default="", help="하네스 단계를 다시 돌리지 않고 이전 agra_summary.json을 싣는다")
     a = ap.parse_args()
     t0 = time.time()
     out = Path(a.out)
@@ -180,6 +185,13 @@ def main() -> int:  # noqa: PLR0915
                 "gw_scenario": [gw_scenario(rr.d) for _, x in all_res for rr in [x["run"]]],
                 "events": m.get("events", [])},
     }
+    # 40차: 하네스 단계는 C1~C7과 별개 줄이다(DEC-114). 판정·이력 항목에 섞지 않는다
+    if a.agra_summary:
+        R["agra"] = read_json(Path(a.agra_summary))
+    elif a.agra:
+        import agra_harness
+        R["agra"] = agra_harness.run_stage(out / "agra", [int(x) for x in a.agra_seeds.split(",") if x.strip()],
+                                          [x for x in a.agra_bundles.split(",") if x.strip()])
     R["meta"]["elapsed_s"] = round(time.time() - t0)
     write_json(out / "result.json", {k: v for k, v in R.items()})
     write_json(out / "c1_table.json", res["C1"]["rows"])
@@ -193,6 +205,9 @@ def main() -> int:  # noqa: PLR0915
         if not a.reuse:     # 39차: 외부 교환 방식·Gateway 기동 순서를 남긴다
             ent["notes"] = [f"봉투 {a.envelope}" + (", Gateway 늦게 붙음(late_gw)" if a.late_gw else "")
                             + ". " + "; ".join(R["run"]["gw_scenario"])]
+        if R.get("agra"):
+            import agra_harness
+            ent.setdefault("notes", []).append(agra_harness.line(R["agra"]) + " (C1~C7과 별개)")
         H.append(ent)
         H.write_doc()
         print(f"[conf] 이력 → {H.HISTORY.relative_to(ROOT)}, {H.HISTORY_DOC.relative_to(ROOT)}", flush=True)
