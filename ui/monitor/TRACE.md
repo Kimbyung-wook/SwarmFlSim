@@ -36,6 +36,7 @@
 | IMP-MON-027 | `truth/state` 프레임 번호 공백으로 누락 프레임 수를 세어 머리줄에 표시(재생 한계), `SimStatus.waiting_participants`를 머리줄에 경고 표시 | `src/model/store.ts`, `src/components/Header.tsx` | REQ-UI-005, DEC-041, DEC-042 | TC-MON-015 (Superseded by IMP-UI-059: 1 Hz 구독으로 누락을 과다 계수해 WP5 구현으로 대체) |
 | IMP-MON-028 | QA-018 조사: 집계 정의는 변경 없음. 같은 outcome 열에서 독립 집계와 일치함을 시험으로 고정 | `src/model/aggregator.test.ts` | REQ-UI-005, DEC-044 | TC-MON-016 |
 | IMP-MON-029 | 브리지 주소 쿼리를 `bridge=`로 받고 `url=`은 별칭으로 유지, 둘 다 있으면 `bridge=` 우선 | `src/App.tsx` | DEC-091, DEC-027 | TC-MON-017 |
+| IMP-MON-030 | `EchoPanel`의 `LinkEnvelope` 표시에 `publisher` 추가 및 `MonitorStore.txIndex`에 `publisher` 포함(다중 발행자 seq 축출 충돌 해소), 브리지 프로토콜 불일치 시 재접속 중단 | `src/components/EchoPanel.tsx`, `src/model/store.ts`, `src/bridge/source.ts` | DEC-077, DEC-027 | TC-MON-018 |
 
 ## 시험 (TC)
 
@@ -58,8 +59,9 @@
 | TC-MON-015 | 프레임 번호 공백 누락 계수·재생 재시작·초기화, waiting_participants 보관 (2건) | `src/model/store.test.ts` | IMP-MON-027 | Superseded by IMP-UI-059 시험 |
 | TC-MON-016 | 송신자별 누적 손실률·평균 지연이 독립 단순 계수와 일치, 창 이동(advance)이 누적값을 바꾸지 않음 (1건) | `src/model/aggregator.test.ts` | IMP-MON-028 | 통과 |
 | TC-MON-017 | readConfig: `bridge=`·`url=` 별칭·우선순위·빈 값 기본 주소 (4건) | `src/config.test.ts` | IMP-MON-029 | 통과 |
+| TC-MON-018 | 다중 `publisher` 같은 `seq` 축출 시 `txIndex` 충돌 없음, 프로토콜 버전 불일치 시 재접속 중단 (1+1건) | `src/model/store.test.ts`, `src/bridge/source.test.ts` | IMP-MON-030 | 통과 |
 
-`npm test`: 11개 파일 64건 통과. `npm run build`: 통과(tsc -b, vite build).
+`vitest run`: 11개 파일 65건 통과. `tsc --noEmit`: 통과.
 
 ## 부하 측정 (TC-MON-009)
 

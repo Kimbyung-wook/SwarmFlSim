@@ -162,4 +162,12 @@ export class SensorStore {
   active(): SensorView[] {
     return this.list().filter((s) => s.active);
   }
+
+  /** 기체의 활성 센서 지향 벡터(NED). 없거나 비활성이면 null (IMP-UI-094, REQ-UI-007) */
+  boresightOf(platform: string): [number, number, number] | null {
+    for (const s of this.items.values()) {
+      if (s.platform === platform && s.active) return s.boresight;
+    }
+    return null;
+  }
 }

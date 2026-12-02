@@ -65,6 +65,7 @@ export function ParamPanel({ store, version, ids, disabledReason, onSet }: Props
     <section className="params">
       <header className="panel-head">
         <span>매개변수{ids.length > 1 ? ` · ${ids.length}기 공통 항목` : ""}</span>
+        {disabledReason && <span className="muted">{disabledReason}</span>}
       </header>
       {groups.length === 0 ? (
         <p className="panel-empty">
@@ -136,13 +137,13 @@ export function ParamPanel({ store, version, ids, disabledReason, onSet }: Props
                           }}
                         />
                       )}
-                      <button disabled={blocked || !edited || !parsed.ok} onClick={() => parsed.ok && send(row, parsed.value)} title="적용">
+                      <button disabled={blocked || !edited || !parsed.ok} onClick={() => parsed.ok && send(row, parsed.value)} title={disabledReason ?? "적용"}>
                         적용
                       </button>
                       <button
                         disabled={blocked || reset === null}
                         onClick={() => reset !== null && send(row, reset)}
-                        title={`기본값(${formatValue(row.defaultValue, row.spec.unit)})으로`}
+                        title={disabledReason ?? `기본값(${formatValue(row.defaultValue, row.spec.unit)})으로`}
                       >
                         기본값
                       </button>

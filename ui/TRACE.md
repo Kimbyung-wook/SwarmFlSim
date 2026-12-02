@@ -10,9 +10,6 @@
 |---|---|---|---|---|
 | IMP-UI-001 | proto/swarm/v1 → TS 생성(protobuf-es, buf CLI는 node_modules) | `scripts/gen-proto.mjs`, `buf.gen.yaml` | REQ-NET-001, DEC-003 | TC-UI-002, TC-UI-008 |
 | IMP-UI-002 | Vite 설정: Cesium 정적 자산 복사, `/data/**` 오프라인 데이터 제공(gzip 지형) | `vite.config.ts` | DEC-003, DEC-004, DEC-016 | TC-UI-009 |
-| TC-UI-017 | 프레임 바이트 배치(브리지 Python과 같은 벡터)·UTF-8·오프셋·형식 오류, 키 표현식, 제어 프레임 해석, BridgeTransport hello/welcome·구독 전송·키 분배·접속 전 put 거부, 같은 키 공유·주기 상향·해제, 재접속 후 hello·구독 재전송, 첫 접속 실패·hello 거부·프로토콜 불일치(재접속 안 함)·welcome 시간 초과, observer hello, 소스 설정 (11건) | `src/data/bridge.test.ts` | IMP-UI-023, IMP-UI-024, IMP-UI-033 | 통과 |
-| TC-UI-018 | MoveTo TaskCommand 봉투(키·dst·iface·msg_type·헤더·seq·task_id·목적지), Hold·RTB·취소·빈 대상, FormationCommand·GroupAssignment(이전 구성원 포함), 그룹 저장소, TaskLog rx 연결·편대/그룹 기록 분리, 목 소스 TaskStatus 응답 (6건) | `src/model/commands.test.ts` | IMP-UI-025~029 | 통과 |
-| TC-UI-019 | 수동: swarm_core(main 빌드 msvc-debug, 내장 시나리오 UAV 20 + GCS 1, `--listen tcp/127.0.0.1:17461 --no-multicast`) + `swarm-bridge --port 18765 --connect tcp/127.0.0.1:17461 --no-multicast` + `npm run dev` `?source=bus&bridge=ws://localhost:18765/bus&gcs=gcs-01`. 결과: 연결·적재 표시 → 시작으로 RUNNING, 엔티티 21 전시·이동 / 일시정지 → PAUSED, 2 s 동안 F 513 고정 / 스텝 → F 514 / 재개 → RUNNING / Ctrl+A 20대 선택 후 Hold, 우클릭 MoveTo(36.9696, 127.5056, 1020 m), Alt+1 그룹(grp-1), 쐐기 편대(grp-1, 리더 uav-001, 150 m) → 별도 Zenoh 구독자가 `swarm/gcs-01/tx/c2/{TaskCommand,GroupAssignment,FormationCommand}`를 `application/protobuf;swarm.v1.LinkEnvelope`, dst 20대, 키별 seq로 수신 / 가짜 데이터링크가 `swarm/gcs-01/rx/c2/TaskStatus` 3건 발행 → 명령 목록에 uav-001~003 수행 30/60/90% 표시 / 브리지 종료 → "연결 중", 재기동 → 자동 재접속·truth 재개 / 목 소스 전환 → 32개 | 브라우저 확인 | IMP-UI-011, IMP-UI-022, IMP-UI-024, IMP-UI-025, IMP-UI-027, IMP-UI-030~034 | 통과 |
 | IMP-UI-003 | 자세·방향 변환(ZYX 오일러 ⇄ NED→FRD 쿼터니언, NED 속도 → 진행 방향·상승각) | `src/model/attitude.ts` | REQ-UI-001, REQ-UI-007 | TC-UI-001 |
 | IMP-UI-004 | TruthFrame → 전시용 엔티티 뷰 | `src/model/entityView.ts` | REQ-UI-001, PRP-SIM-003 | TC-UI-002 |
 | IMP-UI-005 | 궤적 꼬리(sim 시각 간격 샘플, 최대 점 수, 되감기 시 초기화) | `src/model/trails.ts` | REQ-UI-001 | TC-UI-003 |
@@ -64,10 +61,6 @@
 | IMP-UI-055 | QA-015: truth·status를 3초 넘게 받지 못하면 도구 막대에 "시뮬레이션 응답 없음" 표시. status가 계속 오는 일시정지와 구분, 다시 받으면 해제 | `src/model/liveState.ts`, `src/components/Toolbar.tsx`, `src/App.tsx` | DEC-039 | TC-UI-039 |
 | IMP-UI-056 | D-10: 선택 기체의 MA 플러그인이 flocking이면 Route 편집기에 미지원 안내(툴팁). 전송은 막지 않고 거부 사유는 명령 패널에 표시 | `src/model/params.ts`, `src/components/MissionPanel.tsx`, `src/App.tsx` | DEC-039 | TC-UI-040 |
 | IMP-UI-057 | QA-017: 브리지가 버스 스레드 샘플을 클라이언트별 대기열로 묶어 이벤트 루프에 넘기고(`DRAIN_BATCH`), 송신 큐가 넘치면 경고 로그(5 s 주기)를 남긴다. 100기 flocking에서 클라이언트 전달률 22%→약 95% | `bridge/src/swarm_bridge/server.py` | DEC-027, DEC-039 | TC-UI-041 |
-| TC-UI-042 | 툴바: waiting_participants 경고 표시·해제, 재생 중에만 누락 프레임 표시 (2건) | `ui/src/components/panels.test.tsx` | IMP-UI-058, IMP-UI-059 | 통과 |
-| TC-UI-043 | 헤더 엿보기, 공백 계산(중복·재생 전환·되감기), BusSource가 모든 프레임 번호를 알리고 해석만 줄임 (4+1건) | `ui/src/model/frameGap.test.ts`, `ui/src/data/busSource.test.ts` | IMP-UI-059 | 통과 |
-| TC-UI-044 | Monitor store: 경고 문구, 재생 중 공백 계산(해석을 줄여도 번호는 매번), 실시간은 0 (3건) | `ui/monitor/src/model/store.test.ts` | IMP-UI-058, IMP-UI-059 | 통과 |
-| TC-UI-045 | Monitor 쪽 frameGap 단위 시험 (4건) | `ui/monitor/src/model/frameGap.test.ts` | IMP-UI-059 | 통과 |
 | IMP-UI-058 | DEC-041: `SimStatus.waiting_participants`가 비어 있지 않으면 UI 툴바와 Monitor 헤더에 "참여자 응답 없음: <이름> — Reset 후 Start로 복구"를 보이고, 비면 지운다 | `ui/src/components/Toolbar.tsx`, `ui/src/model/liveState.ts`, `ui/monitor/src/components/Header.tsx`, `ui/monitor/src/model/store.ts` | DEC-041 | TC-UI-042, TC-UI-044 |
 | IMP-UI-059 | DEC-042: 재생(`SimStatus.replay`) 중 `truth/state` 프레임 번호 공백으로 누락 프레임을 세어 UI 툴바·Monitor 헤더에 표시. 브리지 다운샘플로는 공백을 셀 수 없어 truth를 무제한 구독하고 헤더만 읽어 번호를 세며, 엔티티 해석은 UI 30 Hz·Monitor 1 Hz(벽시계)로 줄인다. 재생기는 건드리지 않는다 | `ui/src/model/frameGap.ts`, `ui/src/data/busSource.ts`, `ui/monitor/src/model/frameGap.ts`, `ui/monitor/src/bridge/source.ts` | DEC-042 | TC-UI-042~045 |
 | IMP-UI-060 | truth/event/** 보관소: 재밍 구역(owner별 최신, area 원·다각형 우선·폐기 예정 zone 대체, 도형 없는 끄기는 이전 도형을 꺼짐으로, owner 진영은 truth/state), 생성 엔티티(launch·spawn·`wpn-` ID·missile/fpv) 시작·궤적(200 ms 간격, 600점)·종료(impact 위치·살상반경, kill 원인, alive=false, 프레임에서 사라짐), 추적 대상 아닌 kill 위치. 종료 후 60 s 보관, 시각 역행 시 비움 | `src/model/truthEvents.ts`, `src/model/liveState.ts` | DEC-046, DEC-003, DEC-009, DEC-012 | TC-UI-046, TC-UI-049 |
@@ -105,6 +98,9 @@
 | IMP-UI-092 | 운용 시나리오 보완 연결: App이 rx·tx를 승인·수신 정보 저장소에 넣고 리셋(모의 시각 되감기) 때 지운다. 승인 패널은 선택 패널 위, 교전 기준·고장 주입은 명령 패널 아래 | `src/App.tsx`, `src/styles.css` | REQ-UI-003 | TC-UI-084, TC-UI-085 |
 | IMP-UI-093 | 목 소스 운용 흉내: 교전 기준·MA 변수 `approval_tasks`에 따른 ApprovalRequest(처음 응답만 처리, `approval_timeout_s` 시간 초과, 선점·취소), 고장 주입(KILL 파괴, GCS 링크 단절 동안 명령·보고 끊김, 지속 시간 뒤 복구), 연결 때 StoreLoadout, 편대 지정 때 LeaderUpdate, 추적 중 1 Hz TrackShare | `src/data/mockOps.ts`, `src/data/mockSource.ts`, `src/data/mockParams.ts` | REQ-UI-003 | TC-UI-083, TC-UI-085 |
 | IMP-UI-041 | 목 소스 임무 비행: 선회율 제한 유도(직진·선회 구간), 이동·선회·타격·정찰·항로(반복)·귀환·취소, TaskStatus 구간 진행(EXECUTING)·완료(COMPLETED)·거부(REJECTED), 시각 되감기 시 해석 궤도 복귀 | `src/data/mockGuidance.ts`, `src/data/mockScenario.ts`, `src/data/mockSource.ts` | REQ-UI-003, REQ-UI-004 | TC-UI-024, TC-UI-025 |
+| IMP-UI-094 | 센서(짐벌) 카메라 시점 연동: `SelectionPanel`에 `짐벌` 버튼 추가, `SensorStore.boresightOf`로 활성 센서의 `boresightNed`를 `cameraPose`에 전달(없거나 무효이면 `{pan: 0, tilt: -0.5}` 폴백), `EntityLayer.follow`에서 `gimbal` 모드도 자기 아이콘 숨김 | `src/components/SelectionPanel.tsx`, `src/model/camera.ts`, `src/model/sensorFov.ts`, `src/cesium/entityLayer.ts`, `src/components/MapView.tsx` | REQ-UI-007 | TC-UI-086 |
+| IMP-UI-095 | 관찰자(`observer`) 역할 분리: `?gcs=`가 비어 있으면 브리지 `hello`에 `role: "observer"`로 접속(`bridgeRoleFor`), `BusSource`에서 `sim/ctrl/cmd`·C2 발행 차단, `Toolbar`(시작/일시정지/재개/스텝/리셋/배속)·`ParamPanel`·`FaultPanel` 비활성화 및 `관찰자 모드` 사유 표시 | `src/data/busSource.ts`, `src/App.tsx`, `src/components/Toolbar.tsx`, `src/components/ParamPanel.tsx`, `src/components/FaultPanel.tsx`, `src/styles.css` | DEC-020, REQ-UI-006 | TC-UI-087 |
+| IMP-UI-096 | 시나리오 기준 UTC 시각 및 `SystemStatus` 표시: `LiveState.onScenario`가 `Scenario.run.epoch_utc_us`를 보관하고 `epoch_utc_us > 0`이면 `Toolbar` 모의 경과 시간 옆에 `HH:MM:SSZ` 표시. `GcsPicture`가 `swarm/<gcs>/rx/vi/SystemStatus`를 해석해 기체별 `health`·고장 하위시스템을 `SelectionPanel`에 표시 | `src/model/liveState.ts`, `src/components/Toolbar.tsx`, `src/model/gcsPicture.ts`, `src/components/SelectionPanel.tsx`, `src/App.tsx`, `src/styles.css` | DEC-098, DEC-073 | TC-UI-088 |
 
 ## 시험 (TC)
 
@@ -119,6 +115,9 @@
 | TC-UI-007 | 카메라 free/fpv/chase/gimbal 자세, 국지 오프셋 (5건) | `src/model/camera.test.ts` | IMP-UI-007 | 통과 |
 | TC-UI-008 | 버스 소스 디코드·인코드·키·encoding, 구독 키·truth 주기, GCS 없을 때 C2 거부, rx 해석·해석 실패 보고, 자기 GCS tx 키만 송신, 아이콘 (5건) | `src/data/busSource.test.ts` | IMP-UI-001, IMP-UI-011, IMP-UI-012, IMP-UI-028 | 통과 |
 | TC-UI-009 | 수동: `npm run dev`에서 목 소스 32개(UAV 24) 이동 전시, 궤적, 박스 선택 6대·패널, 2D 전환, 추적·1인칭 시점과 아이콘 방향, 로컬 데이터 없음 → 내장 영상·타원체 | 브라우저 확인 | IMP-UI-002, IMP-UI-013~019 | 통과 |
+| TC-UI-017 | 프레임 바이트 배치(브리지 Python과 같은 벡터)·UTF-8·오프셋·형식 오류, 키 표현식, 제어 프레임 해석, BridgeTransport hello/welcome·구독 전송·키 분배·접속 전 put 거부, 같은 키 공유·주기 상향·해제, 재접속 후 hello·구독 재전송, 첫 접속 실패·hello 거부·프로토콜 불일치(재접속 안 함)·welcome 시간 초과, observer hello, 소스 설정 (11건) | `src/data/bridge.test.ts` | IMP-UI-023, IMP-UI-024, IMP-UI-033 | 통과 |
+| TC-UI-018 | MoveTo TaskCommand 봉투(키·dst·iface·msg_type·헤더·seq·task_id·목적지), Hold·RTB·취소·빈 대상, FormationCommand·GroupAssignment(이전 구성원 포함), 그룹 저장소, TaskLog rx 연결·편대/그룹 기록 분리, 목 소스 TaskStatus 응답 (6건) | `src/model/commands.test.ts` | IMP-UI-025~029 | 통과 |
+| TC-UI-019 | 수동: swarm_core(main 빌드 msvc-debug, 내장 시나리오 UAV 20 + GCS 1, `--listen tcp/127.0.0.1:17461 --no-multicast`) + `swarm-bridge --port 18765 --connect tcp/127.0.0.1:17461 --no-multicast` + `npm run dev` `?source=bus&bridge=ws://localhost:18765/bus&gcs=gcs-01`. 결과: 연결·적재 표시 → 시작으로 RUNNING, 엔티티 21 전시·이동 / 일시정지 → PAUSED, 2 s 동안 F 513 고정 / 스텝 → F 514 / 재개 → RUNNING / Ctrl+A 20대 선택 후 Hold, 우클릭 MoveTo(36.9696, 127.5056, 1020 m), Alt+1 그룹(grp-1), 쐐기 편대(grp-1, 리더 uav-001, 150 m) → 별도 Zenoh 구독자가 `swarm/gcs-01/tx/c2/{TaskCommand,GroupAssignment,FormationCommand}`를 `application/protobuf;swarm.v1.LinkEnvelope`, dst 20대, 키별 seq로 수신 / 가짜 데이터링크가 `swarm/gcs-01/rx/c2/TaskStatus` 3건 발행 → 명령 목록에 uav-001~003 수행 30/60/90% 표시 / 브리지 종료 → "연결 중", 재기동 → 자동 재접속·truth 재개 / 목 소스 전환 → 32개 | 브라우저 확인 | IMP-UI-011, IMP-UI-022, IMP-UI-024, IMP-UI-025, IMP-UI-027, IMP-UI-030~034 | 통과 |
 | TC-UI-020 | 임무 명령 생성: 선회 대기·타격(target_id/aim_point)·정찰 원·항로(속성·행위·loop·task_id 재사용) 필드 값 (4건) | `src/model/mission.test.ts` | IMP-UI-035 | 통과 |
 | TC-UI-021 | 항로점 편집: 추가·이동·속성·삭제·순서 바꾸기·재편집 (4건) | `src/model/mission.test.ts` | IMP-UI-036 | 통과 |
 | TC-UI-022 | 우클릭 판정: 메뉴, Ctrl/Cmd 항로점, 선택 없음, 끌기, 손잡이 집기 (5건) | `src/model/mission.test.ts` | IMP-UI-037 | 통과 |
@@ -140,6 +139,10 @@
 | TC-UI-039 | isStalled 경계, 일시정지(status만 수신) 비정지, 무수신 정지·재수신 해제, truth 갱신, 배지 표시 (4건) | `src/components/panels.test.tsx` | IMP-UI-055 | 통과 |
 | TC-UI-040 | `unsupported task route` 거부 사유 표시, flocking 안내 표시·전송 비차단 (2건) | `src/components/panels.test.tsx` | IMP-UI-056 | 통과 |
 | TC-UI-041 | 버스 스레드에서 `3×DRAIN_BATCH+7`건을 두 키로 쏟아도 순서대로 빠짐없이 전달, 드롭 0 (1건) | `bridge/tests/test_bridge.py` | IMP-UI-057 | 통과 |
+| TC-UI-042 | 툴바: waiting_participants 경고 표시·해제, 재생 중에만 누락 프레임 표시 (2건) | `ui/src/components/panels.test.tsx` | IMP-UI-058, IMP-UI-059 | 통과 |
+| TC-UI-043 | 헤더 엿보기, 공백 계산(중복·재생 전환·되감기), BusSource가 모든 프레임 번호를 알리고 해석만 줄임 (4+1건) | `ui/src/model/frameGap.test.ts`, `ui/src/data/busSource.test.ts` | IMP-UI-059 | 통과 |
+| TC-UI-044 | Monitor store: 경고 문구, 재생 중 공백 계산(해석을 줄여도 번호는 매번), 실시간은 0 (3건) | `ui/monitor/src/model/store.test.ts` | IMP-UI-058, IMP-UI-059 | 통과 |
+| TC-UI-045 | Monitor 쪽 frameGap 단위 시험 (4건) | `ui/monitor/src/model/frameGap.test.ts` | IMP-UI-059 | 통과 |
 | TC-UI-025 | 수동(브라우저, 목 소스): 기체 선택 → 우클릭 임무 창 4종 전송, Ctrl+우클릭 항로 편집·끌기·전송·재전송, 지도 표시·진행 | 브라우저 확인, 화면: `docs/screenshots/tc-ui-025-*.jpg`. 정찰·선회 대기는 자동 시험(TC-UI-024)과 메뉴 미리보기로 확인 | IMP-UI-037~041 | 통과 |
 | TC-UI-046 | truth 이벤트 보관소: zoneShape(원·다각형·legacy·무효), 구역 끄기·진영, launch+spawn 시작·궤적·impact 종료·살상반경, dead·gone·kill 원인 교체, kill 마커, 보관 만료·시각 역행, 궤적 간격·최대 점 (7건) | `ui/src/model/truthEvents.test.ts` | IMP-UI-060 | 통과 |
 | TC-UI-047 | 센서 시야: 카메라 축 직교·수평, offsetNed, 수직 아래 풋프린트 = 높이×tan(fov/2), 지면 고도·거리 제한·수평 시야, SensorStore rx 해석·최신값·꺼짐·만료·역행 (6건) | `ui/src/model/sensorFov.test.ts` | IMP-UI-061 | 통과 |
@@ -181,6 +184,9 @@
 | TC-UI-083 | 목 소스: 기준 require_approval이면 타격 승인 대기·처음 응답만 처리, approval_tasks 거부·시간 초과·대기 중 취소, GCS 링크 단절 동안 명령·보고 없음과 복구, KILL 파괴·Reset, StoreLoadout·LeaderUpdate·TrackShare (5건) | `ui/src/data/mockOps.test.ts` | IMP-UI-090, IMP-UI-093 | 통과 |
 | TC-UI-084 | 패널 렌더링: 임무 창 추적·재밍 탭과 상실 선택, 취소·취소 중, 승인 패널(대기 단추·남은 시간·처리 gateway·늦은 응답·관찰 전용 비활성), 고장 주입 메뉴(KILL 해제 없음), 교전 기준 (5건) | `ui/src/components/scenarioPanels.test.tsx` | IMP-UI-085~088, 091~092 | 통과 |
 | TC-UI-085 | 브라우저 수동 확인(미리보기 5174, 목 소스): 선택 패널 "잔량 camera · jammer · agm_short 2", 교전 기준 "타격 전 승인 필요" 배포 뒤 타격 → 승인 요청(남은 59 s) → 승인 → "승인 처리 (이 UI)·작업: 수락", 임무 창 추적·재밍 탭·상실 선택, 추적 전송 뒤 지도 "트랙 표적 ← uav-004", GCS 링크 단절 주입 → 활성 목록 "해제까지·해제", 콘솔 오류 0 | 수동 | IMP-UI-085~093 | 통과 |
+| TC-UI-086 | 짐벌 카메라 시점: `boresightNed`→heading/pitch(roll=0)·수직(nadir)·부재/무효 시 `{pan:0, tilt:-0.5}` 폴백, `SensorStore.boresightOf` 활성·비활성·만료, `SelectionPanel` 짐벌 버튼, `EntityLayer.follow` 자기 아이콘 숨김·카메라 지향 (3+1+1건) | `ui/src/model/camera.test.ts`, `ui/src/cesium/entityLayer.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-094 | 통과 |
+| TC-UI-087 | 관찰자(`observer`) 역할 분리: `?gcs=` 비어 있으면 `bridgeRoleFor`가 `"observer"`, `BusSource`에서 `sim/ctrl/cmd`·C2 발행 차단, `Toolbar`·`ParamPanel`·`FaultPanel` 비활성화 및 `관찰자 모드` 사유 표시 (1+1건) | `ui/src/data/busSource.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-095 | 통과 |
+| TC-UI-088 | UTC 시각·`SystemStatus` 표시: `fmtUtc`·`LiveState.onScenario`·`Toolbar` `epoch_utc_us > 0` `HH:MM:SSZ` 표시/미표시, `GcsPicture` `rx/vi/SystemStatus` 해석·역순 무시·초기화, `SelectionPanel` `health`·고장 하위시스템 표시 (1+2건) | `ui/src/model/scenarioOps.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-096 | 통과 |
 
 
 - 1차 자동 시험: `npm test` 8개 파일 38건 통과 (vitest 5.0.5). `npm run build` 통과 (tsc 7.0.2, vite 8.3.5).
@@ -197,4 +203,5 @@
 - 기체별 현재 행동 표시(기준 `wp0-contracts` 9dec1c9, 계약 변경 없음): `npx vitest run` 29파일 196건 통과, `tsc -b`·`npm run build` 통과, 브라우저 확인 TC-UI-073
 - 타일 탐지 404 제거(QA O-7, 기준 `wp0-contracts` 92cdb9c): `npx vitest run` 30파일 200건 통과, `tsc -b`·`npm run build` 통과, 브라우저 확인 TC-UI-075
 - 운용 시나리오 UI 보완(docs/51 §4, 기준 `wp0-contracts` 38123ee, 계약 변경 없음): `npx vitest run` 33파일 224건 통과, `tsc -b`·`npm run build` 통과, 브라우저 확인 TC-UI-085
+- UI/Monitor 보완(REQ-UI-007 짐벌 시점, DEC-020 관찰자 역할, DEC-098 UTC 시각, DEC-073 SystemStatus, 기준 `wp0-contracts` 01e8841): `vitest run` 34파일 234건 통과, `tsc --noEmit` 통과. IMP 표 혼입 TC(`TC-UI-017~019`, `TC-UI-042~045`)를 시험 표로 정리.
 - 데이터링크(WP4)·Agent(WP3)와의 실제 왕복(명령 → 기체 반응 → TaskStatus)은 해당 WP 통합 뒤 확인한다.

@@ -23,7 +23,7 @@ import type { ActivityMode } from "./model/activityMode";
 import { simRate } from "./model/activityMode";
 import { BridgeTransport } from "./data/bridgeTransport";
 import type { BridgeState } from "./data/bridgeTransport";
-import { BusSource } from "./data/busSource";
+import { BusSource, bridgeRoleFor } from "./data/busSource";
 import { MockSource } from "./data/mockSource";
 import type { DataSource } from "./data/source";
 import type { SourceConfig, SourceKind } from "./data/sourceConfig";
@@ -72,15 +72,16 @@ interface Conn {
 
 function makeSource(cfg: SourceConfig, onConn: (c: Conn) => void, onNotice: (m: string) => void): DataSource {
   if (cfg.kind !== "bus") return new MockSource(cfg.mockUavs ? { scenario: mockLayout(cfg.mockUavs) } : {});
+  const role = bridgeRoleFor(cfg.gcs);
   const transport = new BridgeTransport({
     url: cfg.bridgeUrl,
     client: UI_ID,
-    role: "control",
+    role,
     gcs: cfg.gcs ?? undefined,
     onState: (state, detail) => onConn({ state, detail: detail ?? "" }),
     onError: (code, msg) => onNotice(`브리지 ${code}: ${msg}`),
   });
-  return new BusSource(transport, { gcs: cfg.gcs, onDecodeError: (k, e) => console.warn("decode", k, e) });
+  return new BusSource(transport, { gcs: cfg.gcs, role, onDecodeError: (k, e) => console.warn("decode", k, e) });
 }
 
 function errText(e: unknown): string {
@@ -125,7 +126,8 @@ export function App() {
   const [criteria, setCriteria] = useState<CriteriaSpec>({ hostileSides: [Side.RED], requireApproval: false, weaponsFree: [], noStrike: [] });
   const [lastPoint, setLastPoint] = useState<GeoPoint | null>(null);
   const [activityMode, setActivityMode] = useState<ActivityMode>("all");
-  const commander = useMemo(() => (source.gcs ? new C2Commander(source.gcs, UI_ID, () => live.frame) : null), [source, live]);
+  const activeGcs = cfg.gcs && source.gcs ? source.gcs : null;
+  const commander = useMemo(() => (activeGcs ? new C2Commander(activeGcs, UI_ID, () => live.frame) : null), [activeGcs, live]);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("3d");
   const [camera, setCamera] = useState<{ id: string | null; mode: CameraMode }>({ id: null, mode: "free" });
@@ -173,7 +175,11 @@ export function App() {
         approvals.onTx(k, env);
         picture.onTx(k, env);
       },
-      scenario: (s) => activity.onScenario(s),
+      scenario: (s) => {
+        live.onScenario(s);
+        activity.onScenario(s);
+        refresh();
+      },
       event: (_k, ev) => live.onEvent(ev),
       params: (p) => params.onParams(p),
     });
@@ -203,25 +209,33 @@ export function App() {
 
   const send = useCallback(
     (cmd: MessageInitShape<typeof SimCommandSchema>["cmd"]) => {
+      if (!activeGcs) {
+        flash("관찰자 모드에서는 sim/ctrl/cmd를 보낼 수 없다 (?gcs=)");
+        return;
+      }
       try {
         source.send(create(SimCommandSchema, { issuer: UI_ID, cmd }));
       } catch (e) {
         flash(`sim/ctrl/cmd 전송 실패: ${errText(e)}`);
       }
     },
-    [source, flash],
+    [activeGcs, source, flash],
   );
 
   /** 매개변수 변경(DEC-035). 적용 여부는 EntityParams로 돌아온 값으로만 안다 */
   const setParams = useCallback(
     (owner: ParamOwner, ids: readonly string[], values: Record<string, ParamScalar>) => {
+      if (!activeGcs) {
+        flash("관찰자 모드에서는 sim/ctrl/cmd를 보낼 수 없다 (?gcs=)");
+        return;
+      }
       try {
         for (const c of setParamsCommands(UI_ID, ids, owner, values)) source.send(c);
       } catch (e) {
         flash(`sim/ctrl/cmd 전송 실패: ${errText(e)}`);
       }
     },
-    [source, flash],
+    [activeGcs, source, flash],
   );
 
   /** 명령 대상: 선택 중 살아 있는 아군 비행체 */
@@ -467,17 +481,20 @@ export function App() {
     if (k !== cfg.kind) location.search = withSource(location.search, k);
   };
 
-  const disabledReason = !source.gcs
-    ? "GCS 미지정"
+  const observer = !activeGcs;
+  const disabledReason = observer
+    ? "관찰자 모드"
     : cfg.kind === "bus" && conn?.state !== "open"
       ? "브리지 미연결"
       : null;
-  /** 시뮬레이션 통제(sim/ctrl/cmd)는 GCS 지정과 무관하나 재생 중·브리지 미연결에는 막는다 */
-  const simCtrlReason = live.status?.replay
-    ? "재생 중에는 쓸 수 없다"
-    : cfg.kind === "bus" && conn?.state !== "open"
-      ? "브리지 미연결"
-      : null;
+  /** 시뮬레이션 통제(sim/ctrl/cmd)는 관찰자 모드(DEC-020)·재생 중·브리지 미연결에는 막는다 */
+  const simCtrlReason = observer
+    ? "관찰자 모드"
+    : live.status?.replay
+      ? "재생 중에는 쓸 수 없다"
+      : cfg.kind === "bus" && conn?.state !== "open"
+        ? "브리지 미연결"
+        : null;
 
   // 교전 기준 받는 기체: 선택한 아군 비행체, 없으면 살아 있는 아군 비행체 모두
   const allFriendly = live.frame.entities.filter((e) => e.alive && isControllable(e) && isAirborneKind(e.kind)).map((e) => e.id);
@@ -508,12 +525,14 @@ export function App() {
         source={cfg.kind}
         onSource={onSource}
         conn={conn}
-        gcs={source.gcs}
+        gcs={activeGcs}
         status={live.status}
         stalled={conn?.state !== "closed" && live.stalled()}
         waitingWarning={live.waitingWarning()}
         missedFrames={live.missedFrames}
         simTimeUs={live.frame.simTimeUs}
+        epochUtcUs={live.epochUtcUs}
+        simCtrlReason={simCtrlReason}
         frame={live.frame.frame}
         entityCount={live.frame.entities.length}
         mapStatus={mapStatus}
@@ -597,6 +616,7 @@ export function App() {
             ids={selection}
             loadoutOf={(id) => picture.loadout(id)}
             groupOf={(id) => picture.group(id)}
+            statusOf={(id) => picture.systemStatus(id)}
             entities={selection.map((id) => live.get(id))}
             followId={camera.id}
             cameraMode={camera.mode}

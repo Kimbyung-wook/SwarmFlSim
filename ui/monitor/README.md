@@ -32,7 +32,7 @@ npm run bench
 | 인자 | 기본 | 의미 |
 |---|---|---|
 | `source` | `mock` | `mock`(내장 목 트래픽) / `bridge`(브리지 프로토콜 v1) |
-| `url` | `ws://localhost:8765/bus` | 브리지 주소 |
+| `bridge` (`url`) | `ws://localhost:8765/bus` | 브리지 주소(`bridge=` 우선, `url=`은 별칭, DEC-091) |
 | `replay` | – | `1`이면 SimStatus를 받기 전까지 재생(MCAP) 표시. 받은 뒤에는 `SimStatus.replay`를 따른다(DEC-031). 목 소스는 `replay=true`로 낸다. 머리줄 배지로 수동 전환 |
 | `uavs`, `hz`, `rate` | 20, 10, 1 | 목 소스: UAV 수, PeerStatus 브로드캐스트 주기, 배속 |
 
@@ -43,7 +43,7 @@ npm run bench
 | `link/outcome/**` | 0 | 집계·타임라인 (LinkOutcome) |
 | `link/state/**` | 2 | 엔티티 상세의 링크 상태 |
 | `swarm/*/tx/**`, `swarm/*/rx/**` | 0 | 메시지 echo, 엔벨로프 빈도 |
-| `truth/state` | 1 | 엔티티 종류·진영(트리) |
+| `truth/state` | 0 | 엔티티 종류·진영(트리, 해석은 1 Hz)·프레임 번호 공백 누락 계수(DEC-042) |
 | `truth/event/**` | 0 | spawn·kill |
 | `sim/ctrl/status` | 2 | 시뮬레이션 상태·시각 |
 
@@ -90,7 +90,7 @@ flowchart LR
 | 통계 표 | 송신/수신 기준 msg/s, outcome/s, 크기, 지연 평균·p95, 손실률(`거리 밖 제외` 선택), 사유별(재밍·가시선·거리·버스트·큐·고장·노드·기타) |
 | 시퀀스 타임라인 | 레인 = 엔티티, 아래가 최신. 전달은 실선 화살표(tx→rx 시각), 손실은 사유 색 점선 ✕. 클릭하면 echo |
 | 엔티티 상세 | 메시지 타입별 송수신, 손실이 있는 상대, link/state |
-| 메시지 echo | 최근 tx/rx 엔벨로프 목록과 LinkEnvelope·payload 해석 |
+| 메시지 echo | 최근 tx/rx 엔벨로프 목록과 `LinkEnvelope`(`publisher` 포함, DEC-077)·payload 해석 |
 
 ## 목 트래픽 (`src/mock/`)
 

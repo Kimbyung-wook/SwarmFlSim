@@ -152,3 +152,8 @@ button.no, button.danger { background: #4c1d1d; border-color: #b91c1c; }
 .crit-areas .cmd-row > span:first-child { min-width: 90px; }
 .crit-area { padding: 0 10px 2px 20px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .sel-rx { color: #a5b4fc; }
+.observer-badge { padding: 0 6px; border-radius: 3px; background: #334155; color: #e2e8f0; font-weight: 600; }
+.utc-time { color: var(--muted); }
+.health-nominal { color: #86efac; }
+.health-degraded { color: #fcd34d; }
+.health-failed { color: #fca5a5; font-weight: 600; }
