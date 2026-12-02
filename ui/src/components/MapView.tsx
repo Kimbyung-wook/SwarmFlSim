@@ -145,7 +145,7 @@ export function MapView(props: Props) {
           const f = activityFilter(activityMode, sel);
           acts.sync(f === "off" ? [] : activity.shapes(f ?? undefined), new Set(sel));
         }
-        layer.follow(follow.current.id, follow.current.mode);
+        layer.follow(follow.current.id, follow.current.mode, live.sensors);
         layer.orient();
       };
       viewer.scene.preRender.addEventListener(onPreRender);

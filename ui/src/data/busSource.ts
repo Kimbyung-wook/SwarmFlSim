@@ -12,6 +12,7 @@ import { TruthEventSchema, TruthFrameSchema } from "../gen/swarm/v1/truth_pb";
 import type { OutgoingC2 } from "../model/commands";
 import { ENVELOPE_ENCODING } from "../model/commands";
 import { peekFrameNumber } from "../model/frameGap";
+import type { BridgeRole } from "./bridgeFrame";
 import type { DataHandlers, DataSource } from "./source";
 import { HandlerSet } from "./source";
 
@@ -48,9 +49,16 @@ export interface BusTransport {
   close(): void;
 }
 
+/** DEC-020 / REQ-UI-006: ?gcs=가 비어 있으면 브리지에 observer 역할로 접속한다 */
+export function bridgeRoleFor(gcs: string | null): BridgeRole {
+  return gcs ? "control" : "observer";
+}
+
 export interface BusSourceOptions {
-  /** 이 UI가 맡은 GCS. 없으면 C2 송수신을 하지 않는다 */
+  /** 이 UI가 맡은 GCS. 없으면 observer 역할로 접속해 C2·sim/ctrl/cmd를 보내지 않는다 */
   gcs: string | null;
+  /** 브리지 역할. 생략하면 gcs 유무로 결정한다 (DEC-020) */
+  role?: BridgeRole;
   /** truth/state 최대 수신 주기 (지도 렌더 주기보다 높을 필요가 없다) */
   truthMaxHz: number;
   /** 벽시계(ms). 시험에서 바꿔 끼운다 */
@@ -64,6 +72,7 @@ const DEFAULTS: BusSourceOptions = { gcs: null, truthMaxHz: 30 };
 export class BusSource implements DataSource {
   readonly name = "bus";
   readonly gcs: string | null;
+  readonly role: BridgeRole;
   private readonly handlers = new HandlerSet();
   private readonly opts: BusSourceOptions;
   private unsubs: (() => void)[] = [];
@@ -75,6 +84,7 @@ export class BusSource implements DataSource {
   ) {
     this.opts = { ...DEFAULTS, ...opts };
     this.gcs = this.opts.gcs;
+    this.role = this.opts.role ?? bridgeRoleFor(this.gcs);
   }
 
   subscribe(h: DataHandlers): () => void {
@@ -104,11 +114,12 @@ export class BusSource implements DataSource {
   }
 
   send(cmd: SimCommand): void {
+    if (this.role === "observer") throw new Error("관찰자 모드에서는 sim/ctrl/cmd를 보낼 수 없다 (?gcs=)");
     this.transport.put(KEY_SIM_CMD, toBinary(SimCommandSchema, cmd), SIM_CMD_ENCODING);
   }
 
   sendC2(out: OutgoingC2): void {
-    if (!this.gcs) throw new Error("GCS가 지정되지 않아 C2 명령을 보낼 수 없다 (?gcs=)");
+    if (!this.gcs || this.role === "observer") throw new Error("관찰자 모드(GCS 미지정)에서는 C2 명령을 보낼 수 없다 (?gcs=)");
     if (!out.key.startsWith(`swarm/${this.gcs}/tx/`)) throw new Error(`다른 GCS의 키: ${out.key}`);
     this.transport.put(out.key, toBinary(LinkEnvelopeSchema, out.envelope), ENVELOPE_ENCODING);
   }

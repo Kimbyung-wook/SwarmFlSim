@@ -170,3 +170,24 @@ describe("TC-UI-044 참여자 응답 없음·재생 누락 프레임 (DEC-041, D
     expect(s.missedFrames).toBe(0);
   });
 });
+
+describe("TC-MON-018 publisher 색인·표시 (IMP-MON-030, DEC-077)", () => {
+  it("같은 키·seq라도 다른 publisher 엔벨로프를 축출 시 충돌 없이 보관한다", () => {
+    const s = new MonitorStore({ txCapacity: 2, noTiming: true });
+    const payload = toBinary(PeerStatusSchema, create(PeerStatusSchema, { groupId: "g" }));
+    const pubFrame = (pub: string, seq: number, tUs: number) =>
+      frameOf("swarm/gcs-01/tx/p2p/PeerStatus", LinkEnvelopeSchema, {
+        header: { source: "gcs-01", seq, simTimeUs: BigInt(tUs) },
+        publisher: pub,
+        iface: L1Interface.P2P,
+        msgType: "swarm.v1.PeerStatus",
+        payload,
+      });
+    s.handleFrame(pubFrame("ui-a", 1, 1_000_000));
+    s.handleFrame(pubFrame("ui-b", 1, 1_010_000));
+    // 최신(ui-b)이 조회되고, 이전(ui-a)이 밀려나도 ui-b 엔벨로프는 유지된다
+    s.handleFrame(pubFrame("ui-c", 2, 1_020_000));
+    const found = s.envelopeFor(outcome({ src: "gcs-01", dst: "uav-001", seq: 1 }));
+    expect(found?.env.publisher).toBe("ui-b");
+  });
+});

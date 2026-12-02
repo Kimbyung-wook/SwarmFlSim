@@ -8,7 +8,8 @@ import { TruthEventSchema, TruthFrameSchema } from "../gen/swarm/v1/truth_pb";
 import { C2Commander, ENVELOPE_ENCODING } from "../model/commands";
 import { iconSvg, iconUrl, isDirectional, sideColor } from "../model/symbology";
 import type { BusTransport, SubscribeOptions, TransportCallback } from "./busSource";
-import { BusSource, KEY_SIM_CMD, KEY_SIM_PARAMS, KEY_SIM_SCENARIO, KEY_SIM_STATUS, KEY_TRUTH_EVENTS, KEY_TRUTH_STATE } from "./busSource";
+import { BusSource, KEY_SIM_CMD, KEY_SIM_PARAMS, KEY_SIM_SCENARIO, KEY_SIM_STATUS, KEY_TRUTH_EVENTS, KEY_TRUTH_STATE, bridgeRoleFor } from "./busSource";
+import { parseSourceConfig } from "./sourceConfig";
 
 class FakeTransport implements BusTransport {
   subs = new Map<string, { cb: TransportCallback; opts?: SubscribeOptions }>();
@@ -30,7 +31,7 @@ class FakeTransport implements BusTransport {
 describe("BusSource", () => {
   it("truth/state를 디코드해 전달하고 sim/ctrl/cmd로 인코드해 보낸다", async () => {
     const t = new FakeTransport();
-    const src = new BusSource(t);
+    const src = new BusSource(t, { gcs: "gcs-01" });
     const got: string[] = [];
     src.subscribe({ truth: (f) => got.push(f.entities[0].id) });
     await src.connect();
@@ -121,6 +122,19 @@ describe("BusSource", () => {
     expect(fromBinary(LinkEnvelopeSchema, t.puts[0].payload).dst).toEqual(["uav-001", "uav-002"]);
     expect(fromBinary(LinkEnvelopeSchema, t.puts[0].payload).publisher).toBe("ui-x"); // TC-UI-064, DEC-077
     expect(() => src.sendC2(new C2Commander("gcs-02", "ui-x").task("hold", ["uav-001"]))).toThrow(/다른 GCS/);
+  });
+
+  it("TC-UI-087 관찰자 모드(?gcs= 비어 있음): role=observer, sim/ctrl/cmd·C2 발행을 모두 차단한다 (IMP-UI-095, DEC-020)", async () => {
+    expect(bridgeRoleFor(parseSourceConfig("?source=bus&gcs=").gcs)).toBe("observer");
+    expect(bridgeRoleFor(parseSourceConfig("?source=bus&gcs=gcs-01").gcs)).toBe("control");
+
+    const t = new FakeTransport();
+    const obs = new BusSource(t, { gcs: null });
+    expect(obs.role).toBe("observer");
+    await obs.connect();
+    expect(() => obs.send(create(SimCommandSchema, { issuer: "ui-obs", cmd: { case: "pause", value: {} } }))).toThrow(/관찰자/);
+    expect(() => obs.sendC2(new C2Commander("gcs-01", "ui-obs").task("hold", ["uav-001"]))).toThrow(/관찰자/);
+    expect(t.puts).toHaveLength(0);
   });
 });
 

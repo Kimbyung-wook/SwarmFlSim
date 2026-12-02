@@ -20,6 +20,7 @@ import {
 import type { Billboard, Label, Polyline, Scene } from "cesium";
 import type { CameraMode } from "../model/camera";
 import { cameraPose } from "../model/camera";
+import type { SensorStore } from "../model/sensorFov";
 import { fitRect } from "../model/viewKeep";
 import { fitTo } from "./cameraView";
 import type { EntityView, FrameView } from "../model/entityView";
@@ -153,13 +154,15 @@ export class EntityLayer {
     return this.items.get(id)?.view;
   }
 
-  /** 카메라 추종. free가 아니면 대상 기체의 자세로 카메라를 놓는다. 1인칭에서는 대상 아이콘을 숨긴다 */
-  follow(targetId: string | null, mode: CameraMode): void {
-    for (const it of this.items.values()) it.billboard.show = !(mode === "fpv" && it.view.id === targetId);
+  /** 카메라 추종. free가 아니면 대상 기체의 자세로 카메라를 놓는다. 1인칭·짐벌에서는 대상 아이콘을 숨긴다 */
+  follow(targetId: string | null, mode: CameraMode, sensors?: Pick<SensorStore, "boresightOf">): void {
+    const hideSelf = mode === "fpv" || mode === "gimbal";
+    for (const it of this.items.values()) it.billboard.show = !(hideSelf && it.view.id === targetId);
     if (!targetId || mode === "free") return;
     const e = this.get(targetId);
     if (!e) return;
-    const pose = cameraPose(e, mode);
+    const boresightNed = mode === "gimbal" ? sensors?.boresightOf(targetId) ?? null : null;
+    const pose = cameraPose(e, mode, undefined, boresightNed ? { boresightNed } : undefined);
     if (!pose) return;
     this.scene.camera.setView({
       destination: Cartesian3.fromDegrees(pose.lon, pose.lat, pose.alt),

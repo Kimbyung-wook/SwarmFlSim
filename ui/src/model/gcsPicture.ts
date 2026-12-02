@@ -1,7 +1,9 @@
 // IMP-UI-090: GCS가 받은 상황 정보 (REQ-UI-003, DEC-088, DEC-013). Cesium에 의존하지 않는다.
+// IMP-UI-096: swarm/<gcs>/rx/vi/SystemStatus(DEC-073) 해석 추가 (기체별 health·고장 하위시스템)
 // swarm/<gcs>/rx/**로 받은 것만 쓴다. truth/**는 쓰지 않는다.
 // - TrackShare(rx/p2p, MA_Entity): 기체가 공유한 표적 트랙. 출처 기체·트랙별 최근 것
 // - StoreLoadout(rx/ms): 기체별 탑재물 잔량(count)
+// - SystemStatus(rx/vi): 기체별 health·고장 하위시스템(DEGRADED·FAILED)
 // - LeaderUpdate(rx/p2p): 편대 리더(term이 큰 것). PeerStatus.group_id(rx/p2p): 기체의 편대
 // - 지정 편대: 이 GCS가 보낸 FormationCommand(tx/c2)의 리더·구성원. 보고가 없을 때 "지정"으로 보인다
 import { fromBinary } from "@bufbuild/protobuf";
@@ -10,6 +12,7 @@ import type { EntityKind, PayloadSpec } from "../gen/swarm/v1/entity_pb";
 import type { LinkEnvelope } from "../gen/swarm/v1/link_pb";
 import { StoreLoadoutSchema } from "../gen/swarm/v1/ms_pb";
 import { LeaderUpdateSchema, PeerStatusSchema, TrackShareSchema } from "../gen/swarm/v1/p2p_pb";
+import { Health, SystemStatusSchema } from "../gen/swarm/v1/vi_pb";
 import type { GeoPoint } from "./commands";
 
 /** 이보다 오래된 트랙은 그리지 않는다 (모의 시간) */
@@ -32,11 +35,34 @@ export interface GroupView {
   from: "report" | "command";
 }
 
+export interface SubsystemHealthView {
+  name: string;
+  health: Health;
+}
+
+export interface SystemHealthView {
+  health: Health;
+  energyFrac: number;
+  /** 비정상(DEGRADED·FAILED) 하위시스템 목록 */
+  faults: SubsystemHealthView[];
+  /** 전체 하위시스템 목록 */
+  subsystems: SubsystemHealthView[];
+  simTimeUs: bigint;
+}
+
+export const HEALTH_LABEL: Record<Health, string> = {
+  [Health.UNSPECIFIED]: "미상",
+  [Health.NOMINAL]: "정상",
+  [Health.DEGRADED]: "저하",
+  [Health.FAILED]: "고장",
+};
+
 const name = (env: LinkEnvelope) => env.msgType.slice(env.msgType.lastIndexOf(".") + 1);
 
 export class GcsPicture {
   private readonly tracks = new Map<string, SharedTrack>();
   private readonly loadouts = new Map<string, PayloadSpec[]>();
+  private readonly statuses = new Map<string, SystemHealthView>();
   private readonly leaders = new Map<string, { leader: string; term: bigint }>();
   private readonly groupOf = new Map<string, string>();
   private readonly commanded = new Map<string, { leader: string; members: string[] }>();
@@ -90,6 +116,18 @@ export class GcsPicture {
           else return;
           break;
         }
+        case "SystemStatus": {
+          const st = fromBinary(SystemStatusSchema, env.payload);
+          const from = st.header?.source || src;
+          if (!from) return;
+          const simTimeUs = st.header?.simTimeUs || env.header?.simTimeUs || 0n;
+          const prev = this.statuses.get(from);
+          if (prev && prev.simTimeUs > simTimeUs) return;
+          const subsystems = st.subsystems.map((s) => ({ name: s.name, health: s.health }));
+          const faults = subsystems.filter((s) => s.health === Health.DEGRADED || s.health === Health.FAILED);
+          this.statuses.set(from, { health: st.health, energyFrac: st.energyFrac, faults, subsystems, simTimeUs });
+          break;
+        }
         default:
           return;
       }
@@ -128,6 +166,11 @@ export class GcsPicture {
     return this.loadouts.get(id);
   }
 
+  /** 기체의 최근 SystemStatus (DEC-073) */
+  systemStatus(id: string): SystemHealthView | undefined {
+    return this.statuses.get(id);
+  }
+
   /** 기체의 편대와 리더. 보고(LeaderUpdate·PeerStatus)를 지정(FormationCommand)보다 먼저 쓴다 */
   group(id: string): GroupView | null {
     const g = this.groupOf.get(id);
@@ -147,6 +190,7 @@ export class GcsPicture {
   clear(): void {
     this.tracks.clear();
     this.loadouts.clear();
+    this.statuses.clear();
     this.leaders.clear();
     this.groupOf.clear();
     this.commanded.clear();

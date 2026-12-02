@@ -4,21 +4,27 @@ import { create } from "@bufbuild/protobuf";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MockParams } from "../data/mockParams";
-import { RunMode, SimRunState, SimStatusSchema, ParamOwner } from "../gen/swarm/v1/sim_pb";
+import { RunMode, SimRunState, SimStatusSchema, ParamOwner, FaultKind, ScenarioSchema } from "../gen/swarm/v1/sim_pb";
 import { toBinary } from "@bufbuild/protobuf";
+import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import { LinkEnvelopeSchema } from "../gen/swarm/v1/link_pb";
 import { TaskStatusSchema } from "../gen/swarm/v1/c2_pb";
 import { CommandState } from "../gen/swarm/v1/common_pb";
+import { Health } from "../gen/swarm/v1/vi_pb";
+import { eulerToQuat, quatToEuler } from "../model/attitude";
 import { C2Commander } from "../model/commands";
+import type { EntityView } from "../model/entityView";
 import { TaskLog } from "../model/taskLog";
 import { CommandPanel } from "./CommandPanel";
+import { FaultPanel } from "./FaultPanel";
 import { ParamStore, flockingEntities } from "../model/params";
 import { EntityParamsSchema } from "../gen/swarm/v1/sim_pb";
 import { LiveState, STALL_MS, isStalled } from "../model/liveState";
 import { MissionMenu, RouteEditor } from "./MissionPanel";
 import { addWaypoint, emptyRoute } from "../model/routeDraft";
 import { ParamPanel } from "./ParamPanel";
-import { Toolbar } from "./Toolbar";
+import { SelectionPanel } from "./SelectionPanel";
+import { Toolbar, fmtUtc } from "./Toolbar";
 
 function panel(mp: MockParams, ids = ["uav-001"]): string {
   const s = new ParamStore();
@@ -292,5 +298,141 @@ describe("TC-UI-062 임무 창 라벨", () => {
     expect(html).toContain("<span>유도 객체 종류</span>");
     expect(html).not.toContain("<span>무장</span>");
     expect(html).toContain("타격 지정");
+  });
+});
+
+describe("TC-UI-086~088 짐벌 시점·관찰자 모드·UTC 시각·SystemStatus 표시", () => {
+  const uavView = (id: string): EntityView => {
+    const attitude = eulerToQuat({ yaw: 0, pitch: 0, roll: 0 });
+    return {
+      id, kind: EntityKind.UAV, side: Side.BLUE, alive: true,
+      lat: 36.6, lon: 127.5, alt: 1000, vn: 30, ve: 0, vd: 0, speed: 30, heading: 0,
+      attitude, euler: quatToEuler(attitude), energy: 1,
+    };
+  };
+
+  it("TC-UI-086 SelectionPanel에 짐벌 버튼이 있고 활성 시 on 클래스가 붙는다 (IMP-UI-094, REQ-UI-007)", () => {
+    const html = renderToStaticMarkup(
+      <SelectionPanel
+        ids={["uav-001"]}
+        entities={[uavView("uav-001")]}
+        followId="uav-001"
+        cameraMode="gimbal"
+        onFocus={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+        onCamera={() => {}}
+      />,
+    );
+    expect(html).toContain(">추적</button>");
+    expect(html).toContain(">1인칭</button>");
+    expect(html).toContain('class="on">짐벌</button>');
+  });
+
+  it("TC-UI-087 관찰자 모드: Toolbar·ParamPanel·FaultPanel 통제 비활성화 및 사유 표시 (IMP-UI-095, DEC-020)", () => {
+    const btn = (html: string, label: string) => html.match(new RegExp(`<button[^>]*>${label}</button>`))?.[0] ?? "";
+    const tb = (state: SimRunState) =>
+      renderToStaticMarkup(
+        <Toolbar
+          source="bus" onSource={() => {}} conn={{ state: "open", detail: "" }} gcs={null}
+          status={create(SimStatusSchema, { state, mode: RunMode.LOCKSTEP, rateTarget: 1 })}
+          simCtrlReason="관찰자 모드"
+          simTimeUs={0n} frame={0n} entityCount={1} mapStatus={null} viewMode="3d" onViewMode={() => {}}
+          onStart={() => {}} onPause={() => {}} onResume={() => {}} onStep={() => {}} onReset={() => {}} onRate={() => {}} onFit={() => {}}
+        />,
+      );
+
+    const loaded = tb(SimRunState.LOADED);
+    expect(loaded).toContain("관찰자 모드");
+    expect(btn(loaded, "시작")).toContain("disabled");
+    expect(btn(loaded, "시작")).toContain('title="관찰자 모드"');
+
+    const paused = tb(SimRunState.PAUSED);
+    for (const label of ["재개", "스텝", "리셋", "×1", "×2", "×5", "×10"]) {
+      expect(btn(paused, label)).toContain("disabled");
+      expect(btn(paused, label)).toContain('title="관찰자 모드"');
+    }
+
+    const running = tb(SimRunState.RUNNING);
+    expect(btn(running, "일시정지")).toContain("disabled");
+
+    // ParamPanel
+    const mp = new MockParams();
+    const ps = new ParamStore();
+    ps.onParams(mp.snapshot("uav-001", ParamOwner.DYNAMICS, 1n));
+    const pHtml = renderToStaticMarkup(<ParamPanel store={ps} version={ps.version} ids={["uav-001"]} disabledReason="관찰자 모드" onSet={() => {}} />);
+    expect(pHtml).toContain("관찰자 모드");
+    expect(pHtml).toMatch(/<button[^>]*disabled=""[^>]*title="관찰자 모드"[^>]*>적용<\/button>/);
+
+    // FaultPanel
+    const fHtml = renderToStaticMarkup(
+      <FaultPanel
+        ids={["uav-001"]}
+        disabledReason="관찰자 모드"
+        active={[{ entityId: "uav-001", fault: FaultKind.ENGINE, atUs: 0n, durationS: 0, remainingS: null }]}
+        onInject={() => {}}
+        onClear={() => {}}
+      />,
+    );
+    expect(fHtml).toContain("관찰자 모드");
+    expect(fHtml).toMatch(/<button[^>]*disabled=""[^>]*title="관찰자 모드"[^>]*>주입 \(1\)<\/button>/);
+    expect(fHtml).toMatch(/<button[^>]*disabled=""[^>]*title="관찰자 모드"[^>]*>해제<\/button>/);
+  });
+
+  it("TC-UI-088 Toolbar UTC 시각(DEC-098): epoch_utc_us > 0이면 HH:MM:SSZ 표시, 0이면 미표시", () => {
+    const epoch = BigInt(Date.UTC(2026, 5, 1, 23, 59, 50)) * 1000n;
+    expect(fmtUtc(0n, 10_000_000n)).toBeNull();
+    expect(fmtUtc(epoch, 0n)).toBe("23:59:50Z");
+    expect(fmtUtc(epoch, 15_000_000n)).toBe("00:00:05Z");
+
+    const live = new LiveState();
+    live.onScenario(create(ScenarioSchema, { name: "s", run: { epochUtcUs: epoch } }));
+    expect(live.epochUtcUs).toBe(epoch);
+
+    const renderBar = (epochUtcUs: bigint, simTimeUs: bigint) =>
+      renderToStaticMarkup(
+        <Toolbar
+          source="bus" onSource={() => {}} conn={null} gcs="gcs-01"
+          status={create(SimStatusSchema, { state: SimRunState.RUNNING, mode: RunMode.LOCKSTEP, rateTarget: 1 })}
+          simTimeUs={simTimeUs} epochUtcUs={epochUtcUs} frame={0n} entityCount={0} mapStatus={null} viewMode="3d" onViewMode={() => {}}
+          onStart={() => {}} onPause={() => {}} onResume={() => {}} onStep={() => {}} onReset={() => {}} onRate={() => {}} onFit={() => {}}
+        />,
+      );
+
+    expect(renderBar(live.epochUtcUs, 15_000_000n)).toContain("00:00:05Z");
+    expect(renderBar(0n, 15_000_000n)).not.toContain("utc-time");
+  });
+
+  it("TC-UI-088 SelectionPanel SystemStatus 표시: health 및 고장 하위시스템 (IMP-UI-096, DEC-073)", () => {
+    const html = renderToStaticMarkup(
+      <SelectionPanel
+        ids={["uav-001", "uav-002"]}
+        entities={[uavView("uav-001"), uavView("uav-002")]}
+        followId={null}
+        cameraMode="free"
+        statusOf={(id) =>
+          id === "uav-001"
+            ? {
+                health: Health.FAILED,
+                energyFrac: 0.5,
+                faults: [
+                  { name: "engine", health: Health.FAILED },
+                  { name: "nav", health: Health.DEGRADED },
+                ],
+                subsystems: [],
+                simTimeUs: 10n,
+              }
+            : { health: Health.NOMINAL, energyFrac: 1, faults: [], subsystems: [], simTimeUs: 10n }
+        }
+        onFocus={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+        onCamera={() => {}}
+      />,
+    );
+    expect(html).toContain("상태 고장 (engine:고장, nav:저하)");
+    expect(html).toContain("health-failed");
+    expect(html).toContain("상태 정상");
+    expect(html).toContain("health-nominal");
   });
 });

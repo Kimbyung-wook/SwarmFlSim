@@ -20,6 +20,7 @@ import { StoreLoadoutSchema } from "../gen/swarm/v1/ms_pb";
 import { L1Interface } from "../gen/swarm/v1/options_pb";
 import { LeaderUpdateSchema, PeerStatusSchema, TrackShareSchema } from "../gen/swarm/v1/p2p_pb";
 import { FaultKind } from "../gen/swarm/v1/sim_pb";
+import { Health, SystemStatusSchema } from "../gen/swarm/v1/vi_pb";
 import { ActivityStore } from "./activity";
 import { ApprovalStore, approvalRemainingS } from "./approvals";
 import { AREA_MAX_VERTICES, C2Commander, missionTask } from "./commands";
@@ -258,6 +259,54 @@ describe("TC-UI-081 GCS 수신 정보 (IMP-UI-090)", () => {
     p.onRx("k", rx(PeerStatusSchema, { header: { source: "uav-009" }, groupId: "fmn-b" }, "uav-009"));
     expect(p.group("uav-009")).toEqual({ groupId: "fmn-b", leader: "", from: "report" });
     expect(fromBinary(FormationCommandSchema, fc.envelope.payload).leader).toBe("");
+  });
+
+  it("TC-UI-088 SystemStatus(rx/vi): health·고장 하위시스템을 보관하고 오래된 시각은 무시하며 clear로 비운다 (IMP-UI-096, DEC-073)", () => {
+    const p = new GcsPicture();
+    expect(p.systemStatus("uav-001")).toBeUndefined();
+    p.onRx(
+      "swarm/gcs-01/rx/vi/SystemStatus",
+      rx(
+        SystemStatusSchema,
+        {
+          header: { source: "uav-001", simTimeUs: 10_000_000n },
+          health: Health.DEGRADED,
+          energyFrac: 0.75,
+          subsystems: [
+            { name: "engine", health: Health.NOMINAL },
+            { name: "sensor", health: Health.FAILED },
+            { name: "nav", health: Health.DEGRADED },
+          ],
+        },
+        "uav-001",
+        10_000_000n,
+      ),
+    );
+    const st = p.systemStatus("uav-001")!;
+    expect(st.health).toBe(Health.DEGRADED);
+    expect(st.energyFrac).toBeCloseTo(0.75);
+    expect(st.faults).toEqual([
+      { name: "sensor", health: Health.FAILED },
+      { name: "nav", health: Health.DEGRADED },
+    ]);
+
+    // 더 오래된 시각은 무시
+    p.onRx(
+      "swarm/gcs-01/rx/vi/SystemStatus",
+      rx(SystemStatusSchema, { header: { source: "uav-001", simTimeUs: 5_000_000n }, health: Health.NOMINAL, subsystems: [] }, "uav-001", 5_000_000n),
+    );
+    expect(p.systemStatus("uav-001")!.health).toBe(Health.DEGRADED);
+
+    // 최신 시각으로 복구되면 갱신
+    p.onRx(
+      "swarm/gcs-01/rx/vi/SystemStatus",
+      rx(SystemStatusSchema, { header: { source: "uav-001", simTimeUs: 20_000_000n }, health: Health.NOMINAL, subsystems: [{ name: "engine", health: Health.NOMINAL }] }, "uav-001", 20_000_000n),
+    );
+    expect(p.systemStatus("uav-001")!.health).toBe(Health.NOMINAL);
+    expect(p.systemStatus("uav-001")!.faults).toEqual([]);
+
+    p.clear();
+    expect(p.systemStatus("uav-001")).toBeUndefined();
   });
 });
 

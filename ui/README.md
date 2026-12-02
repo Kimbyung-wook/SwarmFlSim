@@ -23,7 +23,7 @@ npm test
 - `npm run gen:proto`: `../proto/swarm/v1` → `src/gen/` (protobuf-es). `dev`·`build`·`test` 앞에 자동으로 실행된다. `src/gen/`은 커밋하지 않는다.
 - 데이터 소스 선택: 도구 막대의 소스 목록 또는 쿼리 `?source=mock`(기본) / `?source=bus`.
   - 버스 소스는 WebSocket 브리지(`bridge/`, DEC-027)로 붙는다. `?bridge=ws://host:8765/bus`(기본 `ws://<페이지 호스트>:8765/bus`, 환경변수 `VITE_BRIDGE_URL`)
-  - `?gcs=gcs-01`(기본, 환경변수 `VITE_GCS`): 이 UI가 맡은 GCS. 비우면 관찰만 하고 C2 명령을 보내지 않는다.
+  - `?gcs=gcs-01`(기본, 환경변수 `VITE_GCS`): 이 UI가 맡은 GCS. 비우면 관찰자(`role=observer`, DEC-020)로 접속해 C2 명령과 시뮬레이션 통제(`sim/ctrl/cmd`)를 모두 비활성화한다.
 
 ## 구조
 
@@ -97,20 +97,21 @@ flowchart LR
 - 정찰·재밍 영역은 원 또는 다각형이다. 임무 창에서 영역 "다각형"을 고른 뒤 지도를 우클릭할 때마다 꼭짓점이 늘어난다(3~100점, 되돌리기).
 - 승인: `swarm/<gcs>/rx/c2/ApprovalRequest`가 오면 승인 패널에 대기로 뜨고, 승인·거부는 `ApprovalResponse`(tx/c2)로 간다. Gateway(DEC-075)도 응답할 수 있어서 tx에서 처음 본 응답을 "처리(누가)"로, 뒤 응답을 "늦은 응답(무시)"로 표시한다(MA는 처음 응답만 처리).
 - 교전 기준: `교전 기준 배포`가 `EngagementCriteria`를 `swarm/<gcs>/tx/mp/EngagementCriteria`(iface MP)로 보낸다. 기본 MA는 실행 중 받은 기준으로 바꿔 승인 필요 여부와 교전 판단에 쓴다.
-- 시험 진행자 고장 주입: C2 패널과 분리된 `시험 진행자: 고장 주입` 메뉴가 `sim/ctrl/cmd`(`SimCommand.fault`)로 보낸다. 시뮬레이션 통제이므로 관찰 전용 UI(GCS 미지정)에서도 쓸 수 있다(브리지 역할 control 필요).
-- GCS 수신 정보(rx만, DEC-013): TrackShare 트랙은 지도에 "트랙 표적 ← 보낸 기체"로, StoreLoadout 잔량과 편대 리더(LeaderUpdate, 없으면 보낸 편대 명령의 지정 리더)는 선택 패널에 표시한다.
+- 시험 진행자 고장 주입: C2 패널과 분리된 `시험 진행자: 고장 주입` 메뉴가 `sim/ctrl/cmd`(`SimCommand.fault`)로 보낸다. 관찰자 모드(`?gcs=` 미지정, `role=observer`)·재생 중에는 비활성화된다.
+- GCS 수신 정보(rx만, DEC-013): TrackShare 트랙은 지도에 "트랙 표적 ← 보낸 기체"로, `StoreLoadout` 잔량·`SystemStatus`(`health`·고장 하위시스템, DEC-073)·편대 리더(`LeaderUpdate`, 없으면 보낸 편대 명령의 지정 리더)는 선택 패널에 표시한다.
+- 기준 UTC 시각(DEC-098): 적재된 시나리오에 `epoch_utc_us > 0`이 있으면 도구 막대의 모의 경과 시간 옆에 UTC 시각(`HH:MM:SSZ`)을 함께 표시한다.
 - 목 소스는 위 흐름을 흉내 낸다. 교전 기준 require_approval이거나 MA 변수 `approval_tasks`에 든 작업이면 승인을 요청한다(목 기본 `approval_timeout_s` 60 s). 고장 주입(KILL·링크 단절)과 StoreLoadout·LeaderUpdate·TrackShare도 낸다.
 
-## 카메라 시점 (REQ-UI-007, 구조만)
+## 카메라 시점 (REQ-UI-007)
 
-- `model/camera.ts`의 `cameraPose(entity, mode)`가 엔티티 쿼터니언(NED → FRD)에서 Cesium 카메라 자세를 만든다.
-- `free`, `chase`(진행 방향 뒤·위), `fpv`(기체 자세 그대로), `gimbal`(수평 안정화 pan/tilt, 짐벌 각은 인자). 선택 패널에서 추적·1인칭을 고를 수 있다.
-- 짐벌 각을 `SensorActivity`에서 받는 연동은 다음 단계다.
+- `model/camera.ts`의 `cameraPose(entity, mode)`가 엔티티 쿼터니언(NED → FRD)과 `SensorStore`(`live.sensors`)의 활성 센서 `boresightNed`로 Cesium 카메라 자세를 만든다.
+- `free`, `chase`(진행 방향 뒤·위), `fpv`(기체 자세 그대로), `gimbal`(수평 안정화, `SensorActivity.boresight_ned` 연동 · 센서 데이터 없으면 `{pan: 0, tilt: -0.5}` 폴백). `fpv`와 `gimbal`에서는 자기 기체 아이콘을 숨긴다.
+- 선택 패널에서 비행 중인 기체의 `추적`·`1인칭`·`짐벌` 시점을 고를 수 있다.
 
 ## 버스 연결 (DEC-027)
 
 - 브라우저는 Zenoh에 직접 붙지 않고 `bridge/`(swarm-bridge)의 WebSocket 프로토콜 v1로만 붙는다(`docs/10_contracts.md` §3.5). 1차의 zenoh-ts 제안은 DEC-027로 대체되었다.
-- `BridgeTransport`가 `BusTransport`를 구현한다. hello(role=control, gcs) → welcome 뒤 구독을 보내고, 끊기면 2 s마다 다시 붙어 구독을 다시 보낸다.
+- `BridgeTransport`가 `BusTransport`를 구현한다. `?gcs=`가 있으면 `role=control`(및 `gcs`), 비어 있으면 `role=observer`(DEC-020)로 hello → welcome 뒤 구독을 보내고, 끊기면 2 s마다 다시 붙어 구독을 다시 보낸다.
 - 구독: `truth/state`(max_hz 30), `sim/ctrl/status`, `swarm/<gcs>/rx/**`. 바이너리 프레임에는 구독 ID가 없으므로 받은 키를 키 표현식으로 맞춰 나눈다. 겹치는 구독을 열지 않는다.
 
 ```bash

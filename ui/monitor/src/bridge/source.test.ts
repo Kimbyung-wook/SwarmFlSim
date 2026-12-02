@@ -70,13 +70,17 @@ describe("BridgeSource", () => {
     expect(src.badFrames).toBe(1);
   });
 
-  it("프로토콜 버전이 다르면 오류로 끊는다", () => {
-    const { src, sockets, status } = setup();
+  it("프로토콜 버전이 다르면 오류로 끊고 재접속하지 않는다 (IMP-MON-030)", () => {
+    vi.useFakeTimers();
+    const { src, sockets, status } = setup(1000);
     src.connect();
     sockets[0].onmessage!({ data: '{"op":"welcome","protocol":2,"contract":"9"}' });
     expect(sockets[0].closed).toBe(true);
     expect(status.at(-1)!.state).toBe("error");
     expect(sockets[0].sent).toHaveLength(0);
+    sockets[0].onclose!({ code: 1000 });
+    vi.advanceTimersByTime(5000);
+    expect(sockets).toHaveLength(1);
   });
 
   it("error 프레임을 상태로 알린다", () => {
