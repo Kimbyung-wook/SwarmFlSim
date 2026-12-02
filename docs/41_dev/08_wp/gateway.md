@@ -22,6 +22,7 @@ GCS 쪽 지상 참여자이고 내부 메시지와 외부 UCI 메시지를 변�
 | `src/swarm_gateway/retain.py` | 변화 보고 키별 마지막 값 보관(`RetainedReports`), 늦게 붙은 외부 구독에 다시 PUB(`LateJoinReplayer`, DEC-089) |
 | `src/swarm_gateway/command_state.py` | 외부 명령 상태의 Command-2 상태 기계(DEC-097) |
 | `src/swarm_gateway/entities.py` | 알려진 기체 목록(시나리오 UAV + 이 GCS가 받은 보고, D-35) |
+| `src/swarm_gateway/codes.py`, `config/codes.example.yaml` | 운용자 MIL-STD-6016 번호표 읽기·XSD 열거 검사(`--codes`, IMP-GW-040). 예시 파일에는 실제 번호가 없다 |
 | `src/swarm_gateway/converters/base.py` | `SimClock`: UCI 시각 = 기준 시각 + 모의 시각(DEC-098) |
 | `src/swarm_gateway/lacal_server.py`, `config/lacal_server.yaml` | CAL Server 기동 |
 
@@ -39,6 +40,7 @@ GCS 쪽 지상 참여자이고 내부 메시지와 외부 UCI 메시지를 변�
 | `--lacal-admin <url>` | CAL Server 관리 주소, 기본 `--lacal` 호스트의 8766. 그래프 이벤트(`/graph/events`)로 새 외부 구독을 알아낸다. `none`이면 끈다 |
 | `--sim-epoch <UTC>` | UCI 기준 시각 명시 재정의(ISO 8601, 시간대 필수). 시나리오 `run.epoch_utc_us`보다 앞선다 |
 | `--transport lacal\|stomp` | 외부 전송 경로, 기본 `lacal`(DEC-110). `stomp`는 `--stomp`, `--system-uuid`, `--schema-version`, `--exclude`와 함께 쓴다 |
+| `--codes <file>` | 운용자 MIL-STD-6016 번호표 YAML(`config/codes.example.yaml` 형식, 기본 비움, IMP-GW-040). 지정한 종류만 `StoreLoadoutConfiguration` `Hardpoint`와 `MA_Entity` `Identity.Platform`에 싣는다 |
 | `--envelope on\|off`, `--envelope-dest <UUID>` | 외부 교환 봉투(기본 켬)와 송신 봉투 목적지(DEC-111) |
 | `--scenario-query-attempts`, `--scenario-query-interval`, `--scenario-query-timeout` | 시작 때 `sim/ctrl/scenario` 조회 횟수(기본 5), 간격(0.5 s), 한 번 대기(1.0 s). 구독으로 먼저 받으면 멈춘다(DEC-109) |
 | `--bus zenoh\|memory` | 기본 `zenoh`. Zenoh가 없으면 설치 방법을 알리고 종료 코드 1로 끝난다. `memory`는 명시했을 때만 쓰고 시뮬레이터 메시지가 오지 않는다 |
@@ -83,6 +85,7 @@ InMemoryBus와 프로세스 안의 CAL Server로 돈다. 처음이면 [2.6](../0
 - 의존성은 `uv sync --extra zenoh`로 맞춘다. extra 없이 다시 동기화하면 zenoh가 빠져 시작하지 못한다(QA 39차).
 - 재기동하면 보관한 마지막 값과 끝난 명령 ID 기억이 비어, 같은 끝 상태가 ID당 최대 한 번 더 나갈 수 있다(DEC-097).
 - `config/lacal_server.yaml`의 선언(`declared.pub`·`sub`)은 Gateway의 실제 PUB·SUB와 같아야 한다. TC-GW-034, TC-GW-038이 묶는다(O-20, D-39 해소).
+- 저장소에는 MIL-STD-6016 번호를 두지 않는다(`--codes` 기본 비움, IMP-GW-040). `StrikeActivity`의 `MunitionInFlight`·`MA_MunitionActive`는 `TimeToImpact`가 필수인데 proto에 값이 없어 외부로 싣지 않는다(OPN-096 미결).
 
 추적: [gateway/TRACE.md](../../../gateway/TRACE.md).
 

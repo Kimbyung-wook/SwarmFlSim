@@ -1,6 +1,6 @@
 # 10. Troubleshooting
 
-> Source: [docs/42_user/10_faq.md](../../42_user/10_faq.md) at commit `0a331b0`.
+> Source: [docs/42_user/10_faq.md](../../42_user/10_faq.md) at commit `989697a`.
 
 Look up by symptom. For build and code-level issues see [developer manual chapter 11](../41_dev/11_troubleshooting.md).
 
@@ -26,11 +26,11 @@ If you used the runner, process logs are in `out/p0_demo/<mode>-<time>/<process>
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Mission panel shows `REJECTED`, reason `unsupported task` | This MA does not support the task | See the table in [3.6](03_scenario.md#36-autonomy-plugins-autonomy). Baseline MAs do not execute `track`, `strike` or `jam` |
+| Mission panel shows `REJECTED`, reason `unsupported task` | This MA does not support the task | See the table in [3.6](03_scenario.md#36-autonomy-plugins-autonomy). `track`, `jam` and `strike` are supported by `waypoint` and `formation` leaders, while `flocking` and `hold` reject them (DEC-106) |
 | Route send is `REJECTED` | flocking does not support Route | Use `waypoint` |
 | `StrikeActivity` is `REJECTED`, reason `out_of_fov` | The aim point is outside the search FOV of the launching vehicle (DEC-066) | Normal evaluation. Check the aim point the plugin sent |
 | `StrikeActivity` is IMPACT but the target is unchanged | IMPACT means only the arrival of the guided object (DEC-067) | Judge the effect from `truth/event/kill` |
-| Status appears with executing and accepted in reversed order | Datalink latency and jitter | No effect on the outcome |
+| Order of `TaskStatus` on the same link | Within the same (sender, receiver, interface) link, messages are delivered in send order (DEC-102) | Only messages traveling over different links or paths can arrive out of order |
 | Some vehicles do not move after a command | The link is cut or they are inside a jamming zone | Check the loss reason in the Traffic Monitor ([chapter 7](07_link.md#72-why-messages-disappear)) |
 | Rate buttons are off | Realtime is fixed at rate 1. They are also off during replay | Run in lockstep |
 

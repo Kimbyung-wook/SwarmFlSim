@@ -1,6 +1,6 @@
 # 4. Writing an MA plugin
 
-> Source: [docs/41_dev/04_ma_plugin.md](../../41_dev/04_ma_plugin.md) at commit `0a331b0`.
+> Source: [docs/41_dev/04_ma_plugin.md](../../41_dev/04_ma_plugin.md) at commit `989697a`.
 
 An MA (Mission Autonomy) is a Python class that makes the mission decisions for one vehicle or a swarm. It takes tasks and turns them into flight commands and equipment commands.
 
@@ -70,7 +70,7 @@ uv run swarm-agent --list-plugins
 ```
 
 ```text
-swarm.ma: example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
+swarm.ma: approval_demo, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
 swarm.fa: default, example_hsa
 ```
 

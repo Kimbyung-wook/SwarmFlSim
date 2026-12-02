@@ -124,6 +124,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | `scenario/examples/p0_demo_20.json` | 2-DoF 20대 + GCS. realtime. `waypoint` MA. 데모 기본값 |
 | `scenario/examples/korea_east_strike_20.json` | 2-DoF 20대(2개 편대) + GCS + 지상 표적 4. lockstep. `flocking_basic` MA |
 | `scenario/examples/p5_payload_demo_5.json` | 5대에 카메라와 시뮬레이션 이벤트 장비를 탑재한 예제. 재밍 기지와 지상·공중 표적 포함. lockstep |
+| `scenario/examples/ms_tasks_demo_7.json` | 2-DoF 7기 + GCS + 지상 표적 4. 기본 MA 장비 작업(`track`, `jam`, `strike`, 편대 리더 추적, 교전 기준 거부) 예제. lockstep (DEC-106) |
 
 ## 3.4 map, run
 
@@ -184,6 +185,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | waypoint | `acceptance_m` | 80 | 경유점 도달 판정 반경(m) |
 | waypoint | `hold_radius_m` | 300 | Hold 기본 선회 반경(m) |
 | formation | `k_p` | 0.08 | 슬롯 오차 비례 이득 |
+| formation | `group` | 빈 값 | 따를 편대 `group_id`(빈 값이면 소속 첫 편대, 실행 중 변경 불가) |
 | flocking | `cruise_mps` | 22 | 순항 속력(m/s) |
 | flocking | `separation_m` | 80 | 분리 거리(m) |
 | flocking | `neighbor_radius_m` | 600 | 이웃 인식 반경(m) |
@@ -205,7 +207,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 
 - `approval_tasks`에 든 작업을 받으면 기체는 바로 시작하지 않고 통제 GCS에 승인 요청(`ApprovalRequest`)을 보낸다. 기다리는 동안 지금 작업을 계속하고 그 작업의 `TaskStatus`를 보내지 않는다.
 - 승인되면 시작한다(`ACCEPTED`). 거부되면 `REJECTED`(`approval denied`), 시간 제한을 넘기면 `REJECTED`(`approval timeout`)다. 기다리는 동안 새 작업이나 새 계획이 오면 대기 작업은 `CANCELLED`가 된다.
-- 승인 응답은 외부 C2가 Gateway로 보낸다([9.5](09_gateway.md#95-외부-승인-응답)). GCS UI에서 승인하는 기능은 확인하지 않았다. 승인·탐지 공유를 켠 예는 [qa/scenarios/qa_agra28.json](../../qa/scenarios/qa_agra28.json)이다.
+- 승인 응답은 GCS UI의 승인 패널(`ApprovalPanel`, [5.6](05_ui.md#승인-패널-approvalpanel))이나 외부 C2(Gateway, [9.5](09_gateway.md#95-외부-승인-응답))에서 보낸다. 둘 다 띄웠을 때는 처음 도착한 응답만 처리한다. 승인·탐지 공유를 켠 예는 [qa/scenarios/qa_agra28.json](../../qa/scenarios/qa_agra28.json)이다.
 - 그 밖에 기체가 스스로 보내는 보고가 있다. 편대 리더는 리더가 정해지거나 바뀌면 리더 변경(`LeaderUpdate`)을 방송한다. 탑재 장비가 있는 기체는 시작할 때와 잔량이 바뀔 때 적재 구성(`StoreLoadout`)을 보낸다.
 
 ## 3.7 임무 계획 (mission_plan)

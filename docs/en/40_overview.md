@@ -1,6 +1,6 @@
 # Project overview
 
-> Source: [docs/40_overview.md](../40_overview.md) at commit `0a331b0`.
+> Source: [docs/40_overview.md](../40_overview.md) at commit `989697a`.
 
 - To run it right away, go to §6. What is implemented is in §2, and progress in §8.
 - Baseline: contract 0.24.0, roadmap P1, P2 and P6 complete (2026-11-24).
@@ -164,11 +164,11 @@ Completion criteria are in [proposal §13](../00_proposal.md#13-로드맵). Stat
 |---|---|---|---|
 | P0 | 20 2-DoF vehicles shown on a 2D map, move commands by drag selection | Complete | [20_p0_demo.md §5](../20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF baseline formation algorithms, basic Traffic Monitor screens, first acceleration benchmark | Complete | DEC-087. The judging setup (3-DoF 100 vehicles waypoint, lockstep at maximum rate, one Agent, Logger on, long window of 7,500 frames, median of 6 runs in 2 batches at different times of day) reached 12.43× (1.61 ms). TC-QA-148 to 154 ([21_qa_report.md §34](../21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15), Korean). Remaining observation O-42: placement on E cores can drop a single run below 10×. After per-vehicle subscriptions (DEC-100) and the publisher cache (DEC-108), the latest measurement is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs) and 10.94× for the 4 runs before background load ([21_qa_report.md §49.7](../21_qa_report.md#497-p1-판정-구성-tc-qa-220), Korean). The margin to 10× is about 5% |
-| P2 | Demonstration of GCS jamming, individual vehicle link cuts, link-loss behavior | Complete | DEC-085. Full-stack evaluation TC-QA-119 to 126 ([21_qa_report.md §30](../21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10), Korean). Remaining observations O-34, O-36 and O-37 are for later improvement |
+| P2 | Demonstration of GCS jamming, individual vehicle link cuts, link-loss behavior | Complete | DEC-085. Full-stack evaluation TC-QA-119 to 126 ([21_qa_report.md §30](../21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10), Korean). O-34 was resolved by DEC-101, and O-36 and O-37 were settled as by design (QA round 36) |
 | P3 | Aerosonde 6-DoF follows VI control modes, RK45/RK4 error comparison | Partial | RK45, RK4 and error tests exist. 5-DoF and 6-DoF not implemented |
 | P4 | 300 vehicles distributed across 4 PCs | Not started | QA load test up to 100 vehicles on a single PC |
 | P5 | Scenario with sensors, jammers and simulation events, effect radius evaluation | Features implemented | WP8 Payload integrated into Core, QA end-to-end tests ([21_qa_report.md §14](../21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
-| P6 | Main VI, C2 and P2P interactions exchanged with agra_lacal | Complete | DEC-074. Integrated run confirmed by TC-QA-069~074, 078~084 ([21_qa_report.md §24.12](../21_qa_report.md#2412-p6-완료-판정-의견)). Open: CR-GW-007 (`TaskPlanID` content, external tasks that are not routes), CR-GW-009 (package and `ALL` targets), 4 UCI messages with no sending code (ApprovalRequest, LeaderUpdate, MA_Entity, StoreLoadout), O-16, O-19 |
+| P6 | Main VI, C2 and P2P interactions exchanged with agra_lacal | Complete | DEC-074. Integrated run confirmed by TC-QA-069~074, 078~084 ([21_qa_report.md §24.12](../21_qa_report.md#2412-p6-완료-판정-의견)). Export of the 4 UCI messages (DEC-088) and change-report recovery (DEC-089, O-16, O-19) were resolved afterwards. Remaining open items: CR-GW-007 (`TaskPlanID` content, external tasks that are not routes), CR-GW-009 (package and `ALL` targets), OPN-092 (`MA_SystemNotification`), OPN-095 (tasks and approvals for a late-joining Gateway), OPN-096 (external reporting of guided objects) |
 | P7 | Passes the L1 compliance harness | Not started | |
 | P8 | At least one PX4/ArduPilot SITL vehicle integrated | Not started | |
 
@@ -206,4 +206,5 @@ Fixed English terms used throughout the English edition:
 | Exact rules for keys, messages, protocols and builds | [10_contracts.md](../10_contracts.md) |
 | Design rationale and decision history | [00_proposal.md](../00_proposal.md), [02_registry.md](../02_registry.md) |
 | Test results and known defects | [21_qa_report.md](../21_qa_report.md) |
-| Standards scope and check results | Criteria [44](../44_standards_conformance.md), report [45](../45_standards_report.md), AMS-GRA applicability [46](../46_amsgra_applicability.md), check history [47](../47_conformance_history.md) (Korean) |
+| Standards scope and check results | Criteria [44](../44_standards_conformance.md), report [45](../45_standards_report.md), AMS-GRA applicability [46](../46_amsgra_applicability.md), check history [47](../47_conformance_history.md), harness guidelines [48](../48_agra_test_harness.md) (Korean) |
+| Full audit of open decisions, pending work and unimplemented items | [52_gap_audit_report.md](../52_gap_audit_report.md) (Korean) |

@@ -1,6 +1,6 @@
 # 3. Architecture and execution model
 
-> Source: [docs/41_dev/03_architecture.md](../../41_dev/03_architecture.md) at commit `0a331b0`.
+> Source: [docs/41_dev/03_architecture.md](../../41_dev/03_architecture.md) at commit `989697a`.
 
 See [overview §3](../40_overview.md#3-components) first for the overall structure. [Contract §3](../../10_contracts.md#3-zenoh-키-체계-prp-net-003) (Korean) is the authority for the exact rules.
 
@@ -81,7 +81,7 @@ What the Agent runtime automatically reports to the GCS regardless of the plugin
 | `FlightCapability` | Once at start | DEC-071 |
 
 - The source of `SystemStatus` is `onboard/<id>/SystemStatus` published by Core (on change and at 1 Hz, DEC-073).
-- Reports go through the Datalink, so they do not reach the ground while the GCS link is down. `SystemStatus` has no periodic retransmission, so changes made during the outage are not delivered until the next change (O-16).
+- Reports go through the Datalink, so they do not reach the ground while the GCS link is down. When a link cut longer than `lost_link_timeout_s` recovers, the Agent resends all change reports and `FlightCapability` once (DEC-089, IMP-AGT-049), and the Gateway also keeps the last value of each change report per key and replays it to late-joining external subscribers (O-16 and O-19 resolved).
 
 ## 3.4 Core states
 

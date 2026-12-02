@@ -73,6 +73,7 @@ cd gateway && uv run python -m swarm_gateway --gcs gcs-01 --lacal ws://127.0.0.1
 | `--envelope on\|off` | 외부 교환 봉투. 기본 `on`([봉투](#외부-교환-봉투)). `off`는 봉투 없이 UCI 메시지를 그대로 주고받고, CAL Server 설정은 `config/lacal_server_raw.yaml`을 쓴다 |
 | `--envelope-dest <UUID>` | 보내는 봉투의 목적지(외부 시스템 UUID). 반복 가능. 비우면 넣지 않는다 |
 | `--transport lacal\|stomp` | 외부 전송 경로. 기본 `lacal`. `stomp`는 A-GRA 시험 하네스 버스([시험 하네스](#시험-하네스-stomp-경로)) |
+| `--codes <file>` | 무장·플랫폼 종류 → MIL-STD-6016 번호표 YAML(형식 `gateway/config/codes.example.yaml`, 기본 비움, IMP-GW-040). 아래 [무장·탑재·트랙 분류](#무장탑재트랙-분류---codes) |
 | `--scenario-query-attempts <n>` | 시작 때 시나리오 조회 횟수, 기본 5. 0이면 조회하지 않는다(DEC-109) |
 
 옵션 전체는 [gateway/README.md](../../gateway/README.md)에 있다.
@@ -192,6 +193,15 @@ UCI 머리 `Timestamp`와 위치·속도·자세 시각은 벽시계가 아니�
 - 내보내지 않는 메시지 종류나 조건식 조회는 `REJECTED` 하나로 거부하고 사유를 싣는다.
 - `CANCEL`은 취소할 처리가 없다. 받은 적 없는 `RequestID`는 `REJECTED`, 이미 끝난 것은 그 끝 상태를 다시 하나 보낸다.
 - 상세 규칙은 [gateway/README.md](../../gateway/README.md)의 교환 메시지 절에 있다.
+
+### 무장·탑재·트랙 분류 (`--codes`)
+
+6.0a XSD는 무장 종류(`StoreType`)와 플랫폼 종류(`PlatformType`)를 MIL-STD-6016 숫자 번호로 싣게 하고 그 열거를 정의하지 않는다. 저장소에는 번호를 두지 않으며, 운용자가 `--codes <파일>`(형식 [gateway/config/codes.example.yaml](../../gateway/config/codes.example.yaml), 구현 `codes.py`)로 줄 때만 해당 필드를 채운다(IMP-GW-040).
+
+- `stores`: `PayloadSpec.type`(예: `agm_short`)에 `{store_type, category}`를 적으면 `StoreLoadoutConfiguration`의 `Loadout[].Hardpoint`(잔량 N만큼 Location 1..N, 최대 256)에 `StoreType`·`StoreCategory`·`Mnemonic`을 싣는다.
+- `platforms`: `EntityKind` 이름(예: `FPV`, `MISSILE`)에 `{platform_type, category, threat}`를 적으면 `MA_Entity`의 `Identity.Platform[]`에 싣는다.
+- 번호표가 비었거나 해당 종류가 없으면 기존처럼 `Mnemonic`(탑재)·`Environment`(트랙)만 나간다. 열거 값(`StoreCategoryEnum`, `EnvironmentEnum`, `ThreatEnum`)은 Gateway 시작 시 XSD 열거로 검사한다.
+- 제약(OPN-096): 발사 뒤 유도 객체 상태(`StrikeActivity`의 `MunitionInFlight`·`MA_MunitionActive`)는 `TimeToImpact`가 필수인데 proto에 값이 없어 외부로 싣지 않는다.
 
 ### 시험 하네스 STOMP 경로
 

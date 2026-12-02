@@ -1,6 +1,6 @@
 # 7. Creating datalink conditions
 
-> Source: [docs/42_user/07_link.md](../../42_user/07_link.md) at commit `0a331b0`.
+> Source: [docs/42_user/07_link.md](../../42_user/07_link.md) at commit `989697a`.
 
 All vehicle-to-vehicle and ground-to-vehicle messages pass through the Datalink. Adjust latency, loss, bandwidth and jamming with the scenario and fault injection, and view the results in the Traffic Monitor.
 
@@ -54,7 +54,7 @@ flowchart LR
 
 ## 7.4 Fault injection
 
-The UI has no fault injection button. Send faults to the running bus with a script.
+You can inject and clear faults directly from the test conductor panel in the UI (`FaultPanel`, IMP-UI-087), or send them to the running bus with a script.
 
 ```bash
 uv run python qa/inject_fault.py --connect tcp/127.0.0.1:17601 --entity uav-003 --kind LINK_CUT --duration 10
@@ -73,7 +73,7 @@ uv run python qa/inject_fault.py --connect tcp/127.0.0.1:17601 --entity uav-003 
 | `KILL` | Destroys the entity | Core |
 
 - It returns to normal when cleared or when the duration ends. Reset clears all faults.
-- Faults are also reported to the GCS through health and subsystems of `SystemStatus`. Changes made while the link is cut do not arrive until the next change.
+- Faults are also reported to the GCS through health and subsystems of `SystemStatus`. When a cut link recovers, all change reports are resent once, so changes that occurred during the cut are delivered on recovery (DEC-089).
 
 > Not implemented: peer relay (multi-hop). Messages are delivered only to directly reachable receivers.
 
@@ -93,7 +93,7 @@ The Datalink sends a `GcsHeartbeat` at 1 Hz from each GCS to the vehicles it con
 - While the link is fully cut, the GCS cannot tell whether a vehicle is in the lost state (O-34). When the Heartbeat returns, the vehicle resends its current flight command status and the `TaskStatus` of tasks in progress to the GCS once (DEC-101). This re-report goes out right after the Heartbeat returns, so it can arrive before the MA confirms recovery.
 - Each vehicle judges link loss from its own GCS Heartbeat and does not tell its peers. `flocking` peers are pulled briefly toward an orbiting vehicle by cohesion, then return to their own goal once outside the neighbor radius; a flock without a goal stays together. Formation followers follow the leader even when their own link is up, so when the leader orbits on link loss the whole formation orbits (O-37, by design).
 - When the link comes back after a cut longer than `lost_link_timeout_s`, the vehicle sends its status reports (vehicle status, in-progress flight command status, store loadout, payload status) and flight capability once more. This keeps the GCS from missing changes made during the cut. Normal report volume is unchanged (DEC-089).
-- Setting the policy from the UI or the Gateway has not been checked. Set it in the scenario.
+- Per-task policies can be set in the scenario and in the UI (mission window and route editor, IMP-UI-088). Setting the policy through the Gateway external command path has not been checked yet.
 
 ## 7.5 Checking the results
 

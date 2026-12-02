@@ -27,7 +27,7 @@
 |---|---|---|
 | 플러그인을 찾지 못한다 | entry point가 등록되지 않았거나 `uv sync`를 안 했다 | `uv run swarm-agent --list-plugins`로 이름을 확인한다 |
 | 매개변수가 적용되지 않는다 | 거부됐다 | `sim/param/<entity>/<owner>`의 `rejected` 사유를 본다. UI 매개변수 패널에도 표시된다 |
-| `TaskStatus` 상태가 순서가 바뀌어 도착한다 | 데이터링크 지연·지터 때문이다 | 판정에는 영향이 없다. `task_id`와 최종 상태로 판단한다 |
+| `TaskStatus` 상태가 순서가 바뀌어 도착한다 | 같은 (송신, 수신, 인터페이스) 링크 안에서는 송신 순서대로 전달한다(DEC-102). 서로 다른 링크·경로를 거친 메시지만 순서가 달라질 수 있다 | 같은 링크에서 뒤집히면 Datalink 순서 보장 결함이다. 다른 링크 사이는 `task_id`와 최종 상태로 판단한다 |
 | flocking에서 Route가 `REJECTED` | 지원하지 않는다 | waypoint를 쓴다 |
 
 ## 11.4 코드 생성

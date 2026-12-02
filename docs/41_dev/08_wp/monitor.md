@@ -22,7 +22,7 @@
 cd ui/monitor && npm run dev
 ```
 
-포트는 5174다. URL 인자는 `source`(`mock` 기본, `bridge`), `url`, `replay`, 목 소스용 `uavs`, `hz`, `rate`다.
+포트는 5174다. URL 인자는 `source`(`mock` 기본, `bridge`), `bridge`(예전 이름 `url`도 별칭으로 지원, 둘 다 있으면 `bridge` 우선, DEC-091), `replay`, 목 소스용 `uavs`, `hz`, `rate`다.
 
 ## 구독·발행 키
 

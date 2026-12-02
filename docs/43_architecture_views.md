@@ -1,7 +1,7 @@
 # 관점별 아키텍처 그림
 
 - 목적: 아키텍처를 여러 관점의 그림으로 보여 주고 설계 피드백을 받는다. 피드백 질문은 [§11](#11-사용자-피드백-질문)에 있다.
-- 기준: `wp0-contracts` 커밋 `446d9f6`, 계약 0.24.0, 로드맵 P1·P2·P6 완료. 계획(제안서)과 구현이 다르면 구현을 그리고 차이를 "계획 대비"로 적는다.
+- 기준: `wp0-contracts` 커밋 `01e8841`, 계약 0.24.0, 로드맵 P1·P2·P6 완료. 계획(제안서)과 구현이 다르면 구현을 그리고 차이를 "계획 대비"로 적는다.
 - 표지: **[추정]**은 코드나 기록으로 확인하지 않은 해석이다. **[미구현]**은 계획에만 있는 것이다.
 - 그림마다 "보여 주는 것 / 근거 / 판단할 지점"을 붙였다. 판단할 지점은 §11 질문 번호(Q)와 이어진다.
 - 매뉴얼과 달리 이 문서는 설계 검토용이다. 사용법은 [개괄](40_overview.md), [개발자 매뉴얼](41_dev/README.md), [사용자 매뉴얼](42_user/README.md)에 있다.
@@ -20,6 +20,7 @@ flowchart LR
     end
     CAL["CAL Server<br/>(agra_lacal, 외부)"]
     EXT["외부 임무 시스템<br/>(UCI 메시지 송수신)"]
+    HARN["A-GRA 5.0a 시험 하네스<br/>(로컬 ActiveMQ STOMP, 선택)"]
     SC[("시나리오 JSON")]
     MC[("MCAP 기록")]
     U --> UI
@@ -29,16 +30,18 @@ flowchart LR
     UI <--> CORE_SYS
     MON <--> CORE_SYS
     CORE_SYS <--> GW
-    GW <-->|"UCI OMS JSON<br/>(XSD 검증)"| CAL
+    GW <-->|"UCI OMS JSON<br/>(XSD 검증 · 봉투)"| CAL
     CAL <--> EXT
+    GW <-.->|"--transport stomp<br/>(MA-C2, DEC-110)"| HARN
+    CORE_SYS <-.->|"Agent --harness-stomp<br/>(MA-VI·MA-MS, DEC-113)"| HARN
     CORE_SYS --> MC
 ```
 
 | 항목 | 내용 |
 |---|---|
-| 보여 주는 것 | 시뮬레이터 밖에 있는 것: 사용자, 시나리오 파일, 기록 파일, CAL Server와 그 너머의 외부 시스템 |
-| 근거 | 제안서 §3.1, DEC-068·069(Gateway), DEC-076(임무 계획 수신), [gateway/README.md](../gateway/README.md) |
-| 계획 대비 | 제안서의 PX4/ArduPilot SITL 연동(P8)과 L1 컴플라이언스 하네스(P7)는 **[미구현]**이다 |
+| 보여 주는 것 | 시뮬레이터 밖에 있는 것: 사용자, 시나리오 파일, 기록 파일, CAL Server와 그 너머의 외부 시스템, 로컬 설치 시 선택 연결하는 A-GRA 5.0a 시험 하네스 |
+| 근거 | 제안서 §3.1, DEC-068·069(Gateway), DEC-076(임무 계획 수신), DEC-110(Gateway STOMP 경로), DEC-113(Agent 하네스 시험 어댑터), DEC-114(하네스 사용 기준), [gateway/README.md](../gateway/README.md), [48_agra_test_harness.md](48_agra_test_harness.md) |
+| 계획 대비 | 제안서의 PX4/ArduPilot SITL 연동(P8)과 공식 L1 컴플라이언스 하네스 통과(P7)는 **[미구현]**이다. 다만 로컬 A-GRA 5.0a 시험 하네스와 연동하는 보조 시험 경로(Gateway `--transport stomp`, Agent `--harness-stomp`, 기본 꺼짐)는 DEC-110·113·114로 구현했다 |
 | 판단할 지점 | Gateway는 GCS 하나로 행동한다. 외부 시스템이 여러 GCS를 대표하거나 기체를 직접 지휘하는 구성이 필요한가(Q1) |
 
 ## 2. 프로세스와 배치
@@ -264,7 +267,7 @@ flowchart LR
     end
     subgraph MAL["MA (Python 플러그인)"]
         TT["TaskTracker<br/>작업 수락·상태"]
-        TP["TaskPilot<br/>작업 → 비행 구간(Leg)"]
+        TP["TaskPilot · PayloadTasker<br/>비행 구간(Leg) · 장비 작업"]
         LLG["LostLinkGuard<br/>링크 상실 정책"]
         FORM["formation: 슬롯 추종"]
         FLK["flocking: Reynolds"]
@@ -318,30 +321,32 @@ flowchart LR
 | 항로점 정찰 (`ReconAction`) | `route` 안 | 위와 같음 | Orbit 1바퀴 | Orbit |
 | 편대 (leader-follower) | C2 `FormationCommand`, `MissionPlan.formations` | formation | 리더: 작업대로. 추종기: HSA 매 프레임 | HSA |
 | 군집 (Reynolds flocking) | 이웃 `PeerStatus`(P2P) | flocking, flocking_basic | HSA 매 프레임 | HSA |
-| 추적 (`track`) | C2 | 없음(REJECTED) | — | — |
-| 타격 (`strike`) | C2 | 없음(REJECTED) | MS `StrikeCommand`(사용자 MA) | 유도 객체는 Core가 계산 |
-| 재밍 (`jam`) | C2 | 없음(REJECTED) | MS `JammerCommand`(사용자 MA) | — |
-| 센서 운용 | — | 없음 | MS `SensorCommand`(사용자 MA) | — |
+| 추적 (`track`) | C2 `TaskCommand`, MP 작업 | waypoint, formation(리더) (`PayloadTasker`, DEC-106). flocking·hold는 REJECTED | Curve Orbit(표적 둘레 `track_standoff_m`) + MS `SensorCommand` 지향 | Orbit |
+| 타격 (`strike`) | C2 `TaskCommand`, MP 작업 | waypoint, formation(리더) (`PayloadTasker`, DEC-106), `approval_demo`(승인 흐름 시험·데모 전용, DEC-103). flocking·hold는 REJECTED | 표적 접근(`strike_range_m`) + 교전 기준 확인 + MS `StrikeCommand` | 직행, 유도 객체는 Core가 계산 |
+| 재밍 (`jam`) | C2 `TaskCommand`, MP 작업 | waypoint, formation(리더) (`PayloadTasker`, DEC-106). flocking·hold는 REJECTED | Curve Orbit(영역 선회) + MS `JammerCommand` | Orbit |
+| 센서 운용 | `track`·`jam`·`strike` 수행 중 자동 또는 사용자 MA | waypoint, formation(리더) (`PayloadTasker`, DEC-106) | MS `SensorCommand` (표적·영역 지향) | — |
 | 링크 상실 행동 | C2 `GcsHeartbeat` 끊김 | hold, waypoint, formation, flocking | Orbit(제자리) | Orbit / Hold 벡터장 |
-| 실행 전 승인 | `approval_tasks`의 작업 → C2 `ApprovalRequest`, 응답 `ApprovalResponse` | waypoint, formation(리더), flocking | 승인 뒤 그 작업의 명령 | 그 작업과 같음 |
+| 실행 전 승인 | `approval_tasks`의 작업 또는 `EngagementCriteria.require_approval` → C2 `ApprovalRequest`, 응답 `ApprovalResponse` | waypoint, formation(리더), flocking, `approval_demo`(DEC-103) | 승인 뒤 그 작업의 명령 | 그 작업과 같음 |
 | 리더 변경 보고 | 편대 리더가 정해지거나 바뀜 → P2P `LeaderUpdate` 방송 | formation | — | — |
 | 탐지 공유 | `track_share_hz` > 0 → P2P `TrackShare` 방송 | hold, waypoint, formation, flocking | — | — |
 | 예제: 선회·순찰·랑데부 | — | example_turn, example_patrol, example_rendezvous | — | — |
 
 | 항목 | 내용 |
 |---|---|
-| 보여 주는 것 | 행동마다 어느 메시지로 들어와 어느 MA가 처리하고 어떤 VI 명령으로 내려가는지 |
-| 근거 | [c2.proto](../proto/swarm/v1/c2.proto) `TaskCommand`, `common.py` `PILOT_TASKS`·`TaskPilot._plan`, `formation.py`·`flocking.py`·`hold.py` 머리 주석, DEC-033·034·078·088 |
-| 판단할 지점 | 임무장비 작업(track·strike·jam)을 받는 내장 MA가 없다. 사용자 MA 몫으로 둘지, 기본 MA에 넣을지(Q9) |
+| 보여 주는 것 | 행동마다 어느 메시지로 들어와 어느 MA가 처리하고 어떤 VI·MS 명령으로 내려가는지 |
+| 근거 | [c2.proto](../proto/swarm/v1/c2.proto) `TaskCommand`, `common.py` `PILOT_TASKS`·`TaskPilot._plan`·`PayloadTasker`, `formation.py`·`flocking.py`·`hold.py`·`approval_demo.py` 머리 주석, DEC-033·034·078·088·103·106 |
+| 판단할 지점 | `track`·`strike`·`jam`은 DEC-106(`PayloadTasker`)으로 `waypoint`·`formation` 리더에 반영되어 Q9는 실질 해소됐다. `flocking`·`hold`는 계속 거부하며, 항로점 정찰(`ReconAction`)의 센서 지향 확장은 후속 과제다 |
 
-### 6.3 링크 상실 정책 (DEC-078)
+### 6.3 링크 상실 정책 (DEC-078, DEC-101, DEC-105)
 
 ```mermaid
 stateDiagram-v2
     [*] --> 감시전: 시작
     감시전 --> 연결: 첫 GcsHeartbeat
     연결 --> 상실: 마지막 수신 후 lost_link_timeout_s(기본 5 s) 경과
-    상실 --> 연결: Heartbeat 다시 수신
+    상실 --> 복구대기: Heartbeat 재수신 (런타임 변화·작업 상태 재보고, DEC-101)
+    복구대기 --> 상실: Heartbeat 간격 > lost_link_recover_gap_s(기본 2 s, DEC-105)
+    복구대기 --> 연결: lost_link_recover_hold_s(기본 5 s) 유지 (DEC-101)
 
     state 상실 {
         [*] --> 정책결정
@@ -355,24 +360,24 @@ stateDiagram-v2
     end note
 ```
 
-| 정책 | 상실 시 | 복구 시 |
+| 정책 | 상실 시 | 복구 확정 시 (`lost_link_recover_hold_s` 5 s 유지, 간격 ≤ `lost_link_recover_gap_s` 2 s) |
 |---|---|---|
 | `HOLD_UNTIL_COMMAND`(기본) | 제자리 선회, 작업 진행·대기 작업 시작 멈춤 | 새 명령이 올 때까지 선회 유지 |
-| `RESUME_ON_RECOVERY` | 제자리 선회 | 중단한 작업 재개 |
-| `CONTINUE` | 작업 계속 | 변화 없음 |
+| `RESUME_ON_RECOVERY` | 제자리 선회 | 중단한 작업 재개(없으면 상실 전 비행 명령 복귀). 복구 유지 시간만큼 재개가 늦어진다 |
+| `CONTINUE` | 작업 계속(재머·센서 유지, 유도 객체 발사만 중단) | 변화 없음 |
 
 | 항목 | 내용 |
 |---|---|
-| 보여 주는 것 | MA가 C2 포트의 Heartbeat만으로 링크 상실을 판단하고 정책에 따라 행동하는 상태 |
-| 근거 | DEC-078, [계약 §3.3](10_contracts.md#33-규칙), `common.py` `LinkMonitor`·`LostLinkGuard`, `c2.proto` `LostLinkPolicy` |
-| 제약 | `FormationCommand`에는 정책 필드가 없어 추종기는 MA 변수만 쓴다. 상실 판단은 MA 안에 있고 FA·Core에는 없다 |
+| 보여 주는 것 | MA가 C2 포트의 Heartbeat만으로 링크 상실·복구 대기·복구 확정을 판단하고 정책에 따라 행동하는 상태 |
+| 근거 | DEC-078, DEC-101(재보고·복구 유지 5 s), DEC-105(복구 간격 2 s), [계약 §3.3](10_contracts.md#33-규칙), `common.py` `LinkMonitor`·`LostLinkGuard`, `c2.proto` `LostLinkPolicy` |
+| 제약 | `FormationCommand`에는 정책 필드가 없어 추종기는 MA 변수만 쓴다. 상실 판단은 MA 안에 있고 FA·Core에는 없다. Heartbeat가 다시 온 직후의 상태 재보고(DEC-101(1))는 Agent 런타임이 담당하므로 MA 복구 확정보다 먼저 나갈 수 있다 |
 | 판단할 지점 | 기지 귀환(RTB)이나 일정 시간 뒤 귀환 같은 정책이 필요한가. 상실 판단을 MA가 아니라 FA(비행 안전 계층)에 둘지(Q10) |
 
 ### 6.4 임무장비와 유도 객체의 위치
 
 ```mermaid
 flowchart LR
-    MAU["사용자 MA"] -->|"MS: Sensor·Jammer·StrikeCommand<br/>onboard/&lt;id&gt;/…"| CO["Core"]
+    MAU["MA (기본 PayloadTasker · 사용자 MA)"] -->|"MS: Sensor·Jammer·StrikeCommand<br/>onboard/&lt;id&gt;/…"| CO["Core"]
     subgraph CO
         PL["payload 라이브러리<br/>센서 탐지 · 재밍 영역 ·<br/>유도 객체 비행과 도달 판정"]
     end
@@ -383,7 +388,7 @@ flowchart LR
 | 항목 | 내용 |
 |---|---|
 | 보여 주는 것 | 임무장비는 기체 FA가 아니라 Core 안 payload 라이브러리가 프레임마다 판정한다. 유도 객체의 유도(PN 등)도 여기에 있다 |
-| 근거 | DEC-047(센서 고장), DEC-055(재밍 수신단 기준), IMP-CORE-022, [weapon.cpp](../payload/src/weapon.cpp), 제안서 §5.3 |
+| 근거 | DEC-047(센서 고장), DEC-055(재밍 수신단 기준), DEC-106(`PayloadTasker`), IMP-CORE-022, [weapon.cpp](../payload/src/weapon.cpp), 제안서 §5.3 |
 | 판단할 지점 | 유도 객체를 Core 내부 모델로 두는 지금 구조와, 별도 기체(자기 MA·FA를 가진 엔티티)로 띄우는 구조 중 무엇이 연구 목적에 맞는가(Q11) |
 
 ### 6.5 정리 필요 항목
@@ -391,11 +396,11 @@ flowchart LR
 | 번호 | 항목 | 현재 상태 | 왜 애매한가 |
 |---|---|---|---|
 | G-1 | "유도"라는 말이 두 곳에 있다 | 기체 FA의 경로 유도(직행·벡터장)와 Core payload의 유도 객체 유도(PN) | 제안서 §3.3은 PN을 FA에 두었다. 문서·코드에서 두 의미를 구분할 이름이 없다 |
-| G-2 | 경로 계획의 소속 | `TaskPilot`이 작업을 Leg로 바꾸고 FA가 경유점·원·레이스트랙을 따라간다. Racetrack은 MA(`path_error`)와 FA(침로) 양쪽에 코드가 있다 | 같은 기하를 두 계층이 따로 계산한다 |
+| G-2 | 경로 계획의 소속 | `TaskPilot`이 작업을 Leg로 바꾸고 FA가 경유점·원·레이스트랙을 따라간다. 레이스트랙 기하·좌표 변환은 공용 플러그인 API(`swarm_api.racetrack`·`swarm_api.geo`, DEC-104)로 통합했다 | 기하 코드 중복은 DEC-104로 해소됐다. 다만 경로 계획 책임의 계층 경계(MA vs FA)는 여전히 정리가 필요하다 |
 | G-3 | 경유점 도달 판정 중복 | MA `TaskPilot`(acceptance 80 m)와 FA `_waypoint`(acceptance 50 m 또는 선회 반경)가 각각 판정한다 | 어느 쪽 완료가 기준인지 혼동 여지 |
 | G-4 | 편대·flocking의 명령 경로 | 매 프레임 HSA 명령으로 FA 상태를 갱신한다(같은 command_id 재사용) | VI 명령을 연속 제어 입력처럼 쓰는 것이 VI 계약의 의도와 맞는지 |
 | G-5 | 링크 상실 처리 계층 | MA 공용 부품. MA 플러그인이 `LostLinkGuard`를 안 쓰면 아무 행동도 없다 | 비행 안전 기능이 교체 가능한 플러그인에 달려 있다 |
-| G-6 | 기본 MA 범위 밖 작업 | track·strike·jam은 REJECTED | 사용자 MA가 MS 포트로 직접 해야 하는데 예제가 없다 |
+| G-6 | 기본 MA 범위 밖 작업 | **해소(DEC-106):** `track`·`strike`·`jam`은 `PayloadTasker`로 `waypoint`와 `formation` 리더가 수행하며 예제(`ms_tasks_demo_7.json`)가 있다 | `flocking`·`hold`는 계속 거부하며, 항로점 정찰(`ReconAction`) 센서 지향과 정밀 교전 범위(`MA_WEZ`, OPN-084)는 미구현이다 |
 | G-7 | 항법 잡음 | Core에 훅만 있고 실행 파일은 연결하지 않음. 항법 = truth | 항법 오차가 군집·편대 성능에 주는 영향을 지금은 볼 수 없다 |
 | G-8 | 5·6-DoF와 FA 출력 | FA 출력은 운동학 명령(`KinematicCmd`). `ControlOutput`에 `AttitudeCmd`·`ActuatorCmd`가 정의돼 있지만 쓰는 모델이 없다 | 6-DoF가 오면 자세 제어기가 FA인지 동역학 모델 안인지 정해야 한다 |
 | G-9 | BT/FSM | 플러그인마다 수작업 상태 기계 | 상위 행동을 조합하는 공통 틀이 없다 |
@@ -412,13 +417,13 @@ flowchart TB
     CAP --> D{"목적지마다"}
     D --> A1{"양 끝 생존?"} -- 아니오 --> X1["NODE_DEAD"]
     A1 --> A2{"고장 주입 차단?"} -- 예 --> X2["FAULT_INJECTED"]
-    A2 --> A3{"수신단이 재밍 영역?"} -- 예 --> X3["JAMMED"]
+    A2 --> A3{"수신단이 재밍 영역?<br/>(자기 재머 면제, DEC-107)"} -- 예 --> X3["JAMMED"]
     A3 --> A4{"프로파일 거리 안?"} -- 아니오 --> X4["OUT_OF_RANGE"]
     A4 --> A5{"가시선(DEM)?"} -- 아니오 --> X5["NO_LOS"]
     A5 --> A6{"토큰 버킷 통과?"} -- 아니오 --> X6["QUEUE_OVERFLOW"]
     A6 --> A7{"버스트 손실(GE)?"} -- 예 --> X7["BURST_LOSS"]
     A7 --> A8{"전송 중 큐 상한?"} -- 넘침 --> X6
-    A8 --> DLY["지연·지터 표본 → 도착 시각"]
+    A8 --> DLY["지연·지터 표본 → 도착 시각<br/>(링크별 순서 보장, DEC-102)"]
     DLY --> ARR{"도착 시각에 다시 생존·고장 확인"}
     ARR -- 통과 --> RX["rx 발행 + link/outcome DELIVERED"]
     ARR -- 실패 --> X1
@@ -544,11 +549,7 @@ flowchart TB
 
 ## 10. 문서 사이 차이
 
-이 문서를 쓰며 찾은, 이 문서 밖의 불일치다. 개괄 §4·§8의 차이는 문서 일괄 갱신에서 고쳤다.
-
-| 위치 | 내용 |
-|---|---|
-| [계약 §3.5](10_contracts.md) welcome 예시 | `"contract":"0.16.0"`. 현재 0.24.0 **[추정: 예시라 갱신하지 않은 것]** |
+이 문서를 쓰며 찾은, 이 문서 밖의 불일치다. 개괄 §4·§8의 차이는 문서 일괄 갱신에서, `docs/10_contracts.md` §3.5의 `welcome` 예시(`0.16.0` → `0.24.0`)는 `01e8841`에서 고쳤다. 추가 정합 내역은 [52_gap_audit_report.md](52_gap_audit_report.md)에 있다.
 
 ## 11. 사용자 피드백 질문
 
@@ -562,7 +563,7 @@ flowchart TB
 | Q6 | VI 명령(HSA·Waypoint·Curve) 외에 속도 벡터·가속도 같은 저수준 모드가 필요한가 | §5, G-4 |
 | Q7 | 5·6-DoF 도입 시 자세 제어기를 FA에 둘지 동역학 모델 안에 둘지 | §6.1, G-8 |
 | Q8 | 항법 잡음을 어느 계층에 둘지(Core 훅, FA 앞 필터, 별도 항법 모델), 언제 필요한지 | §6.1, G-7 |
-| Q9 | track·strike·jam을 기본 MA에 넣을지, 사용자 MA 몫으로 두고 예제만 줄지 | §6.2, G-6 |
+| Q9 | track·strike·jam을 기본 MA에 넣을지, 사용자 MA 몫으로 두고 예제만 줄지 *(DEC-106으로 실질 해소)* | §6.2, G-6 |
 | Q10 | 링크 상실 정책에 RTB 등 추가가 필요한가, 상실 판단을 FA로 내릴지 | §6.3, G-5 |
 | Q11 | 유도 객체를 Core 내부 모델로 둘지, 독립 엔티티(자체 MA·FA)로 둘지 | §6.4, G-1 |
 | Q12 | 거리에 따른 연속 손실 모델(SNR 곡선)이 필요한가 | §7.1 |

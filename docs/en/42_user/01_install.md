@@ -1,6 +1,6 @@
 # 1. Preparation
 
-> Source: [docs/42_user/01_install.md](../../42_user/01_install.md) at commit `0a331b0`.
+> Source: [docs/42_user/01_install.md](../../42_user/01_install.md) at commit `989697a`.
 
 To use the simulator without changing code, you need the outputs below.
 
@@ -18,7 +18,7 @@ To use the simulator without changing code, you need the outputs below.
 uv run swarm-agent --list-plugins
 ```
 
-If it is working, `swarm.ma:` lists `flocking`, `flocking_basic`, `formation`, `hold`, `waypoint`, and `swarm.fa:` lists `default`. Names starting with `example_` belong to the example package and appear as well.
+If it is working, `swarm.ma:` lists `approval_demo`, `flocking`, `flocking_basic`, `formation`, `hold`, `waypoint`, and `swarm.fa:` lists `default`. Names starting with `example_` belong to the example package and appear as well.
 
 ## 1.2 Map data (optional)
 

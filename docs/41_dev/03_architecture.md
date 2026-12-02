@@ -79,7 +79,7 @@ Agent 런타임이 플러그인과 무관하게 GCS로 자동 보고하는 것:
 | `FlightCapability` | 시작할 때 1회 | DEC-071 |
 
 - `SystemStatus`의 출처는 Core가 내는 `onboard/<id>/SystemStatus`다(값이 바뀔 때와 1 Hz, DEC-073).
-- 보고는 Datalink를 거치므로 GCS 링크가 끊기면 지상에 닿지 않는다. `SystemStatus`는 주기 재전송이 없어 끊긴 동안의 변화가 다음 변화 때까지 전달되지 않는다(O-16).
+- 보고는 Datalink를 거치므로 GCS 링크가 끊기면 지상에 닿지 않는다. 링크가 `lost_link_timeout_s`보다 오래 끊겼다 복구되면 Agent가 변화 보고 전체와 `FlightCapability`를 한 번 다시 보내고(DEC-089, IMP-AGT-049), Gateway도 변화 보고의 키별 마지막 값을 보관해 늦게 붙은 외부 구독자에게 다시 보낸다(O-16·O-19 해소).
 
 ## 3.4 Core 상태
 

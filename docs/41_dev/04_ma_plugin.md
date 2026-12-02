@@ -68,7 +68,7 @@ uv run swarm-agent --list-plugins
 ```
 
 ```text
-swarm.ma: example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
+swarm.ma: approval_demo, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
 swarm.fa: default, example_hsa
 ```
 
