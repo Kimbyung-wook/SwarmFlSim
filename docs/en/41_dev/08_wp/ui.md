@@ -1,6 +1,6 @@
 # 8. WP5 GCS/UI (`ui/`)
 
-> Source: [docs/41_dev/08_wp/ui.md](../../../41_dev/08_wp/ui.md) at commit `0a331b0`.
+> Source: [docs/41_dev/08_wp/ui.md](../../../41_dev/08_wp/ui.md) at commit `989697a`.
 
 ## Responsibilities
 
@@ -10,11 +10,11 @@ The map display and control screen. TypeScript, React, CesiumJS. Operation is in
 
 | Path | Contents |
 |---|---|
-| `src/App.tsx` | Top level, shortcuts |
-| `src/data/` | `DataSource`: `MockSource`, `BusSource`, `BridgeTransport` |
-| `src/model/` | State and commands independent of Cesium: `LiveState`, `selection`, `C2Commander`, `TaskLog`, `camera`, `shortcuts` |
-| `src/cesium/` | Entity rendering |
-| `src/components/` | `MapView`, `Toolbar`, `SelectionPanel`, `CommandPanel`, `MissionPanel`, `ParamPanel` |
+| `src/App.tsx` | Top level, shortcuts, wiring panels and stores |
+| `src/data/` | `DataSource`: `MockSource` (`mockGuidance`, `mockOps`, `mockEvents`, `mockParams`), `BusSource`, `BridgeTransport` |
+| `src/model/` | State and commands independent of Cesium: `LiveState`, `selection`, `C2Commander`, `TaskLog`, `activity`, `approvals`, `faults`, `gcsPicture`, `params`, `camera`, `shortcuts` |
+| `src/cesium/` | Entity, mission, activity and event rendering |
+| `src/components/` | `MapView`, `Toolbar`, `ApprovalPanel`, `SelectionPanel`, `ParamPanel`, `CommandPanel`, `MissionPanel`, `CriteriaPanel`, `FaultPanel` |
 | `src/gen/` | Proto generated code. Not committed |
 
 React is not re-rendered every frame. The map updates in the Cesium render loop, and the panels every 250 ms.
@@ -27,16 +27,16 @@ When an input field has focus, letter and number shortcuts are ignored and only 
 cd ui && npm run dev
 ```
 
-The port is 5173. URL arguments are `source` (`mock` default, `bus`), `bridge`, `gcs`.
+The port is 5173. URL arguments are `source` (`mock` default, `bus`), `bridge`, `gcs`, and `uavs` (1–200, for mock source).
 
 ## Subscribed and published keys
 
 | Direction | Keys |
 |---|---|
-| Subscribe | `truth/state` (30 Hz), `sim/ctrl/status`, `swarm/<gcs>/rx/**` |
-| Publish | `sim/ctrl/cmd`, `swarm/<gcs>/tx/c2/<msg>` |
+| Subscribe | `truth/state` (unthrottled subscription, decoded at 30 Hz, DEC-042), `truth/event/**`, `sim/ctrl/status`, `sim/ctrl/scenario`, `sim/param/**`, `swarm/<gcs>/rx/**`, `swarm/<gcs>/tx/**` |
+| Publish | `sim/ctrl/cmd`, `swarm/<gcs>/tx/c2/<msg>`, `swarm/<gcs>/tx/mp/<msg>` (`EngagementCriteria`) |
 
-It attaches to the bus only through the bridge. `publisher` of each `LinkEnvelope` it sends holds the UI participant ID, the same as `client` in the bridge hello (DEC-077).
+It attaches to the bus only through the bridge. `publisher` of each `LinkEnvelope` it sends holds the UI participant ID, the same as `client` in the bridge hello (DEC-077). `ApprovalPanel`, `SelectionPanel` and map `TrackShare` display use only `swarm/<gcs>/rx/**` (and the same GCS's `tx/**`, DEC-013, IMP-UI-086, IMP-UI-090). `FaultPanel` uses simulation control (`sim/ctrl/cmd`), so it also works in observer-only UIs (`gcs` empty, IMP-UI-087).
 
 ## Tests
 
@@ -50,7 +50,7 @@ Most tests are unit tests of `model/` and `data/`. Map operations such as drag a
 
 - There is no editing of scenario start values.
 - Camera integration that takes gimbal angles from `SensorActivity` exists only as structure.
-- The mock source only returns `TaskStatus(ACCEPTED)` and does not simulate maneuvers.
+- The mock source briefly simulates mission flight (`mockGuidance.ts`) as well as approvals, fault injection, store loadouts, leaders and track sharing (`mockOps.ts`, IMP-UI-041, IMP-UI-093). Verify actual dynamics and datalink simulation with the `bus` source.
 
 Traceability: [ui/TRACE.md](../../../../ui/TRACE.md).
 

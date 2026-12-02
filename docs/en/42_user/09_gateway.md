@@ -1,6 +1,6 @@
 # 9. A-GRA Gateway
 
-> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) at commit `0a331b0`.
+> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) at commit `989697a`.
 
 Exchanges the simulator's GCS-side messages with external A-GRA systems. The Gateway communicates with external C2 through the CAL Server (DEC-068, DEC-069).
 
@@ -75,6 +75,7 @@ The ports in `--connect` follow the runner's `--base-port` (default 17600). `--p
 | `--envelope on\|off` | External exchange envelope. Default `on` ([envelope](#external-exchange-envelope)). `off` exchanges UCI messages without an envelope and uses `config/lacal_server_raw.yaml` for the CAL Server |
 | `--envelope-dest <UUID>` | Destination of sent envelopes (external system UUID). Repeatable. Left out if empty |
 | `--transport lacal\|stomp` | External transport. Default `lacal`. `stomp` is the A-GRA test harness bus ([test harness](#test-harness-stomp-path)) |
+| `--codes <file>` | Store and platform kind → MIL-STD-6016 code table YAML (format `gateway/config/codes.example.yaml`, empty by default, IMP-GW-040). See [Store, loadout and track classification](#store-loadout-and-track-classification---codes) below |
 | `--scenario-query-attempts <n>` | Number of scenario queries at start, default 5. 0 means no query (DEC-109) |
 
 All options are in [gateway/README.md](../../../gateway/README.md) (Korean).
@@ -194,6 +195,15 @@ The Gateway answers an external `QueryDataRequest` with the latest value per veh
 - Message kinds it does not export and conditional queries are refused with a single `REJECTED` carrying the reason.
 - `CANCEL` has nothing to cancel. An unknown `RequestID` gets `REJECTED`; a finished one gets its end state once more.
 - Detailed rules are in the exchange messages section of [gateway/README.md](../../../gateway/README.md) (Korean).
+
+### Store, loadout and track classification (`--codes`)
+
+The 6.0a XSD carries store types (`StoreType`) and platform types (`PlatformType`) as MIL-STD-6016 numeric codes and does not define those enumerations. No codes are stored in the repository; these fields are populated only when the operator supplies `--codes <file>` (format [gateway/config/codes.example.yaml](../../../gateway/config/codes.example.yaml), implementation `codes.py`, IMP-GW-040).
+
+- `stores`: mapping a `PayloadSpec.type` (for example `agm_short`) to `{store_type, category}` populates `Loadout[].Hardpoint` (Location `1..N` for remaining count `N`, up to 256) in `StoreLoadoutConfiguration` with `StoreType`, `StoreCategory` and `Mnemonic`.
+- `platforms`: mapping an `EntityKind` name (for example `FPV`, `MISSILE`) to `{platform_type, category, threat}` populates `Identity.Platform[]` in `MA_Entity`.
+- If the table is empty or a kind is unlisted, only `Mnemonic` (loadout) and `Environment` (track) are exported as before. Enum values (`StoreCategoryEnum`, `EnvironmentEnum`, `ThreatEnum`) are checked against the XSD enums at Gateway startup.
+- Limitation (OPN-096): post-launch guided-object state (`MunitionInFlight` and `MA_MunitionActive` on `StrikeActivity`) requires `TimeToImpact`, which is not in the proto, so it is not exported.
 
 ### Test harness STOMP path
 

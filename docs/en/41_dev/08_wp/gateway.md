@@ -1,6 +1,6 @@
 # 8. WP9 A-GRA Gateway (`gateway/`)
 
-> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) at commit `0a331b0`.
+> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) at commit `989697a`.
 
 ## Responsibilities
 
@@ -24,6 +24,7 @@ A ground participant on the GCS side that converts between internal messages and
 | `src/swarm_gateway/retain.py` | Keeps the last value per change-report key (`RetainedReports`) and re-PUBs it to late external subscribers (`LateJoinReplayer`, DEC-089) |
 | `src/swarm_gateway/command_state.py` | Command-2 state machine for external command state (DEC-097) |
 | `src/swarm_gateway/entities.py` | Known vehicle list (scenario UAVs + vehicles this GCS received reports from, D-35) |
+| `src/swarm_gateway/codes.py`, `config/codes.example.yaml` | Loads and validates operator MIL-STD-6016 code tables against XSD enums (`--codes`, IMP-GW-040). The example file contains no actual codes |
 | `src/swarm_gateway/converters/base.py` | `SimClock`: UCI time = epoch + simulation time (DEC-098) |
 | `src/swarm_gateway/lacal_server.py`, `config/lacal_server.yaml` | CAL Server startup |
 
@@ -41,6 +42,7 @@ A ground participant on the GCS side that converts between internal messages and
 | `--lacal-admin <url>` | CAL Server admin address, default port 8766 on the `--lacal` host. Detects new external subscriptions from graph events (`/graph/events`). `none` turns it off |
 | `--sim-epoch <UTC>` | Explicit override of the UCI epoch (ISO 8601, time zone required). Takes precedence over the scenario `run.epoch_utc_us` |
 | `--transport lacal\|stomp` | External transport, default `lacal` (DEC-110). `stomp` is used with `--stomp`, `--system-uuid`, `--schema-version` and `--exclude` |
+| `--codes <file>` | Operator MIL-STD-6016 code table YAML (`config/codes.example.yaml` format, empty by default, IMP-GW-040). Populates `StoreLoadoutConfiguration` `Hardpoint` and `MA_Entity` `Identity.Platform` only for listed kinds |
 | `--envelope on\|off`, `--envelope-dest <UUID>` | External exchange envelope (on by default) and the destination of sent envelopes (DEC-111) |
 | `--scenario-query-attempts`, `--scenario-query-interval`, `--scenario-query-timeout` | Number of `sim/ctrl/scenario` queries at start (default 5), interval (0.5 s) and wait per query (1.0 s). Stops once the subscription delivers first (DEC-109) |
 | `--bus zenoh\|memory` | Default `zenoh`. Without Zenoh it reports how to install it and exits with code 1. `memory` is used only when given explicitly, and no simulator messages arrive |
@@ -85,6 +87,7 @@ Runs with InMemoryBus and an in-process CAL Server. The first time, do the insta
 - Install dependencies with `uv sync --extra zenoh`. Syncing again without the extra removes zenoh and the Gateway cannot start (QA round 39).
 - After a restart the kept last values and the memory of finished command IDs are empty, so the same end state can go out at most once more per ID (DEC-097).
 - The declarations (`declared.pub` and `sub`) in `config/lacal_server.yaml` must match the Gateway's actual PUB and SUB. TC-GW-034 and TC-GW-038 tie them together (O-20 and D-39 resolved).
+- No MIL-STD-6016 codes are stored in the repository (`--codes` is empty by default, IMP-GW-040). `MunitionInFlight` and `MA_MunitionActive` on `StrikeActivity` require `TimeToImpact`, which is not in the proto, so they are not exported (OPN-096 open).
 
 Traceability: [gateway/TRACE.md](../../../../gateway/TRACE.md).
 

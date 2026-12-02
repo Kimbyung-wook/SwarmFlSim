@@ -1,6 +1,6 @@
 # 8. WP6 Traffic Monitor (`ui/monitor/`)
 
-> Source: [docs/41_dev/08_wp/monitor.md](../../../41_dev/08_wp/monitor.md) at commit `0a331b0`.
+> Source: [docs/41_dev/08_wp/monitor.md](../../../41_dev/08_wp/monitor.md) at commit `989697a`.
 
 ## Responsibilities
 
@@ -24,7 +24,7 @@ Frames are processed synchronously on arrival, and the screen reads the store ev
 cd ui/monitor && npm run dev
 ```
 
-The port is 5174. URL arguments are `source` (`mock` default, `bridge`), `url`, `replay`, and for the mock source `uavs`, `hz`, `rate`.
+The port is 5174. URL arguments are `source` (`mock` default, `bridge`), `bridge` (the old name `url` is also supported as an alias; if both are present, `bridge` wins, DEC-091), `replay`, and for the mock source `uavs`, `hz`, `rate`.
 
 ## Subscribed and published keys
 

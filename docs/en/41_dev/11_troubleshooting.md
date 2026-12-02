@@ -1,6 +1,6 @@
 # 11. Troubleshooting
 
-> Source: [docs/41_dev/11_troubleshooting.md](../../41_dev/11_troubleshooting.md) at commit `0a331b0`.
+> Source: [docs/41_dev/11_troubleshooting.md](../../41_dev/11_troubleshooting.md) at commit `989697a`.
 
 - For install and build failures, see [1.4](01_setup.md#14-common-failures) first. Symptoms from the user's point of view are in [user manual chapter 10](../42_user/10_faq.md).
 - Where process logs are depends on how you ran things. The demo runner collects them in `out/p0_demo/<mode>-<time>/<process>.log`.
@@ -29,7 +29,7 @@
 |---|---|---|
 | The plugin cannot be found | The entry point is not registered or `uv sync` was not run | Check the name with `uv run swarm-agent --list-plugins` |
 | A parameter is not applied | It was rejected | See the `rejected` reason on `sim/param/<entity>/<owner>`. It is also shown in the UI parameter panel |
-| `TaskStatus` states arrive out of order | Datalink latency and jitter | No effect on the outcome. Judge by `task_id` and the final state |
+| `TaskStatus` states arrive out of order | Within the same (sender, receiver, interface) link, messages are delivered in send order (DEC-102). Only messages over different links or paths can arrive out of order | Reordering on the same link is a Datalink ordering bug. Across different links, judge by `task_id` and the final state |
 | Route is `REJECTED` in flocking | Not supported | Use waypoint |
 
 ## 11.4 Code generation

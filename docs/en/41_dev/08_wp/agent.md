@@ -1,6 +1,6 @@
 # 8. WP3 Agent runtime (`agent/`)
 
-> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) at commit `0a331b0`.
+> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) at commit `989697a`.
 
 ## Responsibilities
 
@@ -18,6 +18,7 @@ One process hosts many vehicles and runs an MA and FA for each. Handles the port
 | `src/swarm_agent/plugins.py` | Entry point loading |
 | `src/swarm_agent/params.py` | Per-vehicle parameters |
 | `src/swarm_agent/reporting.py` | GCS status reporting (DEC-056, DEC-071) |
+| `src/swarm_agent/harness_bridge.py` | A-GRA test harness MA-VI / MA-MS STOMP adapter (test only, off by default, DEC-113, IMP-AGT-061) |
 | `src/swarm_agent/testing.py` | `Harness`, `FakeCore`, `FakeDatalink` |
 
 For the frame processing order, see the header comment of `runtime.py` and `_step`.
@@ -34,6 +35,11 @@ For the frame processing order, see the header comment of `runtime.py` and `_ste
 | `--vi-report-hz <hz>` | Rate of `NavigationReport` to the GCS, default 1, off at 0 or below |
 | `--profile <file>` | Path of the per-stage tick profiling JSON, off by default. The environment variable `SWARM_AGENT_PROFILE` also turns it on ([10.5](../10_qa.md#105-performance-measurement)) |
 | `--list-plugins` | Prints the registered MAs and FAs |
+| `--harness-stomp <HOST:PORT>` | Test only (off by default, DEC-113). Connects to the A-GRA test harness STOMP broker and routes VI and MS ports of `--harness-vehicle` through the harness instead of `onboard` |
+| `--harness-vehicle <id>` | Vehicle ID to route to the harness (default: first hosted vehicle) |
+| `--harness-system-uuid <uuid>` | UCI `MessageHeader.SystemID` (harness `platform_system_id`, default `c5a0850c-282d-3211-b852-b92eb618a4ad`) |
+| `--harness-schema-version <ver>` | UCI `MessageHeader.SchemaVersion` (default `005.0a.ASK`) |
+| `--harness-no-inject` | Do not inject a test task on the harness start signal |
 | `-v` | Verbose logs |
 | Common bus options | [3.2](../03_architecture.md#32-opening-the-bus) |
 
@@ -46,7 +52,7 @@ For the frame processing order, see the header comment of `runtime.py` and `_ste
 
 `truth/**` and `link/**` are not subscribed. All subscriptions are opened with `ordered=True` (DEC-083, [3.2](../03_architecture.md#32-opening-the-bus)).
 
-Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (one per inbound onboard message) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contract 0.21.0, IMP-AGT-052). One Agent hosting 100 vehicles has 700 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost. The performance judgment after this change is being remeasured by QA.
+Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (one per inbound onboard message) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contract 0.21.0, IMP-AGT-052). One Agent hosting 100 vehicles has 700 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost; this was mitigated by per-key declared-publisher caching in the Python bus (DEC-108, IMP-API-025). The latest performance judgment is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs; 10.94× for the 4 runs before background load; margin to 10× about 5%, [10.5](../10_qa.md#105-performance-measurement)).
 
 Additions to change reports (DEC-088, DEC-089):
 

@@ -1,6 +1,6 @@
 # 6. Traffic Monitor
 
-> Source: [docs/42_user/06_monitor.md](../../42_user/06_monitor.md) at commit `0a331b0`.
+> Source: [docs/42_user/06_monitor.md](../../42_user/06_monitor.md) at commit `989697a`.
 
 This screen aggregates and shows the messages passing through the datalink. It only observes and sends no commands. Pass `--monitor` to the runner to start it as well. The UI is in Korean. Labels are written as shown on screen, with the English meaning in parentheses.
 
@@ -11,7 +11,7 @@ Give the bridge address with `bridge=`, as in the GCS UI. The old name `url=` is
 | Argument | Meaning |
 |---|---|
 | `source` | `mock` (default, built-in mock traffic), `bridge` |
-| `url` | Bridge address |
+| `bridge` | Bridge address (the old name `url` is also supported as an alias, DEC-091) |
 | `replay` | If `1`, shows replay until status arrives |
 | `uavs`, `hz`, `rate` | Number of vehicles, broadcast period and rate of the mock source |
 

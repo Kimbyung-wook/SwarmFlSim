@@ -1,6 +1,6 @@
 # 3. Writing scenarios
 
-> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) at commit `0a331b0`.
+> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) at commit `989697a`.
 
 A scenario is one JSON file. The schema is `scenario/src/swarm_scenario/schema/scenario.schema.json`.
 
@@ -126,6 +126,7 @@ Examples in the repository:
 | `scenario/examples/p0_demo_20.json` | 20 2-DoF vehicles + GCS. realtime. `waypoint` MA. Demo default |
 | `scenario/examples/korea_east_strike_20.json` | 20 2-DoF vehicles (2 formations) + GCS + 4 ground targets. lockstep. `flocking_basic` MA |
 | `scenario/examples/p5_payload_demo_5.json` | 5 vehicles carrying cameras and simulation event equipment. Includes a jammer site and ground and air targets. lockstep |
+| `scenario/examples/ms_tasks_demo_7.json` | 7 2-DoF vehicles + GCS + 4 ground targets. Example of baseline MA payload tasks (`track`, `jam`, `strike`, formation leader tracking, engagement-criteria rejection). lockstep (DEC-106) |
 
 ## 3.4 map, run
 
@@ -186,6 +187,7 @@ Common parameters:
 | waypoint | `acceptance_m` | 80 | Waypoint arrival radius (m) |
 | waypoint | `hold_radius_m` | 300 | Default Hold orbit radius (m) |
 | formation | `k_p` | 0.08 | Proportional gain on slot error |
+| formation | `group` | empty | Formation `group_id` to follow (if empty, first formation the vehicle belongs to; cannot be changed at runtime) |
 | flocking | `cruise_mps` | 22 | Cruise speed (m/s) |
 | flocking | `separation_m` | 80 | Separation distance (m) |
 | flocking | `neighbor_radius_m` | 600 | Neighbor awareness radius (m) |
@@ -207,7 +209,7 @@ Approval and detection sharing are off by default (DEC-088).
 
 - When a vehicle gets a task listed in `approval_tasks`, it does not start at once. It sends an approval request (`ApprovalRequest`) to the controlling GCS. While waiting it keeps its current task and sends no `TaskStatus` for the new one.
 - If approved it starts (`ACCEPTED`). If denied it is `REJECTED` (`approval denied`), and past the time limit `REJECTED` (`approval timeout`). A new task or a new plan during the wait ends the waiting task with `CANCELLED`.
-- The approval response is sent by an external C2 through the Gateway ([9.5](09_gateway.md#95-external-approval-responses)). Approving from the GCS UI was not verified. An example with approval and detection sharing on is [qa/scenarios/qa_agra28.json](../../../qa/scenarios/qa_agra28.json).
+- Approval responses can be sent from the GCS UI approval panel (`ApprovalPanel`, [5.6](05_ui.md#approval-panel-approvalpanel)) or from an external C2 through the Gateway ([9.5](09_gateway.md#95-external-approval-responses)). When both are running, only the first response to arrive is processed. An example with approval and detection sharing on is [qa/scenarios/qa_agra28.json](../../../qa/scenarios/qa_agra28.json).
 - Vehicles also send some reports on their own. A formation leader broadcasts a leader change (`LeaderUpdate`) when the leader is set or changes. A vehicle with a payload sends its store loadout (`StoreLoadout`) at start and when the remaining count changes.
 
 ## 3.7 Mission plan (mission_plan)

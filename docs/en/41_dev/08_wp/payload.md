@@ -1,6 +1,6 @@
 # 8. WP8 Payload (`payload/`)
 
-> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) at commit `0a331b0`.
+> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) at commit `989697a`.
 
 ## Responsibilities
 
@@ -35,9 +35,9 @@ ctest --preset msvc-debug -R "^pay\."
 ## Known limitations
 
 - IMPACT in `StrikeActivity` means only the arrival of the guided object. Judge the effect from `truth/event/kill` (DEC-067).
-- Only one jammer per entity is accepted.
-- If it leaves the FOV in flight, guidance stops and is not reacquired.
-- Baseline MAs do not issue equipment commands. Tests and MA plugins send them with `ms.command`.
+- Only one jammer per entity is accepted (DEC-049), and only circular zones are generated (frequency bands are not supported).
+- If DEM line of sight is lost in flight, guidance switches to coordinate guidance toward the last known position and reacquires when conditions are met (DEC-064). By contrast, if it leaves the seeker FOV, guidance stops and is not reacquired.
+- Among the baseline MAs, `waypoint` and `formation` leaders issue equipment commands (`SensorCommand`, `JammerCommand`, `StrikeCommand`) through `PayloadTasker` (DEC-106). `flocking` and `hold` do not issue equipment commands.
 
 Traceability: [payload/TRACE.md](../../../../payload/TRACE.md).
 
