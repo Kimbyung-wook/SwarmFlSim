@@ -1,0 +1,316 @@
+{
+  "schema_version": "0.1",
+  "name": "ops-s3-strike-approval",
+  "description": "운용 시나리오 S3(docs/50): 교전 기준(require_approval=true, weapons_free/no_strike) 아래 정찰기 uav-002 탐지 공유 → 타격기 uav-001(AGM)·uav-003(FPV)의 승인 요청 및 타격 흐름",
+  "map": {
+    "origin": {
+      "lat_deg": 37.37,
+      "lon_deg": 128.39,
+      "alt_m": 500.0
+    },
+    "extent": {
+      "south_deg": 37.0,
+      "north_deg": 38.0,
+      "west_deg": 128.0,
+      "east_deg": 129.2
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261203,
+    "rate": 10.0,
+    "duration_s": 1200.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 500.0
+        }
+      },
+      "link_profile": "gcs_default"
+    },
+    {
+      "id": "uav-001",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "agm_short",
+          "profile": "agm_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "approval_tasks": "strike",
+          "approval_timeout_s": 60.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-002",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.375,
+          "lon_deg": 128.395,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-003",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.405,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "fpv1",
+          "type": "fpv",
+          "profile": "fpv_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "approval_tasks": "strike",
+          "approval_timeout_s": 60.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "tgt-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.42,
+          "lon_deg": 128.44,
+          "alt_m": 320.0
+        }
+      }
+    },
+    {
+      "id": "tgt-002",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.4,
+          "lon_deg": 128.475,
+          "alt_m": 320.0
+        }
+      }
+    },
+    {
+      "id": "tgt-003",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.43,
+          "lon_deg": 128.46,
+          "alt_m": 310.0
+        },
+        "velocity_ned_mps": {
+          "x": 5.0,
+          "y": 6.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.43,
+          "lon_deg": 128.46,
+          "alt_m": 310.0
+        },
+        {
+          "lat_deg": 37.44,
+          "lon_deg": 128.475,
+          "alt_m": 315.0
+        },
+        {
+          "lat_deg": 37.45,
+          "lon_deg": 128.49,
+          "alt_m": 320.0
+        }
+      ]
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-s3-strike-approval",
+    "tasks": [
+      {
+        "task_id": "s3-recon-area",
+        "assignees": [
+          "uav-002"
+        ],
+        "search_area": {
+          "area": {
+            "circle": {
+              "center": {
+                "lat_deg": 37.42,
+                "lon_deg": 128.445
+              },
+              "radius_m": 1200.0
+            }
+          }
+        }
+      },
+      {
+        "task_id": "s3-go-agm",
+        "assignees": [
+          "uav-001"
+        ],
+        "move_to": {
+          "destination": {
+            "lat_deg": 37.41,
+            "lon_deg": 128.43,
+            "alt_m": 1500.0
+          },
+          "speed_mps": 22.0
+        }
+      },
+      {
+        "task_id": "s3-strike-agm",
+        "assignees": [
+          "uav-001"
+        ],
+        "strike": {
+          "target_id": "tgt-001",
+          "weapon_type": "agm_short"
+        }
+      },
+      {
+        "task_id": "s3-go-fpv",
+        "assignees": [
+          "uav-003"
+        ],
+        "move_to": {
+          "destination": {
+            "lat_deg": 37.42,
+            "lon_deg": 128.455,
+            "alt_m": 1500.0
+          },
+          "speed_mps": 22.0
+        }
+      },
+      {
+        "task_id": "s3-strike-fpv",
+        "assignees": [
+          "uav-003"
+        ],
+        "strike": {
+          "target_id": "tgt-003",
+          "weapon_type": "fpv"
+        }
+      }
+    ]
+  },
+  "engagement_criteria": {
+    "hostile_sides": [
+      "red"
+    ],
+    "require_approval": true,
+    "weapons_free": [
+      {
+        "circle": {
+          "center": {
+            "lat_deg": 37.43,
+            "lon_deg": 128.46
+          },
+          "radius_m": 6000.0
+        }
+      }
+    ],
+    "no_strike": [
+      {
+        "circle": {
+          "center": {
+            "lat_deg": 37.4,
+            "lon_deg": 128.475
+          },
+          "radius_m": 800.0
+        }
+      }
+    ]
+  }
+}

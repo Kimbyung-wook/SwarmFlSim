@@ -1,0 +1,225 @@
+{
+  "schema_version": "0.1",
+  "name": "ops-s4-lost-link",
+  "description": "운용 시나리오 S4(docs/50): GCS 링크 상실 정책 3종 비교 — uav-001(Hold, HOLD_UNTIL_COMMAND), uav-002(순환 Route, RESUME_ON_RECOVERY), uav-003(순환 Route, CONTINUE). InjectFault(GCS_LINK_CUT)로 검증",
+  "map": {
+    "origin": {
+      "lat_deg": 37.37,
+      "lon_deg": 128.39,
+      "alt_m": 500.0
+    },
+    "extent": {
+      "south_deg": 37.0,
+      "north_deg": 38.0,
+      "west_deg": 128.0,
+      "east_deg": 129.2
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261204,
+    "rate": 10.0,
+    "duration_s": 900.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 500.0
+        }
+      },
+      "link_profile": "gcs_default"
+    },
+    {
+      "id": "uav-001",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.375,
+          "lon_deg": 128.39,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "lost_link_timeout_s": 5.0,
+          "lost_link_recover_hold_s": 5.0,
+          "lost_link_recover_gap_s": 2.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-002",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.375,
+          "lon_deg": 128.405,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "lost_link_timeout_s": 5.0,
+          "lost_link_recover_hold_s": 5.0,
+          "lost_link_recover_gap_s": 2.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-003",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.375,
+          "lon_deg": 128.42,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "ma_params": {
+          "lost_link_timeout_s": 5.0,
+          "lost_link_recover_hold_s": 5.0,
+          "lost_link_recover_gap_s": 2.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-s4-lost-link",
+    "tasks": [
+      {
+        "task_id": "s4-hold-uav1",
+        "assignees": [
+          "uav-001"
+        ],
+        "lost_link_policy": "hold_until_command",
+        "hold": {
+          "center": {
+            "lat_deg": 37.39,
+            "lon_deg": 128.39,
+            "alt_m": 1500.0
+          },
+          "radius_m": 400.0
+        }
+      },
+      {
+        "task_id": "s4-route-uav2",
+        "assignees": [
+          "uav-002"
+        ],
+        "lost_link_policy": "resume_on_recovery",
+        "route": {
+          "loop": true,
+          "waypoints": [
+            {
+              "position": {
+                "lat_deg": 37.41,
+                "lon_deg": 128.405,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.44,
+                "lon_deg": 128.405,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            }
+          ]
+        }
+      },
+      {
+        "task_id": "s4-route-uav3",
+        "assignees": [
+          "uav-003"
+        ],
+        "lost_link_policy": "continue",
+        "route": {
+          "loop": true,
+          "waypoints": [
+            {
+              "position": {
+                "lat_deg": 37.41,
+                "lon_deg": 128.425,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.44,
+                "lon_deg": 128.425,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 22.0
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

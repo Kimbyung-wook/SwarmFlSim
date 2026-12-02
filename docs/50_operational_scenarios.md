@@ -70,7 +70,7 @@
 
 - 지역: 한반도(DEC-016), DEM 가시선 판정이 의미 있는 동부 산악 지역. 예제 `scenario/examples/korea_east_strike_20.json` 부근(북위 37.4° 내외)을 기준으로 한다.
 - 적·표적(DEC-017): 스크립트 경로 또는 고정 위치. 지상 표적 `tgt-*`(ground_target), 공중 표적 `air-*`(air_target), 적 재밍 기지 `jam-site-*`(jammer_site). 적 MA를 붙이는 변형은 선택 사항이다.
-- 통제: 단일 GCS `gcs-01`. 명령은 UI 또는 Gateway가 `swarm/gcs-01/tx/c2/*`·`tx/mp/*`로 보낸다. 승인 응답은 현재 Gateway 경로로만 낸다.
+- 통제: 단일 GCS `gcs-01`. 명령은 UI 또는 Gateway가 `swarm/gcs-01/tx/c2/*`·`tx/mp/*`로 보낸다. 승인 응답은 UI 승인 패널(IMP-UI-086) 또는 Gateway 경로로 낸다.
 - 링크: 모든 기체 간·지상-기체 메시지는 Datalink 판정(거리·가시선·재밍·손실·지연)을 거친다. 재밍은 수신단 기준이다(DEC-028, DEC-055).
 - 실행: lockstep. 판정 결과는 Logger MCAP과 `link/outcome/**`로 확인한다.
 
@@ -321,7 +321,7 @@ sequenceDiagram
 - `no_strike` 표적(`tgt-002`) 지정: 교전 기준 불일치 → REJECTED(사유), 발사 없음(DEC-106(5)).
 - 잔량 없음: FAILED("no store").
 - 승인 대기 중 GCS 링크 상실: 응답이 닿지 않아 시간 초과로 끝난다. 링크 상실 선회 중에는 발사하지 않는다(DEC-106(6)).
-- 이동 표적(`tgt-003`) 추적 후 타격: `TrackTask` 선행(DEC-106). 실행 중 발령은 UI 경로가 생긴 뒤 가능하다(지금은 시나리오 `mission_plan`).
+- 이동 표적(`tgt-003`) 추적 후 타격: `TrackTask` 선행(DEC-106). 실행 중 발령은 UI 임무 창 추적 탭(IMP-UI-085) 또는 시나리오 `mission_plan`으로 한다.
 - FPV 타격기(`uav-003`): weapon_type `fpv`로 같은 흐름. 발사된 엔티티 ID는 `StrikeActivity.weapon_entity`(`wpn-uav-003-<순번>`).
 
 ### 종료 조건

@@ -1,7 +1,7 @@
 {
   "schema_version": "0.1",
   "name": "ms-tasks-demo-7",
-  "description": "DEC-106 기본 MA MS 임무 예제: 고정익 7기 + GCS 1 + 지상 표적 4(이동 1). uav-001 이동 표적 추적(Track), uav-002 영역 재밍(Jam 180 s, 자기 재밍으로 GCS 링크가 끊기므로 lost_link_policy continue), uav-003 허용 구역 안 표적 타격(Strike), uav-004 타격 금지 구역 안 표적(교전 기준 위반으로 REJECTED), uav-005~007 편대(리더 uav-005가 Track, 추종기가 따른다. 재밍 영역 가까이 돌아 링크가 끊겨도 복구 뒤 재개하도록 resume_on_recovery). 각 기체는 이동 작업 뒤 MS 작업을 수행하고 수행 중 camera를 표적·영역에 지향한다. 강원 일대 평지 가정",
+  "description": "DEC-106 기본 MA MS 임무 예제: 고정익 7기 + GCS 1 + 지상 표적 4(이동 1). uav-001 이동 표적 추적(Track), uav-002 영역 재밍(Jam 180 s, DEC-107에 따라 소유 기체 자신의 수신은 자기 재밍에서 면제되며 외부 링크 상실 시에도 재밍을 유지하도록 lost_link_policy continue 지정), uav-003 허용 구역 안 표적 타격(Strike), uav-004 타격 금지 구역 안 표적(교전 기준 위반으로 REJECTED), uav-005~007 편대(리더 uav-005가 Track, 추종기가 따른다. 타 기체 재밍 영역 가까이 돌아 링크가 끊겨도 복구 뒤 재개하도록 resume_on_recovery). 각 기체는 이동 작업 뒤 MS 작업을 수행하고 수행 중 camera를 표적·영역에 지향한다. 강원 일대 평지 가정",
   "map": {
     "origin": {
       "lat_deg": 37.37,

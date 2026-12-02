@@ -1,0 +1,731 @@
+{
+  "schema_version": "0.1",
+  "name": "ops-s6-multi-team",
+  "description": "운용 시나리오 S6(docs/50): 12대 3개 편대(grp-a WEDGE, grp-b LINE, grp-c ECHELON)가 20 km x 15 km 동부 산악 영역을 3개 하위 다각형으로 분할 탐색하고 이동 표적을 추적(TrackTask)",
+  "map": {
+    "origin": {
+      "lat_deg": 37.37,
+      "lon_deg": 128.39,
+      "alt_m": 500.0
+    },
+    "extent": {
+      "south_deg": 37.2,
+      "north_deg": 37.8,
+      "west_deg": 128.2,
+      "east_deg": 128.9
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261206,
+    "rate": 10.0,
+    "duration_s": 1800.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.39,
+          "alt_m": 500.0
+        }
+      },
+      "link_profile": "gcs_default"
+    },
+    {
+      "id": "uav-001",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.38799999999998,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-a",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-002",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.367999999999995,
+          "lon_deg": 128.39,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-a",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-003",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.366,
+          "lon_deg": 128.392,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-a",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-004",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.364,
+          "lon_deg": 128.39399999999998,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-a",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-005",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.438,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-b",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-006",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.367999999999995,
+          "lon_deg": 128.44,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-b",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-007",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.366,
+          "lon_deg": 128.442,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-b",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-008",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.364,
+          "lon_deg": 128.444,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-b",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-009",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.37,
+          "lon_deg": 128.488,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-c",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-010",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.367999999999995,
+          "lon_deg": 128.49,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-c",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-011",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.366,
+          "lon_deg": 128.49200000000002,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-c",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-012",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.364,
+          "lon_deg": 128.494,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": 20.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "ma_params": {
+          "group": "grp-c",
+          "track_share_hz": 1.0
+        }
+      },
+      "link_profile": "uav_default",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "tgt-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.47,
+          "lon_deg": 128.4,
+          "alt_m": 420.0
+        }
+      }
+    },
+    {
+      "id": "tgt-002",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.51,
+          "lon_deg": 128.45,
+          "alt_m": 480.0
+        }
+      }
+    },
+    {
+      "id": "tgt-003",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.49,
+          "lon_deg": 128.52,
+          "alt_m": 390.0
+        }
+      }
+    },
+    {
+      "id": "tgt-004",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.54,
+          "lon_deg": 128.56,
+          "alt_m": 410.0
+        }
+      }
+    },
+    {
+      "id": "tgt-005",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.46,
+          "lon_deg": 128.47,
+          "alt_m": 350.0
+        },
+        "velocity_ned_mps": {
+          "x": 5.0,
+          "y": 5.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.46,
+          "lon_deg": 128.47,
+          "alt_m": 350.0
+        },
+        {
+          "lat_deg": 37.485,
+          "lon_deg": 128.495,
+          "alt_m": 355.0
+        },
+        {
+          "lat_deg": 37.51,
+          "lon_deg": 128.52,
+          "alt_m": 360.0
+        }
+      ]
+    },
+    {
+      "id": "tgt-006",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.53,
+          "lon_deg": 128.43,
+          "alt_m": 370.0
+        },
+        "velocity_ned_mps": {
+          "x": 0.0,
+          "y": 8.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.53,
+          "lon_deg": 128.43,
+          "alt_m": 370.0
+        },
+        {
+          "lat_deg": 37.53,
+          "lon_deg": 128.47,
+          "alt_m": 375.0
+        },
+        {
+          "lat_deg": 37.53,
+          "lon_deg": 128.51,
+          "alt_m": 380.0
+        }
+      ]
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-s6-multi-team",
+    "formations": [
+      {
+        "group_id": "grp-a",
+        "members": [
+          "uav-001",
+          "uav-002",
+          "uav-003",
+          "uav-004"
+        ],
+        "leader": "uav-001",
+        "shape": "wedge",
+        "spacing_m": 250.0
+      },
+      {
+        "group_id": "grp-b",
+        "members": [
+          "uav-005",
+          "uav-006",
+          "uav-007",
+          "uav-008"
+        ],
+        "leader": "uav-005",
+        "shape": "line",
+        "spacing_m": 250.0
+      },
+      {
+        "group_id": "grp-c",
+        "members": [
+          "uav-009",
+          "uav-010",
+          "uav-011",
+          "uav-012"
+        ],
+        "leader": "uav-009",
+        "shape": "echelon",
+        "spacing_m": 250.0
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "s6-search-a",
+        "assignees": [
+          "uav-001"
+        ],
+        "search_area": {
+          "area": {
+            "polygon": {
+              "vertices": [
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.37
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.37
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.445
+                },
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.445
+                }
+              ]
+            },
+            "min_alt_m": 0.0,
+            "max_alt_m": 3000.0
+          }
+        }
+      },
+      {
+        "task_id": "s6-search-b",
+        "assignees": [
+          "uav-005"
+        ],
+        "search_area": {
+          "area": {
+            "polygon": {
+              "vertices": [
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.445
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.445
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.52
+                },
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.52
+                }
+              ]
+            },
+            "min_alt_m": 0.0,
+            "max_alt_m": 3000.0
+          }
+        }
+      },
+      {
+        "task_id": "s6-search-c",
+        "assignees": [
+          "uav-009"
+        ],
+        "search_area": {
+          "area": {
+            "polygon": {
+              "vertices": [
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.52
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.52
+                },
+                {
+                  "lat_deg": 37.565,
+                  "lon_deg": 128.595
+                },
+                {
+                  "lat_deg": 37.43,
+                  "lon_deg": 128.595
+                }
+              ]
+            },
+            "min_alt_m": 0.0,
+            "max_alt_m": 3000.0
+          }
+        }
+      },
+      {
+        "task_id": "s6-track-b",
+        "assignees": [
+          "uav-005"
+        ],
+        "track": {
+          "target_id": "tgt-005"
+        }
+      }
+    ]
+  }
+}
