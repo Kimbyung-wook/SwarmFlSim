@@ -49,6 +49,10 @@ class Vehicle:
         # 링크 복구 재보고 (DEC-101): 마지막 FlightCommandStatus와 진행 중(종료 상태 전) 작업별 마지막 TaskStatus
         self.last_command_status: vi_pb2.FlightCommandStatus | None = None
         self.task_reports: dict[str, Message] = {}
+        # 운용 사건 알림 (DEC-122): 고장 전이 시 틱 안에서 GCS로 보낸다
+        self._fault_notif_seq = 0
+        self._last_fault_sig: tuple[int, tuple[tuple[str, int], ...]] | None = None
+        self._pending_notifications: list[Message] = []
         self.nav_report_period: int | None = None
         self.capability_reported = False
         self.bridge = None                          # 하네스 어댑터가 VI·MS를 대신 주고받는 기체면 그 브리지 (DEC-113)

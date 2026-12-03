@@ -49,9 +49,9 @@ L1_ENUM = {
 }
 _PRIORITY = {"c2": 0, "p2p": 1}
 
-# onboard/<id>/<msg> 중 런타임이 받는 것. 이 키만 구독하므로 자기가 낸 명령이 되돌아오지 않는다 (DEC-081)
+# onboard/<id>/<msg> 중 런타임이 받는 것. 이 키만 구독하므로 자기가 낸 명령이 되돌아오지 않는다 (DEC-081, DEC-119)
 ONBOARD_INBOUND = frozenset({"SystemStatus", "Detection", "SensorActivity", "JammerActivity", "StrikeActivity",
-                             "StoreLoadout"})
+                             "WeaponEngagementZone", "StoreLoadout"})
 LOST_LINK_TIMEOUT_S = 5.0  # MA 변수 lost_link_timeout_s가 없을 때 (DEC-078 기본값)
 
 
@@ -106,7 +106,7 @@ PARAM_PUBLISH_S = 1.0
 # threaded 모드에서 틱을 받았는데 같은 프레임의 항법 보고가 덜 왔을 때 기다리는 최대 시간(벽시계)
 NAV_WAIT_S = 0.05
 ACTIVITY_PERIOD_US = 1_000_000  # 임무장비 상태 주기 보고 (DEC-051)
-ACTIVITY_NAMES = frozenset({"SensorActivity", "JammerActivity", "StrikeActivity"})
+ACTIVITY_NAMES = frozenset({"SensorActivity", "JammerActivity", "StrikeActivity", "WeaponEngagementZone"})
 # lockstep에서 onboard 입력을 처리하는 틱 = header.frame + 지연 (D-30, DEC-039).
 # Core는 틱 P 직전에 입력을 몰아 내므로 그 틱에 도착이 보장되지 않고, 틱 P+1은 Agent의 FrameDone(P) 뒤에야 나온다.
 # SystemStatus는 P에 찍히고(publish_frame), 임무장비 출력은 적분 프레임 P-1로 찍혀 틱 P 앞에 나온다(step_payload)
@@ -433,6 +433,7 @@ class AgentRuntime:
         if name == "SystemStatus":
             v.system_status = msg
             v.vi_reports.note(vi_key(name, msg), msg)   # GCS 변화 보고 (DEC-071)
+            self._maybe_fault_notification(v, msg)      # 고장 전이 알림 (DEC-122)
         elif name == "Detection":
             v.ports.ms.detection_buffer.push(msg)
         elif name == "StoreLoadout":
@@ -441,6 +442,35 @@ class AgentRuntime:
             v.ports.ms.on_activity(msg)
             if name in ACTIVITY_NAMES:
                 v.activity_reports.note(activity_key(name, msg), msg)
+
+    @staticmethod
+    def _maybe_fault_notification(v: Vehicle, msg: vi_pb2.SystemStatus) -> None:
+        """DEC-122: SystemStatus가 DEGRADED/FAILED로 전이하거나 고장 하위시스템이 바뀌면 SystemNotification(FAULT) 예약"""
+        bad = tuple(sorted(
+            (s.name, s.health) for s in msg.subsystems
+            if s.health in (vi_pb2.HEALTH_DEGRADED, vi_pb2.HEALTH_FAILED)
+        ))
+        is_fault = msg.health in (vi_pb2.HEALTH_DEGRADED, vi_pb2.HEALTH_FAILED) or bool(bad)
+        sig = (msg.health, bad)
+        if not is_fault:
+            v._last_fault_sig = sig
+            return
+        if v._last_fault_sig == sig:
+            return
+        v._last_fault_sig = sig
+        v._fault_notif_seq += 1
+        sev = (c2_pb2.NOTIFICATION_SEVERITY_WARNING
+               if msg.health == vi_pb2.HEALTH_FAILED or any(h == vi_pb2.HEALTH_FAILED for _, h in bad)
+               else c2_pb2.NOTIFICATION_SEVERITY_CAUTION)
+        names = ",".join(n for n, _ in bad) if bad else "system"
+        v._pending_notifications.append(c2_pb2.SystemNotification(
+            notification_id=f"{v.entity_id}-fault-{v._fault_notif_seq}",
+            kind=c2_pb2.NOTIFICATION_KIND_FAULT,
+            severity=sev,
+            subject_ids=[v.entity_id],
+            message=f"fault detected: {names}",
+            related_id=bad[0][0] if bad else "system",
+        ))
 
     def _report_activity(self, sim_time_us: int) -> None:
         """GCS 자동 보고. 틱 시작(begin_frame 뒤, MA 전)에 부르므로 송신이 그 틱의 sent_count에 들어간다 (DEC-044).
@@ -500,6 +530,10 @@ class AgentRuntime:
                     msg = c2_pb2.TaskStatus()
                     msg.CopyFrom(st)
                     v.send_link("c2", msg, [gcs])
+            if v._pending_notifications:                 # 고장 운용 사건 알림 (DEC-122)
+                for notif in v._pending_notifications:
+                    v.send_link("c2", notif, [gcs])
+                v._pending_notifications.clear()
 
     def _on_rx(self, key: str, payload: bytes) -> None:
         parts = key.split("/")

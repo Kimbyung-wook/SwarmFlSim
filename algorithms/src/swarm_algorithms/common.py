@@ -6,15 +6,15 @@
 
 import math
 from collections import deque
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
 
 from google.protobuf.descriptor import FieldDescriptor
 from google.protobuf.message import Message
 
-from swarm.v1 import c2_pb2, common_pb2, mp_pb2, ms_pb2, p2p_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, entity_pb2, mp_pb2, ms_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, ParamDef, ParamLayer
-from swarm_api.geo import G_MPS2, ned_offset, wrap_pi
+from swarm_api.geo import G_MPS2, ned_offset, offset_geo, wrap_pi
 from swarm_api.racetrack import path_error
 
 S = common_pb2
@@ -60,8 +60,214 @@ PAYLOAD_TASK_PARAMS = (
     ParamDef("track_lost_s", 30.0, ParamLayer.DECISION, "s", 0.1, 86400.0,
              "Track 중 표적 위치 갱신(자기 Detection·받은 TrackShare)이 이 모의 시간을 넘게 없으면 FAILED(target lost)"),
     ParamDef("strike_range_m", 3000.0, ParamLayer.DECISION, "m", 1.0, 100000.0,
-             "Strike 작업에서 교전 기준을 확인하고 발사하는 표적까지의 거리"),
+             "Strike 작업에서 WEZ가 없을 때 교전 기준을 확인하고 발사하는 표적까지의 거리"),
 )
+# 탐색 패턴(DEC-116) + COP 융합·자율 재배정(DEC-117)
+SEARCH_AND_COP_PARAMS = (
+    ParamDef("search_pattern", "auto", ParamLayer.BEHAVIOR,
+             description="SearchArea 탐색 패턴(DEC-116): auto(다기체·다각형 lawnmower, 단독 원 orbit) | lawnmower | orbit",
+             choices=("auto", "lawnmower", "orbit")),
+    ParamDef("search_swath_m", 0.0, ParamLayer.BEHAVIOR, "m", 0.0, 50000.0,
+             "Lawnmower 탐색 폭(m). 0이면 고도와 카메라 FOV에서 자동 산출 (DEC-116)"),
+    ParamDef("cop_expiry_s", 30.0, ParamLayer.DECISION, "s", 1.0, 86400.0,
+             "CopFusion 트랙 만료 모의 시간 (DEC-117)"),
+    ParamDef("auto_retarget", False, ParamLayer.DECISION,
+             description="COP에 미할당 적 표적이 탐지되면 자율 추적/교전으로 전환 (DEC-117)"),
+    ParamDef("auto_retarget_mode", "track", ParamLayer.DECISION,
+             description="auto_retarget 자율 전환 임무 종류 (DEC-117)", choices=("track", "strike")),
+)
+
+
+def send_notification(ctx: AgentContext, kind: int, severity: int, message: str,
+                      related_id: str = "", subject_ids: Iterable[str] | None = None, seq: int = 0) -> None:
+    """DEC-122: 핵심 운용 사건을 SystemNotification(MA_SystemNotification)으로 GCS에 발행한다. 일반 명령 Ack 용도 금지."""
+    subs = list(subject_ids) if subject_ids else [ctx.entity_id]
+    # ASCII 제한 준수 (DEC-111 봉투 호환)
+    ascii_msg = message.encode("ascii", "replace").decode("ascii")[:240]
+    nid = f"{ctx.entity_id}-notif-{kind}-{seq}" if seq else f"{ctx.entity_id}-notif-{kind}-{ctx.frame}"
+    ctx.ports.c2.send(c2_pb2.SystemNotification(
+        notification_id=nid,
+        kind=kind,
+        severity=severity,
+        subject_ids=subs,
+        message=ascii_msg,
+        related_id=related_id,
+    ))
+
+
+def apply_group_assignment(
+    ctx: AgentContext,
+    msg: c2_pb2.GroupAssignment,
+    current_group: str,
+    current_members: list[str],
+    current_leader: str,
+) -> tuple[str, list[str], str, bool, bool]:
+    """DEC-118: GroupAssignment(MA_PackageManagementCommand) 처리 및 GroupAssignmentStatus 응답.
+
+    반환: (new_group, new_members, new_leader, election_requested, accepted)
+    """
+    ct = msg.change_type or c2_pb2.PACKAGE_CHANGE_TYPE_FORM_NEW
+    members = [m for m in msg.members if m]
+    cid = msg.command_id or f"{ctx.entity_id}-grp-{ctx.frame}"
+    gid = msg.group_id or current_group
+
+    def _reply(state: int, reason: str = "") -> None:
+        st = c2_pb2.GroupAssignmentStatus(command_id=cid, group_id=gid, state=state, reason=reason)
+        st.header.correlation_id = cid
+        ctx.ports.c2.send(st)
+
+    if ct != c2_pb2.PACKAGE_CHANGE_TYPE_REQUEST_ELECTION and not members and ct != c2_pb2.PACKAGE_CHANGE_TYPE_UPDATE_LEADER:
+        _reply(S.COMMAND_STATE_REJECTED, "empty members")
+        return current_group, current_members, current_leader, False, False
+
+    if ct == c2_pb2.PACKAGE_CHANGE_TYPE_FORM_NEW:
+        if not gid:
+            _reply(S.COMMAND_STATE_REJECTED, "empty group_id")
+            return current_group, current_members, current_leader, False, False
+        new_members = list(dict.fromkeys(members))
+        new_leader = msg.leader if msg.leader and msg.leader in new_members else sorted(new_members)[0]
+        _reply(S.COMMAND_STATE_ACCEPTED)
+        if ctx.entity_id in new_members:
+            return gid, new_members, new_leader, False, True
+        if gid == current_group:
+            return "", [], "", False, True
+        return current_group, current_members, current_leader, False, True
+
+    if ct == c2_pb2.PACKAGE_CHANGE_TYPE_JOIN:
+        if not gid:
+            _reply(S.COMMAND_STATE_REJECTED, "empty group_id")
+            return current_group, current_members, current_leader, False, False
+        _reply(S.COMMAND_STATE_ACCEPTED)
+        if ctx.entity_id in members or gid == current_group:
+            merged = list(dict.fromkeys([*(current_members if gid == current_group else []), *members]))
+            if ctx.entity_id not in merged:
+                merged.append(ctx.entity_id)
+            new_leader = current_leader if current_leader in merged else sorted(merged)[0]
+            return gid, merged, new_leader, False, True
+        return current_group, current_members, current_leader, False, True
+
+    if ct == c2_pb2.PACKAGE_CHANGE_TYPE_LEAVE:
+        _reply(S.COMMAND_STATE_ACCEPTED)
+        if gid and current_group and gid != current_group:
+            return current_group, current_members, current_leader, False, True
+        if ctx.entity_id in members:
+            return "", [], "", False, True
+        rem = [m for m in current_members if m not in members]
+        new_leader = current_leader if current_leader in rem else (sorted(rem)[0] if rem else "")
+        return current_group, rem, new_leader, False, True
+
+    if ct == c2_pb2.PACKAGE_CHANGE_TYPE_UPDATE_LEADER:
+        target_leader = msg.leader or (members[0] if members else "")
+        if not target_leader:
+            _reply(S.COMMAND_STATE_REJECTED, "empty leader")
+            return current_group, current_members, current_leader, False, False
+        _reply(S.COMMAND_STATE_ACCEPTED)
+        if not gid or gid == current_group:
+            merged = list(dict.fromkeys([*current_members, *members, target_leader])) if current_members else list(dict.fromkeys([*members, target_leader]))
+            return gid or current_group, merged, target_leader, False, True
+        return current_group, current_members, current_leader, False, True
+
+    if ct == c2_pb2.PACKAGE_CHANGE_TYPE_REQUEST_ELECTION:
+        _reply(S.COMMAND_STATE_ACCEPTED)
+        trigger = (not gid or gid == current_group) and (not members or ctx.entity_id in members)
+        return current_group, current_members, current_leader, trigger, True
+
+    _reply(S.COMMAND_STATE_REJECTED, f"unsupported change_type {ct}")
+    return current_group, current_members, current_leader, False, False
+
+
+def lawnmower_waypoints(
+    area,
+    alt_m: float = 500.0,
+    swath_m: float = 0.0,
+    assignees: Sequence[str] = (),
+    entity_id: str = "",
+    hfov_deg: float = 60.0,
+    min_turn_m: float = 150.0,
+) -> list[tuple[float, float]]:
+    """DEC-116: 원/다각형 영역에 대한 왕복(lawnmower) 탐색 웨이포인트 생성 및 다기체 스트립 분할.
+
+    assignees가 2대 이상이고 entity_id가 포함되면 ID 사전순으로 영역을 N개 동서 스트립으로 자동 분할한다.
+    """
+    c_lat, c_lon = area_centroid(area)
+    shape = area.WhichOneof("shape")
+    if shape == "circle":
+        r = float(area.circle.radius_m)
+        n_min, n_max, e_min, e_max = -r, r, -r, r
+        poly_ned: list[tuple[float, float]] = []
+    else:
+        poly_ned = [(float(n), float(e)) for v in area.polygon.vertices
+                    for n, e in (ned_offset(c_lat, c_lon, v.lat_deg, v.lon_deg),)]
+        if len(poly_ned) < 3:
+            return [(c_lat, c_lon)]
+        ns = [p[0] for p in poly_ned]
+        es = [p[1] for p in poly_ned]
+        n_min, n_max, e_min, e_max = min(ns), max(ns), min(es), max(es)
+
+    # 다기체 자동 스트립 분할 (DEC-116)
+    ordered = sorted(dict.fromkeys(a for a in assignees if a))
+    if len(ordered) > 1 and entity_id in ordered:
+        idx = ordered.index(entity_id)
+        span_e = e_max - e_min
+        strip_w = span_e / len(ordered)
+        e_lo = e_min + idx * strip_w
+        e_hi = e_lo + strip_w
+    else:
+        e_lo, e_hi = e_min, e_max
+
+    # 카메라 FOV + 고도 기반 탐색 폭 (기본 20% 중첩)
+    if swath_m <= 0.0:
+        swath = 2.0 * max(alt_m, 200.0) * math.tan(math.radians(max(10.0, min(hfov_deg, 140.0)) * 0.5)) * 0.8
+    else:
+        swath = float(swath_m)
+    step_e = max(swath, min_turn_m)
+
+    width_e = max(e_hi - e_lo, 0.0)
+    n_lanes = max(1, int(math.ceil(width_e / step_e)))
+    lane_w = width_e / n_lanes if n_lanes > 0 else 0.0
+
+    def _n_span_at_e(e_val: float) -> tuple[float, float] | None:
+        if shape == "circle":
+            r = float(area.circle.radius_m)
+            rem = r * r - e_val * e_val
+            if rem <= 0.0:
+                return None
+            half_n = math.sqrt(rem)
+            return -half_n, half_n
+        # 다각형 세로선 e = e_val 교점 계산
+        hits: list[float] = []
+        m = len(poly_ned)
+        for i in range(m):
+            n1, e1 = poly_ned[i - 1]
+            n2, e2 = poly_ned[i]
+            if (e1 <= e_val < e2) or (e2 <= e_val < e1):
+                t = (e_val - e1) / (e2 - e1)
+                hits.append(n1 + t * (n2 - n1))
+            elif abs(e1 - e_val) < 1e-6 and abs(e2 - e_val) < 1e-6:
+                hits.extend((n1, n2))
+        if len(hits) < 2:
+            return None
+        return min(hits), max(hits)
+
+    pts_ned: list[tuple[float, float]] = []
+    for k in range(n_lanes):
+        e_val = e_lo + (k + 0.5) * lane_w if lane_w > 0.0 else 0.5 * (e_lo + e_hi)
+        span = _n_span_at_e(e_val)
+        if span is None:
+            continue
+        lo_n, hi_n = span
+        if k % 2 == 0:
+            pts_ned.append((lo_n, e_val))
+            if hi_n - lo_n > 10.0:
+                pts_ned.append((hi_n, e_val))
+        else:
+            pts_ned.append((hi_n, e_val))
+            if hi_n - lo_n > 10.0:
+                pts_ned.append((lo_n, e_val))
+
+    if not pts_ned:
+        pts_ned = [(0.5 * (n_min + n_max), 0.5 * (e_lo + e_hi))]
+    return [offset_geo(c_lat, c_lon, n, e) for n, e in pts_ned]
 
 
 def area_centroid(area) -> tuple[float, float]:
@@ -247,6 +453,12 @@ class LostLinkGuard:
         fresh = self._released or commands != self._commands
         self._released, self._commands = False, commands
         event = self.monitor.update(msgs)
+        if event == "lost":
+            send_notification(self.ctx, c2_pb2.NOTIFICATION_KIND_LINK_LOST,
+                              c2_pb2.NOTIFICATION_SEVERITY_WARNING, "gcs link lost", "gcs")
+        elif event == "recovered":
+            send_notification(self.ctx, c2_pb2.NOTIFICATION_KIND_LINK_RECOVERED,
+                              c2_pb2.NOTIFICATION_SEVERITY_INFORMATIONAL, "gcs link recovered", "gcs")
         if self.held:
             if fresh:
                 return self._leave("command")
@@ -331,6 +543,15 @@ class TaskTracker:
         st = c2_pb2.TaskStatus(task_id=task.task_id, state=state, progress=progress, reason=reason)
         st.header.correlation_id = task.task_id
         self.ctx.ports.c2.send(st)
+        # DEC-122: 작업 거부·취소 사건만 SystemNotification으로 발행 (일반 명령 Ack 용도 금지)
+        if state == S.COMMAND_STATE_REJECTED:
+            msg = f"task {task.task_id} rejected: {reason}" if reason else f"task {task.task_id} rejected"
+            send_notification(self.ctx, c2_pb2.NOTIFICATION_KIND_TASK_REJECTED,
+                              c2_pb2.NOTIFICATION_SEVERITY_CAUTION, msg, task.task_id)
+        elif state == S.COMMAND_STATE_CANCELLED:
+            msg = f"task {task.task_id} cancelled: {reason}" if reason else f"task {task.task_id} cancelled"
+            send_notification(self.ctx, c2_pb2.NOTIFICATION_KIND_TASK_CANCELLED,
+                              c2_pb2.NOTIFICATION_SEVERITY_ADVISORY, msg, task.task_id)
 
     # ---- 승인 (IMP-AGT-046, DEC-088) ----
 
@@ -836,7 +1057,17 @@ class TaskPilot:
         if kind in MS_TASKS and self.tasker is not None:
             return self.tasker.plan(t, nav)
         if kind == "search_area":
-            lat, lon, r = area_circle(t.search_area.area)
+            area = t.search_area.area
+            pattern = str(self.ctx.params.get("search_pattern", "auto"))
+            multi = len(set(t.assignees)) > 1
+            use_lawnmower = pattern == "lawnmower" or (pattern == "auto" and (multi or area.WhichOneof("shape") == "polygon"))
+            if use_lawnmower:
+                swath = float(self.ctx.params.get("search_swath_m", 0.0))
+                alt = p.alt_m if p.alt_m > 0.0 else 500.0
+                pts = lawnmower_waypoints(area, alt_m=alt, swath_m=swath, assignees=list(t.assignees),
+                                          entity_id=self.ctx.entity_id)
+                return [Leg("goto", lat, lon, 0.0, self.speed_mps, self.acceptance_m) for lat, lon in pts]
+            lat, lon, r = area_circle(area)
             return [Leg("orbit", lat, lon, 0.0, self.speed_mps, radius=r, revs=1.0)]
         g = self.tracker.goal()
         if kind == "hold":
@@ -1114,6 +1345,167 @@ class TargetFix:
     side: int | None = None     # 자기 Detection으로 안 진영. TrackShare에는 진영이 없다
 
 
+@dataclass
+class CopTrack:
+    """DEC-117: 공동 상황도(COP) 융합 트랙."""
+    track_id: str
+    target_id: str
+    lat: float
+    lon: float
+    alt: float = 0.0
+    vn: float = 0.0
+    ve: float = 0.0
+    vd: float = 0.0
+    kind: int = 0
+    side: int | None = None
+    t_us: int = 0
+    sources: set[str] = field(default_factory=set)
+
+
+class CopFusion:
+    """DEC-117: 자기 MS Detection과 P2P 수신 TrackShare(MA_Entity)를 융합·만료 관리한다 (L1 포트 전용, DEC-013)."""
+
+    def __init__(self, expiry_s: float = 30.0, merge_dist_m: float = 150.0) -> None:
+        self.expiry_s = expiry_s
+        self.merge_dist_m = merge_dist_m
+        self._tracks: dict[str, CopTrack] = {}
+        self._seq = 0
+
+    def _find_match(self, target_id: str, lat: float, lon: float) -> str | None:
+        if target_id and target_id in self._tracks:
+            return target_id
+        if target_id:
+            for k, tr in self._tracks.items():
+                if tr.target_id == target_id:
+                    return k
+        best_k, best_d = None, self.merge_dist_m
+        for k in sorted(self._tracks):
+            tr = self._tracks[k]
+            if target_id and tr.target_id and tr.target_id != target_id:
+                continue
+            n, e = ned_offset(tr.lat, tr.lon, lat, lon)
+            d = math.hypot(float(n), float(e))
+            if d < best_d:
+                best_k, best_d = k, d
+        return best_k
+
+    def ingest_detection(self, d: ms_pb2.Detection, source: str = "own") -> CopTrack:
+        return self._upsert(
+            target_id=d.target_id,
+            t_us=d.header.sim_time_us,
+            lat=d.position.lat_deg,
+            lon=d.position.lon_deg,
+            alt=d.position.alt_m,
+            vn=d.velocity_ned_mps.x,
+            ve=d.velocity_ned_mps.y,
+            vd=d.velocity_ned_mps.z,
+            kind=d.kind,
+            side=d.side or None,
+            source=source,
+        )
+
+    def ingest_track_share(self, ts: p2p_pb2.TrackShare) -> CopTrack:
+        return self._upsert(
+            target_id=ts.target_id,
+            t_us=ts.observed_time_us or ts.header.sim_time_us,
+            lat=ts.position.lat_deg,
+            lon=ts.position.lon_deg,
+            alt=ts.position.alt_m,
+            vn=ts.velocity_ned_mps.x,
+            ve=ts.velocity_ned_mps.y,
+            vd=ts.velocity_ned_mps.z,
+            kind=ts.kind,
+            side=None,
+            source=ts.header.source or ts.track_id or "peer",
+        )
+
+    def _upsert(self, target_id: str, t_us: int, lat: float, lon: float, alt: float,
+                vn: float, ve: float, vd: float, kind: int, side: int | None, source: str) -> CopTrack:
+        key = self._find_match(target_id, lat, lon)
+        if key is None:
+            if target_id:
+                key = target_id
+            else:
+                self._seq += 1
+                key = f"cop-{self._seq}"
+            tr = CopTrack(track_id=key, target_id=target_id, lat=lat, lon=lon, alt=alt,
+                          vn=vn, ve=ve, vd=vd, kind=kind, side=side, t_us=t_us, sources={source})
+            self._tracks[key] = tr
+            return tr
+        tr = self._tracks[key]
+        tr.sources.add(source)
+        if side is not None:
+            tr.side = side
+        if target_id and not tr.target_id:
+            tr.target_id = target_id
+        if t_us >= tr.t_us:
+            tr.t_us = t_us
+            tr.lat, tr.lon, tr.alt = lat, lon, alt
+            tr.vn, tr.ve, tr.vd = vn, ve, vd
+            if kind:
+                tr.kind = kind
+        return tr
+
+    def prune(self, now_us: int, expiry_s: float | None = None) -> None:
+        exp_us = round((self.expiry_s if expiry_s is None else expiry_s) * 1e6)
+        for k in [k for k, tr in self._tracks.items() if now_us - tr.t_us > exp_us]:
+            del self._tracks[k]
+
+    def get(self, target_id: str) -> CopTrack | None:
+        return self._tracks.get(target_id)
+
+    def tracks(self) -> list[CopTrack]:
+        return [self._tracks[k] for k in sorted(self._tracks)]
+
+    def hostile_targets(self, crit: mp_pb2.EngagementCriteria | None) -> list[CopTrack]:
+        hostile = set(crit.hostile_sides) if (crit is not None and crit.hostile_sides) else {entity_pb2.SIDE_RED}
+        out = []
+        for tr in self.tracks():
+            if not tr.target_id:
+                continue
+            if tr.side in hostile or (
+                tr.side is None and tr.kind in (entity_pb2.ENTITY_KIND_GROUND_TARGET, entity_pb2.ENTITY_KIND_AIR_TARGET)
+            ):
+                out.append(tr)
+        return out
+
+
+def _interp_wez_range(samples: Sequence[ms_pb2.WezRangeSample], az_rad: float) -> float | None:
+    if not samples:
+        return None
+    ordered = sorted(samples, key=lambda s: s.azimuth_rad)
+    if az_rad <= ordered[0].azimuth_rad:
+        return float(ordered[0].range_m)
+    if az_rad >= ordered[-1].azimuth_rad:
+        return float(ordered[-1].range_m)
+    for i in range(len(ordered) - 1):
+        a0, a1 = ordered[i].azimuth_rad, ordered[i + 1].azimuth_rad
+        if a0 <= az_rad <= a1:
+            if abs(a1 - a0) < 1e-9:
+                return float(ordered[i].range_m)
+            t = (az_rad - a0) / (a1 - a0)
+            return float(ordered[i].range_m + t * (ordered[i + 1].range_m - ordered[i].range_m))
+    return float(ordered[-1].range_m)
+
+
+def in_wez(wez: ms_pb2.WeaponEngagementZone, nav: vi_pb2.NavigationReport, tgt_lat: float, tgt_lon: float) -> bool:
+    """DEC-119: 동적 WeaponEngagementZone(MA_WEZ) 기준으로 교전 가능 거리·방위인지 판정한다."""
+    k = nav.kinematics
+    n, e = ned_offset(k.position.lat_deg, k.position.lon_deg, tgt_lat, tgt_lon)
+    dist = math.hypot(float(n), float(e))
+    bearing = math.atan2(float(e), float(n))
+    vn, ve = k.velocity_ned_mps.x, k.velocity_ned_mps.y
+    heading = math.atan2(ve, vn) if math.hypot(vn, ve) > 0.5 else 0.0
+    az = float(wrap_pi(bearing - heading))
+    if wez.fov_half_angle_rad > 0.0 and abs(az) > wez.fov_half_angle_rad:
+        return False
+    r_max = _interp_wez_range(wez.range_max_aero, az)
+    r_min = _interp_wez_range(wez.range_minimum, az) or 0.0
+    if r_max is None or r_max <= 0.0:
+        return False
+    return r_min <= dist <= r_max
+
+
 SENSOR_TASKS = ("track", "search_area", "strike")
 
 
@@ -1144,7 +1536,10 @@ class PayloadTasker:
         self.tracker = pilot.tracker
         self.launcher = StrikeLauncher(ctx, self.tracker)
         self.detections: list[ms_pb2.Detection] = []   # 이번 틱 자기 탐지 (TrackSharer에 넘긴다)
+        self.cop = CopFusion(expiry_s=float(ctx.params.get("cop_expiry_s", 30.0)))
         self.fixes: dict[str, TargetFix] = {}
+        self.wez: dict[str, ms_pb2.WeaponEngagementZone] = {}  # DEC-119: payload_id → 최신 동적 WEZ
+        self._retargeted: set[str] = set()             # DEC-117: 이미 자율 재배정한 표적 ID
         self._sensor: tuple[str, bytes] | None = None   # 켜 둔 (camera ID, pointing)
         self._s_task: c2_pb2.TaskCommand | None = None
         self._s_held = False
@@ -1173,11 +1568,15 @@ class PayloadTasker:
     def observe(self, p2p_msgs: Iterable[Message]) -> None:
         self.detections = list(self.ctx.ports.ms.detections())
         for d in self.detections:
-            if d.target_id:
-                self._note(d.target_id, d.header.sim_time_us, d.position, d.side or None)
+            tr = self.cop.ingest_detection(d, self.ctx.entity_id)
+            if tr.target_id:
+                self._note(tr.target_id, tr.t_us, d.position, tr.side)
         for m in p2p_msgs:
-            if isinstance(m, p2p_pb2.TrackShare) and m.target_id:
-                self._note(m.target_id, m.observed_time_us, m.position, None)
+            if isinstance(m, p2p_pb2.TrackShare):
+                tr = self.cop.ingest_track_share(m)
+                if tr.target_id:
+                    self._note(tr.target_id, tr.t_us, m.position, tr.side)
+        self.cop.prune(self._now_us(), self._p("cop_expiry_s", 30.0))
 
     def _note(self, target_id: str, t_us: int, pos, side: int | None) -> None:
         prev = self.fixes.get(target_id)
@@ -1238,8 +1637,14 @@ class PayloadTasker:
         task = self.tracker.current
         held = self.pilot.link.held
         acts = self.ctx.ports.ms.activities()
+        for a in acts:
+            if isinstance(a, ms_pb2.WeaponEngagementZone) and a.payload_id:
+                self.wez[a.payload_id] = a
         if self._task is not None and task is not self._task:
             self._end_task()
+        if not held and nav is not None and bool(self.ctx.params.get("auto_retarget", False)):
+            self._maybe_auto_retarget(task)
+            task = self.tracker.current
         if self._task is not None:
             if self.launcher.launched is not None:     # 링크 상실 선회 중에도 결과는 받는다
                 r = self.launcher.result(acts)
@@ -1297,7 +1702,12 @@ class PayloadTasker:
         if self._moved(fix, 100.0):
             self._center = (fix.lat, fix.lon)
             self.pilot.set_legs(self._legs_to(kind, fix), nav)
-        if distance_m(nav, fix.lat, fix.lon) > self._p("strike_range_m", 3000.0):
+        sid = strike_station(self.ctx, task.strike.weapon_type)
+        wez = self.wez.get(sid) if sid else None
+        if wez is not None:
+            if not in_wez(wez, nav, fix.lat, fix.lon):
+                return
+        elif distance_m(nav, fix.lat, fix.lon) > self._p("strike_range_m", 3000.0):
             return
         reason = engagement_reason(self.ctx.ports.mp.engagement_criteria(), task.strike.target_id, fix.side,
                                    fix.lat, fix.lon)
@@ -1314,6 +1724,28 @@ class PayloadTasker:
             self._finish(S.COMMAND_STATE_FAILED, "no store")
             return
         self.pilot.set_legs([self._search_leg(nav)], nav)
+
+    def _maybe_auto_retarget(self, task: c2_pb2.TaskCommand | None) -> None:
+        """DEC-117: auto_retarget=True이고 유휴 또는 SearchArea 중이면 COP 미할당 적 표적으로 자율 전환한다."""
+        if task is not None and task.WhichOneof("task") != "search_area":
+            return
+        crit = self.ctx.ports.mp.engagement_criteria()
+        for tr in self.cop.hostile_targets(crit):
+            if tr.target_id in self._retargeted:
+                continue
+            self._retargeted.add(tr.target_id)
+            mode = str(self.ctx.params.get("auto_retarget_mode", "track"))
+            new_task = c2_pb2.TaskCommand(
+                task_id=f"{self.ctx.entity_id}-auto-{tr.target_id}",
+                assignees=[self.ctx.entity_id],
+            )
+            if mode == "strike" and strike_station(self.ctx, ""):
+                new_task.strike.target_id = tr.target_id
+            else:
+                new_task.track.target_id = tr.target_id
+            self.tracker.handle(new_task)
+            self.ctx.ports.md.record("auto_retarget", tr.target_id)
+            break
 
     def _run_jam(self, task: c2_pb2.TaskCommand) -> None:
         if not first_payload(self.ctx, "jammer"):

@@ -19,6 +19,8 @@ flocking = "swarm_algorithms.flocking:Flocking"
 flocking_basic = "swarm_algorithms.flocking:Flocking"
 # 승인 흐름 시험·데모 전용 (DEC-103). 기본 MA가 아니다
 approval_demo = "swarm_algorithms.approval_demo:ApprovalDemo"
+# BT/FSM + A*·Dubins 회피 경로 계획기 예제 MA (DEC-120)
+bt_mission = "swarm_algorithms.bt_mission:BtMission"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }

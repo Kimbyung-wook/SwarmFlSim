@@ -24,13 +24,13 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from swarm.v1 import common_pb2, p2p_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, BatchMissionAutonomy, NavBatch, ParamDef, ParamLayer
 from swarm_api.geo import ned_offset
 from swarm_api.racetrack import path_error, vector_field_course
 
 from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, TRACK_SHARE_PARAMS, Goal, LostLinkGuard, TaskTracker, TrackSharer,
-                     every, peer_status)
+                     apply_group_assignment, every, peer_status)
 
 S = common_pb2
 _B, _D = ParamLayer.BEHAVIOR, ParamLayer.DECISION
@@ -42,6 +42,7 @@ PARAMS = (
     ParamDef("w_align", 0.5, _B, "", 0.0, 100.0, "정렬 가중"),
     ParamDef("w_coh", 0.02, _B, "", 0.0, 100.0, "응집 가중"),
     ParamDef("peer_hz", 5.0, _B, "Hz", 0.1, 100.0, "PeerStatus 송신 주기"),
+    ParamDef("peer_broadcast_hz", 5.0, _B, "Hz", 0.1, 100.0, "PeerStatus 브로드캐스트 주기 (DEC-121)"),
     ParamDef("stale_s", 2.0, _D, "s", 0.1, 600.0, "이웃 정보 유효 시간"),
     ParamDef("goal_radius_m", 300.0, _D, "m", 1.0, 1e5, "목표점 도달 판정 반경"),
     ParamDef("hold_radius_m", 300.0, _B, "m", 1.0, 1e5, "Hold 기본 선회 반경"),
@@ -59,9 +60,16 @@ _SUPPORTED = ("move_to", "hold", "return_to_base", "search_area")
 class _Agent:
     def __init__(self, ctx: AgentContext) -> None:
         self.p = {k: float(ctx.params.get(k, v)) for k, v in _DEFAULTS.items()}
+        # DEC-121: peer_broadcast_hz와 기존 peer_hz 동기화 (어느 쪽이든 기본 5.0과 다르면 그 값을 우선)
+        if self.p["peer_broadcast_hz"] == 5.0 and self.p["peer_hz"] != 5.0:
+            self.p["peer_broadcast_hz"] = self.p["peer_hz"]
         self.group = str(ctx.params.get("group", ""))
+        self.members: list[str] = []
         self.tracker = TaskTracker(ctx, _SUPPORTED)
-        self.table: dict[str, p2p_pb2.PeerStatus] = {}
+        # DEC-121: protobuf 속성 반복 조회 대신 수치 튜플 (lat, lon, vn, ve, t_us)로 캐시
+        self.table: dict[str, tuple[float, float, float, float, int]] = {}
+        self._arr: np.ndarray = np.empty((0, 5), dtype=np.float64)
+        self._dirty = True
         self.alt0: float | None = None
         self.goal: Goal | None = None
         self.hold_since: float | None = None  # hold 원 위에 처음 든 모의 시각
@@ -78,27 +86,47 @@ class Flocking(BatchMissionAutonomy):
 
     def on_init(self, ctxs: Sequence[AgentContext]) -> None:
         self.agents = {c.entity_id: _Agent(c) for c in ctxs}
+        self._param_dirty = True
+        self._param_order: tuple[str, ...] = ()
+        self._param_mat: np.ndarray | None = None
 
     def on_params(self, ctx: AgentContext, changed: dict) -> None:
         a = self.agents[ctx.entity_id]
         for k in _DEFAULTS:
             if k in changed:
                 a.p[k] = float(changed[k])
+        if "peer_hz" in changed and "peer_broadcast_hz" not in changed:
+            a.p["peer_broadcast_hz"] = a.p["peer_hz"]
+        self._param_dirty = True
 
     def on_step_batch(self, ctxs: Sequence[AgentContext], nav: NavBatch) -> None:
         n = len(ctxs)
         agents = [self.agents[c.entity_id] for c in ctxs]
-        now_us = np.array([c.sim_time_s * 1e6 for c in ctxs])
+        now_us = np.fromiter((c.sim_time_s * 1e6 for c in ctxs), dtype=np.float64, count=n)
 
         # 1. 기체별 수신 처리 (자기 포트만)
         for c, a in zip(ctxs, agents):
             msgs = list(c.ports.c2.inbox())
             for m in msgs:
-                a.tracker.handle(m)
+                if isinstance(m, c2_pb2.GroupAssignment):
+                    new_g, new_m, _, _, ok = apply_group_assignment(c, m, a.group, a.members, "")
+                    if ok:
+                        if new_g != a.group:
+                            a.table.clear()
+                            a._dirty = True
+                        a.group = new_g
+                        a.members = new_m
+                        a.link.release()
+                else:
+                    a.tracker.handle(m)
             a.tracks.step()
             for m in c.ports.p2p.inbox():
                 if isinstance(m, p2p_pb2.PeerStatus) and (not a.group or m.group_id == a.group):
-                    a.table[m.header.source] = m
+                    k = m.kinematics
+                    pos = k.position
+                    vel = k.velocity_ned_mps
+                    a.table[m.header.source] = (pos.lat_deg, pos.lon_deg, vel.x, vel.y, m.header.sim_time_us)
+                    a._dirty = True
             statuses = c.ports.vi.command_status()
             own = c.ports.vi.nav()
             a.tracker.update(own)
@@ -116,24 +144,36 @@ class Flocking(BatchMissionAutonomy):
                 a.goal = a.tracker.goal()
                 a.hold_since = None
             stale_us = a.p["stale_s"] * 1e6
-            for k in [k for k, m in a.table.items() if c.sim_time_s * 1e6 - m.header.sim_time_us > stale_us]:
-                del a.table[k]
+            t_now = c.sim_time_s * 1e6
+            if a.table:
+                expired = [k for k, tup in a.table.items() if t_now - tup[4] > stale_us]
+                if expired:
+                    for k in expired:
+                        del a.table[k]
+                    a._dirty = True
 
-        # 2. 이웃 표 → (N, M) 배열
+        # 2. 이웃 표 → (N, M) NumPy 배열 (DEC-121: 변경된 기체만 배열 갱신)
         m_max = max((len(a.table) for a in agents), default=0)
-        lat = np.zeros((n, max(m_max, 1)))
-        lon = np.zeros_like(lat)
-        vn = np.zeros_like(lat)
-        ve = np.zeros_like(lat)
-        age = np.zeros_like(lat)
-        mask = np.zeros(lat.shape, dtype=bool)
+        cols = max(m_max, 1)
+        data = np.zeros((n, cols, 5), dtype=np.float64)
+        mask = np.zeros((n, cols), dtype=bool)
         for i, a in enumerate(agents):
-            for j, ps in enumerate(a.table.values()):
-                k = ps.kinematics
-                lat[i, j], lon[i, j] = k.position.lat_deg, k.position.lon_deg
-                vn[i, j], ve[i, j] = k.velocity_ned_mps.x, k.velocity_ned_mps.y
-                age[i, j] = (now_us[i] - ps.header.sim_time_us) * 1e-6
-                mask[i, j] = True
+            cnt_i = len(a.table)
+            if cnt_i:
+                if a._dirty or a._arr.shape[0] != cnt_i:
+                    a._arr = np.asarray(list(a.table.values()), dtype=np.float64)
+                    a._dirty = False
+                data[i, :cnt_i, :] = a._arr
+                mask[i, :cnt_i] = True
+            elif a._dirty:
+                a._arr = np.empty((0, 5), dtype=np.float64)
+                a._dirty = False
+
+        lat = data[:, :, 0]
+        lon = data[:, :, 1]
+        vn = data[:, :, 2]
+        ve = data[:, :, 3]
+        age = (now_us[:, None] - data[:, :, 4]) * 1e-6
 
         own_lat, own_lon = nav.lat_lon_alt[:, 0:1], nav.lat_lon_alt[:, 1:2]
         own_v = nav.velocity_ned[:, :2]
@@ -142,15 +182,23 @@ class Flocking(BatchMissionAutonomy):
         re = re + ve * age
         dist = np.hypot(rn, re)
 
-        p = np.array([[a.p[k] for k in ("neighbor_radius_m", "separation_m", "w_sep", "w_align", "w_coh",
-                                        "cruise_mps")] for a in agents])
+        order = tuple(c.entity_id for c in ctxs)
+        if self._param_dirty or self._param_order != order or self._param_mat is None:
+            self._param_mat = np.array(
+                [[a.p[k] for k in ("neighbor_radius_m", "separation_m", "w_sep", "w_align", "w_coh", "cruise_mps")]
+                 for a in agents],
+                dtype=np.float64,
+            )
+            self._param_order = order
+            self._param_dirty = False
+        p = self._param_mat
         r_nb, d_sep, w_sep, w_al, w_coh, cruise = (p[:, i:i + 1] for i in range(6))
         nb = mask & (dist < r_nb) & (dist > 1e-3)
         cnt = nb.sum(axis=1, keepdims=True)
         safe = np.maximum(cnt, 1)
         # 응집: 이웃 상대 위치 평균, 정렬: 이웃 속도 평균 − 자기 속도
-        coh = np.stack([np.where(nb, rn, 0).sum(1), np.where(nb, re, 0).sum(1)], axis=1) / safe
-        mean_v = np.stack([np.where(nb, vn, 0).sum(1), np.where(nb, ve, 0).sum(1)], axis=1) / safe
+        coh = np.stack([np.where(nb, rn, 0.0).sum(1), np.where(nb, re, 0.0).sum(1)], axis=1) / safe
+        mean_v = np.stack([np.where(nb, vn, 0.0).sum(1), np.where(nb, ve, 0.0).sum(1)], axis=1) / safe
         align = np.where(cnt > 0, mean_v - own_v, 0.0)
         # 분리: 가까울수록 크게, 이웃 반대 방향
         close = nb & (dist < d_sep)
@@ -158,7 +206,8 @@ class Flocking(BatchMissionAutonomy):
         sep = -np.stack([(push * rn).sum(1), (push * re).sum(1)], axis=1) * cruise
 
         # 목표 방향
-        goal_v = np.zeros((n, 2))
+        goal_v = np.zeros((n, 2), dtype=np.float64)
+        own_headings = np.arctan2(own_v[:, 1], own_v[:, 0])
         for i, (c, a) in enumerate(zip(ctxs, agents)):
             g = a.goal
             if g is not None and g.kind == "hold":
@@ -172,11 +221,13 @@ class Flocking(BatchMissionAutonomy):
                 if d > 1.0:
                     goal_v[i] = (float(gn) / d, float(ge) / d)
             else:
-                h = math.atan2(own_v[i, 1], own_v[i, 0])
+                h = float(own_headings[i])
                 goal_v[i] = (math.cos(h), math.sin(h))
         goal_v *= cruise
 
         want = goal_v + w_al * align + w_coh * coh + w_sep * sep
+        want_hdg = np.degrees(np.arctan2(want[:, 1], want[:, 0]))
+        want_spd = np.hypot(want[:, 0], want[:, 1])
 
         # 3. 기체별 명령
         for i, (c, a) in enumerate(zip(ctxs, agents)):
@@ -184,17 +235,17 @@ class Flocking(BatchMissionAutonomy):
                 continue
             if a.alt0 is None:
                 a.alt0 = float(nav.lat_lon_alt[i, 2])
-            heading = math.degrees(math.atan2(want[i, 1], want[i, 0]))
+            heading = float(want_hdg[i])
             if a.p["wander_deg"] > 0:
                 heading += float(c.rng.normal(0.0, a.p["wander_deg"]))
             cmd = vi_pb2.FlightCommand(command_id=f"{c.entity_id}-flock")
             cmd.hsa.heading_deg = heading
-            cmd.hsa.speed_mps = float(np.hypot(*want[i]))
+            cmd.hsa.speed_mps = float(want_spd[i])
             g = a.goal
             cmd.hsa.altitude_m = g.alt if g is not None and g.alt > 0 else a.alt0
             c.ports.vi.command(cmd)
             a.cmd_task = a.tracker.current if not a.link.held else None   # 상실 선회는 작업 수행이 아니다
-            if every(c, a.p["peer_hz"]):
+            if every(c, a.p["peer_broadcast_hz"]):
                 task = a.tracker.current
                 ps = peer_status(c.ports.vi.nav(), a.group, task.task_id if task is not None else "")
                 c.ports.p2p.send(ps)

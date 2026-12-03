@@ -15,8 +15,8 @@ strike_range_m(3000)
 from swarm.v1 import c2_pb2, mp_pb2
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 
-from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, PAYLOAD_TASK_PARAMS, TRACK_SHARE_PARAMS, TaskPilot, TrackSharer,
-                     invalid_reason)
+from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, PAYLOAD_TASK_PARAMS, SEARCH_AND_COP_PARAMS,
+                     TRACK_SHARE_PARAMS, TaskPilot, TrackSharer, invalid_reason)
 
 
 def route_task(ctx: AgentContext, rp: mp_pb2.RoutePlan) -> c2_pb2.TaskCommand:
@@ -40,6 +40,7 @@ class WaypointFollower(MissionAutonomy):
         *APPROVAL_PARAMS,
         *TRACK_SHARE_PARAMS,
         *PAYLOAD_TASK_PARAMS,
+        *SEARCH_AND_COP_PARAMS,
     )
 
     def on_init(self, ctx: AgentContext) -> None:

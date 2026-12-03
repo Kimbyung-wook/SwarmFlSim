@@ -26,8 +26,9 @@ from swarm.v1 import c2_pb2, mp_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import ned_offset, offset_geo
 
-from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, PAYLOAD_TASK_PARAMS, TRACK_SHARE_PARAMS, CommandIds, PlanWatcher,
-                     TaskPilot, TrackSharer, assigned_task, every, peer_status)
+from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, PAYLOAD_TASK_PARAMS, SEARCH_AND_COP_PARAMS,
+                     TRACK_SHARE_PARAMS, CommandIds, PlanWatcher, TaskPilot, TrackSharer, apply_group_assignment,
+                     assigned_task, every, peer_status, send_notification)
 
 F = c2_pb2
 
@@ -81,6 +82,7 @@ class Formation(MissionAutonomy):
         *APPROVAL_PARAMS,
         *TRACK_SHARE_PARAMS,
         *PAYLOAD_TASK_PARAMS,
+        *SEARCH_AND_COP_PARAMS,
     )
 
     def on_init(self, ctx: AgentContext) -> None:
@@ -99,8 +101,14 @@ class Formation(MissionAutonomy):
         self.peers: dict[str, p2p_pb2.PeerStatus] = {}
         self._leader_init = False
         self._psi = 0.0
-        self.term = 0                  # 리더 변경 횟수 (LeaderUpdate.term)
+        self.term = 0                  # 리더 변경 횟수 / Raft term (LeaderUpdate.term, DEC-115)
         self._announce = False         # 다음 틱에 LeaderUpdate를 보낸다
+        self._voted_for = ""           # 현재 term에서 투표한 후보 ID (DEC-115)
+        self._votes: set[str] = set()  # 후보로서 얻은 표 (DEC-115)
+        self._raft_state = "follower"  # follower | candidate | leader
+        self._leader_seen_s: float | None = None
+        self._election_started_s: float | None = None
+        self._raft_req_n = 0
         self.tracks = TrackSharer(ctx)
         self.ids = CommandIds()        # 끝 상태에 이른 command_id를 다시 쓰지 않는다 (D-37)
         self.group = p.get("group")
@@ -127,17 +135,159 @@ class Formation(MissionAutonomy):
                 self._set(f)
                 break
 
-    def _set(self, cmd: c2_pb2.FormationCommand) -> None:
+    def _set(self, cmd: c2_pb2.FormationCommand, *, term: int | None = None, notify: bool = False,
+             ctx: AgentContext | None = None) -> None:
         prev = (self.cmd.group_id, self.leader) if self.cmd is not None else None
         self.cmd = cmd
         self.leader = pick_leader(cmd)
-        if prev != (cmd.group_id, self.leader):
+        changed = prev != (cmd.group_id, self.leader)
+        if term is not None and term > self.term:
+            self.term = term
+            self._voted_for = ""
+            self._votes.clear()
+        elif changed:
             self.term += 1
+            self._voted_for = ""
+            self._votes.clear()
+        if changed:
             self._announce = self.leader == self._id
+        self._raft_state = "leader" if self.leader == self._id else "follower"
+        self._leader_seen_s = ctx.sim_time_s if ctx is not None else None
+        self._election_started_s = None
         self.offsets = slot_offsets(cmd, self.leader)
         self._leader_init = False
         self.ids.end()
         self.pilot.link.release()
+        if notify and changed and ctx is not None and self.leader == self._id:
+            send_notification(ctx, c2_pb2.NOTIFICATION_KIND_LEADER_CHANGED,
+                              c2_pb2.NOTIFICATION_SEVERITY_INFORMATIONAL,
+                              f"leader changed to {self.leader} (group={cmd.group_id}, term={self.term})",
+                              cmd.group_id, [self.leader])
+
+    def _start_election(self, ctx: AgentContext) -> None:
+        """DEC-115: 리더 타임아웃 또는 REQUEST_ELECTION 수신 시 term을 올리고 RaftVoteRequest 방송."""
+        if self.cmd is None or self._id not in self.cmd.members:
+            return
+        self.term += 1
+        self._raft_state = "candidate"
+        self._voted_for = self._id
+        self._votes = {self._id}
+        self._election_started_s = ctx.sim_time_s
+        self._raft_req_n += 1
+        req = p2p_pb2.RaftVoteRequest(
+            request_id=f"{self._id}-vote-{self.term}-{self._raft_req_n}",
+            group_id=self.cmd.group_id,
+            candidate=self._id,
+            term=self.term,
+            last_log_index=self.term,
+            last_log_term=self.term,
+        )
+        targets = [m for m in self.cmd.members if m != self._id]
+        if targets:
+            ctx.ports.p2p.send(req, targets)
+        self._check_election_win(ctx)
+
+    def _check_election_win(self, ctx: AgentContext) -> None:
+        if self._raft_state != "candidate" or self.cmd is None:
+            return
+        n = len(self.cmd.members)
+        won = len(self._votes) * 2 > n
+        if not won and n <= 2 and self._leader_seen_s is not None and ctx.sim_time_s - self._leader_seen_s > 2.0 * self.timeout_s:
+            won = True
+        if won:
+            updated = c2_pb2.FormationCommand()
+            updated.CopyFrom(self.cmd)
+            updated.leader = self._id
+            self._set(updated, term=self.term, notify=True, ctx=ctx)
+
+    def _handle_raft_p2p(self, ctx: AgentContext, m) -> None:
+        """DEC-115: RaftVoteRequest / RaftVoteResponse / RaftAppendEntries / LeaderUpdate 처리."""
+        if self.cmd is None:
+            return
+        gid = self.cmd.group_id
+        if isinstance(m, p2p_pb2.RaftVoteRequest):
+            if m.group_id and m.group_id != gid:
+                return
+            granted = False
+            if m.term > self.term:
+                self.term = m.term
+                self._raft_state = "follower"
+                self._voted_for = m.candidate
+                self._votes.clear()
+                granted = True
+            elif m.term == self.term and self._voted_for in ("", m.candidate):
+                self._voted_for = m.candidate
+                granted = True
+            resp = p2p_pb2.RaftVoteResponse(
+                request_id=m.request_id,
+                group_id=gid,
+                term=self.term,
+                vote_granted=granted,
+                state=c2_pb2.common__pb2.COMMAND_STATE_COMPLETED if hasattr(c2_pb2, "common__pb2") else 4,
+            )
+            # common_pb2.COMMAND_STATE_COMPLETED = 4, REJECTED = 2
+            resp.state = 4 if granted else 2
+            resp.reason = "" if granted else "stale term or already voted"
+            dst = [m.header.source] if m.header.source else [m.candidate]
+            ctx.ports.p2p.send(resp, dst)
+        elif isinstance(m, p2p_pb2.RaftVoteResponse):
+            if m.group_id and m.group_id != gid:
+                return
+            if m.term > self.term:
+                self.term = m.term
+                self._raft_state = "follower"
+                self._voted_for = ""
+                self._votes.clear()
+            elif self._raft_state == "candidate" and m.term == self.term and m.vote_granted:
+                if m.header.source:
+                    self._votes.add(m.header.source)
+                self._check_election_win(ctx)
+        elif isinstance(m, p2p_pb2.RaftAppendEntries):
+            if m.group_id and m.group_id != gid:
+                return
+            if m.term >= self.term and m.leader:
+                self._leader_seen_s = ctx.sim_time_s
+                if m.leader != self.leader or m.term > self.term:
+                    updated = c2_pb2.FormationCommand()
+                    updated.CopyFrom(self.cmd)
+                    updated.leader = m.leader
+                    self._set(updated, term=m.term, notify=False, ctx=ctx)
+        elif isinstance(m, p2p_pb2.LeaderUpdate):
+            if m.group_id and m.group_id != gid:
+                return
+            if m.term >= self.term and m.leader:
+                self._leader_seen_s = ctx.sim_time_s
+                if m.leader != self.leader or m.term > self.term:
+                    updated = c2_pb2.FormationCommand()
+                    updated.CopyFrom(self.cmd)
+                    updated.leader = m.leader
+                    self._set(updated, term=m.term, notify=False, ctx=ctx)
+
+    def _handle_group_assignment(self, ctx: AgentContext, msg: c2_pb2.GroupAssignment) -> None:
+        """DEC-118: GroupAssignment(MA_PackageManagementCommand) 동적 편성 변경."""
+        cur_gid = self.cmd.group_id if self.cmd is not None else (self.group or "")
+        cur_members = list(self.cmd.members) if self.cmd is not None else []
+        new_gid, new_members, new_leader, want_elec, accepted = apply_group_assignment(
+            ctx, msg, cur_gid, cur_members, self.leader,
+        )
+        if not accepted:
+            return
+        if not new_gid or ctx.entity_id not in new_members:
+            if not new_gid:
+                self.cmd = None
+                self.leader = ""
+                self.offsets = {}
+        else:
+            updated = c2_pb2.FormationCommand(
+                group_id=new_gid,
+                members=new_members,
+                leader=new_leader,
+                shape=self.cmd.shape if self.cmd is not None else F.FORMATION_SHAPE_WEDGE,
+                spacing_m=self.cmd.spacing_m if self.cmd is not None else 100.0,
+            )
+            self._set(updated, notify=True, ctx=ctx)
+        if want_elec and self.cmd is not None:
+            self._start_election(ctx)
 
     @property
     def is_leader(self) -> bool:
@@ -149,19 +299,51 @@ class Formation(MissionAutonomy):
         for m in ctx.ports.c2.inbox():
             if isinstance(m, c2_pb2.FormationCommand):
                 if ctx.entity_id in m.members:
-                    self._set(m)
+                    self._set(m, ctx=ctx)
                 elif self.cmd is not None and m.group_id == self.cmd.group_id:
                     self.cmd = None  # 이 편대에서 빠졌다
+            elif isinstance(m, c2_pb2.GroupAssignment):
+                self._handle_group_assignment(ctx, m)
             else:
                 other.append(m)
         p2p = ctx.ports.p2p.inbox()
         for m in p2p:
             if isinstance(m, p2p_pb2.PeerStatus):
                 self.peers[m.header.source] = m
+                if m.header.source == self.leader:
+                    self._leader_seen_s = ctx.sim_time_s
+            elif isinstance(m, (p2p_pb2.RaftVoteRequest, p2p_pb2.RaftVoteResponse,
+                                p2p_pb2.RaftAppendEntries, p2p_pb2.LeaderUpdate)):
+                self._handle_raft_p2p(ctx, m)
+        if self.cmd is not None and self._leader_seen_s is None:
+            self._leader_seen_s = ctx.sim_time_s
+        # DEC-115: 추종기가 리더 타임아웃을 감지하면 결정론적 지연 뒤 Raft 리더 재선출 시작
+        if self.cmd is not None and not self.is_leader and self._leader_seen_s is not None:
+            ordered = sorted(self.cmd.members)
+            rank = ordered.index(self._id) if self._id in ordered else 0
+            stagger = rank * 0.35
+            since_leader = ctx.sim_time_s - self._leader_seen_s
+            if since_leader > self.timeout_s + stagger:
+                if self._raft_state != "candidate" or (
+                    self._election_started_s is not None and ctx.sim_time_s - self._election_started_s > max(1.5, self.timeout_s)
+                ):
+                    self._start_election(ctx)
+                else:
+                    self._check_election_win(ctx)
         nav = ctx.ports.vi.nav()
         if self._announce and self.cmd is not None:
             self._announce = False
             ctx.ports.p2p.send(p2p_pb2.LeaderUpdate(group_id=self.cmd.group_id, leader=self.leader, term=self.term))
+            self._raft_req_n += 1
+            targets = [m for m in self.cmd.members if m != ctx.entity_id]
+            if targets:
+                ctx.ports.p2p.send(p2p_pb2.RaftAppendEntries(
+                    request_id=f"{self._id}-ae-{self.term}-{self._raft_req_n}",
+                    group_id=self.cmd.group_id,
+                    leader=self.leader,
+                    term=self.term,
+                    commit_index=self.term,
+                ), targets)
 
         if self.is_leader:
             if not self._leader_init and nav is not None:
