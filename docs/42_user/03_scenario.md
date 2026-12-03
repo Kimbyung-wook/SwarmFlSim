@@ -150,7 +150,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | `id` | 소문자·숫자와 하이픈, 하이픈으로 나뉜 조각 2개 이상. 예: `uav-001`. 25자 이하 |
 | `kind` | `uav`, `gcs`, `ground_target`, `air_target`, `fpv`, `jammer_site`, `missile` |
 | `side` | `blue`, `red`, `neutral` |
-| `dynamics` | `dof2`, `dof3`, `scripted`, `static` |
+| `dynamics` | `dof2`, `dof3`, `dof6`, `scripted`, `static` |
 | `airframe` | `skywalker_x8`, `aerosonde`. 생략하면 모델 기본값 |
 | `initial.position` | 위도·경도(deg), 고도 MSL(m). 맵 범위 안 |
 | `initial.velocity_ned_mps` | 시작 속도. `x` 북, `y` 동, `z` 아래 |
@@ -158,7 +158,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | `script_path` | `scripted` 경로. 초기 속도 크기로 따라간다 |
 | `dynamics_params` | 동역학 매개변수 재정의 |
 
-> 미구현: `dof5`, `dof6` (로드맵 P3). `swarm-scenario validate`가 미구현으로 거부한다.
+> 미구현: `dof5`. `swarm-scenario validate`가 미구현으로 거부한다. `dof6`(Aerosonde 6-DoF, DEC-126)은 지원되며 FA로 `default`(자동 위임), `dof6_pid`(Cascade PID), `dof6_3loop`(Three-Loop Topology)를 쓸 수 있다.
 
 - 시작 고도가 DEM 지형보다 낮은 공중 엔티티는 적재 때 경고하고 시작 프레임에 파괴 처리한다(`--terrain-dem` 사용 시, DEC-060).
 

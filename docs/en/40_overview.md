@@ -3,7 +3,7 @@
 > Source: [docs/40_overview.md](../40_overview.md) (contract 0.25.0).
 
 - To run it right away, go to §6. What is implemented is in §2, and progress in §8.
-- Baseline: contract 0.25.0, roadmap P1, P2 and P6 complete (2026-12-04). Operational scenarios S1–S6 feasibility 98% (45.0/46), UI standalone 100% (26/26).
+- Baseline: contract 0.25.0, roadmap P0, P1, P2, P3 and P6 complete (2026-12-04). Operational scenarios S1–S6 feasibility 98% (45.0/46), UI standalone 100% (26/26).
 - The [proposal](../00_proposal.md) (Korean) and the [registry](../02_registry.md) (Korean) hold the design rationale, and [10_contracts.md](../10_contracts.md) (Korean) is the authority for contracts.
 
 ## 1. Purpose and scope
@@ -23,8 +23,8 @@ Legend: Implemented = code and tests exist. Partial = only part exists. Not impl
 
 | Area | Feature | Status |
 |---|---|---|
-| Dynamics | 2-DoF (unicycle), 3-DoF (point mass, coordinated turn), wind, ground collision | Implemented |
-| Dynamics | 5-DoF and 6-DoF | Not implemented (P3) |
+| Dynamics | 2-DoF (unicycle), 3-DoF (point mass, coordinated turn), 6-DoF (Aerosonde rigid-body aerodynamics, propulsion, trim & actuator lag, DEC-126), wind, ground collision | Implemented |
+| Dynamics | 5-DoF | Not implemented |
 | Dynamics | RK45 (variable step within a frame) and RK4 integrators, fixed frames at 50–100 Hz | Implemented |
 | Execution | realtime / lockstep (fixed seed) / free-run, pause, step, rate | Implemented. With the same seed, lockstep gives the same truth, `LinkOutcome` and GCS receptions on every run. A Gateway setup with external input is not reproducible |
 | Execution | Distributed runs across PCs, hundreds of vehicles | Not verified (P4). The bus options exist and it has been demonstrated on a single PC |
@@ -165,7 +165,7 @@ Completion criteria are in [proposal §13](../00_proposal.md#13-로드맵). Stat
 | P0 | 20 2-DoF vehicles shown on a 2D map, move commands by drag selection | Complete | [20_p0_demo.md §5](../20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF baseline formation algorithms, basic Traffic Monitor screens, first acceleration benchmark | Complete | DEC-087. The judging setup (3-DoF 100 vehicles waypoint, lockstep at maximum rate, one Agent, Logger on, long window of 7,500 frames, median of 6 runs in 2 batches at different times of day) reached 12.43× (1.61 ms). TC-QA-148 to 154 ([21_qa_report.md §34](../21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15), Korean). Remaining observation O-42: placement on E cores can drop a single run below 10×. After per-vehicle subscriptions (DEC-100) and the publisher cache (DEC-108), the latest measurement is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs) and 10.94× for the 4 runs before background load ([21_qa_report.md §49.7](../21_qa_report.md#497-p1-판정-구성-tc-qa-220), Korean). The margin to 10× is about 5% |
 | P2 | Demonstration of GCS jamming, individual vehicle link cuts, link-loss behavior | Complete | DEC-085. Full-stack evaluation TC-QA-119 to 126 ([21_qa_report.md §30](../21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10), Korean). O-34 was resolved by DEC-101, and O-36 and O-37 were settled as by design (QA round 36) |
-| P3 | Aerosonde 6-DoF follows VI control modes, RK45/RK4 error comparison | In progress | RK45, RK4 and error tests exist. 6-DoF Aerosonde dynamics and dual control laws (Cascade PID & Three-Loop Topology with anti-windup, DEC-126) are under implementation on a separate branch |
+| P3 | Aerosonde 6-DoF follows VI control modes, RK45/RK4 error comparison | Complete | DEC-126. `dof6` Aerosonde rigid-body dynamics (`IMP-DYN-011`, `TC-DYN-018~020` RK45 2.13e-8 m vs RK4 5.69e-7 m, `TC-CORE-050`), dual guidance/control laws (`dof6_pid` Cascade PID & `dof6_3loop` Three-Loop Topology L1/PN/PNG with anti-windup & bumpless transfer, `IMP-AGT-073`, `TC-AGT-178~181`), and `scenario` `dof6` validation (`IMP-SCN-014`, `TC-SCN-021`) |
 | P4 | 300 vehicles distributed across 4 PCs | Not started | QA load test up to 100 vehicles on a single PC |
 | P5 | Scenario with sensors, jammers and simulation events, effect radius evaluation | Features implemented | WP8 Payload integrated into Core (including dynamic WEZ and time-to-impact, DEC-119 and 129), QA end-to-end tests ([21_qa_report.md §14](../21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
 | P6 | Main VI, C2 and P2P interactions exchanged with agra_lacal | Complete | DEC-074. Contract 0.25.0 resolved package/`ALL`/`NON` target expansion (DEC-128), `MA_SystemNotification` (DEC-122), `MA_WEZ` (DEC-119), `MA_Raft*` (DEC-115), `MA_PackageManagementCommand` (DEC-118), `StrikeActivity.MunitionInFlight` (DEC-129), and root uv workspace unification (DEC-125). Remaining open item: CR-GW-007 (`TaskPlanID` content, external tasks that are not routes) |

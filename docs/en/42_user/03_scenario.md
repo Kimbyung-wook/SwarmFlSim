@@ -152,7 +152,7 @@ Examples in the repository:
 | `id` | Lowercase letters, digits and hyphens, at least 2 parts separated by hyphens. Example: `uav-001`. At most 25 characters |
 | `kind` | `uav`, `gcs`, `ground_target`, `air_target`, `fpv`, `jammer_site`, `missile` |
 | `side` | `blue`, `red`, `neutral` |
-| `dynamics` | `dof2`, `dof3`, `scripted`, `static` |
+| `dynamics` | `dof2`, `dof3`, `dof6`, `scripted`, `static` |
 | `airframe` | `skywalker_x8`, `aerosonde`. Model default if omitted |
 | `initial.position` | Latitude and longitude (deg), altitude MSL (m). Inside the map range |
 | `initial.velocity_ned_mps` | Starting velocity. `x` north, `y` east, `z` down |
@@ -160,7 +160,7 @@ Examples in the repository:
 | `script_path` | `scripted` path. Followed at the magnitude of the initial velocity |
 | `dynamics_params` | Dynamics parameter overrides |
 
-> Not implemented: `dof5`, `dof6` (roadmap P3). `swarm-scenario validate` refuses them as not implemented.
+> Not implemented: `dof5`. `swarm-scenario validate` refuses it as not implemented. `dof6` (Aerosonde 6-DoF, DEC-126) is supported with FA `default` (auto-delegates), `dof6_pid` (Cascade PID), or `dof6_3loop` (Three-Loop Topology).
 
 - An air entity whose starting altitude is below the DEM terrain gets a warning at load and is destroyed in the first frame (with `--terrain-dem`, DEC-060).
 

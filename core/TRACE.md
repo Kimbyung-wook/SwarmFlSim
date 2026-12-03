@@ -124,12 +124,13 @@ flowchart LR
 | TC-CORE-047 | 시나리오 조회: memory 버스에서 적재 전 빈 응답, CLI 재정의(freerun) 시나리오 적재 뒤 발행본과 키·바이트·encoding이 같은 한 건(mode·epoch 반영), 실행 중(첫 틱 뒤)에도 같은 응답, 다른 스레드의 반복 조회가 프레임 진행과 동시에 돌아도 모두 같은 응답, 실행 중 거부된 적재는 응답 불변, Reset 뒤 다시 채운 epoch의 새 발행본, 재적재 뒤 새 시나리오, 1초 재발행 뒤에도 발행본과 같음. Zenoh 두 세션(`swarm_core_zenoh_tests`)에서 적재 전 응답 없음, 적재 뒤·실행 중 다른 세션의 `get`이 같은 바이트·encoding | `tests/test_core.cpp`, `tests/test_zenoh_bus.cpp` | IMP-CORE-032 | 통과 (msvc-debug, Zenoh 포함, 2026-11-24) |
 | TC-CORE-048 | `RunSpec.duration_s` 도달 시 시뮬레이션 자동 종료(50 Hz × 0.2 s = 10 프레임 → STOPPED) | `tests/test_core.cpp` | IMP-CORE-002 | 통과 (msvc-debug, 2026-12-03) |
 | TC-CORE-049 | `onboard/<id>/WeaponEngagementZone` 1 Hz·잔량 변화 발행(무장 기체만, 잔량 0 시 중단, 6종 사거리 단조성·`wez_id`·인코딩·연속 `seq`) 및 `onboard/<id>/StrikeActivity` 발사 직후·비행 중 1 Hz `time_to_impact_s` 단조 감소·종료 상태(`IMPACT`/`REJECTED`) 생략, lockstep 2회 바이트 동일 | `tests/test_core.cpp` (`core.TC-CORE-049`, `swarm_core_tests`) | IMP-CORE-033, DEC-119, DEC-124 | 통과 (msvc-debug, 2026-12-03) |
+| TC-CORE-050 | `dof6` Aerosonde 시나리오 적재·`runtime=false` 거부·`ActuatorCmd`/`KinematicCmd` 불일치·`ENGINE` 고장 추력 차단·RK45 lockstep 바이트 결정론·RK4 일치성 | `tests/test_core.cpp` (`core.TC-CORE-050`, `swarm_core_tests`) | IMP-DYN-011, DEC-126 | 통과 (msvc-debug/release, 2026-12-04) |
 
 ## 제약과 후속
 
 - 최소 JSON 시나리오 형식은 폐기 예정이다(`scenario.hpp` 주석).
 - DEM 격자 밖(위도 33–43°N, 경도 124–131°E 밖)은 0 m다. 한반도 90 m DEM은 int16 약 200 MB를 메모리에 올린다 (DEC-053).
-- 5/6-DoF(DYNAMICS_KIND_DOF5/6)는 WP2 팩토리가 nullptr를 주므로 불러오기에서 거부된다.
+- 5-DoF(`DYNAMICS_KIND_DOF5`)는 WP2 팩토리가 nullptr를 주므로 불러오기에서 거부된다. 6-DoF(`DYNAMICS_KIND_DOF6`, Aerosonde)는 구현되어 지원된다(DEC-126).
 - 스크립트 이동은 대지 기준이며 바람을 더하지 않는다.
 - 준비 신호는 `load()`에서만 비운다. Reset 뒤에는 참여자가 다시 보내지 않아도 이전 준비 상태를 유지한다. 시작 후 새 참여자는 받지 않는다(DEC-037).
 - SetParams의 적용 시각은 Core가 명령을 poll로 받은 프레임 경계다. 명령에 프레임 번호가 없으므로 버스 도착 시점에 따라 어느 프레임인지가 정해진다. 재현이 필요한 시험은 `LoadScenario`나 `dynamics_params`로 시작 값을 정한다.

@@ -1,7 +1,7 @@
 # 프로젝트 개괄
 
 - 바로 돌려 보려면 §6으로 간다. 구현 범위는 §2, 진행 상태는 §8에 있다.
-- 기준: 계약 0.25.0, 로드맵 P1·P2·P6 완료(2026-12-04). 운용 시나리오 S1~S6 수행률 98%(45.0/46), UI 단독 100%(26/26).
+- 기준: 계약 0.25.0, 로드맵 P0·P1·P2·P3·P6 완료(2026-12-04). 운용 시나리오 S1~S6 수행률 98%(45.0/46), UI 단독 100%(26/26).
 - 설계 근거는 [제안 계획서](00_proposal.md)와 [등록부](02_registry.md), 계약은 [10_contracts.md](10_contracts.md)가 기준이다.
 
 ## 1. 목적과 범위
@@ -21,8 +21,8 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 
 | 영역 | 기능 | 상태 |
 |---|---|---|
-| 동역학 | 2-DoF(유니사이클), 3-DoF(질점 협조선회), 바람 반영, 지면 충돌 | 구현 |
-| 동역학 | 5·6-DoF | 미구현 (P3) |
+| 동역학 | 2-DoF(유니사이클), 3-DoF(질점 협조선회), 6-DoF(Aerosonde 강체, 공력·추진·트림·구동기 지연, DEC-126), 바람 반영, 지면 충돌 | 구현 |
+| 동역학 | 5-DoF | 미구현 |
 | 동역학 | 적분기 RK45(프레임 안 가변 스텝)·RK4, 50–100 Hz 고정 프레임 | 구현 |
 | 실행 | realtime / lockstep(시드 고정) / free-run, 일시정지·스텝·배속 | 구현. 같은 시드 lockstep은 truth, `LinkOutcome`, GCS 수신이 실행마다 같다. 외부 입력이 있는 Gateway 구성은 재현 대상이 아니다 |
 | 실행 | 여러 PC 분산 실행, 수백 대 규모 | 확인 안 됨 (P4). 버스 옵션은 있고 단일 PC에서 시연했다 |
@@ -163,7 +163,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | P0 | 2-DoF 20대가 2D 지도에 표시되고, 드래그 선택으로 이동 명령 가능 | 완료 | [20_p0_demo.md §5](20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF 편대 기본 알고리즘, Traffic Monitor 기본 화면, 가속 벤치마크 1차 | 완료 | DEC-087. 판정 구성(3-DoF 100대 waypoint, lockstep 최대 배속, Agent 1개, Logger 켬, 긴 창 7,500 프레임, 서로 다른 시간대 2묶음 6회 중앙값)에서 12.43배(1.61 ms)다. TC-QA-148~154([21_qa_report.md §34](21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15)). 남은 관찰 O-42: E 코어에 배치되면 한 번 실행이 10배 아래로 떨어질 수 있다. 그 뒤 기체별 구독(DEC-100)과 발행자 캐시(DEC-108)를 거친 최신 측정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms), 배경 부하가 들기 전 4회 10.94배다([21_qa_report.md §49.7](21_qa_report.md#497-p1-판정-구성-tc-qa-220)). 10배까지 여유는 약 5%다 |
 | P2 | GCS 재밍, 개별 기체 두절, 링크 상실 행동 시연 | 완료 | DEC-085. 실스택 판정 TC-QA-119~126([21_qa_report.md §30](21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10)). O-34는 DEC-101로 해소, O-36·O-37은 설계대로 정리(QA 36차) |
-| P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 진행 중 | RK45·RK4와 오차 시험은 있다. 6-DoF Aerosonde 동역학 및 이중 제어법칙(Cascade PID·Three-Loop Topology + anti-windup, DEC-126)은 별도 브랜치에서 구현 중 |
+| P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 완료 | DEC-126. `dof6` Aerosonde 강체 동역학(`IMP-DYN-011`, `TC-DYN-018~020` RK45 2.13e-8 m 대 RK4 5.69e-7 m, `TC-CORE-050`), 이중 유도·제어법칙(`dof6_pid` Cascade PID·`dof6_3loop` Three-Loop Topology L1/PN/PNG·anti-windup·bumpless, `IMP-AGT-073`, `TC-AGT-178~181`), `scenario` `dof6` 검증(`IMP-SCN-014`, `TC-SCN-021`) |
 | P4 | 4대 PC에 분산해 300대 실행 | 미착수 | 단일 PC에서 100기까지 QA 부하 시험 |
 | P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 기능 구현 | WP8 Payload Core 통합(동적 WEZ·잔여비행시간 포함, DEC-119·129), QA 종단 시험([21_qa_report.md §14](21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
 | P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 계약 0.25.0에서 패키지·`ALL`/`NON` 대상 확장(DEC-128), `MA_SystemNotification`(DEC-122), `MA_WEZ`(DEC-119), `MA_Raft*`(DEC-115), `MA_PackageManagementCommand`(DEC-118), `StrikeActivity.MunitionInFlight`(DEC-129), 루트 uv workspace 통합(DEC-125)까지 해소. 잔여 미결: CR-GW-007(`TaskPlanID` 내용, 경로가 아닌 외부 작업) |
