@@ -363,10 +363,14 @@ void tc012() {
   check(make_model("nope") == nullptr && make_integrator("nope") == nullptr, "tc012 unknown name");
   check(make_model(swarm::v1::DYNAMICS_KIND_DOF3)->dof() == 3, "tc012 kind dof3");
   check(make_model(swarm::v1::DYNAMICS_KIND_DOF2)->dof() == 2, "tc012 kind dof2");
+  check(make_model(swarm::v1::DYNAMICS_KIND_DOF6)->dof() == 6, "tc012 kind dof6");
+  check(make_model(swarm::v1::DYNAMICS_KIND_DOF5) == nullptr, "tc012 kind dof5 reserved");
   check(make_model(swarm::v1::DYNAMICS_KIND_STATIC) == nullptr, "tc012 kind static");
 
   auto m = make_model("dof3", {{"max_bank_rad", 0.5}});
   check(static_cast<Dof3Model&>(*m).params().max_bank_rad == 0.5, "tc012 model param override");
+  auto m6 = make_model("dof6", {{"act_bw_rps", 20.0}});
+  check(static_cast<Dof6Model&>(*m6).params().act_bw_rps == 20.0, "tc012 dof6 param override");
   auto i = make_integrator("rk45", {{"rtol", 1e-8}, {"max_substeps", 50}});
   check(static_cast<Rk45Integrator&>(*i).config().rtol == 1e-8, "tc012 integrator param override");
   check(static_cast<Rk45Integrator&>(*i).config().max_substeps == 50, "tc012 max_substeps override");
@@ -621,11 +625,218 @@ void tc017() {
   check(!m3.set_param("max_speed_mps", 10.0), "tc017 dof3 reject max < min");
 }
 
+// TC-DYN-018: Aerosonde 6-DoF 트림 평형 유지, 조종면 응답 부호, map_control, 매개변수 노출 (IMP-DYN-011, DEC-126)
+static_assert(std::is_default_constructible_v<Dof6Model> && !std::is_convertible_v<Dof6Model::Params, Dof6Model>);
+
+void tc018() {
+  Dof6Model m;
+  const Environment env;
+
+  // 1) 비행영역(18, 25, 32 m/s) 트림 수렴 및 물리 타당성 확인
+  for (double va : {18.0, 25.0, 32.0}) {
+    const auto tr = m.compute_trim(va, 0.0, env);
+    check(tr.ok && tr.residual < 1e-9, "tc018 trim converged");
+    check(tr.alpha > 0.0 && tr.alpha < 0.25, "tc018 trim alpha reasonable");
+    check(tr.elevator < 0.0 && tr.elevator > -0.4, "tc018 trim elevator negative");
+    check(tr.throttle > 0.2 && tr.throttle < 0.98, "tc018 trim throttle in range");
+  }
+
+  // 2) Va=25 m/s 수평 트림 10 s 유지 (RK45)
+  std::vector<double> x(Dof6Model::kStateSize), u(Dof6Model::kInputSize);
+  const auto tr = m.make_trim_state(37.5, 127.0, 500.0, 25.0, 0.0, 0.0, env, x, u);
+  check(tr.ok, "tc018 make_trim_state ok");
+
+  // to_kinematic / from_kinematic 왕복 (위치·속도·자세·각속도)
+  KinematicSample ks;
+  m.to_kinematic(x, env, ks);
+  std::vector<double> x_rt(Dof6Model::kStateSize);
+  m.from_kinematic(ks, x_rt);
+  for (std::size_t i = 0; i <= Dof6Model::kR; ++i)
+    check_near(x_rt[i], x[i], 1e-9, "tc018 round trip state");
+
+  Rk45Integrator rk45(Rk45Integrator::Config{.rtol = 1e-8, .atol = 1e-8});
+  run(rk45, m, x, u, env, 10.0, 0.02);
+  const double va_end = std::sqrt(x[Dof6Model::kU] * x[Dof6Model::kU] + x[Dof6Model::kV] * x[Dof6Model::kV] +
+                                  x[Dof6Model::kW] * x[Dof6Model::kW]);
+  check_near(x[Dof6Model::kAlt], 500.0, 0.05, "tc018 trim altitude held");
+  check_near(va_end, 25.0, 0.05, "tc018 trim airspeed held");
+  const double qnorm = std::sqrt(x[Dof6Model::kQw] * x[Dof6Model::kQw] + x[Dof6Model::kQx] * x[Dof6Model::kQx] +
+                                 x[Dof6Model::kQy] * x[Dof6Model::kQy] + x[Dof6Model::kQz] * x[Dof6Model::kQz]);
+  check_near(qnorm, 1.0, 1e-7, "tc018 quaternion unit norm");
+
+  // 3) 조종면·추력 응답 부호 확인 (즉시 구동기 모델로 1차 미분 부호 검증)
+  Dof6Model::Params instant_p;
+  instant_p.act_bw_rps = 0.0;
+  instant_p.engine_tau_s = 0.0;
+  Dof6Model mi(instant_p);
+  std::vector<double> xt(Dof6Model::kStateSize), ut(Dof6Model::kInputSize), d(Dof6Model::kStateSize);
+  mi.make_trim_state(37.5, 127.0, 500.0, 25.0, 0.0, 0.0, env, xt, ut);
+  const double step = 5.0 * geo::kDegToRad;
+
+  // +엘리베이터 → 기수 내림 (q_dot < 0, C_m_de < 0)
+  auto u_e = ut;
+  u_e[Dof6Model::kElevatorCmd] += step;
+  mi.derivatives(0.0, xt, u_e, env, d);
+  check(d[Dof6Model::kQ] < -1.0, "tc018 positive elevator pitches nose down");
+
+  // +에일러론 → 우측 롤 (p_dot > 0, C_ell_da > 0)
+  auto u_a = ut;
+  u_a[Dof6Model::kAileronCmd] += step;
+  mi.derivatives(0.0, xt, u_a, env, d);
+  check(d[Dof6Model::kP] > 1.0, "tc018 positive aileron rolls right");
+
+  // +러더 → 좌측 요 (r_dot < 0, C_n_dr < 0)
+  auto u_r = ut;
+  u_r[Dof6Model::kRudderCmd] += step;
+  mi.derivatives(0.0, xt, u_r, env, d);
+  check(d[Dof6Model::kR] < -0.5, "tc018 positive rudder yaws left");
+
+  // +스로틀 → 전진 가속 (u_dot > 0)
+  auto u_t = ut;
+  u_t[Dof6Model::kThrottleCmd] = std::min(1.0, ut[Dof6Model::kThrottleCmd] + 0.15);
+  mi.derivatives(0.0, xt, u_t, env, d);
+  check(d[Dof6Model::kU] > 0.5, "tc018 higher throttle accelerates forward");
+
+  // 4) map_control 형식 검사 (ActuatorCmd만 수락)
+  swarm::v1::ControlOutput empty, kin, att, act;
+  kin.mutable_kinematic()->set_speed_mps(25.0);
+  att.mutable_attitude()->set_roll_rad(0.1);
+  auto* ac = act.mutable_actuator();
+  ac->set_aileron(0.05);
+  ac->set_elevator(-0.1);
+  ac->set_rudder(0.02);
+  ac->set_throttle(0.7);
+  std::vector<double> mapped(4, -9.0);
+  check(!m.map_control(empty, mapped), "tc018 reject empty");
+  check(!m.map_control(kin, mapped), "tc018 reject kinematic");
+  check(!m.map_control(att, mapped), "tc018 reject attitude");
+  check(m.map_control(act, mapped), "tc018 accept actuator");
+  check_near(mapped[Dof6Model::kAileronCmd], 0.05, 1e-12, "tc018 mapped aileron");
+  check_near(mapped[Dof6Model::kElevatorCmd], -0.1, 1e-12, "tc018 mapped elevator");
+  check_near(mapped[Dof6Model::kRudderCmd], 0.02, 1e-12, "tc018 mapped rudder");
+  check_near(mapped[Dof6Model::kThrottleCmd], 0.7, 1e-12, "tc018 mapped throttle");
+
+  // 5) 매개변수 노출 및 runtime 플래그 (질량·관성은 false, 구동기·속도는 true)
+  const auto descs = m.param_descs();
+  check(descs.size() >= 13, "tc018 param descs");
+  bool saw_static_airframe = false, saw_runtime_ctrl = false;
+  for (const auto& pd : descs) {
+    check_near(m.get_param(pd.name), pd.default_value, 0.0, "tc018 param default");
+    if (pd.name == "mass_kg") saw_static_airframe = (!pd.runtime && pd.layer == ParamLayer::kAirframe);
+    if (pd.name == "act_bw_rps") saw_runtime_ctrl = (pd.runtime && pd.layer == ParamLayer::kControl);
+  }
+  check(saw_static_airframe && saw_runtime_ctrl, "tc018 runtime/layer flags");
+  check(m.set_param("act_bw_rps", 30.0) && m.get_param("act_bw_rps") == 30.0, "tc018 set param ok");
+  check(!m.set_param("act_bw_rps", -1.0) && m.get_param("act_bw_rps") == 30.0, "tc018 reject out of range");
+  check(!m.set_param("min_speed_mps", 40.0), "tc018 reject min > max");
+  check(!m.set_param("jxz_kgm2", 5.0), "tc018 reject invalid inertia matrix");
+}
+
+// TC-DYN-019: Aerosonde 6-DoF 바람 표류(DEC-023) 및 지면 충돌 이벤트 (IMP-DYN-011)
+void tc019() {
+  Dof6Model m;
+  // (a) 동풍 10 m/s에서 북향 Va=25 m/s 트림 10 s 비행 → 북 250 m, 동 100 m 표류
+  {
+    Environment env;
+    env.wind_ned_mps[1] = 10.0;
+    std::vector<double> x(Dof6Model::kStateSize), u(Dof6Model::kInputSize);
+    m.make_trim_state(37.5, 127.0, 500.0, 25.0, 0.0, 0.0, env, x, u);
+    Rk45Integrator rk45(Rk45Integrator::Config{.rtol = 1e-8, .atol = 1e-8});
+    run(rk45, m, x, u, env, 10.0, 0.02);
+    double n, e;
+    local_ne(x[Dof6Model::kLat], x[Dof6Model::kLon], x[Dof6Model::kAlt], n, e);
+    check_near(n, 250.0, 1.0, "tc019 dof6 wind north distance");
+    check_near(e, 100.0, 1.0, "tc019 dof6 wind east drift");
+    KinematicSample ks;
+    m.to_kinematic(x, env, ks);
+    check_near(ks.vel_ned_mps[0], 25.0, 0.1, "tc019 dof6 ground vn");
+    check_near(ks.vel_ned_mps[1], 10.0, 0.1, "tc019 dof6 ground ve = wind");
+  }
+  // (b) 하강 트림(γ = −10°) 고도 100 m → 평지 50 m 지면 충돌 이벤트 (RK4, RK45 공통)
+  {
+    Environment env;
+    FlatTerrain flat(50.0);
+    const EventFn ev = make_ground_event(m, flat);
+    const double gamma = -10.0 * geo::kDegToRad;
+    const double t_expected = 50.0 / (25.0 * std::sin(-gamma));
+    for (auto& integ : both_integrators()) {
+      std::vector<double> x(Dof6Model::kStateSize), u(Dof6Model::kInputSize);
+      const auto tr = m.make_trim_state(37.5, 127.0, 100.0, 25.0, 0.0, gamma, env, x, u);
+      check(tr.ok, "tc019 descent trim ok");
+      const RunResult rr = run(*integ, m, x, u, env, 30.0, 0.02, &ev);
+      check(rr.event, "tc019 dof6 ground event fired");
+      check_near(rr.t, t_expected, 0.05, "tc019 dof6 impact time");
+      check(x[Dof6Model::kAlt] - 50.0 <= 0.0 && x[Dof6Model::kAlt] - 50.0 > -1e-3, "tc019 dof6 stopped at ground");
+    }
+  }
+}
+
+// TC-DYN-020: Aerosonde 6-DoF RK45 대 RK4 적분 오차 비교 (로드맵 P3 완료 기준, DEC-005, DEC-126)
+void tc020() {
+  Dof6Model m;
+  const Environment env;
+  std::vector<double> x0(Dof6Model::kStateSize), u0(Dof6Model::kInputSize);
+  m.make_trim_state(37.5, 127.0, 500.0, 25.0, 0.0, 0.0, env, x0, u0);
+
+  // 기동 입력: 에일러론 +4°·엘리베이터 −2° 복합 기동 4초
+  auto u_man = u0;
+  u_man[Dof6Model::kAileronCmd] += 4.0 * geo::kDegToRad;
+  u_man[Dof6Model::kElevatorCmd] -= 2.0 * geo::kDegToRad;
+
+  const double T = 4.0, dt = 0.02;  // 50 Hz 프레임
+
+  // 기준 해: 초정밀 RK45 (rtol=atol=1e-11)
+  auto x_ref = x0;
+  Rk45Integrator ref_integ(Rk45Integrator::Config{.rtol = 1e-11, .atol = 1e-11});
+  run(ref_integ, m, x_ref, u_man, env, T, dt);
+
+  // 1) RK45 (rtol=atol=1e-6, 기본 프레임 가변 스텝)
+  auto x_rk45 = x0;
+  Rk45Integrator rk45(Rk45Integrator::Config{.rtol = 1e-6, .atol = 1e-6});
+  const RunResult r45 = run(rk45, m, x_rk45, u_man, env, T, dt);
+
+  // 2) RK4 고정 스텝 (dt = 0.02 s, 프레임당 1스텝)
+  auto x_rk4 = x0;
+  Rk4Integrator rk4;
+  const RunResult r4 = run(rk4, m, x_rk4, u_man, env, T, dt);
+
+  // 3) RK4 세분 스텝 (max_step_s = 0.005 s, 4배 세분 → 오차 ~16배 감소 기대)
+  auto x_rk4_fine = x0;
+  Rk4Integrator rk4_fine(Rk4Integrator::Config{.max_step_s = 0.005});
+  run(rk4_fine, m, x_rk4_fine, u_man, env, T, dt);
+
+  auto pos_err_m = [&](const std::vector<double>& x) {
+    double n1, e1, n2, e2;
+    local_ne(x[Dof6Model::kLat], x[Dof6Model::kLon], x[Dof6Model::kAlt], n1, e1);
+    local_ne(x_ref[Dof6Model::kLat], x_ref[Dof6Model::kLon], x_ref[Dof6Model::kAlt], n2, e2);
+    return std::sqrt((n1 - n2) * (n1 - n2) + (e1 - e2) * (e1 - e2) +
+                     (x[Dof6Model::kAlt] - x_ref[Dof6Model::kAlt]) * (x[Dof6Model::kAlt] - x_ref[Dof6Model::kAlt]));
+  };
+  auto rate_err = [&](const std::vector<double>& x) {
+    return std::sqrt((x[Dof6Model::kP] - x_ref[Dof6Model::kP]) * (x[Dof6Model::kP] - x_ref[Dof6Model::kP]) +
+                     (x[Dof6Model::kQ] - x_ref[Dof6Model::kQ]) * (x[Dof6Model::kQ] - x_ref[Dof6Model::kQ]) +
+                     (x[Dof6Model::kR] - x_ref[Dof6Model::kR]) * (x[Dof6Model::kR] - x_ref[Dof6Model::kR]));
+  };
+
+  const double e45_pos = pos_err_m(x_rk45), e45_rate = rate_err(x_rk45);
+  const double e4_pos = pos_err_m(x_rk4), e4_rate = rate_err(x_rk4);
+  const double e4f_pos = pos_err_m(x_rk4_fine), e4f_rate = rate_err(x_rk4_fine);
+  std::printf("dof6 4s maneuver: rk45(1e-6) pos=%.3e m rate=%.3e sub=%d | rk4(20ms) pos=%.3e m rate=%.3e sub=%d | "
+              "rk4(5ms) pos=%.3e m rate=%.3e\n",
+              e45_pos, e45_rate, r45.substeps, e4_pos, e4_rate, r4.substeps, e4f_pos, e4f_rate);
+
+  check(r45.max_error <= 1.0, "tc020 rk45 error within tolerance");
+  check(e45_pos < 1e-3 && e45_rate < 1e-4, "tc020 rk45 accurate vs ref");
+  check(e4_pos < 0.05 && e4_rate < 1e-2, "tc020 rk4 50Hz accurate vs ref");
+  check(e4f_pos * 10.0 < e4_pos || e4f_pos < 1e-8, "tc020 rk4 refinement reduces error (~4th order)");
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
     {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
+    {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020},
 };
 
 }  // namespace
