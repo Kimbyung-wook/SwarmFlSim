@@ -8,15 +8,17 @@ InMemoryBus 위에서 Agent 런타임을 단독으로 시험한다. 실제 swarm
 
 import math
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
 
+import numpy as np
 from google.protobuf import struct_pb2
 
 from swarm.v1 import c2_pb2, entity_pb2, fa_pb2, link_pb2, mp_pb2, sim_pb2, truth_pb2, vi_pb2
 from swarm_api import InMemoryBus, Sample, keys, protobuf_encoding
 
 from swarm_api.geo import ned_offset, offset_geo
+from .dof6_control import compute_trim_6dof, euler_to_quat, quat_to_rot, rk4_step_6dof
 from .messages import decode
 from .plugins import PluginRegistry
 from .runtime import AgentRuntime, RuntimeConfig
@@ -46,6 +48,11 @@ class _Body:
     speed: float
     climb: float = 0.0
     rate: float = 0.0
+    dof6: bool = False
+    x6: np.ndarray | None = None
+    act6: np.ndarray | None = None
+    origin_lat: float = 0.0
+    origin_lon: float = 0.0
 
 
 class FakeCore:
@@ -58,12 +65,27 @@ class FakeCore:
         self.frame = 0
         self.bodies: dict[str, _Body] = {}
         for e in scenario.entities:
-            if e.dynamics not in (entity_pb2.DYNAMICS_KIND_DOF2, entity_pb2.DYNAMICS_KIND_DOF3):
+            if e.dynamics not in (entity_pb2.DYNAMICS_KIND_DOF2, entity_pb2.DYNAMICS_KIND_DOF3,
+                                  entity_pb2.DYNAMICS_KIND_DOF6):
                 continue
             k = e.initial
             vn, ve = k.velocity_ned_mps.x, k.velocity_ned_mps.y
-            self.bodies[e.id] = _Body(e.id, k.position.lat_deg, k.position.lon_deg, k.position.alt_m,
-                                      math.atan2(ve, vn), math.hypot(vn, ve))
+            course = math.atan2(ve, vn)
+            speed = math.hypot(vn, ve)
+            if e.dynamics == entity_pb2.DYNAMICS_KIND_DOF6:
+                va = max(speed, 18.0)
+                tr = compute_trim_6dof(round(va * 2.0) / 2.0)
+                q = euler_to_quat(tr["phi"], tr["theta"], course)
+                x6 = np.array([0.0, 0.0, -k.position.alt_m,
+                               va * math.cos(tr["alpha"]), 0.0, va * math.sin(tr["alpha"]),
+                               q[0], q[1], q[2], q[3], 0.0, 0.0, 0.0], dtype=float)
+                act6 = np.array([tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"]], dtype=float)
+                self.bodies[e.id] = _Body(e.id, k.position.lat_deg, k.position.lon_deg, k.position.alt_m,
+                                          course, va, dof6=True, x6=x6, act6=act6,
+                                          origin_lat=k.position.lat_deg, origin_lon=k.position.lon_deg)
+            else:
+                self.bodies[e.id] = _Body(e.id, k.position.lat_deg, k.position.lon_deg, k.position.alt_m,
+                                          course, speed)
         self.controls: dict[str, fa_pb2.ControlOutput] = {}
         self.done: dict[str, int] = {}
         self.control_frames: dict[str, int] = {}
@@ -85,6 +107,16 @@ class FakeCore:
 
     def kinematics(self, b: _Body) -> entity_pb2.KinematicState:
         k = entity_pb2.KinematicState()
+        if b.dof6 and b.x6 is not None:
+            k.position.lat_deg, k.position.lon_deg, k.position.alt_m = b.lat, b.lon, b.alt
+            v_ned = quat_to_rot(b.x6[6:10]) @ b.x6[3:6]
+            k.velocity_ned_mps.x, k.velocity_ned_mps.y, k.velocity_ned_mps.z = (
+                float(v_ned[0]), float(v_ned[1]), float(v_ned[2]))
+            k.attitude.w, k.attitude.x, k.attitude.y, k.attitude.z = (
+                float(b.x6[6]), float(b.x6[7]), float(b.x6[8]), float(b.x6[9]))
+            k.angular_rate_frd_rps.x, k.angular_rate_frd_rps.y, k.angular_rate_frd_rps.z = (
+                float(b.x6[10]), float(b.x6[11]), float(b.x6[12]))
+            return k
         k.position.lat_deg, k.position.lon_deg, k.position.alt_m = b.lat, b.lon, b.alt
         k.velocity_ned_mps.x = b.speed * math.cos(b.course)
         k.velocity_ned_mps.y = b.speed * math.sin(b.course)
@@ -114,6 +146,20 @@ class FakeCore:
         dt = self.dt_us * 1e-6
         for b in self.bodies.values():
             c = self.controls.get(b.id)
+            if b.dof6 and b.x6 is not None and b.act6 is not None:
+                if c is not None and c.WhichOneof("cmd") == "actuator":
+                    ac = c.actuator
+                    cmd = np.array([ac.aileron, ac.elevator, ac.rudder, ac.throttle], dtype=float)
+                else:
+                    cmd = b.act6.copy()
+                b.x6, b.act6 = rk4_step_6dof(b.x6, b.act6, cmd, dt)
+                lat, lon = offset_geo(b.origin_lat, b.origin_lon, float(b.x6[0]), float(b.x6[1]))
+                b.lat, b.lon, b.alt = float(lat), float(lon), float(-b.x6[2])
+                v_ned = quat_to_rot(b.x6[6:10]) @ b.x6[3:6]
+                b.speed = float(np.linalg.norm(v_ned))
+                b.course = math.atan2(float(v_ned[1]), float(v_ned[0]))
+                b.climb = float(-v_ned[2])
+                continue
             if c is not None and c.WhichOneof("cmd") == "kinematic":
                 k = c.kinematic
                 dv = max(-self.accel * dt, min(self.accel * dt, k.speed_mps - b.speed))

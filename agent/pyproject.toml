@@ -14,6 +14,8 @@ swarm-agent = "swarm_agent.cli:main"
 
 [project.entry-points."swarm.fa"]
 default = "swarm_agent.fa:DefaultFlightAutonomy"
+dof6_pid = "swarm_agent.dof6_fa:Dof6PidFlightAutonomy"
+dof6_3loop = "swarm_agent.dof6_fa:Dof6ThreeLoopFlightAutonomy"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }

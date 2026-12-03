@@ -49,6 +49,11 @@ class DefaultFlightAutonomy(FlightAutonomy):
 
     def on_init(self, entity_id: str, params: Mapping[str, Any]) -> vi_pb2.FlightCapability:
         self.entity_id = entity_id
+        self._dof6 = None
+        if params.get("dynamics") == "DYNAMICS_KIND_DOF6":
+            from .dof6_fa import Dof6PidFlightAutonomy
+            self._dof6 = Dof6PidFlightAutonomy()
+            return self._dof6.on_init(entity_id, params)
         p = {**DEFAULTS, **{k: v for k, v in params.items() if k in DEFAULTS}}
         self.p = p
         self.race_guidance = str(params.get("racetrack_guidance", "dubins"))
@@ -78,6 +83,9 @@ class DefaultFlightAutonomy(FlightAutonomy):
 
     def on_params(self, values: Mapping[str, Any], changed: Mapping[str, Any]) -> None:
         """실행 중 변경(제어·유도 항목만 들어온다). 잘못된 레이스트랙 유도 이름은 이전 값을 유지한다"""
+        if self._dof6 is not None:
+            self._dof6.on_params(values, changed)
+            return
         for k in changed:
             if k in DEFAULTS:
                 self.p[k] = float(values[k])
@@ -91,6 +99,8 @@ class DefaultFlightAutonomy(FlightAutonomy):
         return vi_pb2.FlightCommandStatus(command_id=cmd_id, state=state, reason=reason)
 
     def on_command(self, cmd: vi_pb2.FlightCommand) -> vi_pb2.FlightCommandStatus:
+        if self._dof6 is not None:
+            return self._dof6.on_command(cmd)
         mode = cmd.WhichOneof("mode")
         reason = self._validate(cmd, mode)
         if reason:
@@ -162,6 +172,8 @@ class DefaultFlightAutonomy(FlightAutonomy):
         return ""
 
     def pending_status(self) -> Sequence[vi_pb2.FlightCommandStatus]:
+        if self._dof6 is not None:
+            return self._dof6.pending_status()
         out, self._pending = self._pending, []
         return out
 
@@ -171,6 +183,8 @@ class DefaultFlightAutonomy(FlightAutonomy):
         return v * v / (G_MPS2 * math.tan(self.bank_max))
 
     def step(self, nav: vi_pb2.NavigationReport, dt_s: float) -> fa_pb2.ControlOutput:
+        if self._dof6 is not None:
+            return self._dof6.step(nav, dt_s)
         k = nav.kinematics
         lat, lon, alt = k.position.lat_deg, k.position.lon_deg, k.position.alt_m
         vn, ve, vd = k.velocity_ned_mps.x, k.velocity_ned_mps.y, k.velocity_ned_mps.z
