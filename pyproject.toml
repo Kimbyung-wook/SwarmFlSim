@@ -6,9 +6,9 @@ requires-python = ">=3.12"
 [tool.uv]
 package = false
 
-# Python 패키지를 만드는 WP는 여기에 디렉터리를 추가한다 (DEC-021)
+# Python 패키지를 만드는 WP는 여기에 디렉터리를 추가한다 (DEC-021, DEC-125)
 [tool.uv.workspace]
-members = ["api/python", "scenario", "bridge", "agent", "algorithms", "examples/plugins"]
+members = ["api/python", "scenario", "bridge", "agent", "algorithms", "examples/plugins", "gateway"]
 
 [tool.uv.sources]
 swarm-api = { workspace = true }
@@ -17,6 +17,7 @@ swarm-bridge = { workspace = true }
 swarm-agent = { workspace = true }
 swarm-algorithms = { workspace = true }
 swarm-plugin-examples = { workspace = true }
+swarm-gateway = { workspace = true }
 
 # 워크스페이스 패키지를 추가하면 dev 그룹과 testpaths에도 넣는다
 [dependency-groups]
@@ -27,9 +28,13 @@ dev = [
     "swarm-agent",
     "swarm-algorithms",
     "swarm-plugin-examples",
+    "swarm-gateway[zenoh]",
     "pytest>=8",
+    "pytest-asyncio>=0.24",
     "grpcio-tools>=1.66",
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["api/python/tests", "scenario/tests", "bridge/tests", "agent/tests", "algorithms/tests", "examples/plugins/tests"]
+testpaths = ["api/python/tests", "scenario/tests", "bridge/tests", "agent/tests", "algorithms/tests", "examples/plugins/tests", "gateway/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.24.0
+- 계약 버전: 0.25.0
+  - 0.25.0: P2P 경량 Raft STD(`RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, DEC-115), `GroupAssignment` STD 승격(`MA_PackageManagementCommand`)·`GroupAssignmentStatus`(DEC-118), `WeaponEngagementZone`(`MA_WEZ`, DEC-119), `SystemNotification`(`MA_SystemNotification`, DEC-122), `StrikeActivity.time_to_impact_s`(DEC-124), `gateway/` 루트 `uv` 워크스페이스 통합(DEC-125), Gateway `ApplicableToIDs` 4분기 일반화(DEC-128)
   - 0.24.0: 버스 조회 API `serve`·`get`, Core가 `sim/ctrl/scenario` 조회에 응답, Gateway 시작 시 조회 (DEC-109)
   - 0.23.0: 기본 MA 복구 확정에 Heartbeat 간격 조건 `lost_link_recover_gap_s` 추가 (DEC-105)
   - 0.22.0: 링크 복구 뒤 상태 재보고와 복구 유지 시간(DEC-101), Datalink 링크별 순서 보장(DEC-102), 플러그인 API `swarm_api.geo`·`swarm_api.racetrack`(DEC-104)
@@ -95,7 +96,7 @@ flowchart LR
 | `sim/param/<entity>/<owner>` | `EntityParams` (`owner`: `dynamics`, `fa`, `ma`) | Core(`dynamics`), Agent 런타임(`fa`, `ma`) | UI, Monitor, Logger |
 | `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임, UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
 | `swarm/<dst>/rx/<iface>/<msg>` | `LinkEnvelope` | Datalink | 수신 엔티티의 Agent 런타임(맡은 기체마다 `swarm/<dst>/rx/**`로 따로 구독, 엔티티 자리 와일드카드 금지 DEC-100, DEC-044 개수 확인 단위), UI(GCS), Gateway(GCS 쪽) |
-| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `StoreLoadout`(DEC-088), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
+| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
 | `onboard_batch/ControlBatch/<participant>` | `ControlBatch` (DEC-081) | Agent 런타임 | Core, Logger |
 | `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink | Monitor, Logger |
@@ -142,10 +143,10 @@ flowchart LR
   - 항로: `RouteTask`. 항로점마다 고도(`position.alt_m`)·속력·행위(`LoiterAction`, `ReconAction`)를 둔다. 같은 `task_id`로 다시 보내면 항로 전체를 바꾼다.
   - 레이스트랙 선회 대기: `HoldTask.racetrack` 또는 `LoiterAction.racetrack`(직선 길이·축 방향). 중심은 두 원 중심의 중점이다. MA는 VI `CurveCommand.racetrack`으로 FA에 넘긴다. 유도 방식은 FA 매개변수 `racetrack_guidance`(`dubins` 기본, `vector_field`)로 고른다 (DEC-034).
   - 지원하지 않는 작업을 받은 MA는 `TaskStatus` REJECTED로 답한다.
-- 임무장비 상태 보고 (DEC-051, DEC-088)
-  - Agent 런타임은 자기 기체의 `onboard/<id>/{SensorActivity,JammerActivity,StrikeActivity,StoreLoadout}`를 받아 값이 바뀔 때와 1 Hz(모의 시간)로 GCS에 `swarm/<id>/tx/ms/<Msg>`로 보낸다. MA 플러그인 구현과 무관하다.
+- 임무장비 상태 보고 (DEC-051, DEC-088, DEC-119, DEC-124)
+  - Agent 런타임은 자기 기체의 `onboard/<id>/{SensorActivity,JammerActivity,StrikeActivity,WeaponEngagementZone,StoreLoadout}`를 받아 값이 바뀔 때와 1 Hz(모의 시간)로 GCS에 `swarm/<id>/tx/ms/<Msg>`로 보낸다. MA 플러그인 구현과 무관하다.
   - 변화 보고는 (메시지, payload_id)별 최대 빈도를 둔다. 기본 10 Hz이고 Agent 런타임 설정(CLI `--activity-max-hz`)으로 바꾼다. 제한으로 미룬 변화는 다음 허용 시점에 최신 값으로 보낸다. 1 Hz 전체 보고는 제한과 별개다 (DEC-056).
-  - `StrikeActivity`는 키를 (메시지, payload_id, weapon_entity)로 한다. 무장마다 상태를 따로 두므로 같은 스테이션의 다른 무장 변화가 서로 덮지 않는다. `weapon_entity`가 비어 있는 보고(발사 전 REJECTED 등)는 (메시지, payload_id, "") 키를 쓴다. 종료 상태(IMPACT, MISSED, REJECTED)를 한 번 보낸 무장 키는 1 Hz 전체 보고에서 뺀다 (DEC-063).
+  - `StrikeActivity`는 키를 (메시지, payload_id, weapon_entity)로 한다. 무장마다 상태를 따로 두므로 같은 스테이션의 다른 무장 변화가 서로 덮지 않는다. `weapon_entity`가 비어 있는 보고(발사 전 REJECTED 등)는 (메시지, payload_id, "") 키를 쓴다. 비행 중 유도 객체는 `time_to_impact_s`를 1 Hz로 보고한다(DEC-124). 종료 상태(IMPACT, MISSED, REJECTED)를 한 번 보낸 무장 키는 1 Hz 전체 보고에서 뺀다 (DEC-063).
   - IMPACT는 유도 객체의 도달(근접 신관·지면 교차)만 뜻한다. 파괴 효과는 `truth/event/kill`로 판단한다. 비행 중 목표 엔티티가 사라진 경우도 IMPACT로 끝날 수 있다 (DEC-067).
   - Datalink를 거치므로 GCS 링크가 끊기면 지상 표시에도 반영된다. UI는 `swarm/<gcs>/rx/ms/<Msg>`만 읽고 `onboard/**`를 구독하지 않는다.
 - 기체 VI 상태 보고 (DEC-071)
@@ -204,7 +205,7 @@ flowchart LR
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
 | C → S | `{"op":"hello","client":"ui-01","role":"control","gcs":"gcs-01"}` | 첫 메시지. `role`: `control`(발행 가능) / `observer`(구독만). `gcs`: 이 UI가 맡은 GCS 엔티티 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.24.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
+| S → C | `{"op":"welcome","protocol":1,"contract":"0.25.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
 | S → C | `{"op":"error","code":"forbidden","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` |
@@ -237,9 +238,9 @@ flowchart LR
 | `common.proto` | Header, 좌표, 영역, CommandState | - |
 | `entity.proto` | EntityKind, Side, DynamicsKind, EntityState, EntitySpec(`dynamics_params`), ParamLayer, ParamSpec | - |
 | `vi.proto` | FlightCommand(HSA/Waypoint/Curve), FlightCommandStatus, FlightCapability, NavigationReport, SystemStatus (STD) / NavigationBatch (SIM) | STD/SIM |
-| `c2.proto` | TaskCommand, TaskStatus, ApprovalRequest, ApprovalResponse (STD, DEC-075) / FormationCommand, GroupAssignment, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
-| `p2p.proto` | PeerStatus, LeaderUpdate, TrackShare (STD) / PeerAlgorithmMessage (EXT) | STD/EXT |
-| `ms.proto` | Sensor/Jammer/Strike Command·Activity, StoreLoadout (STD) / Detection (EXT) | STD/EXT |
+| `c2.proto` | TaskCommand, TaskStatus, GroupAssignment(`MA_PackageManagementCommand`), GroupAssignmentStatus(DEC-118), SystemNotification(DEC-122), ApprovalRequest, ApprovalResponse (STD, DEC-075) / FormationCommand, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
+| `p2p.proto` | PeerStatus, LeaderUpdate, RaftVoteRequest, RaftVoteResponse, RaftAppendEntries(DEC-115), TrackShare (STD) / PeerAlgorithmMessage (EXT) | STD/EXT |
+| `ms.proto` | Sensor/Jammer/Strike Command·Activity(`time_to_impact_s`, DEC-124), WeaponEngagementZone(DEC-119), StoreLoadout (STD) / Detection (EXT) | STD/EXT |
 | `mp.proto` | MissionPlan, RoutePlan, EngagementCriteria | STD |
 | `fa.proto` | ControlOutput (Kinematic/Attitude/Actuator), ControlBatch | SIM |
 | `link.proto` | LinkEnvelope, LinkOutcome, LinkState, LinkProfile | SIM |

@@ -32,6 +32,50 @@ message LeaderUpdate {
   uint64 term = 4;
 }
 
+// 경량 Raft 투표 요청 (DEC-115, ActionRequest-2)
+message RaftVoteRequest {
+  option (uci_name) = "MA_RaftVoteRequest";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_P2P;
+
+  Header header = 1;
+  string request_id = 2;
+  string group_id = 3;
+  string candidate = 4;
+  uint64 term = 5;
+  uint64 last_log_index = 6;
+  uint64 last_log_term = 7;
+}
+
+// 경량 Raft 투표 응답 (DEC-115, ActionRequest-2)
+message RaftVoteResponse {
+  option (uci_name) = "MA_RaftVoteRequestStatus";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_P2P;
+
+  Header header = 1;
+  string request_id = 2;
+  string group_id = 3;
+  uint64 term = 4;
+  bool vote_granted = 5;
+  CommandState state = 6;  // ActionRequest-2 상태 (COMPLETED/REJECTED 등)
+  string reason = 7;
+}
+
+// 경량 Raft 리더 하트비트 / 로그 복제 요청 (DEC-115, ActionRequest-2)
+message RaftAppendEntries {
+  option (uci_name) = "MA_RaftAppendEntriesRequest";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_P2P;
+
+  Header header = 1;
+  string request_id = 2;
+  string group_id = 3;
+  string leader = 4;
+  uint64 term = 5;
+  uint64 commit_index = 6;
+}
+
 // 탐지 표적 공유
 message TrackShare {
   option (uci_name) = "MA_Entity";

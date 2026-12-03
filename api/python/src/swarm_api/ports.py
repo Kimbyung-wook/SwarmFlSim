@@ -21,7 +21,7 @@ class C2Port(Protocol):
         ...
 
     def send(self, msg: "Message") -> None:
-        """통제 GCS로 보낸다. TaskStatus, ApprovalRequest"""
+        """통제 GCS로 보낸다. TaskStatus, ApprovalRequest, GroupAssignmentStatus, SystemNotification"""
         ...
 
 
@@ -51,7 +51,7 @@ class MSPort(Protocol):
         ...
 
     def activities(self) -> "Sequence[Message]":
-        """SensorActivity, JammerActivity, StrikeActivity"""
+        """SensorActivity, JammerActivity, StrikeActivity, WeaponEngagementZone"""
         ...
 
 

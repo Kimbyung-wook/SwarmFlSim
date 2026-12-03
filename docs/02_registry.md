@@ -324,11 +324,12 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | VI | 하위 시스템 상태 | `SystemStatus`, `SubsystemStatus` | STD |
 | C2 | 임무 부여 | `MA_TaskCommand`, `MA_TaskStatus` | STD |
 | C2 | 팀(패키지) 구성 | `MA_PackageManagementCommand`, `MA_PackageManagementCommandStatus` | STD |
+| C2 | 운용 사건 알림 | `MA_SystemNotification` | STD |
 | C2 | 타격 승인 | `MA_ApprovalRequest`, `MA_ApprovalRequestStatus`, `StrikeConsentRequest` | STD |
 | C2 | 운용자 역할(RBAC) | `MA_OperatorRole`, `MA_Authorization` | STD |
 | C2 | 편대 형태 지정(RTS 명령) | 대응 메시지 없음 | EXT |
 | C2 | 항로점별 행위가 있는 항로 비행(`RouteTask`) | 대응 메시지 없음 | EXT |
-| P2P | 리더 선출 | `MA_RaftVoteRequest`, `MA_RaftAppendEntriesRequest`, `MA_LeaderUpdateRequest` | STD |
+| P2P | 리더 선출 | `MA_RaftVoteRequest`, `MA_RaftVoteRequestStatus`, `MA_RaftAppendEntriesRequest`, `MA_LeaderUpdateRequest` | STD |
 | P2P | COP 공유 | `MA_Entity`, `MA_PackagePartnerStatusReport` | STD |
 | MS | 데이터 전송(DMS) | `MA_TxDataPayloadCommand`, `MA_RxDataPayload` | STD |
 | MS | 카메라 | `PO_Command`, `PO_Activity` | STD |

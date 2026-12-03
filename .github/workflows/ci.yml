@@ -64,18 +64,13 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Generate Python protobuf bindings
+      - name: Sync workspace and generate protobuf bindings
         run: |
           uv sync
           uv run python scripts/gen_proto.py
 
-      - name: Sync gateway dependencies with Zenoh extra
-        working-directory: gateway
-        run: uv sync --extra zenoh
-
       - name: Run gateway unit tests
-        working-directory: gateway
-        run: uv run pytest
+        run: uv run pytest gateway/tests
 
   ui-test:
     name: UI & Traffic Monitor Tests

@@ -152,14 +152,76 @@ message FormationCommand {
   repeated Vec3 custom_offsets_m = 7;  // CUSTOM: 리더 기준 FRD 오프셋, members 순서
 }
 
-// RTS 그룹 지정 (REQ-UI-002)
+// 패키지 변경 종류 (DEC-118, 공개 XSD MA_PackageChangeEnum 5종)
+enum PackageChangeType {
+  PACKAGE_CHANGE_TYPE_UNSPECIFIED = 0;
+  PACKAGE_CHANGE_TYPE_FORM_NEW = 1;          // FORM_NEW_PACKAGE
+  PACKAGE_CHANGE_TYPE_JOIN = 2;              // JOIN_PACKAGE
+  PACKAGE_CHANGE_TYPE_LEAVE = 3;             // LEAVE_PACKAGE
+  PACKAGE_CHANGE_TYPE_UPDATE_LEADER = 4;     // UPDATE_PACKAGE_LEADER
+  PACKAGE_CHANGE_TYPE_REQUEST_ELECTION = 5;  // REQUEST_PACKAGE_ELECTION
+}
+
+// 팀(패키지) 구성 명령 (REQ-UI-002, DEC-118 STD 승격)
 message GroupAssignment {
-  option (mapping) = MAPPING_CLASS_EXT;
+  option (uci_name) = "MA_PackageManagementCommand";
+  option (mapping) = MAPPING_CLASS_STD;
   option (l1) = L1_INTERFACE_C2;
 
   Header header = 1;
   string group_id = 2;
-  repeated string members = 3;
+  repeated string members = 3;         // XSD SystemID(1..∞): 최소 1개 이상
+  string command_id = 4;               // Command-2 CommandID
+  PackageChangeType change_type = 5;   // UNSPECIFIED면 FORM_NEW로 취급
+  string leader = 6;                   // UPDATE_LEADER 시 지정 리더
+}
+
+// 팀(패키지) 구성 명령 상태 (DEC-118, Command-2)
+message GroupAssignmentStatus {
+  option (uci_name) = "MA_PackageManagementCommandStatus";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_C2;
+
+  Header header = 1;
+  string command_id = 2;
+  string group_id = 3;
+  CommandState state = 4;
+  string reason = 5;
+}
+
+// 운용 사건 알림 심각도 (DEC-122, 공개 XSD Severity 4종)
+enum NotificationSeverity {
+  NOTIFICATION_SEVERITY_UNSPECIFIED = 0;
+  NOTIFICATION_SEVERITY_INFORMATIONAL = 1;
+  NOTIFICATION_SEVERITY_ADVISORY = 2;
+  NOTIFICATION_SEVERITY_CAUTION = 3;
+  NOTIFICATION_SEVERITY_WARNING = 4;
+}
+
+// 운용 사건 알림 종류 (DEC-122, 일반 명령 Ack 용도 금지)
+enum NotificationKind {
+  NOTIFICATION_KIND_UNSPECIFIED = 0;
+  NOTIFICATION_KIND_LINK_LOST = 1;       // SystemPerspective: LOST
+  NOTIFICATION_KIND_LINK_RECOVERED = 2;  // SystemPerspective: COMM
+  NOTIFICATION_KIND_TASK_REJECTED = 3;   // SystemPerspective: TASKING
+  NOTIFICATION_KIND_TASK_CANCELLED = 4;  // SystemPerspective: TASKING
+  NOTIFICATION_KIND_FAULT = 5;           // SystemPerspective: STATE
+  NOTIFICATION_KIND_LEADER_CHANGED = 6;  // SystemPerspective: PACKAGE
+}
+
+// 핵심 운용 사건 알림 (DEC-122, MA_SystemNotification)
+message SystemNotification {
+  option (uci_name) = "MA_SystemNotification";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_C2;
+
+  Header header = 1;
+  string notification_id = 2;
+  NotificationKind kind = 3;
+  NotificationSeverity severity = 4;
+  repeated string subject_ids = 5;  // 관련 엔티티 ID (비면 header.source)
+  string message = 6;               // ASCII 요약 설명
+  string related_id = 7;            // 관련 task_id / group_id / fault 이름
 }
 
 message ApprovalRequest {

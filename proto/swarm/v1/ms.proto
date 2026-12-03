@@ -106,6 +106,34 @@ message StrikeActivity {
   string weapon_entity = 3;  // 발사된 유도 객체·FPV 엔티티 ID
   StrikeState state = 4;
   string reason = 5;
+  optional double time_to_impact_s = 6;  // 비행 중 도달 예상 시각 (DEC-124, MunitionInFlight.TimeToImpact)
+}
+
+// 방위각별 무장 사거리 샘플 (DEC-119, MA_WeaponRangeType)
+message WezRangeSample {
+  double azimuth_rad = 1;
+  double range_m = 2;
+}
+
+// 무장 교전 범위 (DEC-119, MA_WEZ)
+message WeaponEngagementZone {
+  option (uci_name) = "MA_WEZ";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MS;
+
+  Header header = 1;
+  string wez_id = 2;
+  string request_id = 3;                             // 비어 있으면 Gateway가 결정론적 WEZ_RequestID UUID 부여
+  string payload_id = 4;                             // 무장 스테이션 ID
+  string target_id = 5;                              // 대상 표적 ID (선택)
+  repeated WezRangeSample range_minimum = 6;         // Rmin (RangeMinimum)
+  repeated WezRangeSample range_turn_and_run = 7;    // Rnez (RangeTurnAndRun)
+  repeated WezRangeSample range_prob_intercept = 8;  // RangeProbabilityOfIntercept
+  repeated WezRangeSample range_max_guidance = 9;    // RangeMaxGuidance
+  repeated WezRangeSample range_optimal = 10;        // RangeOptimal
+  repeated WezRangeSample range_max_aero = 11;       // Rmax (RangeMaxAero)
+  double time_to_release_s = 12;                     // TimeToRelease
+  double fov_half_angle_rad = 13;                    // 교전 허용 방위 반각
 }
 
 message StoreLoadout {

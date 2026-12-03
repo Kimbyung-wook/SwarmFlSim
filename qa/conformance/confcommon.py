@@ -9,13 +9,16 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 QA = HERE.parent
 ROOT = QA.parent
-GW_PY = ROOT / "gateway" / ".venv" / "Scripts" / "python.exe"
+_ROOT_PY = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+_LEGACY_GW_PY = ROOT / "gateway" / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+GW_PY = _ROOT_PY if _ROOT_PY.exists() else (_LEGACY_GW_PY if _LEGACY_GW_PY.exists() else Path(sys.executable))
 LACAL = ROOT / "third_party" / "agra_lacal"
 XSD = LACAL / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
 LACAL_CFG = ROOT / "gateway" / "config" / "lacal_server.yaml"
