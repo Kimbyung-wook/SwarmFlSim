@@ -198,15 +198,15 @@ enum NotificationSeverity {
   NOTIFICATION_SEVERITY_WARNING = 4;
 }
 
-// 운용 사건 알림 종류 (DEC-122, 일반 명령 Ack 용도 금지)
+// 운용 사건 알림 종류 (DEC-122, 일반 명령 Ack 용도 금지; 주석은 공개 6.0a XSD NotificationPerspectiveEnum 대응값)
 enum NotificationKind {
-  NOTIFICATION_KIND_UNSPECIFIED = 0;
+  NOTIFICATION_KIND_UNSPECIFIED = 0;     // SystemPerspective: OTHER
   NOTIFICATION_KIND_LINK_LOST = 1;       // SystemPerspective: LOST
-  NOTIFICATION_KIND_LINK_RECOVERED = 2;  // SystemPerspective: COMM
-  NOTIFICATION_KIND_TASK_REJECTED = 3;   // SystemPerspective: TASKING
-  NOTIFICATION_KIND_TASK_CANCELLED = 4;  // SystemPerspective: TASKING
+  NOTIFICATION_KIND_LINK_RECOVERED = 2;  // SystemPerspective: NEW
+  NOTIFICATION_KIND_TASK_REJECTED = 3;   // SystemPerspective: TASK_SUBJECT
+  NOTIFICATION_KIND_TASK_CANCELLED = 4;  // SystemPerspective: CAPABILITY_COMMAND_SUBJECT
   NOTIFICATION_KIND_FAULT = 5;           // SystemPerspective: STATE
-  NOTIFICATION_KIND_LEADER_CHANGED = 6;  // SystemPerspective: PACKAGE
+  NOTIFICATION_KIND_LEADER_CHANGED = 6;  // SystemPerspective: CAPABILITY_MANAGEMENT_SUBJECT
 }
 
 // 핵심 운용 사건 알림 (DEC-122, MA_SystemNotification)

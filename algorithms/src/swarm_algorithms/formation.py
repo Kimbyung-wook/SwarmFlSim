@@ -22,7 +22,7 @@ CUSTOM custom_offsets_m[members 순서].
 import math
 from collections.abc import Sequence
 
-from swarm.v1 import c2_pb2, mp_pb2, p2p_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, mp_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import ned_offset, offset_geo
 
@@ -223,11 +223,9 @@ class Formation(MissionAutonomy):
                 group_id=gid,
                 term=self.term,
                 vote_granted=granted,
-                state=c2_pb2.common__pb2.COMMAND_STATE_COMPLETED if hasattr(c2_pb2, "common__pb2") else 4,
+                state=common_pb2.COMMAND_STATE_COMPLETED if granted else common_pb2.COMMAND_STATE_REJECTED,
+                reason="" if granted else "stale term or already voted",
             )
-            # common_pb2.COMMAND_STATE_COMPLETED = 4, REJECTED = 2
-            resp.state = 4 if granted else 2
-            resp.reason = "" if granted else "stale term or already voted"
             dst = [m.header.source] if m.header.source else [m.candidate]
             ctx.ports.p2p.send(resp, dst)
         elif isinstance(m, p2p_pb2.RaftVoteResponse):

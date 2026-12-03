@@ -100,6 +100,20 @@ def test_gate_unit_rules():
     assert len(g) == 2 and g.last("M", obj("X"), "u") is None              # 상한: 오래된 ID부터 잊는다
 
 
+def test_request_terminal_gate_dec130():
+    """DEC-130: ActionRequest-2 / DataRequest-2 (*RequestStatus) 끝 상태(COMPLETED/FAILED/CANCELED/REJECTED) 뒤 재송출 차단"""
+    g = CommandStateGate()
+    req = lambda st, rid="r1": {  # noqa: E731
+        "MA_RaftVoteRequestStatus": {"MessageData": {"RequestID": {"UUID": rid}, "RequestProcessingState": st}}
+    }
+    assert g.admit("MA_RaftVoteRequestStatus", req("PROCESSING"), "uav-002") == (True, "")
+    assert g.admit("MA_RaftVoteRequestStatus", req("COMPLETED"), "uav-002") == (True, "")
+    assert g.admit("MA_RaftVoteRequestStatus", req("COMPLETED"), "uav-002") == (False, "after terminal COMPLETED")
+    assert g.admit("MA_RaftVoteRequestStatus", req("REJECTED"), "uav-002") == (False, "after terminal COMPLETED")
+    assert g.admit("MA_RaftVoteRequestStatus", req("REJECTED", "r2"), "uav-002") == (True, "")
+    assert g.admit("MA_RaftVoteRequestStatus", req("COMPLETED", "r2"), "uav-002") == (False, "after terminal REJECTED")
+
+
 def test_restart_forgets_finished_ids(bus, codec, sent):
     """재기동한 Gateway는 끝난 ID를 모른다: 처음 보는 보고 하나를 첫 보고로 내고 그 뒤는 다시 막는다"""
     gw = Gateway(bus, GatewayConfig(S.GCS), codec=codec, sink=lambda t, o: sent.append((t, o)))

@@ -16,22 +16,27 @@ import threading
 from collections import OrderedDict
 
 TERMINAL = frozenset({"ACCEPTED", "REJECTED", "CANCELED"})
+REQ_TERMINAL = frozenset({"COMPLETED", "FAILED", "CANCELED", "REJECTED"})
 RECEIVED = "RECEIVED"
 
 
 def command_key(uci: str, obj: dict, source: str = "") -> tuple[tuple, str] | None:
-    """(키, 상태). 명령 상태 메시지가 아니면 None"""
+    """(키, 상태). Command-2(CommandProcessingState) 또는 Request-2(RequestProcessingState, DEC-130) 상태 메시지가 아니면 None"""
     body = obj.get(uci) or {}
     data = body.get("MessageData") or {}
     state = data.get("CommandProcessingState")
     cid = data.get("CommandID")
-    if state is None or not isinstance(cid, dict):
-        return None
-    return (uci, source, cid.get("UUID") or cid.get("DescriptiveLabel", "")), state
+    if state is not None and isinstance(cid, dict):
+        return ("cmd", uci, source, cid.get("UUID") or cid.get("DescriptiveLabel", "")), state
+    rstate = data.get("RequestProcessingState")
+    rid = data.get("RequestID")
+    if rstate is not None and isinstance(rid, dict):
+        return ("req", uci, source, rid.get("UUID") or rid.get("DescriptiveLabel", "")), rstate
+    return None
 
 
 class CommandStateGate:
-    """CommandID별 마지막으로 낸 상태. 버스 스레드에서 쓴다"""
+    """CommandID·RequestID별 마지막으로 낸 상태. 버스 스레드에서 쓴다 (DEC-097, DEC-130)"""
 
     def __init__(self, limit: int = 65536):
         self.limit = limit
@@ -44,11 +49,12 @@ class CommandStateGate:
         if found is None:
             return True, ""
         key, state = found
+        term_set = REQ_TERMINAL if key[0] == "req" else TERMINAL
         with self._lock:
             last = self._last.get(key)
-            if last in TERMINAL:
+            if last in term_set:
                 return False, f"after terminal {last}"
-            if last == RECEIVED and state == RECEIVED:
+            if key[0] == "cmd" and last == RECEIVED and state == RECEIVED:
                 return False, "repeated RECEIVED"
             self._last[key] = state
             self._last.move_to_end(key)

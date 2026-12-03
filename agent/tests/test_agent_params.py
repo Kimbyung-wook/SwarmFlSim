@@ -50,7 +50,9 @@ def test_tc_agt_029_defaults_and_published_specs():
                         "lost_link_timeout_s": 5.0, "lost_link_recover_hold_s": 5.0, "lost_link_recover_gap_s": 2.0, "lost_link_policy": "hold_until_command",
                         "approval_tasks": "", "approval_timeout_s": 0.0, "track_share_hz": 0.0,  # DEC-088
                         "track_standoff_m": 1500.0, "track_acquire_timeout_s": 60.0, "track_lost_s": 30.0,
-                        "strike_range_m": 3000.0}  # DEC-106
+                        "strike_range_m": 3000.0,  # DEC-106
+                        "search_pattern": "auto", "search_swath_m": 0.0,  # DEC-116
+                        "cop_expiry_s": 30.0, "auto_retarget": False, "auto_retarget_mode": "track"}  # DEC-117
     spec = {s.name: s for s in fa.specs}
     assert spec["max_bank_deg"].layer == int(ParamLayer.AIRFRAME) and spec["k_heading"].layer == int(ParamLayer.CONTROL)
     assert spec["racetrack_guidance"].layer == int(ParamLayer.GUIDANCE)
@@ -59,7 +61,8 @@ def test_tc_agt_029_defaults_and_published_specs():
     assert {s.name for s in ma.specs} == {"acceptance_m", "hold_radius_m", "speed_mps", "lost_link_timeout_s", "lost_link_recover_hold_s",
                                         "lost_link_recover_gap_s", "lost_link_policy",
                                         "approval_tasks", "approval_timeout_s", "track_share_hz",
-                                        "track_standoff_m", "track_acquire_timeout_s", "track_lost_s", "strike_range_m"}
+                                        "track_standoff_m", "track_acquire_timeout_s", "track_lost_s", "strike_range_m",
+                                        "search_pattern", "search_swath_m", "cop_expiry_s", "auto_retarget", "auto_retarget_mode"}
     assert not fa.rejected and not ma.rejected
     # 기체마다 FA·MA 각각 게시한다
     assert {k for k, _ in rec.msgs} >= {keys.sim_param(u, o) for u in ("uav-001", "uav-002") for o in ("fa", "ma")}

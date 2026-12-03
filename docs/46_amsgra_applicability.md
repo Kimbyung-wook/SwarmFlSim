@@ -191,7 +191,7 @@
 | GRA-MPU-068 | 1 | 시연 | DPP MPU, MFA MPU | 해당없음 | — | R1 |
 | GRA-MPU-069 | 1 | 시연 | AMS GRA Service MPU, MFA MPU | 해당없음 | — | R5 |
 | GRA-MPU-070 | 1 | 시연 | AMS GRA Service MPU | 해당없음 | — | R5 |
-| GRA-MPU-071 | 1 | 검사 | AMS GRA Service MPU, OMS Service MPU | 부분 | 자동 파이프라인으로 빌드·패키징·배포 | CMake 프리셋과 스크립트로 빌드한다(DEC-022). 자동 파이프라인(CI)은 없다 |
+| GRA-MPU-071 | 1 | 검사 | AMS GRA Service MPU, OMS Service MPU | 부분 | 자동 파이프라인으로 빌드·패키징·배포 | CMake 프리셋(DEC-022)과 GitHub Actions CI(`.github/workflows/ci.yml`: Python·Gateway·UI·C++ Linux 자동 빌드·시험)를 둔다. 배포 파이프라인은 없다 |
 | GRA-MPU-074 | 3 | 분석 | AMS GRA Service MPU, Data Storage MPU, MFA MPU, OMS Service MPU, Switch MPU | 해당없음 | — | R2 |
 | GRA-MPU-075 | 2 | 검사 | MFA MPU | 해당없음 | — | R5 |
 | GRA-MPU-076 | 2 | 검사 | Switch MPU | 해당없음 | — | R4 |

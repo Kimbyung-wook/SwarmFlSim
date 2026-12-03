@@ -43,7 +43,7 @@ def judge_run(rd: Path, st: dict) -> tuple[dict, dict]:
     c3 = J.judge_c3(pairs, ts, ids, states, routes, unp, A.c3_epoch(r))
     c4 = J.judge_c4(**A.c4_inputs(r, gwd["proto"]))
     seqs, approvals, commands = A.c5_inputs(r)
-    c5 = J.judge_c5(seqs, approvals, commands)
+    c5 = J.judge_c5(seqs, approvals, commands, requests=getattr(r, "c5_requests", None))
     c5["joined_mid"] = list(getattr(r, "c5_joined_mid", []))
     d, fl, tap, ext_rx, inbound = A.c6_inputs(r)
     c6 = J.judge_c6(d, fl, tap, ext_rx, inbound, negative_flows=A.c6_negative_flows(r))
