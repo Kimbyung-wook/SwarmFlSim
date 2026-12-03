@@ -25,8 +25,10 @@ from importlib.metadata import entry_points
 from typing import Callable, ClassVar
 
 from google.protobuf.message import Message
+from swarm_api.keys import ENTITY_ID_RE
 
 from ..codes import CodeTable
+from ..entities import KnownEntities
 from ..ids import IdMap
 from ..lacal import uci_timestamp
 
@@ -35,6 +37,12 @@ ENTRY_POINT_GROUP = "swarm_gateway.converters"
 
 class ConversionError(ValueError):
     """변환할 수 없는 값(매핑 없음, 필수 값 없음)"""
+
+
+@dataclass(frozen=True)
+class NoOp:
+    """유효한 외부 메시지이지만 대상이 없어(예: ApplicableToIDs/NON) 버스로 보내지 않고 수락한다 (DEC-128)"""
+    reason: str = "no-op"
 
 
 class BoundedStore:
@@ -160,6 +168,7 @@ class ConvContext:
     routes: BoundedStore = field(default_factory=BoundedStore)      # 수신한 RoutePlan (UUID → 메시지, DEC-076)
     approvals: BoundedStore = field(default_factory=BoundedStore)   # 내보낸 ApprovalRequest (request_id → 요청 기체)
     codes: CodeTable = field(default_factory=CodeTable)             # 운용자 6016 번호표 (IMP-GW-040, 기본 비어 있음)
+    entities: KnownEntities | None = None                           # 알려진 기체·패키지 추적 (DEC-128)
 
     def __post_init__(self) -> None:
         if self.now is None:
@@ -176,13 +185,47 @@ class ConvContext:
         return self.ids.ref("system", entity_id)
 
 
+def resolve_applicable(applicability: dict, ctx: ConvContext, what: str) -> tuple[str, list[str]]:
+    """MA_PackageSystemType(ALL | NON | PackageID | SystemID) 공통 해석 (DEC-128, CR-GW-009).
+
+    `applicability`는 `{"ApplicableToIDs": {...}}` 또는 `MA_PackageSystemType` dict 자체를 받는다.
+    반환 `(branch, targets)`:
+      - `("NON", [])`: 무동작 수락 (버스로 빈 대상 전송 금지)
+      - `("ALL", [...])`: 시나리오/보고 알려진 아군 UAV 전체 (비어 있으면 거부)
+      - `("PackageID", [...])`: GroupAssignment 수신으로 추적 중인 해당 그룹 멤버 (없으면 거부)
+      - `("SystemID", [entity])`: 단일 엔티티
+    """
+    to = applicability.get("ApplicableToIDs") if isinstance(applicability, dict) and "ApplicableToIDs" in applicability else applicability
+    if not isinstance(to, dict) or not to:
+        raise ConversionError(f"{what}: missing ApplicableToIDs")
+    if "NON" in to:
+        return "NON", []
+    if "ALL" in to:
+        targets = ctx.entities.all_uavs() if ctx.entities is not None else []
+        if not targets:
+            raise ConversionError(f"{what}: ApplicableToIDs/ALL has no known friendly UAVs")
+        return "ALL", targets
+    if "PackageID" in to:
+        pkg_id = ctx.ids.internal(to["PackageID"])
+        members = ctx.entities.package_members(pkg_id) if (ctx.entities is not None and pkg_id) else None
+        if not members:
+            raise ConversionError(f"{what}: unknown package {pkg_id!r} (no tracked GroupAssignment)")
+        return "PackageID", members
+    if "SystemID" in to:
+        entity = ctx.ids.internal(to["SystemID"])
+        if not ENTITY_ID_RE.match(entity):
+            raise ConversionError(f"{what}: SystemID {entity!r} does not name an entity")
+        return "SystemID", [entity]
+    raise ConversionError(f"{what}: unsupported ApplicableToIDs {sorted(to)}")
+
+
 class Converter:
     proto: ClassVar[str] = ""       # 내부 메시지 전체 이름. 예: swarm.v1.NavigationReport
 
     def to_uci(self, msg: Message, ctx: ConvContext) -> dict:  # pragma: no cover - 기본은 미지원
         raise NotImplementedError
 
-    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[Message, list[str]] | None:
+    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[Message, list[str]] | NoOp | None:
         return None
 
     @classmethod

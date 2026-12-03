@@ -16,8 +16,65 @@ import datetime as dt
 from swarm.v1 import c2_pb2, common_pb2
 from swarm_api.keys import ENTITY_ID_RE
 
+from ..envelope import to_ascii
 from ..lacal import uci_timestamp
 from .base import ConvContext, ConversionError, Converter, label_ok, register
+
+_CMD_PROCESSING = {
+    common_pb2.COMMAND_STATE_UNSPECIFIED: "RECEIVED",
+    common_pb2.COMMAND_STATE_ACCEPTED: "ACCEPTED",
+    common_pb2.COMMAND_STATE_EXECUTING: "ACCEPTED",
+    common_pb2.COMMAND_STATE_COMPLETED: "ACCEPTED",
+    common_pb2.COMMAND_STATE_REJECTED: "REJECTED",
+    common_pb2.COMMAND_STATE_FAILED: "REJECTED",
+    common_pb2.COMMAND_STATE_CANCELLED: "CANCELED",
+}
+
+_CHANGE_TO_UCI = {
+    c2_pb2.PACKAGE_CHANGE_TYPE_UNSPECIFIED: "FORM_NEW_PACKAGE",
+    c2_pb2.PACKAGE_CHANGE_TYPE_FORM_NEW: "FORM_NEW_PACKAGE",
+    c2_pb2.PACKAGE_CHANGE_TYPE_JOIN: "JOIN_PACKAGE",
+    c2_pb2.PACKAGE_CHANGE_TYPE_LEAVE: "LEAVE_PACKAGE",
+    c2_pb2.PACKAGE_CHANGE_TYPE_UPDATE_LEADER: "UPDATE_PACKAGE_LEADER",
+    c2_pb2.PACKAGE_CHANGE_TYPE_REQUEST_ELECTION: "REQUEST_PACKAGE_ELECTION",
+}
+_CHANGE_FROM_UCI = {
+    "FORM_NEW_PACKAGE": c2_pb2.PACKAGE_CHANGE_TYPE_FORM_NEW,
+    "JOIN_PACKAGE": c2_pb2.PACKAGE_CHANGE_TYPE_JOIN,
+    "LEAVE_PACKAGE": c2_pb2.PACKAGE_CHANGE_TYPE_LEAVE,
+    "UPDATE_PACKAGE_LEADER": c2_pb2.PACKAGE_CHANGE_TYPE_UPDATE_LEADER,
+    "REQUEST_PACKAGE_ELECTION": c2_pb2.PACKAGE_CHANGE_TYPE_REQUEST_ELECTION,
+}
+
+_NOTIF_SEVERITY = {
+    c2_pb2.NOTIFICATION_SEVERITY_UNSPECIFIED: "INFORMATIONAL",
+    c2_pb2.NOTIFICATION_SEVERITY_INFORMATIONAL: "INFORMATIONAL",
+    c2_pb2.NOTIFICATION_SEVERITY_ADVISORY: "ADVISORY",
+    c2_pb2.NOTIFICATION_SEVERITY_CAUTION: "CAUTION",
+    c2_pb2.NOTIFICATION_SEVERITY_WARNING: "WARNING",
+}
+
+# NotificationKind ↔ NotificationPerspectiveEnum (공개 6.0a XSD 1:1 매핑, DEC-122)
+_NOTIF_PERSPECTIVE = {
+    c2_pb2.NOTIFICATION_KIND_UNSPECIFIED: "OTHER",
+    c2_pb2.NOTIFICATION_KIND_LINK_LOST: "LOST",
+    c2_pb2.NOTIFICATION_KIND_LINK_RECOVERED: "NEW",
+    c2_pb2.NOTIFICATION_KIND_TASK_REJECTED: "TASK_SUBJECT",
+    c2_pb2.NOTIFICATION_KIND_TASK_CANCELLED: "CAPABILITY_COMMAND_SUBJECT",
+    c2_pb2.NOTIFICATION_KIND_FAULT: "STATE",
+    c2_pb2.NOTIFICATION_KIND_LEADER_CHANGED: "CAPABILITY_MANAGEMENT_SUBJECT",
+}
+
+_NOTIF_STATE = {
+    c2_pb2.NOTIFICATION_KIND_LINK_RECOVERED: "CLOSED",
+    c2_pb2.NOTIFICATION_KIND_TASK_CANCELLED: "CANCELED",
+}
+
+
+def _ascii_narrative(text: str) -> str:
+    folded = to_ascii(text)
+    cleaned = "".join(c if 0x20 <= ord(c) <= 0x7E else " " for c in folded).strip()
+    return label_ok(cleaned)
 
 _EXECUTION = {
     common_pb2.COMMAND_STATE_UNSPECIFIED: "EXECUTION_PENDING",
@@ -144,3 +201,135 @@ class TaskCommandConverter(Converter):
             getattr(msg, kinds.pop()).SetInParent()
         msg.header.source = ctx.gcs
         return msg, list(msg.assignees)
+
+
+@register
+class GroupAssignmentConverter(Converter):
+    """팀(패키지) 구성 명령 양방향 변환기 (DEC-118, Command-2)"""
+    proto = "swarm.v1.GroupAssignment"
+
+    def to_uci(self, msg: c2_pb2.GroupAssignment, ctx: ConvContext) -> dict:
+        if not msg.group_id:
+            raise ConversionError("group_id is empty")
+        members = [m for m in msg.members if m]
+        if not members:
+            raise ConversionError("members is empty (SystemID requires 1..unbounded)")
+        change = _CHANGE_TO_UCI.get(msg.change_type)
+        if change is None:
+            raise ConversionError(f"unsupported PackageChangeType {msg.change_type}")
+        out: dict = {
+            "CommandID": ctx.ids.ref("command", msg.command_id or f"{msg.group_id}/pkg"),
+            "CommandState": "NEW",
+            "PackageID": ctx.ids.ref("package", msg.group_id),
+            "ChangeType": change,
+            "SystemID": [ctx.system(m) for m in members],
+        }
+        if msg.leader:
+            out["PackageLeaderID"] = ctx.system(msg.leader)
+        return out
+
+    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[c2_pb2.GroupAssignment, list[str]]:
+        cmd_state = data.get("CommandState", "")
+        if cmd_state not in ("NEW", "UPDATE"):
+            raise ConversionError(f"unsupported CommandState {cmd_state!r} for GroupAssignment")
+        change = _CHANGE_FROM_UCI.get(data.get("ChangeType", ""))
+        if change is None:
+            raise ConversionError(f"unsupported ChangeType {data.get('ChangeType')!r}")
+        group_id = ctx.ids.internal(data.get("PackageID"))
+        if not group_id:
+            raise ConversionError("PackageID is empty")
+        raw_systems = data.get("SystemID") or []
+        if not raw_systems:
+            raise ConversionError("SystemID is empty")
+        members: list[str] = []
+        for ref in raw_systems:
+            entity = ctx.ids.internal(ref)
+            if not ENTITY_ID_RE.match(entity):
+                raise ConversionError(f"SystemID {entity!r} does not name an entity")
+            if entity not in members:
+                members.append(entity)
+        leader = ""
+        if "PackageLeaderID" in data:
+            leader = ctx.ids.internal(data["PackageLeaderID"])
+            if not ENTITY_ID_RE.match(leader):
+                raise ConversionError(f"PackageLeaderID {leader!r} does not name an entity")
+        command_id = ctx.ids.internal(data.get("CommandID"))
+        msg = c2_pb2.GroupAssignment(
+            group_id=group_id,
+            members=members,
+            command_id=command_id,
+            change_type=change,
+            leader=leader,
+        )
+        msg.header.source = ctx.gcs
+        dst = list(members)
+        if leader and leader not in dst:
+            dst.append(leader)
+        return msg, dst
+
+
+@register
+class GroupAssignmentStatusConverter(Converter):
+    """팀(패키지) 구성 명령 상태 변환기 (DEC-118, Command-2; CommandStateGate 대상)"""
+    proto = "swarm.v1.GroupAssignmentStatus"
+
+    def to_uci(self, msg: c2_pb2.GroupAssignmentStatus, ctx: ConvContext) -> dict:
+        state = _CMD_PROCESSING.get(msg.state, "RECEIVED")
+        out: dict = {
+            "CommandID": ctx.ids.ref("command", msg.command_id or f"{msg.group_id}/pkg"),
+            "CommandProcessingState": state,
+        }
+        if state == "REJECTED":
+            reason = {"Reason": "CAPABILITY_PERFORMANCE"}
+            if msg.reason:
+                reason["Description"] = label_ok(msg.reason)
+            out["CommandProcessingStateReason"] = reason
+        return out
+
+
+@register
+class SystemNotificationConverter(Converter):
+    """핵심 운용 사건 알림 변환기 (DEC-122, 일반 명령 Ack 용도 금지)"""
+    proto = "swarm.v1.SystemNotification"
+
+    def to_uci(self, msg: c2_pb2.SystemNotification, ctx: ConvContext) -> dict:
+        source = msg.header.source
+        if not source:
+            raise ConversionError("header.source is empty")
+        perspective = _NOTIF_PERSPECTIVE.get(msg.kind)
+        if perspective is None:
+            raise ConversionError(f"unsupported NotificationKind {msg.kind}")
+        severity = _NOTIF_SEVERITY.get(msg.severity)
+        if severity is None:
+            raise ConversionError(f"unsupported NotificationSeverity {msg.severity}")
+        subjects = [s for s in msg.subject_ids if s]
+        if not subjects:
+            system_subject: dict = {"SystemID": ctx.system(source)}
+        elif len(subjects) == 1:
+            token = subjects[0]
+            if token == "ALL":
+                system_subject = {"ALL": ""}
+            elif token == "NON":
+                system_subject = {"NON": ""}
+            else:
+                system_subject = {"SystemID": ctx.system(token)}
+        elif msg.kind == c2_pb2.NOTIFICATION_KIND_LEADER_CHANGED and msg.related_id:
+            system_subject = {"PackageID": ctx.ids.ref("package", msg.related_id)}
+        else:
+            system_subject = {"SystemID": ctx.system(subjects[0])}
+        notif_id = msg.notification_id or f"{source}/{msg.kind}/{msg.header.sim_time_us}"
+        out: dict = {
+            "NotificationID": ctx.ids.ref("notification", notif_id),
+            "NotificationState": _NOTIF_STATE.get(msg.kind, "ACTIVE"),
+            "Timestamp": ctx.ts(),
+            "Source": {"SystemID": ctx.system(source)},
+            "Severity": severity,
+            "SystemSubjectIDs": system_subject,
+            "SystemPerspective": [perspective],
+        }
+        if len(subjects) > 1:
+            out["AppliesTo"] = [{"SystemID": ctx.system(s)} for s in subjects]
+        narrative = _ascii_narrative(msg.message) if msg.message else ""
+        if narrative:
+            out["NotificationNarrative"] = narrative
+        return out

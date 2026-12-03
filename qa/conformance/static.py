@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import os
 import re
 import subprocess
 import xml.etree.ElementTree as ET
@@ -12,9 +13,18 @@ from confcommon import GW_PY, HERE, ROOT, XSD, read_json
 XS = "{http://www.w3.org/2001/XMLSchema}"
 
 
-def xsd_top_elements(path: Path = XSD) -> set[str]:
+def _default_xsd() -> Path:
+    env = os.environ.get("SWARM_AGRA_LACAL")
+    if env:
+        cand = Path(env) / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
+        if cand.is_file():
+            return cand
+    return XSD
+
+
+def xsd_top_elements(path: Path | None = None) -> set[str]:
     """공개 XSD의 최상위(전역) 요소 이름. Gateway 코덱과 별개로 표준 라이브러리로 읽는다"""
-    root = ET.parse(path).getroot()
+    root = ET.parse(_default_xsd() if path is None else path).getroot()
     return {el.get("name") for el in root.findall(f"{XS}element") if el.get("name")}
 
 

@@ -3,9 +3,27 @@ from __future__ import annotations
 
 import math
 
-from swarm.v1 import entity_pb2, p2p_pb2
+from swarm.v1 import common_pb2, entity_pb2, p2p_pb2
 
-from .base import ConvContext, Converter, finite, lon_rad, rad, register
+from .base import ConvContext, ConversionError, Converter, finite, label_ok, lon_rad, rad, register
+
+_REQUEST_PROCESSING = {
+    common_pb2.COMMAND_STATE_UNSPECIFIED: "COMPLETED",
+    common_pb2.COMMAND_STATE_ACCEPTED: "QUEUED",
+    common_pb2.COMMAND_STATE_EXECUTING: "PROCESSING",
+    common_pb2.COMMAND_STATE_COMPLETED: "COMPLETED",
+    common_pb2.COMMAND_STATE_REJECTED: "REJECTED",
+    common_pb2.COMMAND_STATE_FAILED: "FAILED",
+    common_pb2.COMMAND_STATE_CANCELLED: "CANCELED",
+}
+
+_UINT32_MAX = 0xFFFFFFFF
+
+
+def _uint32(value: int, field: str) -> int:
+    if value < 0 or value > _UINT32_MAX:
+        raise ConversionError(f"{field} out of xs:unsignedInt range: {value}")
+    return int(value)
 
 _IDENTITY = {
     entity_pb2.SIDE_BLUE: "FRIEND",
@@ -98,4 +116,73 @@ class TrackShareConverter(Converter):
         }
         if msg.target_id:
             out["AssociatedID"] = [ctx.ids.ref("entity", msg.target_id)]
+        return out
+
+
+@register
+class RaftVoteRequestConverter(Converter):
+    """P2P 경량 Raft 투표 요청 (DEC-115, ActionRequest-2)"""
+    proto = "swarm.v1.RaftVoteRequest"
+
+    def to_uci(self, msg: p2p_pb2.RaftVoteRequest, ctx: ConvContext) -> dict:
+        candidate = msg.candidate or msg.header.source
+        if not candidate:
+            raise ConversionError("candidate is empty")
+        req_id = msg.request_id or f"{msg.group_id}/vote/{msg.term}/{candidate}"
+        out: dict = {
+            "RequestID": ctx.ids.ref("request", req_id),
+            "RequestState": "NEW",
+            "PackageID": ctx.ids.ref("package", msg.group_id or candidate),
+            "CandidateID": ctx.system(candidate),
+            "Term": _uint32(msg.term, "term"),
+        }
+        if msg.last_log_index:
+            out["LastLogIndex"] = _uint32(msg.last_log_index, "last_log_index")
+        if msg.last_log_term:
+            out["LastLogTerm"] = _uint32(msg.last_log_term, "last_log_term")
+        return out
+
+
+@register
+class RaftVoteResponseConverter(Converter):
+    """P2P 경량 Raft 투표 응답 (DEC-115, ActionRequest-2)"""
+    proto = "swarm.v1.RaftVoteResponse"
+
+    def to_uci(self, msg: p2p_pb2.RaftVoteResponse, ctx: ConvContext) -> dict:
+        if not msg.request_id:
+            raise ConversionError("request_id is empty")
+        state = _REQUEST_PROCESSING.get(msg.state, "COMPLETED")
+        out: dict = {
+            "RequestID": ctx.ids.ref("request", msg.request_id),
+            "RequestProcessingState": state,
+            "Term": _uint32(msg.term, "term"),
+            "VoteGranted": bool(msg.vote_granted),
+        }
+        if state in ("REJECTED", "FAILED", "CANCELED") and msg.reason:
+            out["RequestProcessingStateReason"] = {
+                "Reason": "CAPABILITY_PERFORMANCE",
+                "Description": label_ok(msg.reason),
+            }
+        return out
+
+
+@register
+class RaftAppendEntriesConverter(Converter):
+    """P2P 경량 Raft 리더 하트비트/로그 복제 요청 (DEC-115, ActionRequest-2)"""
+    proto = "swarm.v1.RaftAppendEntries"
+
+    def to_uci(self, msg: p2p_pb2.RaftAppendEntries, ctx: ConvContext) -> dict:
+        leader = msg.leader or msg.header.source
+        if not leader:
+            raise ConversionError("leader is empty")
+        req_id = msg.request_id or f"{msg.group_id}/append/{msg.term}/{leader}"
+        out: dict = {
+            "RequestID": ctx.ids.ref("request", req_id),
+            "RequestState": "NEW",
+            "PackageID": ctx.ids.ref("package", msg.group_id or leader),
+            "LeaderID": ctx.system(leader),
+            "Term": _uint32(msg.term, "term"),
+        }
+        if msg.commit_index:
+            out["LeaderCommit"] = _uint32(msg.commit_index, "commit_index")
         return out

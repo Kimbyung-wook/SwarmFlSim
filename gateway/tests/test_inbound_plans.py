@@ -146,8 +146,7 @@ def test_route_plan_to_tx_mp(gateway, bus):
 @pytest.mark.parametrize("mutate,reason", [
     (lambda d: d.update(ForPlanningUseOnly=True), "ForPlanningUseOnly"),
     (lambda d: d["Plan"].update(Window={"Begin": "2026-11-09T00:00:00Z"}), "Window"),
-    (lambda d: d["Plan"]["Applicability"].update(ApplicableToIDs={"ALL": ""}), "SystemID"),
-    (lambda d: d["Plan"]["Applicability"].update(ApplicableToIDs={"PackageID": {"UUID": _u(5)}}), "SystemID"),
+    (lambda d: d["Plan"]["Applicability"].update(ApplicableToIDs={"PackageID": {"UUID": _u(5)}}), "unknown package"),
     (lambda d: d["Plan"]["Applicability"]["ApplicableToIDs"]["SystemID"].update(DescriptiveLabel="NOT AN ID"),
      "does not name"),
     (lambda d: d["Plan"]["Route"]["Path"][0].update(PathType="ALTERNATE"), "PathType"),

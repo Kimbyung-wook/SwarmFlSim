@@ -16,9 +16,8 @@ import math
 from typing import Iterable
 
 from swarm.v1 import c2_pb2, mp_pb2, vi_pb2
-from swarm_api.keys import ENTITY_ID_RE
 
-from .base import ConvContext, ConversionError, Converter, register
+from .base import ConvContext, ConversionError, Converter, NoOp, register, resolve_applicable
 
 _TOP_ROUTE = {"RoutePlanID", "PlanCommandID", "Plan", "ForPlanningUseOnly", "PlanInputs"}
 _PLAN = {"Applicability", "Parts", "Route"}
@@ -46,15 +45,10 @@ def _not_planning_only(data: dict, what: str) -> None:
         raise ConversionError(f"{what}: ForPlanningUseOnly plans must not be executed")
 
 
-def _target(applicability: dict, ctx: ConvContext, what: str) -> str:
-    """ApplicableToIDs → 대상 엔티티. PlannedForID는 계획의 사용자(상위 C2일 수 있음)라 대상으로 쓰지 않는다"""
-    to = applicability.get("ApplicableToIDs") or {}
-    if "SystemID" not in to:
-        raise ConversionError(f"{what}: only ApplicableToIDs/SystemID is supported, got {sorted(to)}")
-    entity = ctx.ids.internal(to["SystemID"])
-    if not ENTITY_ID_RE.match(entity):
-        raise ConversionError(f"{what}: SystemID {entity!r} does not name an entity")
-    return entity
+def _targets(applicability: dict, ctx: ConvContext, what: str) -> tuple[str, list[str]]:
+    """ApplicableToIDs(MA_PackageSystemType 4분기) → (분기, 대상 엔티티 목록) (DEC-128, CR-GW-009).
+    PlannedForID는 계획의 사용자(상위 C2일 수 있음)라 대상으로 쓰지 않는다"""
+    return resolve_applicable(applicability, ctx, what)
 
 
 def _key(ref: dict) -> str:
@@ -145,7 +139,7 @@ def _route_id(ref: dict, ctx: ConvContext) -> str:
 class RoutePlanConverter(Converter):
     proto = "swarm.v1.RoutePlan"
 
-    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[mp_pb2.RoutePlan, list[str]]:
+    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[mp_pb2.RoutePlan, list[str]] | NoOp:
         _only(data, _TOP_ROUTE, "RoutePlan")
         _not_planning_only(data, "RoutePlan")
         plan = data["Plan"]
@@ -163,16 +157,20 @@ class RoutePlanConverter(Converter):
             raise ConversionError(f"PathType {path['PathType']} is not supported (only PRIMARY)")
         if _key(route["FirstInRoutePathID"]) != _key(path["PathID"]):
             raise ConversionError("FirstInRoutePathID does not match the path")
-        entity = _target(plan["Applicability"], ctx, "RoutePlan")
-        msg = mp_pb2.RoutePlan(route_id=_route_id(data["RoutePlanID"], ctx), entity_id=entity)
-        msg.waypoints.extend(_waypoint(seg) for seg in _ordered_segments(path))
-        ctx.routes.put(_key(data["RoutePlanID"]), data["RoutePlanID"].get("Version"), msg)
-        return msg, [entity]
+        branch, targets = _targets(plan["Applicability"], ctx, "RoutePlan")
+        waypoints = [_waypoint(seg) for seg in _ordered_segments(path)]
+        if branch == "NON":
+            return NoOp("RoutePlan: ApplicableToIDs/NON")
+        msg = mp_pb2.RoutePlan(route_id=_route_id(data["RoutePlanID"], ctx),
+                               entity_id=targets[0] if len(targets) == 1 else "")
+        msg.waypoints.extend(waypoints)
+        ctx.routes.put(_key(data["RoutePlanID"]), data["RoutePlanID"].get("Version"), (msg, tuple(targets)))
+        return msg, list(targets)
 
 
-def _route_to_task(route: mp_pb2.RoutePlan, entity: str) -> c2_pb2.TaskCommand:
+def _route_to_task(route: mp_pb2.RoutePlan, entities: list[str]) -> c2_pb2.TaskCommand:
     """항로점 하나는 이동(move_to), 둘 이상은 항로(route) 작업이다"""
-    task = c2_pb2.TaskCommand(task_id=route.route_id, assignees=[entity])
+    task = c2_pb2.TaskCommand(task_id=route.route_id, assignees=list(entities))
     if len(route.waypoints) == 1:
         wp = route.waypoints[0]
         task.move_to.destination.CopyFrom(wp.position)
@@ -191,10 +189,12 @@ def _route_to_task(route: mp_pb2.RoutePlan, entity: str) -> c2_pb2.TaskCommand:
 class MissionPlanConverter(Converter):
     proto = "swarm.v1.MissionPlan"
 
-    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[mp_pb2.MissionPlan, list[str]]:
+    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[mp_pb2.MissionPlan, list[str]] | NoOp:
         _only(data, _TOP_MISSION, "MissionPlan")
         _not_planning_only(data, "MissionPlan")
-        entity = _target(data["Applicability"], ctx, "MissionPlan")
+        branch, targets = _targets(data["Applicability"], ctx, "MissionPlan")
+        if branch == "NON":
+            return NoOp("MissionPlan: ApplicableToIDs/NON")
         subplans = data.get("SubPlans") or {}
         _only(subplans, {"RoutePlanID"}, "SubPlans")               # 작업 내용(TaskPlan 등)은 내부 매핑이 없다
         refs = subplans.get("RoutePlanID") or []
@@ -202,10 +202,13 @@ class MissionPlanConverter(Converter):
             raise ConversionError("MissionPlan has no RoutePlanID sub-plan")
         msg = mp_pb2.MissionPlan(plan_id=ctx.ids.internal(data["MissionPlanID"]))
         for ref in refs:
-            route = ctx.routes.get(_key(ref), ref.get("Version"))
-            if route is None:
+            stored = ctx.routes.get(_key(ref), ref.get("Version"))
+            if stored is None:
                 raise ConversionError(f"RoutePlan {ctx.ids.internal(ref)} was not received (or version differs)")
-            if route.entity_id != entity:
-                raise ConversionError(f"RoutePlan {route.route_id} is for {route.entity_id}, not {entity}")
-            msg.tasks.append(_route_to_task(route, entity))
-        return msg, [entity]
+            route, route_targets = stored
+            if not set(targets) <= set(route_targets):
+                who = route.entity_id or list(route_targets)
+                tgt_desc = targets[0] if len(targets) == 1 else targets
+                raise ConversionError(f"RoutePlan {route.route_id} is for {who}, not {tgt_desc}")
+            msg.tasks.append(_route_to_task(route, targets))
+        return msg, list(targets)
