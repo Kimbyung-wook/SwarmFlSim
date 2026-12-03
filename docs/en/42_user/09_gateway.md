@@ -1,6 +1,6 @@
 # 9. A-GRA Gateway
 
-> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) at commit `989697a`.
+> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) (contract 0.25.0).
 
 Exchanges the simulator's GCS-side messages with external A-GRA systems. The Gateway communicates with external C2 through the CAL Server (DEC-068, DEC-069).
 
@@ -14,19 +14,21 @@ flowchart LR
     GW -- "swarm/gcs-01/tx/c2/* · tx/mp/*" --> SIM
 ```
 
-The full table of exchanged messages is in [gateway/README.md](../../../gateway/README.md#교환-메시지). It exports vehicle position (`MA_NavigationReport`, `MA_PositionReport`), task status (`MA_TaskStatus`), flight command status (`MA_FlightCommandStatus`), and the approval requests (`MA_ApprovalRequest`), leader changes (`MA_LeaderUpdateRequest`), shared detections (`MA_Entity`) and store loadout (`StoreLoadoutConfiguration`, DEC-088) sent by vehicles, and receives `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_RoutePlan` and `MA_MissionPlan`.
+The full table of exchanged messages is in [gateway/README.md](../../../gateway/README.md#교환-메시지). It exports vehicle position (`MA_NavigationReport`, `MA_PositionReport`), task status (`MA_TaskStatus`), flight command status (`MA_FlightCommandStatus`), approval requests (`MA_ApprovalRequest`), leader changes (`MA_LeaderUpdateRequest`), Raft voting/logs (`MA_Raft*`, DEC-115), shared detections (`MA_Entity`), store loadout (`StoreLoadoutConfiguration`), engagement zones (`MA_WEZ`, DEC-119), operational notifications (`MA_SystemNotification`, DEC-122), package status (`MA_PackageManagementCommandStatus`, DEC-118), and guided-object flight (`StrikeActivity.MunitionInFlight`, DEC-129), and receives `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan` and `MA_MissionPlan`.
 
 ## 9.1 Preparation
+
+As of contract 0.25.0 (DEC-125), Gateway is integrated into the root uv workspace. A single `uv sync` at the repository root installs both `eclipse-zenoh` and `agra_lacal`.
 
 ```bash
 git submodule update --init third_party/agra_lacal
 ```
 
 ```bash
-cd gateway && uv sync --extra zenoh
+uv sync
 ```
 
-> Caution: without `--extra zenoh`, the Gateway reports how to install it and exits with code 1. Also add `--extra zenoh` when you sync again after updating the repository. A `uv sync` without it removes zenoh and the Gateway cannot start (QA round 39). To check it without the simulator, pass `--bus memory` explicitly. In that case no simulator messages arrive.
+> Caution: To check it without the simulator, pass `--bus memory` explicitly. In that case no simulator messages arrive.
 
 ## 9.2 Launch order
 
@@ -128,7 +130,7 @@ Sending `hold` yields `EXECUTION_PENDING` → `EXECUTING` in `MA_TaskStatus`. Th
 
 - Send `MA_RoutePlan` first, then the `MA_MissionPlan` that references that route. Received routes exist only in Gateway memory (latest 1024), so send them again after a restart.
 - `MA_MissionPlan` becomes one task per referenced route. One route point gives `move_to`, two or more give `route`, and `task_id` is the route ID.
-- The target is one `ApplicableToIDs/SystemID`. `ALL`, `NON` and `PackageID` are rejected (CR-GW-009).
+- `ApplicableToIDs` supports all 4 branches (`SystemID`, `ALL`, `PackageID`, `NON`, DEC-128, resolving CR-GW-009): `ALL` expands to all known friendly UAVs, `PackageID` expands to members tracked via `GroupAssignment` (unknown package rejected), and `NON` is accepted as a no-op without publishing to the bus.
 - Tasks that cannot be expressed as a route, such as area search, cannot be received (CR-GW-007).
 
 Baseline MAs reflect plans received during a run as follows.
@@ -203,7 +205,7 @@ The 6.0a XSD carries store types (`StoreType`) and platform types (`PlatformType
 - `stores`: mapping a `PayloadSpec.type` (for example `agm_short`) to `{store_type, category}` populates `Loadout[].Hardpoint` (Location `1..N` for remaining count `N`, up to 256) in `StoreLoadoutConfiguration` with `StoreType`, `StoreCategory` and `Mnemonic`.
 - `platforms`: mapping an `EntityKind` name (for example `FPV`, `MISSILE`) to `{platform_type, category, threat}` populates `Identity.Platform[]` in `MA_Entity`.
 - If the table is empty or a kind is unlisted, only `Mnemonic` (loadout) and `Environment` (track) are exported as before. Enum values (`StoreCategoryEnum`, `EnvironmentEnum`, `ThreatEnum`) are checked against the XSD enums at Gateway startup.
-- Limitation (OPN-096): post-launch guided-object state (`MunitionInFlight` and `MA_MunitionActive` on `StrikeActivity`) requires `TimeToImpact`, which is not in the proto, so it is not exported.
+- When `StrikeActivity.time_to_impact_s` is positive, `MunitionInFlight` is exported with the remaining time to impact (DEC-129, IMP-GW-045, resolving OPN-096).
 
 ### Test harness STOMP path
 

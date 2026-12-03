@@ -1,7 +1,7 @@
 # 프로젝트 개괄
 
 - 바로 돌려 보려면 §6으로 간다. 구현 범위는 §2, 진행 상태는 §8에 있다.
-- 기준: 계약 0.24.0, 로드맵 P1·P2·P6 완료(2026-11-24).
+- 기준: 계약 0.25.0, 로드맵 P1·P2·P6 완료(2026-12-04). 운용 시나리오 S1~S6 수행률 98%(45.0/46), UI 단독 100%(26/26).
 - 설계 근거는 [제안 계획서](00_proposal.md)와 [등록부](02_registry.md), 계약은 [10_contracts.md](10_contracts.md)가 기준이다.
 
 ## 1. 목적과 범위
@@ -26,18 +26,18 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 | 동역학 | 적분기 RK45(프레임 안 가변 스텝)·RK4, 50–100 Hz 고정 프레임 | 구현 |
 | 실행 | realtime / lockstep(시드 고정) / free-run, 일시정지·스텝·배속 | 구현. 같은 시드 lockstep은 truth, `LinkOutcome`, GCS 수신이 실행마다 같다. 외부 입력이 있는 Gateway 구성은 재현 대상이 아니다 |
 | 실행 | 여러 PC 분산 실행, 수백 대 규모 | 확인 안 됨 (P4). 버스 옵션은 있고 단일 PC에서 시연했다 |
-| 알고리즘 | 기본 MA 4종(hold, waypoint, formation, flocking), 기본 FA(HSA·Waypoint·선회·레이스트랙) | 구현 |
+| 알고리즘 | 기본 MA 5종(hold, waypoint, formation, flocking, bt_mission), 경량 BT·계층형 계획기(DEC-120), Raft 리더 자동 재선출(DEC-115), 론모어 탐색(DEC-116), COP 융합·자동 재지정(DEC-117), 패키지·그룹 관리(DEC-118), 기본 FA(HSA·Waypoint·선회·레이스트랙) | 구현 |
 | 알고리즘 | 링크 상실 시 기체 행동: GCS Heartbeat 감시, 정책 3종(제자리 선회 후 명령 대기, 복구 시 재개, 계속) | 구현 (DEC-078) |
-| 데이터링크 | 거리·SNR, 가시선, 버스트 손실, 지연·지터, 대역폭 큐, 재밍 구역(수신단 기준), 링크 두절 고장 | 구현. Datalink의 가시선은 평지만 쓴다 |
-| 센서·재머·시뮬레이션 이벤트 | 카메라 탐지(FOV·거리·가시선), 재밍 구역, 유도 객체의 발사·도달 판정 (WP8, Core 내장) | 구현 |
+| 데이터링크 | 거리·SNR, 가시선(평지 또는 `--terrain-dem` DEM), 버스트 손실, 지연·지터, 대역폭 큐(우선순위 큐·고장 지연), 재밍 구역(수신단 기준, 자기 재밍 면제), 링크 두절 고장 | 구현 |
+| 센서·재머·시뮬레이션 이벤트 | 카메라 탐지(FOV·거리·가시선), 재밍 구역, 유도 객체의 발사·도달·잔여비행시간(`time_to_impact_s`) 판정, 동적 교전영역(`WeaponEngagementZone`, DEC-119) (WP8, Core 내장) | 구현 |
 | 지형 | 평지, 한반도 DEM(Copernicus GLO-90) | 구현 |
-| UI | 2D/2.5D/3D 지도, 클릭·드래그 선택, 임무 명령(이동·선회 대기·레이스트랙·정찰·항로 등), 편대·그룹, 기체별 매개변수 | 구현 |
+| UI | 2D/2.5D/3D 지도, 클릭·드래그 선택, 임무 명령(이동·선회 대기·레이스트랙·정찰·항로·추적·재밍·타격), 편대·그룹, 기체별 매개변수, 짐벌 카메라 연동, 관찰자 모드·UTC 표시·`SystemStatus` 배지 | 구현 |
 | UI | 시나리오 편집 | 미구현. 시나리오는 JSON으로 쓰고 `swarm-scenario`로 검증한다 |
 | UI | 역할별 권한 | 미구현 (P6 이후, DEC-020). 지금은 control/observer만 구분 |
 | Traffic Monitor | 엔티티별 트래픽 통계, 손실 사유, 시퀀스 타임라인, 메시지 해석 (실시간·재생) | 구현 |
 | 기록·재생 | 전 채널 MCAP 기록, 배속 재생 | 구현 |
-| A-GRA Gateway | 1단계: GCS가 받은 기체 상태(VI·C2·P2P·MS)를 UCI 메시지로 LA-CAL에 발행, 위치는 `MA_PositionReport`로도 발행(DEC-072). 기체 MA가 낸 승인 요청 `MA_ApprovalRequest`, 리더 변경 `MA_LeaderUpdateRequest`, 탐지 공유 `MA_Entity`, 적재 구성 `StoreLoadoutConfiguration`도 내보낸다(DEC-088). 늦게 붙은 외부 시스템에는 변화 보고의 마지막 값을 다시 보낸다(DEC-089). 2단계: 외부 `MA_TaskCommand`(hold·귀환·취소), 승인 응답 `MA_ApprovalRequestStatus`, 임무 계획 `MA_RoutePlan`·`MA_MissionPlan` 수신(DEC-075, DEC-076) | 구현 (P6 완료, DEC-074). 미결: 경로가 아닌 외부 작업(CR-GW-007), 패키지·`ALL` 대상(CR-GW-009) |
-| 표준 점검 | UCI·A-GRA·OMS/LA-CAL·AMS-GRA 적용을 자체 도구로 점검(C1~C7), 실행마다 이력을 남긴다 | 구현 (DEC-092~095). 공식 적합성 시험을 대신하지 않는다. AMS-GRA는 준수가 아니라 개념 차용이다(DEC-093) |
+| A-GRA Gateway | 1단계: GCS가 받은 기체 상태(VI·C2·P2P·MS)를 UCI 메시지로 LA-CAL에 발행, 위치는 `MA_PositionReport`로도 발행(DEC-072). 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 유도 객체 `MunitionInFlight`(DEC-129), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118)를 내보낸다. 늦게 붙은 외부 시스템에는 변화 보고의 마지막 값을 다시 보낸다(DEC-089). 2단계: 외부 `MA_TaskCommand`(hold·귀환·취소), 승인 응답 `MA_ApprovalRequestStatus`, 패키지 구성 `MA_PackageManagementCommand`, 임무 계획 `MA_RoutePlan`·`MA_MissionPlan`(`ApplicableToIDs` `ALL`/`NON`/`PackageID`/`SystemID` 4분기 지원, DEC-128) 수신 | 구현 (P6 완료, DEC-074·DEC-125 루트 uv workspace 통합). 미결: 경로가 아닌 외부 작업(`TaskPlanID`, CR-GW-007) |
+| 표준 점검 | UCI·A-GRA·OMS/LA-CAL·AMS-GRA 적용을 자체 도구로 점검(C1~C7, C5 DataRequest-2/ActionRequest-2 터미널 불변식 DEC-130 포함), 실행마다 이력을 남긴다. 주간 정기 감사 스킬(`.agents/skills/standards-audit`, DEC-127) | 구현 (DEC-092~095, DEC-127, DEC-130). 공식 적합성 시험을 대신하지 않는다. AMS-GRA는 준수가 아니라 개념 차용이다(DEC-093) |
 | A-GRA | L1 전면 준수, PX4/ArduPilot SITL | 미구현 (P7, P8). L1의 DDS 요구에 맞춘 미들웨어 변경은 보류했다. Zenoh만 쓴다(DEC-099, DEC-002) |
 
 ## 3. 구성 요소
@@ -146,7 +146,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | `scenario/` | WP7 | 시나리오 JSON Schema, 검증·변환, 예제 | `swarm-scenario validate/show/export` |
 | `logger/` | WP7 | MCAP 기록·재생 | `swarm_logger record/replay/info` |
 | `payload/` | WP8 | 센서·재머·유도 객체 판정 라이브러리, 기본 프로파일 | (Core가 링크) |
-| `gateway/` | WP9 | A-GRA Gateway. 독립 uv 프로젝트 | `python -m swarm_gateway` |
+| `gateway/` | WP9 | A-GRA Gateway. 루트 uv workspace 멤버(DEC-125) | `python -m swarm_gateway` |
 | `third_party/agra_lacal` | WP9 | LA-CAL 서브모듈(수정하지 않음) | — |
 | `qa/` | QA | 시험 하니스, QA 시나리오, 결정성 진단 | `qa/run_qa.py` |
 | `examples/plugins/` | — | 플러그인 예제 패키지(DEC-070). MA 3종, FA 1종 | — |
@@ -156,17 +156,17 @@ uv run python scripts/run_p0_demo.py live --monitor
 
 ## 8. 진행 상태
 
-완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-11-24 기준이다.
+완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-12-04 기준이다.
 
 | 단계 | 완료 기준 | 상태 | 근거 |
 |---|---|---|---|
 | P0 | 2-DoF 20대가 2D 지도에 표시되고, 드래그 선택으로 이동 명령 가능 | 완료 | [20_p0_demo.md §5](20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF 편대 기본 알고리즘, Traffic Monitor 기본 화면, 가속 벤치마크 1차 | 완료 | DEC-087. 판정 구성(3-DoF 100대 waypoint, lockstep 최대 배속, Agent 1개, Logger 켬, 긴 창 7,500 프레임, 서로 다른 시간대 2묶음 6회 중앙값)에서 12.43배(1.61 ms)다. TC-QA-148~154([21_qa_report.md §34](21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15)). 남은 관찰 O-42: E 코어에 배치되면 한 번 실행이 10배 아래로 떨어질 수 있다. 그 뒤 기체별 구독(DEC-100)과 발행자 캐시(DEC-108)를 거친 최신 측정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms), 배경 부하가 들기 전 4회 10.94배다([21_qa_report.md §49.7](21_qa_report.md#497-p1-판정-구성-tc-qa-220)). 10배까지 여유는 약 5%다 |
 | P2 | GCS 재밍, 개별 기체 두절, 링크 상실 행동 시연 | 완료 | DEC-085. 실스택 판정 TC-QA-119~126([21_qa_report.md §30](21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10)). O-34는 DEC-101로 해소, O-36·O-37은 설계대로 정리(QA 36차) |
-| P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 부분 | RK45·RK4와 오차 시험은 있다. 5·6-DoF 미구현 |
+| P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 진행 중 | RK45·RK4와 오차 시험은 있다. 6-DoF Aerosonde 동역학 및 이중 제어법칙(Cascade PID·Three-Loop Topology + anti-windup, DEC-126)은 별도 브랜치에서 구현 중 |
 | P4 | 4대 PC에 분산해 300대 실행 | 미착수 | 단일 PC에서 100기까지 QA 부하 시험 |
-| P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 기능 구현 | WP8 Payload Core 통합, QA 종단 시험([21_qa_report.md §14](21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
-| P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 통합 실행 확인 TC-QA-069~074, 078~084([21_qa_report.md §24.12](21_qa_report.md#2412-p6-완료-판정-의견)). UCI 4종 송신(DEC-088)과 변화 보고 복구(DEC-089, O-16·O-19)는 이후 해소. 잔여 미결: CR-GW-007(`TaskPlanID` 내용, 경로가 아닌 외부 작업), CR-GW-009(패키지·`ALL` 대상), OPN-092(`MA_SystemNotification`), OPN-095(늦게 합류한 Gateway 작업·승인), OPN-096(유도 객체 외부 보고) |
+| P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 기능 구현 | WP8 Payload Core 통합(동적 WEZ·잔여비행시간 포함, DEC-119·129), QA 종단 시험([21_qa_report.md §14](21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
+| P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 계약 0.25.0에서 패키지·`ALL`/`NON` 대상 확장(DEC-128), `MA_SystemNotification`(DEC-122), `MA_WEZ`(DEC-119), `MA_Raft*`(DEC-115), `MA_PackageManagementCommand`(DEC-118), `StrikeActivity.MunitionInFlight`(DEC-129), 루트 uv workspace 통합(DEC-125)까지 해소. 잔여 미결: CR-GW-007(`TaskPlanID` 내용, 경로가 아닌 외부 작업) |
 | P7 | L1 컴플라이언스 하네스 통과 | 미착수 | |
 | P8 | PX4/ArduPilot SITL 기체 1대 이상 연동 | 미착수 | |
 

@@ -68,7 +68,7 @@ uv run swarm-agent --list-plugins
 ```
 
 ```text
-swarm.ma: approval_demo, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
+swarm.ma: approval_demo, bt_mission, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
 swarm.fa: default, example_hsa
 ```
 
@@ -141,9 +141,9 @@ sequenceDiagram
 
 | 포트 | 메서드 | 내용 |
 |---|---|---|
-| `c2` | `inbox()`, `send(msg)` | 통제 GCS의 작업·`ApprovalResponse` 수신, `TaskStatus`·`ApprovalRequest` 등 송신 |
+| `c2` | `inbox()`, `send(msg)` | 통제 GCS의 작업·`ApprovalResponse`·`GroupAssignment` 수신, `TaskStatus`·`ApprovalRequest`·`GroupAssignmentStatus`·`SystemNotification` 송신 |
 | `vi` | `nav()`, `capability()`, `system_status()`, `command(cmd)`, `command_status()` | 항법 보고, FA 능력, 기체 상태, 비행 명령과 그 상태 |
-| `ms` | `loadout()`, `detections()`, `command(msg)`, `activities()` | 탑재 장비 목록, 탐지 결과, 장비 명령(`SensorCommand`, `JammerCommand`, `StrikeCommand`), 장비 상태 |
+| `ms` | `loadout()`, `detections()`, `command(msg)`, `activities()`, `wez()` | 탑재 장비 목록, 탐지 결과, 장비 명령(`SensorCommand`, `JammerCommand`, `StrikeCommand`), 장비 상태, 동적 교전영역(`WeaponEngagementZone`, DEC-119) |
 | `mp` | `mission_plan()`, `route_plans()`, `engagement_criteria()` | 시나리오의 계획과 실행 중 받은 계획 |
 | `p2p` | `send(msg, to=None)`, `inbox()` | 기체 간 통신. `to`가 없으면 방송. 데이터링크를 거쳐 손실·지연이 있다. 같은 편 GCS도 방송을 받으므로 `LeaderUpdate`, `TrackShare`는 Gateway를 거쳐 외부로도 나간다 |
 | `md` | `record(name, value)` | 분석용 값 기록. 지금은 런타임 메모리에만 남고 버스나 MCAP으로 나가지 않는다 |
@@ -230,7 +230,11 @@ stateDiagram-v2
 | `TaskTracker(ctx, supported)` | `MissionPlan` 순차 수행, C2 작업 선점·취소·거부, `TaskStatus` 송신. `handle(msg)`, `update(nav)`, `status(...)`, `finish(...)` |
 | `TaskPilot(ctx, acceptance_m, hold_radius_m, speed_mps, supported)` | `TaskTracker`에 비행 수행까지 더한 것. `step()` 호출 하나로 MoveTo, Hold, RTB, SearchArea, Route를 처리 |
 | `every(ctx, hz)` | 기체마다 위상을 달리한 주기 판정 |
-| `PayloadTasker` | Track·Jam·Strike 수행과 센서 지향(DEC-106). `TaskPilot(payload_tasks=True)`로 켠다. MA 변수 `track_standoff_m`, `track_acquire_timeout_s`, `track_lost_s`, `strike_range_m` |
+| `PayloadTasker` | Track·Jam·Strike 수행과 센서 지향(DEC-106), 동적 WEZ(`in_wez`, DEC-119), `CopFusion` 기반 자동 재지정(`auto_retarget`, DEC-117). `TaskPilot(payload_tasks=True)`로 켠다. MA 변수 `track_standoff_m`, `track_acquire_timeout_s`, `track_lost_s`, `strike_range_m`, `auto_retarget` |
+| `lawnmower_waypoints` | 원·다각형 `SearchArea`의 론모어(lawnmower) 왕복 탐색 경로 생성 및 `search_swath_m` 간격 지원(DEC-116) |
+| `CopFusion` | 자기 탐지(`Detection`)와 피어 `TrackShare`를 융합해 표적별 최신 COP를 유지하고 `auto_retarget` 표적 선택을 제공(DEC-117) |
+| `apply_group_assignment` / `send_notification` | C2 `GroupAssignment` 적용·`GroupAssignmentStatus` 응답(DEC-118), `SystemNotification` 송신 도우미(DEC-122) |
+| `bt` / `planner` | 경량 행동 트리(`Selector`, `Sequence`, `Condition`, `Action`, `Blackboard`)와 계층형 계획기(`HierarchicalPlanner`, DEC-120) |
 | `peer_status(nav, group_id, task_id)` | `PeerStatus` 구성 |
 | `TrackSharer` | `track_share_hz` > 0이면 `ms.detections()`를 표적별 최신으로 모아 주기마다 표적당 `TrackShare` 한 건을 방송. 0이면 `detections()`를 건드리지 않는다 |
 | `CommandIds` | 비행 명령 ID 발급. 같은 목적의 흐름은 같은 ID, 흐름이 끝나면(`end()`) 새 ID(`base`, `base-2`, `base-3` …) |
@@ -266,9 +270,10 @@ stateDiagram-v2
 |---|---|---|---|
 | `hold` | [hold.py](../../algorithms/src/swarm_algorithms/hold.py) | 첫 항법 상태의 침로·속도·고도 유지. 작업을 처리하지 않는다 | `orbit_radius_m`(0이면 직진) |
 | `waypoint` | [waypoint.py](../../algorithms/src/swarm_algorithms/waypoint.py) | `TaskPilot`으로 작업 수행. `PayloadTasker`로 Track·Jam·Strike도 수행 | `acceptance_m`, `hold_radius_m`, `speed_mps`, `track_*`, `strike_range_m` |
-| `formation` | [formation.py](../../algorithms/src/swarm_algorithms/formation.py) | 리더-추종 편대. 리더는 `waypoint`처럼, 추종기는 슬롯을 HSA로 추종. 리더가 정해지거나 바뀌면 새 리더가 `LeaderUpdate`(`term` = 그 기체가 본 리더 변경 횟수)를 방송. 추종기는 리더 정보가 없거나 `leader_timeout_s`보다 오래되면 명령을 내지 않는다 | `group`, `peer_hz`, `leader_speed_mps`, `leader_timeout_s`, `corr_max_mps` 등 |
+| `formation` | [formation.py](../../algorithms/src/swarm_algorithms/formation.py) | 리더-추종 편대. 리더는 `waypoint`처럼, 추종기는 슬롯을 HSA로 추종. 리더 상실 시 경량 Raft 투표(`RaftVoteRequest`/`Response`/`AppendEntries`, DEC-115)로 자동 재선출하고 새 리더가 `LeaderUpdate`를 방송. `GroupAssignment` 수신 시 멤버/그룹 갱신(DEC-118) | `group`, `peer_hz`, `leader_speed_mps`, `leader_timeout_s`, `corr_max_mps`, `election_timeout_s` 등 |
+| `bt_mission` | [bt_mission.py](../../algorithms/src/swarm_algorithms/bt_mission.py) | 경량 BT·계층형 계획기 기반 기본 임무 MA(DEC-120). `waypoint`와 같은 작업을 BT 노드로 조합하고 링크 상실·승인·COP·장비 작업을 통합 처리 | `waypoint` 계열 매개변수 + `SEARCH_AND_COP_PARAMS` |
 | `approval_demo` | [approval_demo.py](../../algorithms/src/swarm_algorithms/approval_demo.py) | 승인 흐름 시험·데모 전용, 기본 MA 아님(DEC-103). `strike`만 수행하고 승인이 필요하면 승인 `ApprovalResponse` 뒤에만 유도 객체를 보낸다. 거부·시간 초과면 보내지 않고 `REJECTED` | `approval_tasks`, `approval_timeout_s` |
-| `flocking` | [flocking.py](../../algorithms/src/swarm_algorithms/flocking.py) | Reynolds 분리·정렬·응집 일괄 MA. Route와 장비 작업은 거부. 수락 다음 틱에 `EXECUTING`(IMP-AGT-057) | `cruise_mps`, `neighbor_radius_m`, `separation_m`, `w_sep`, `w_align`, `w_coh`, `peer_hz`, `stale_s`, `goal_radius_m`, `hold_radius_m`, `wander_deg`, `group` |
+| `flocking` | [flocking.py](../../algorithms/src/swarm_algorithms/flocking.py) | Reynolds 분리·정렬·응집 일괄 MA. NumPy 벡터화·배열 캐시 및 `peer_broadcast_hz`(DEC-121) 지원, `GroupAssignment` 반영(DEC-118). Route와 장비 작업은 거부. 수락 다음 틱에 `EXECUTING`(IMP-AGT-057) | `cruise_mps`, `neighbor_radius_m`, `separation_m`, `w_sep`, `w_align`, `w_coh`, `peer_hz`, `peer_broadcast_hz`, `stale_s`, `goal_radius_m`, `hold_radius_m`, `wander_deg`, `group` |
 
 `flocking_basic`은 예제 시나리오용 변형이다. 전체 항목은 [algorithms/TRACE.md](../../algorithms/TRACE.md).
 

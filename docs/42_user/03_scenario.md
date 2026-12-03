@@ -170,8 +170,9 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 |---|---|---|
 | `hold` | 현재 침로·속도·고도 유지. `orbit_radius_m` > 0이면 그 자리 선회 | 임무 작업을 수행하지 않음. 링크 상실 행동은 한다 |
 | `waypoint` | 임무 계획과 C2 명령 수행 | `move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike` |
-| `formation` | 리더-추종 편대 | 편대 지정과 리더의 작업 수행(`waypoint`와 같은 작업. 추종기는 리더를 따른다) |
-| `flocking`, `flocking_basic` | Reynolds 군집과 목표점 이동 | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam`, `strike`는 `REJECTED` |
+| `formation` | 리더-추종 편대 (리더 상실 시 경량 Raft 자동 재선출 DEC-115, `GroupAssignment` 반영 DEC-118) | 편대 지정과 리더의 작업 수행(`waypoint`와 같은 작업. 추종기는 리더를 따른다) |
+| `bt_mission` | 경량 행동 트리·계층형 계획기 기반 임무 수행(DEC-120) | `waypoint`와 같은 작업 일체(`move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike`) |
+| `flocking`, `flocking_basic` | Reynolds 군집과 목표점 이동 (`peer_broadcast_hz` 주기 제어 DEC-121, `GroupAssignment` 반영 DEC-118) | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam`, `strike`는 `REJECTED` |
 | `approval_demo` | 승인 흐름 시험·데모 전용. 기본 MA가 아니다(DEC-103) | `strike`만. 승인이 필요하면 승인 응답을 받은 뒤에만 유도 객체를 보낸다 |
 
 - FA는 `default`만 있다. 생략하면 `default`를 쓴다.
@@ -198,7 +199,10 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | waypoint, formation | `track_standoff_m` | 1500 | `track` 작업의 표적 둘레 선회 반경(m) |
 | waypoint, formation | `track_acquire_timeout_s` | 60 | 표적 위치를 처음 알기까지 기다리는 모의 시간(s). 넘으면 `FAILED`(`target not found`) |
 | waypoint, formation | `track_lost_s` | 30 | 표적 위치 갱신이 끊겨도 되는 모의 시간(s). 넘으면 `FAILED`(`target lost`) |
-| waypoint, formation | `strike_range_m` | 3000 | `strike` 작업에서 교전 기준을 확인하고 유도 객체를 보내는 표적 거리(m) |
+| waypoint, bt_mission, formation | `strike_range_m` | 3000 | `strike` 작업에서 교전 기준·WEZ를 확인하고 유도 객체를 보내는 표적 거리(m) |
+| waypoint, bt_mission, formation | `search_swath_m` | 600 | `search_area` 론모어 탐색 트랙 간격(m, DEC-116) |
+| waypoint, bt_mission, formation | `auto_retarget` | `false` | 표적 소실 시 COP 융합 표적 중 다음 우선 표적으로 자동 재지정 여부(DEC-117) |
+| flocking | `peer_broadcast_hz` | 5 | `PeerStatus` P2P 방송 주기(Hz, DEC-121) |
 | waypoint, formation(리더), flocking | `approval_tasks` | 빈 값 | 시작 전에 GCS 승인을 받을 작업 종류, 쉼표 구분(예: `move_to,hold`). 빈 값이면 승인 없이 바로 수행 |
 | waypoint, formation(리더), flocking | `approval_timeout_s` | 0 | 승인 응답을 기다리는 모의 시간(s). 넘으면 `REJECTED`. 0이면 무한 |
 | 내장 MA 전부 | `track_share_hz` | 0 | 자기 탐지를 피어와 GCS에 방송하는 주기(Hz). 0이면 끔 |

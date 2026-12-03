@@ -1,9 +1,9 @@
 # Project overview
 
-> Source: [docs/40_overview.md](../40_overview.md) at commit `989697a`.
+> Source: [docs/40_overview.md](../40_overview.md) (contract 0.25.0).
 
 - To run it right away, go to §6. What is implemented is in §2, and progress in §8.
-- Baseline: contract 0.24.0, roadmap P1, P2 and P6 complete (2026-11-24).
+- Baseline: contract 0.25.0, roadmap P1, P2 and P6 complete (2026-12-04). Operational scenarios S1–S6 feasibility 98% (45.0/46), UI standalone 100% (26/26).
 - The [proposal](../00_proposal.md) (Korean) and the [registry](../02_registry.md) (Korean) hold the design rationale, and [10_contracts.md](../10_contracts.md) (Korean) is the authority for contracts.
 
 ## 1. Purpose and scope
@@ -28,18 +28,18 @@ Legend: Implemented = code and tests exist. Partial = only part exists. Not impl
 | Dynamics | RK45 (variable step within a frame) and RK4 integrators, fixed frames at 50–100 Hz | Implemented |
 | Execution | realtime / lockstep (fixed seed) / free-run, pause, step, rate | Implemented. With the same seed, lockstep gives the same truth, `LinkOutcome` and GCS receptions on every run. A Gateway setup with external input is not reproducible |
 | Execution | Distributed runs across PCs, hundreds of vehicles | Not verified (P4). The bus options exist and it has been demonstrated on a single PC |
-| Algorithms | 4 baseline MAs (hold, waypoint, formation, flocking), baseline FA (HSA, Waypoint, orbit, racetrack) | Implemented |
+| Algorithms | 5 baseline MAs (hold, waypoint, formation, flocking, bt_mission), lightweight BT & hierarchical planner (DEC-120), Raft automatic leader re-election (DEC-115), lawnmower search (DEC-116), COP fusion & auto-retarget (DEC-117), package/group management (DEC-118), baseline FA (HSA, Waypoint, orbit, racetrack) | Implemented |
 | Algorithms | Vehicle behavior on link loss: GCS Heartbeat watch, 3 policies (orbit in place until a command, resume on recovery, continue) | Implemented (DEC-078) |
-| Datalink | Range and SNR, line of sight, burst loss, latency and jitter, bandwidth queue, jamming zones (receiver-based), link-cut faults | Implemented. Datalink line of sight uses flat terrain only |
-| Sensors, jammers and simulation events | Camera detection (FOV, range, line of sight), jamming zones, launch and arrival of guided objects (WP8, built into Core) | Implemented |
+| Datalink | Range and SNR, line of sight (flat or `--terrain-dem` DEM), burst loss, latency and jitter, bandwidth queue (priority queue & fault delay), jamming zones (receiver-based, own-jamming exempted), link-cut faults | Implemented |
+| Sensors, jammers and simulation events | Camera detection (FOV, range, line of sight), jamming zones, guided-object launch, arrival and `time_to_impact_s`, dynamic engagement zone (`WeaponEngagementZone`, DEC-119) (WP8, built into Core) | Implemented |
 | Terrain | Flat, Korean Peninsula DEM (Copernicus GLO-90) | Implemented |
-| UI | 2D/2.5D/3D map, click and drag selection, mission commands (move, loiter, racetrack, reconnaissance, route and others), formations and groups, per-vehicle parameters | Implemented |
+| UI | 2D/2.5D/3D map, click and drag selection, mission commands (move, loiter, racetrack, reconnaissance, route, track, jam, strike), formations and groups, per-vehicle parameters, gimbal camera tracking, observer mode, UTC display and `SystemStatus` badges | Implemented |
 | UI | Scenario editing | Not implemented. Write scenarios in JSON and validate them with `swarm-scenario` |
 | UI | Role-based permissions | Not implemented (after P6, DEC-020). Only control and observer are distinguished today |
 | Traffic Monitor | Per-entity traffic statistics, loss reasons, sequence timeline, message decoding (live and replay) | Implemented |
 | Recording and replay | MCAP recording of all channels, replay at a chosen rate | Implemented |
-| A-GRA Gateway | Stage 1: publishes vehicle state received by the GCS (VI, C2, P2P, MS) to LA-CAL as UCI messages, with position also published as `MA_PositionReport` (DEC-072). It also exports approval requests `MA_ApprovalRequest`, leader changes `MA_LeaderUpdateRequest`, shared detections `MA_Entity` and store loadout `StoreLoadoutConfiguration` sent by vehicle MAs (DEC-088). External systems that join late get the last value of each change report again (DEC-089). Stage 2: receives external `MA_TaskCommand` (hold, return to base, cancel), approval responses `MA_ApprovalRequestStatus`, and mission plans `MA_RoutePlan` and `MA_MissionPlan` (DEC-075, DEC-076) | Implemented (P6 complete, DEC-074). Open: external tasks that are not routes (CR-GW-007), package and `ALL` targets (CR-GW-009) |
-| Standards check | Checks the application of UCI, A-GRA, OMS/LA-CAL and AMS-GRA with an in-house tool (C1 to C7) and keeps a history of every run | Implemented (DEC-092 to 095). It does not replace official conformance testing. AMS-GRA is a borrowing of concepts, not compliance (DEC-093) |
+| A-GRA Gateway | Stage 1: publishes vehicle state received by the GCS (VI, C2, P2P, MS) to LA-CAL as UCI messages, with position also published as `MA_PositionReport` (DEC-072). Exports approval requests (`MA_ApprovalRequest`), leader changes (`MA_LeaderUpdateRequest`), Raft voting/logs (`MA_Raft*`, DEC-115), shared detections (`MA_Entity`), store loadout (`StoreLoadoutConfiguration`), engagement zones (`MA_WEZ`, DEC-119), operational notifications (`MA_SystemNotification`, DEC-122), guided-object `MunitionInFlight` (DEC-129), and package status (`MA_PackageManagementCommandStatus`, DEC-118). External systems that join late get the last value of each change report again (DEC-089). Stage 2: receives external `MA_TaskCommand` (hold, return to base, cancel), approval responses `MA_ApprovalRequestStatus`, package assignment `MA_PackageManagementCommand`, and mission plans `MA_RoutePlan` and `MA_MissionPlan` (`ApplicableToIDs` 4-way `ALL`/`NON`/`PackageID`/`SystemID`, DEC-128) | Implemented (P6 complete, DEC-074, unified root uv workspace DEC-125). Open: external tasks that are not routes (`TaskPlanID`, CR-GW-007) |
+| Standards check | Checks the application of UCI, A-GRA, OMS/LA-CAL and AMS-GRA with an in-house tool (C1 to C7, including C5 DataRequest-2/ActionRequest-2 terminal invariants DEC-130) and keeps a history of every run; weekly audit skill (`.agents/skills/standards-audit`, DEC-127) | Implemented (DEC-092 to 095, DEC-127, DEC-130). It does not replace official conformance testing. AMS-GRA is a borrowing of concepts, not compliance (DEC-093) |
 | A-GRA | Full L1 compliance, PX4/ArduPilot SITL | Not implemented (P7, P8). A middleware change to meet the L1 DDS requirements is on hold. Only Zenoh is used (DEC-099, DEC-002) |
 
 ## 3. Components
@@ -148,7 +148,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | `scenario/` | WP7 | Scenario JSON Schema, validation and conversion, examples | `swarm-scenario validate/show/export` |
 | `logger/` | WP7 | MCAP recording and replay | `swarm_logger record/replay/info` |
 | `payload/` | WP8 | Library evaluating sensors, jammers and guided objects, default profiles | (linked by Core) |
-| `gateway/` | WP9 | A-GRA Gateway. Standalone uv project | `python -m swarm_gateway` |
+| `gateway/` | WP9 | A-GRA Gateway. Root uv workspace member (DEC-125) | `python -m swarm_gateway` |
 | `third_party/agra_lacal` | WP9 | LA-CAL submodule (not modified) | — |
 | `qa/` | QA | Test harness, QA scenarios, determinism diagnostics | `qa/run_qa.py` |
 | `examples/plugins/` | — | Plugin example package (DEC-070). 3 MAs, 1 FA | — |
@@ -158,17 +158,17 @@ uv run python scripts/run_p0_demo.py live --monitor
 
 ## 8. Progress status
 
-Completion criteria are in [proposal §13](../00_proposal.md#13-로드맵). Status is as of 2026-11-24.
+Completion criteria are in [proposal §13](../00_proposal.md#13-로드맵). Status is as of 2026-12-04.
 
 | Phase | Completion criterion | Status | Evidence |
 |---|---|---|---|
 | P0 | 20 2-DoF vehicles shown on a 2D map, move commands by drag selection | Complete | [20_p0_demo.md §5](../20_p0_demo.md#5-확인-결과-2026-11-02-windows-msvc-debug) TC-INT-001~004 |
 | P1 | 3-DoF baseline formation algorithms, basic Traffic Monitor screens, first acceleration benchmark | Complete | DEC-087. The judging setup (3-DoF 100 vehicles waypoint, lockstep at maximum rate, one Agent, Logger on, long window of 7,500 frames, median of 6 runs in 2 batches at different times of day) reached 12.43× (1.61 ms). TC-QA-148 to 154 ([21_qa_report.md §34](../21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15), Korean). Remaining observation O-42: placement on E cores can drop a single run below 10×. After per-vehicle subscriptions (DEC-100) and the publisher cache (DEC-108), the latest measurement is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs) and 10.94× for the 4 runs before background load ([21_qa_report.md §49.7](../21_qa_report.md#497-p1-판정-구성-tc-qa-220), Korean). The margin to 10× is about 5% |
 | P2 | Demonstration of GCS jamming, individual vehicle link cuts, link-loss behavior | Complete | DEC-085. Full-stack evaluation TC-QA-119 to 126 ([21_qa_report.md §30](../21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10), Korean). O-34 was resolved by DEC-101, and O-36 and O-37 were settled as by design (QA round 36) |
-| P3 | Aerosonde 6-DoF follows VI control modes, RK45/RK4 error comparison | Partial | RK45, RK4 and error tests exist. 5-DoF and 6-DoF not implemented |
+| P3 | Aerosonde 6-DoF follows VI control modes, RK45/RK4 error comparison | In progress | RK45, RK4 and error tests exist. 6-DoF Aerosonde dynamics and dual control laws (Cascade PID & Three-Loop Topology with anti-windup, DEC-126) are under implementation on a separate branch |
 | P4 | 300 vehicles distributed across 4 PCs | Not started | QA load test up to 100 vehicles on a single PC |
-| P5 | Scenario with sensors, jammers and simulation events, effect radius evaluation | Features implemented | WP8 Payload integrated into Core, QA end-to-end tests ([21_qa_report.md §14](../21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
-| P6 | Main VI, C2 and P2P interactions exchanged with agra_lacal | Complete | DEC-074. Integrated run confirmed by TC-QA-069~074, 078~084 ([21_qa_report.md §24.12](../21_qa_report.md#2412-p6-완료-판정-의견)). Export of the 4 UCI messages (DEC-088) and change-report recovery (DEC-089, O-16, O-19) were resolved afterwards. Remaining open items: CR-GW-007 (`TaskPlanID` content, external tasks that are not routes), CR-GW-009 (package and `ALL` targets), OPN-092 (`MA_SystemNotification`), OPN-095 (tasks and approvals for a late-joining Gateway), OPN-096 (external reporting of guided objects) |
+| P5 | Scenario with sensors, jammers and simulation events, effect radius evaluation | Features implemented | WP8 Payload integrated into Core (including dynamic WEZ and time-to-impact, DEC-119 and 129), QA end-to-end tests ([21_qa_report.md §14](../21_qa_report.md#14-6차-시험-p5-종단-시험-2026-11-05)) |
+| P6 | Main VI, C2 and P2P interactions exchanged with agra_lacal | Complete | DEC-074. Contract 0.25.0 resolved package/`ALL`/`NON` target expansion (DEC-128), `MA_SystemNotification` (DEC-122), `MA_WEZ` (DEC-119), `MA_Raft*` (DEC-115), `MA_PackageManagementCommand` (DEC-118), `StrikeActivity.MunitionInFlight` (DEC-129), and root uv workspace unification (DEC-125). Remaining open item: CR-GW-007 (`TaskPlanID` content, external tasks that are not routes) |
 | P7 | Passes the L1 compliance harness | Not started | |
 | P8 | At least one PX4/ArduPilot SITL vehicle integrated | Not started | |
 

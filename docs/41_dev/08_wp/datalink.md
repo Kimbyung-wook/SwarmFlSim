@@ -28,7 +28,7 @@
 | `--participant <id>` | 기본 `datalink-0` |
 | `--no-frame-done` | FrameDone을 보내지 않는다 |
 | `--seed <n>` | 난수 시드 |
-| `--terrain-flat <m>`, `--no-los` | 가시선 평지 고도, 가시선 끄기 |
+| `--terrain-flat <m>`, `--terrain-dem <dir>`, `--no-los` | 가시선 평지 고도, DEM 디렉터리(Copernicus GLO-90), 가시선 끄기 |
 | `--state-period <s>` | `link/state` 주기, 기본 1, 0이면 끔. 쌍마다 주기당 1건을 주기 안의 프레임에 나눠 낸다(DEC-084) |
 | `--heartbeat-hz <hz>` | GCS Heartbeat 주기(모의 시간), 기본 1, 0이면 끔(DEC-078) |
 | `--quiet` | 로그 끔 |
@@ -53,7 +53,8 @@ TC-LNK 항목이 판정 단계별 동작과 같은 입력의 결정성을 본다
 
 - 재밍 주파수대는 모의하지 않는다.
 - 피어 중계(멀티홉)는 없다. 직접 닿는 수신자에게만 전달한다.
-- 가시선은 `--terrain-flat`의 평지로만 판정한다. DEM을 쓰지 않는다.
+- 가시선은 기본 `--terrain-flat` 평지를 쓰며, `--terrain-dem <dir>`을 주면 Copernicus GLO-90 DEM 고도 표본으로 지형 차폐를 판정한다.
+- 대역폭 큐는 인터페이스 우선순위(C2·MP 우선)를 지원하고, 링크 고장 상태 지연·해제도 반영된다.
 - 다각형 구역은 위경도 평면 판정이다. 날짜변경선·극 부근은 지원하지 않는다.
 - 폭주 폐기 outcome은 틱당 상한까지만 기록하고 나머지는 로그에 건수만 남긴다.
 

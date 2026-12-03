@@ -1,6 +1,6 @@
 # 8. WP5 GCS/UI (`ui/`)
 
-> Source: [docs/41_dev/08_wp/ui.md](../../../41_dev/08_wp/ui.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/ui.md](../../../41_dev/08_wp/ui.md) (contract 0.25.0).
 
 ## Responsibilities
 
@@ -49,7 +49,7 @@ Most tests are unit tests of `model/` and `data/`. Map operations such as drag a
 ## Known limitations
 
 - There is no editing of scenario start values.
-- Camera integration that takes gimbal angles from `SensorActivity` exists only as structure.
+- Gimbal camera tracking (applying azimuth/elevation from `SensorActivity`), observer-mode control hiding, UTC clock display, and `SystemStatus` badges are implemented.
 - The mock source briefly simulates mission flight (`mockGuidance.ts`) as well as approvals, fault injection, store loadouts, leaders and track sharing (`mockOps.ts`, IMP-UI-041, IMP-UI-093). Verify actual dynamics and datalink simulation with the `bus` source.
 
 Traceability: [ui/TRACE.md](../../../../ui/TRACE.md).

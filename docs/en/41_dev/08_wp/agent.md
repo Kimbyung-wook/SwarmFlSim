@@ -1,6 +1,6 @@
 # 8. WP3 Agent runtime (`agent/`)
 
-> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) (contract 0.25.0).
 
 ## Responsibilities
 
@@ -47,16 +47,18 @@ For the frame processing order, see the header comment of `runtime.py` and `_ste
 
 | Direction | Keys |
 |---|---|
-| Subscribe | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `swarm/<id>/rx/**` |
+| Subscribe | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`, `swarm/<id>/rx/**` |
 | Publish | `swarm/<id>/tx/**`, `onboard_batch/ControlBatch/<p>` (one per tick, before `FrameDone`), `onboard/<id>/*Command`, `sim/param/<id>/fa`, `sim/param/<id>/ma`, `sim/clock/done/<p>` |
 
 `truth/**` and `link/**` are not subscribed. All subscriptions are opened with `ordered=True` (DEC-083, [3.2](../03_architecture.md#32-opening-the-bus)).
 
-Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (one per inbound onboard message) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contract 0.21.0, IMP-AGT-052). One Agent hosting 100 vehicles has 700 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost; this was mitigated by per-key declared-publisher caching in the Python bus (DEC-108, IMP-API-025). The latest performance judgment is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs; 10.94× for the 4 runs before background load; margin to 10× about 5%, [10.5](../10_qa.md#105-performance-measurement)).
+Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (7 inbound onboard messages: `Detection`, `SensorActivity`, `JammerActivity`, `StrikeActivity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contracts 0.21.0 and 0.25.0, IMP-AGT-052). One Agent hosting 100 vehicles has 800 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost; this was mitigated by per-key declared-publisher caching in the Python bus (DEC-108, IMP-API-025). The latest performance judgment is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs; 10.94× for the 4 runs before background load; margin to 10× about 5%, [10.5](../10_qa.md#105-performance-measurement)).
 
-Additions to change reports (DEC-088, DEC-089):
+Additions to change reports (DEC-088, DEC-089, DEC-119, DEC-122):
 
 - `StoreLoadout`: once the `onboard/<id>/StoreLoadout` sent by Payload has arrived, that value is the basis of `ms.loadout()`, and the runtime no longer lowers the count on launch by itself. Only vehicles with stores send it to the controlling GCS on `tx/ms/StoreLoadout`, at start and when the value changes (IMP-AGT-048).
+- `WeaponEngagementZone`: stores `onboard/<id>/WeaponEngagementZone` from Core/Payload in `ms.wez()` and forwards it to the controlling GCS on `tx/ms/WeaponEngagementZone` (DEC-119, contract 0.25.0).
+- `SystemNotification`: automatically publishes `tx/c2/SystemNotification` (FAULT) when `SystemStatus` reports a fault or degradation (`DEGRADED`/`FAILED`, DEC-122, contract 0.25.0).
 - Re-report on link recovery: when `GcsHeartbeat` returns after a gap longer than the MA variable `lost_link_timeout_s` (default 5 s), the next GCS report resends every change-report key of that vehicle and `FlightCapability` once. Keys removed by an end state are not included (IMP-AGT-049). In addition, the vehicle's last `FlightCommandStatus` (even an end state already sent and removed) and the last `TaskStatus` of each in-progress task the MA sent on the C2 port are resent once in task_id order (DEC-101(1), IMP-AGT-054). Tasks whose end state was sent are removed from the list.
 
 ## Tests

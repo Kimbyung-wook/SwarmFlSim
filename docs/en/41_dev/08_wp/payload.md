@@ -1,6 +1,6 @@
 # 8. WP8 Payload (`payload/`)
 
-> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) (contract 0.25.0).
 
 ## Responsibilities
 
@@ -12,7 +12,8 @@ A library that computes sensor detection, jammer zones, guided object flight and
 |---|---|
 | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | `PayloadSystem::step(FrameInput)` → `FrameOutput` |
 | `include/swarm/payload/geometry.hpp`, `src/geometry.cpp` | FOV, range and line-of-sight geometry |
-| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | Guided object flight |
+| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | Guided object flight and `time_to_impact_s` computation (DEC-129) |
+| `include/swarm/payload/wez.hpp`, `src/wez.cpp` | Dynamic engagement zone `compute_wez` (6-range/5-azimuth `WeaponEngagementZone` published at 1 Hz, DEC-119) |
 | `include/swarm/payload/profiles.hpp`, `src/profiles.cpp` | Reading profiles and overrides |
 | [`profiles/`](../../../../payload/profiles/) | Equipment profile JSON |
 

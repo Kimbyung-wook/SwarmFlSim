@@ -1,6 +1,6 @@
 # 8. WP4 Datalink (`datalink/`)
 
-> Source: [docs/41_dev/08_wp/datalink.md](../../../41_dev/08_wp/datalink.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/datalink.md](../../../41_dev/08_wp/datalink.md) (contract 0.25.0).
 
 ## Responsibilities
 
@@ -30,7 +30,7 @@ Only when `sim_time_us == 0` and `publisher` is set is the time treated as absen
 | `--participant <id>` | Default `datalink-0` |
 | `--no-frame-done` | Does not send FrameDone |
 | `--seed <n>` | Random seed |
-| `--terrain-flat <m>`, `--no-los` | Flat elevation for line of sight, turn off line of sight |
+| `--terrain-flat <m>`, `--terrain-dem <dir>`, `--no-los` | Flat elevation for line of sight, Copernicus GLO-90 DEM directory, turn off line of sight |
 | `--state-period <s>` | `link/state` period, default 1, off at 0. One message per pair per period, spread over the frames in the period (DEC-084) |
 | `--heartbeat-hz <hz>` | GCS Heartbeat rate (simulation time), default 1, off at 0 (DEC-078) |
 | `--quiet` | Turns off logs |
@@ -55,7 +55,8 @@ TC-LNK items cover the behavior of each evaluation stage and determinism for ide
 
 - Jamming frequency bands are not modeled.
 - There is no peer relay (multi-hop). Messages are delivered only to directly reachable receivers.
-- Line of sight is evaluated only against the flat elevation of `--terrain-flat`. The DEM is not used.
+- Line of sight defaults to `--terrain-flat`, and evaluates terrain masking against Copernicus GLO-90 DEM elevation samples when `--terrain-dem <dir>` is passed.
+- The bandwidth queue supports per-interface priority (C2/MP prioritized) as well as fault-induced delay and recovery.
 - Polygon zones are evaluated in the latitude/longitude plane. The date line and polar regions are not supported.
 - Burst discard outcomes are recorded only up to a per-tick cap, and only the count of the rest goes to the log.
 

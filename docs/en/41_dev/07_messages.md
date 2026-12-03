@@ -1,6 +1,6 @@
 # 7. Messages and contracts
 
-> Source: [docs/41_dev/07_messages.md](../../41_dev/07_messages.md) at commit `989697a`.
+> Source: [docs/41_dev/07_messages.md](../../41_dev/07_messages.md) (contract 0.25.0).
 
 The table in [contract §4](../../10_contracts.md#4-protobuf-스키마) (Korean) is the authority for the role of each proto file. The code generation flow is in [2.1](02_build_test.md#21-code-generation).
 
@@ -27,7 +27,7 @@ flowchart LR
     XSD -->|fail| REJ["Log and counter, not sent"]
 ```
 
-The STD messages received from outside are `TaskCommand`, `ApprovalResponse` (`MA_ApprovalRequestStatus`, DEC-075), `RoutePlan` and `MissionPlan` (DEC-076). The accepted scope is in [gateway/README.md](../../../gateway/README.md#교환-메시지).
+The STD messages received from outside are `TaskCommand`, `ApprovalResponse` (`MA_ApprovalRequestStatus`, DEC-075), `RoutePlan`, `MissionPlan` (DEC-076, 4-way `ApplicableToIDs` support DEC-128), and `GroupAssignment` (`MA_PackageManagementCommand`, DEC-118). Contract 0.25.0 added outbound STD messages `RaftVoteRequest`/`RaftVoteResponse`/`RaftAppendEntries` (`MA_Raft*`, DEC-115), `GroupAssignmentStatus` (`MA_PackageManagementCommandStatus`, DEC-118), `WeaponEngagementZone` (`MA_WEZ`, DEC-119), and `SystemNotification` (`MA_SystemNotification`, DEC-122), and carries `MunitionInFlight` via `StrikeActivity.time_to_impact_s` (DEC-129). The accepted scope is in [gateway/README.md](../../../gateway/README.md#교환-메시지).
 
 ## 7.2 Adding or changing a message
 

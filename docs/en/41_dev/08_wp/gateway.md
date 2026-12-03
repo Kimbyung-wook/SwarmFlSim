@@ -1,10 +1,10 @@
 # 8. WP9 A-GRA Gateway (`gateway/`)
 
-> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) (contract 0.25.0).
 
 ## Responsibilities
 
-A ground participant on the GCS side that converts between internal messages and external UCI messages (DEC-068, DEC-069). It is a standalone uv project outside the root workspace. The operating procedure is in [chapter 9](../../42_user/09_gateway.md) of the user manual, the design in [gateway/README.md](../../../../gateway/README.md).
+A ground participant on the GCS side that converts between internal messages and external UCI messages (DEC-068, DEC-069). As of contract 0.25.0 (DEC-125), it is integrated as a member of the root uv workspace. The operating procedure is in [chapter 9](../../42_user/09_gateway.md) of the user manual, the design in [gateway/README.md](../../../../gateway/README.md).
 
 ## Structure
 
@@ -22,8 +22,8 @@ A ground participant on the GCS side that converts between internal messages and
 | `config/lacal_server_raw.yaml` | CAL Server configuration for envelope off (`--envelope off`) |
 | `src/swarm_gateway/ids.py` | String ID ⇄ UUID |
 | `src/swarm_gateway/retain.py` | Keeps the last value per change-report key (`RetainedReports`) and re-PUBs it to late external subscribers (`LateJoinReplayer`, DEC-089) |
-| `src/swarm_gateway/command_state.py` | Command-2 state machine for external command state (DEC-097) |
-| `src/swarm_gateway/entities.py` | Known vehicle list (scenario UAVs + vehicles this GCS received reports from, D-35) |
+| `src/swarm_gateway/command_state.py` | Command-2 state machine for external command status (`MA_*CommandStatus`) and DataRequest-2/ActionRequest-2 terminal gate for `*RequestStatus` (DEC-097, DEC-130) |
+| `src/swarm_gateway/entities.py` | Known vehicle and package list (scenario UAVs + vehicles this GCS received reports from + `GroupAssignment`, D-35, DEC-128) |
 | `src/swarm_gateway/codes.py`, `config/codes.example.yaml` | Loads and validates operator MIL-STD-6016 code tables against XSD enums (`--codes`, IMP-GW-040). The example file contains no actual codes |
 | `src/swarm_gateway/converters/base.py` | `SimClock`: UCI time = epoch + simulation time (DEC-098) |
 | `src/swarm_gateway/lacal_server.py`, `config/lacal_server.yaml` | CAL Server startup |
@@ -60,10 +60,10 @@ A ground participant on the GCS side that converts between internal messages and
 ## Tests
 
 ```bash
-cd gateway && uv run pytest
+uv run pytest gateway/tests
 ```
 
-Runs with InMemoryBus and an in-process CAL Server. The first time, do the installation in [2.6](../02_build_test.md#26-gateway) first.
+Runs with InMemoryBus and an in-process CAL Server. Included in the root `uv sync` and `uv run pytest` ([2.6](../02_build_test.md#26-gateway)).
 
 ## Contract change request status
 
@@ -72,22 +72,21 @@ Runs with InMemoryBus and an in-process CAL Server. The first time, do the insta
 | CR-GW-001 | External message mapping for position | Resolved (DEC-072) |
 | CR-GW-002 | `ApprovalResponse` as STD | Resolved (DEC-075) |
 | CR-GW-003 | Representing the position of external tasks | Resolved (DEC-076). Received through mission plan routes |
-| CR-GW-004 | Join the root workspace | Open (no registry entry) |
+| CR-GW-004 | Join the root workspace | Resolved (DEC-125) |
 | CR-GW-005 | Publisher identification on the same GCS key | Resolved (DEC-077) |
-| CR-GW-006 | Update registry §5 | Open (no registry entry) |
+| CR-GW-006 | Update registry §5 | Resolved (aligned to contract 0.25.0) |
 | CR-GW-007 | `TaskPlanID` content of `MA_MissionPlan`, position tasks that are not routes | Open |
 | CR-GW-008 | Baseline MAs reflect a `MissionPlan` received during a run | Resolved (IMP-AGT-034) |
-| CR-GW-009 | Rules to expand plan targets `PackageID` and `ALL` to entities | Open |
+| CR-GW-009 | Rules to expand plan targets `PackageID` and `ALL` to entities | Resolved (DEC-128, IMP-GW-046) |
 
 ## Known limitations
 
 - External `MA_TaskCommand` is accepted only for `hold`, `return_to_base` and cancel. Tasks that need a position are received through mission plan routes (DEC-076). The supported scope is in [gateway/README.md](../../../../gateway/README.md#임무-계획-수신-dec-076).
 - The external command subscription is made right after connecting. Messages received before ready are queued, up to 256, and processed afterwards (IMP-GW-034). Only the window where the Gateway process is absent or starting and connecting (about 1.1 s in the restart measurement) loses messages, and resending in that window is the external side's responsibility (O-13).
-- A Gateway that joins during a run cannot give external systems the current state of tasks started before it, or approval requests made before it (QA O-54, OPN-095 open). In operation, start the Gateway before Core.
-- Install dependencies with `uv sync --extra zenoh`. Syncing again without the extra removes zenoh and the Gateway cannot start (QA round 39).
+- A Gateway joining during a run recovers the scenario via `sim/ctrl/scenario` query (DEC-109). Pre-join task states and pending approvals are avoided operationally by starting the Gateway before Core (DEC-124, O-54).
 - After a restart the kept last values and the memory of finished command IDs are empty, so the same end state can go out at most once more per ID (DEC-097).
 - The declarations (`declared.pub` and `sub`) in `config/lacal_server.yaml` must match the Gateway's actual PUB and SUB. TC-GW-034 and TC-GW-038 tie them together (O-20 and D-39 resolved).
-- No MIL-STD-6016 codes are stored in the repository (`--codes` is empty by default, IMP-GW-040). `MunitionInFlight` and `MA_MunitionActive` on `StrikeActivity` require `TimeToImpact`, which is not in the proto, so they are not exported (OPN-096 open).
+- No MIL-STD-6016 codes are stored in the repository (`--codes` is empty by default, IMP-GW-040). When `StrikeActivity.time_to_impact_s` is positive, `MunitionInFlight` is exported (DEC-129, IMP-GW-045).
 
 Traceability: [gateway/TRACE.md](../../../../gateway/TRACE.md).
 

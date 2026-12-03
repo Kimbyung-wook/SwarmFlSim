@@ -25,7 +25,7 @@ flowchart LR
     XSD -->|실패| REJ["로그·카운터, 보내지 않음"]
 ```
 
-외부에서 받는 STD 메시지는 `TaskCommand`, `ApprovalResponse`(`MA_ApprovalRequestStatus`, DEC-075), `RoutePlan`, `MissionPlan`(DEC-076)이다. 받는 범위는 [gateway/README.md](../../gateway/README.md#교환-메시지).
+외부에서 받는 STD 메시지는 `TaskCommand`, `ApprovalResponse`(`MA_ApprovalRequestStatus`, DEC-075), `RoutePlan`, `MissionPlan`(DEC-076, `ApplicableToIDs` 4분기 지원 DEC-128), `GroupAssignment`(`MA_PackageManagementCommand`, DEC-118)이다. 계약 0.25.0에서 송신 STD에 `RaftVoteRequest`/`RaftVoteResponse`/`RaftAppendEntries`(`MA_Raft*`, DEC-115), `GroupAssignmentStatus`(`MA_PackageManagementCommandStatus`, DEC-118), `WeaponEngagementZone`(`MA_WEZ`, DEC-119), `SystemNotification`(`MA_SystemNotification`, DEC-122)이 추가됐고 `StrikeActivity.time_to_impact_s`로 `MunitionInFlight`(DEC-129)를 싣는다. 받는 범위는 [gateway/README.md](../../gateway/README.md#교환-메시지).
 
 ## 7.2 메시지를 추가하거나 바꾸는 절차
 

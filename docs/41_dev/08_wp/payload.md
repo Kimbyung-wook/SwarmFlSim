@@ -10,7 +10,8 @@
 |---|---|
 | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | `PayloadSystem::step(FrameInput)` → `FrameOutput` |
 | `include/swarm/payload/geometry.hpp`, `src/geometry.cpp` | FOV·거리·가시선 기하 |
-| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | 유도 객체 비행 |
+| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | 유도 객체 비행 및 `time_to_impact_s` 산출(DEC-129) |
+| `include/swarm/payload/wez.hpp`, `src/wez.cpp` | 동적 교전영역 `compute_wez` (6방위/5고도 프로파일 기반 `WeaponEngagementZone` 1 Hz 발행, DEC-119) |
 | `include/swarm/payload/profiles.hpp`, `src/profiles.cpp` | 프로파일 읽기와 재정의 |
 | [`profiles/`](../../../payload/profiles/) | 장비 프로파일 JSON |
 

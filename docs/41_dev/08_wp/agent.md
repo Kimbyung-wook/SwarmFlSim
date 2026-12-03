@@ -45,16 +45,18 @@
 
 | 방향 | 키 |
 |---|---|
-| 구독 | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `swarm/<id>/rx/**` |
+| 구독 | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`, `swarm/<id>/rx/**` |
 | 발행 | `swarm/<id>/tx/**`, `onboard_batch/ControlBatch/<p>`(틱당 1건, `FrameDone` 전), `onboard/<id>/*Command`, `sim/param/<id>/fa`, `sim/param/<id>/ma`, `sim/clock/done/<p>` |
 
 `truth/**`와 `link/**`는 구독하지 않는다. 모든 구독은 `ordered=True`로 연다(DEC-083, [3.2](../03_architecture.md#32-버스-열기)).
 
-기체 쪽 구독은 맡은 기체마다 따로 연다. 기체 하나에 `onboard/<id>/<메시지>`(수신 탑재 메시지마다)와 `swarm/<id>/rx/**`이고, 엔티티 자리 와일드카드는 쓰지 않는다(DEC-100, 계약 0.21.0, IMP-AGT-052). 기체 100대를 Agent 하나가 맡으면 구독이 700개다. 전 기체를 맡을 때 `onboard/*/<메시지>`·`swarm/*/rx/**`로 묶던 방식(IMP-AGT-043)은 없앴다. 실제 기체처럼 자기 앞 수신만 받게 하기 위해서다. Zenoh는 put마다 세션의 구독 전체와 키를 맞춰 보므로 구독 수가 put 비용에 영향을 주며, Python 버스의 키별 선언 발행자 캐시(DEC-108, IMP-API-025)로 이를 줄였다. 최신 성능 판정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms, 배경 부하 전 4회 10.94배, 10배까지 여유 약 5%, [10.5](../10_qa.md#105-성능-측정))다.
+기체 쪽 구독은 맡은 기체마다 따로 연다. 기체 하나에 `onboard/<id>/<메시지>`(수신 탑재 메시지 7종: `Detection`, `SensorActivity`, `JammerActivity`, `StrikeActivity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`)와 `swarm/<id>/rx/**`이고, 엔티티 자리 와일드카드는 쓰지 않는다(DEC-100, 계약 0.21.0·0.25.0, IMP-AGT-052). 기체 100대를 Agent 하나가 맡으면 구독이 800개다. 전 기체를 맡을 때 `onboard/*/<메시지>`·`swarm/*/rx/**`로 묶던 방식(IMP-AGT-043)은 없앴다. 실제 기체처럼 자기 앞 수신만 받게 하기 위해서다. Zenoh는 put마다 세션의 구독 전체와 키를 맞춰 보므로 구독 수가 put 비용에 영향을 주며, Python 버스의 키별 선언 발행자 캐시(DEC-108, IMP-API-025)로 이를 줄였다. 최신 성능 판정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms, 배경 부하 전 4회 10.94배, 10배까지 여유 약 5%, [10.5](../10_qa.md#105-성능-측정))다.
 
-변화 보고에 더한 것(DEC-088, DEC-089):
+변화 보고에 더한 것(DEC-088, DEC-089, DEC-119, DEC-122):
 
 - `StoreLoadout`: Payload가 보낸 `onboard/<id>/StoreLoadout`을 받은 뒤로는 그 값이 `ms.loadout()`의 기준이고, 런타임이 발사로 잔량을 따로 줄이지 않는다. 적재가 있는 기체만 시작할 때와 값이 바뀔 때 `tx/ms/StoreLoadout`으로 통제 GCS에 보낸다(IMP-AGT-048).
+- `WeaponEngagementZone`: Core/Payload가 발행한 `onboard/<id>/WeaponEngagementZone`을 `ms.wez()`에 저장하고 `tx/ms/WeaponEngagementZone`으로 통제 GCS에 전달한다(DEC-119, 계약 0.25.0).
+- `SystemNotification`: `SystemStatus`에 고장·상태 저하(`DEGRADED`/`FAILED`)가 감지되면 `tx/c2/SystemNotification`(FAULT)을 자동 발행한다(DEC-122, 계약 0.25.0).
 - 링크 복구 재보고: `GcsHeartbeat`가 MA 변수 `lost_link_timeout_s`(기본 5 s)보다 오래 끊겼다 다시 오면 다음 GCS 보고 때 그 기체의 변화 보고 키 전체와 `FlightCapability`를 한 번 다시 보낸다. 종료 상태로 지운 키는 대상이 아니다(IMP-AGT-049). 여기에 더해 기체의 마지막 `FlightCommandStatus`(이미 보내 지운 종료 상태여도)와, MA가 C2 포트로 보낸 진행 중 작업의 마지막 `TaskStatus`를 task_id 순으로 한 번 다시 보낸다(DEC-101(1), IMP-AGT-054). 종료 상태를 보낸 작업은 목록에서 지운다.
 
 ## 시험

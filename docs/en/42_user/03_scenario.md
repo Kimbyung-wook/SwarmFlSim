@@ -1,6 +1,6 @@
 # 3. Writing scenarios
 
-> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) at commit `989697a`.
+> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) (contract 0.25.0).
 
 A scenario is one JSON file. The schema is `scenario/src/swarm_scenario/schema/scenario.schema.json`.
 
@@ -172,8 +172,9 @@ Write registered names in `ma_plugin` and `fa_plugin`. List the names with `uv r
 |---|---|---|
 | `hold` | Holds current heading, speed and altitude. If `orbit_radius_m` > 0, orbits in place | Does not execute mission tasks. Acts on link loss |
 | `waypoint` | Executes mission plans and C2 commands | `move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike` |
-| `formation` | Leader-follower formation | Formation assignment and the leader's tasks (the same tasks as `waypoint`; followers follow the leader) |
-| `flocking`, `flocking_basic` | Reynolds swarming and movement to a goal point | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam` and `strike` are `REJECTED` |
+| `formation` | Leader-follower formation (lightweight Raft automatic leader re-election DEC-115, `GroupAssignment` support DEC-118) | Formation assignment and the leader's tasks (the same tasks as `waypoint`; followers follow the leader) |
+| `bt_mission` | Lightweight behavior tree & hierarchical planner mission MA (DEC-120) | Full `waypoint` task set (`move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike`) |
+| `flocking`, `flocking_basic` | Reynolds swarming and movement to a goal point (`peer_broadcast_hz` rate control DEC-121, `GroupAssignment` support DEC-118) | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam` and `strike` are `REJECTED` |
 | `approval_demo` | For approval-flow tests and demos only. Not a baseline MA (DEC-103) | `strike` only. When approval is needed it sends the guided object only after an approval response |
 
 - The only FA is `default`. It is used if omitted.
@@ -200,7 +201,10 @@ Common parameters:
 | waypoint, formation | `track_standoff_m` | 1500 | Orbit radius (m) around the target for `track` tasks |
 | waypoint, formation | `track_acquire_timeout_s` | 60 | Simulation time (s) to wait until the target position is first known. When exceeded, `FAILED` (`target not found`) |
 | waypoint, formation | `track_lost_s` | 30 | Simulation time (s) target position updates may stop. When exceeded, `FAILED` (`target lost`) |
-| waypoint, formation | `strike_range_m` | 3000 | Target distance (m) at which a `strike` task checks the engagement criteria and sends the guided object |
+| waypoint, bt_mission, formation | `strike_range_m` | 3000 | Target distance (m) at which a `strike` task checks engagement criteria & WEZ and sends the guided object |
+| waypoint, bt_mission, formation | `search_swath_m` | 600 | Lawnmower track spacing (m) for `search_area` (DEC-116) |
+| waypoint, bt_mission, formation | `auto_retarget` | `false` | Automatically retarget to next COP target on target loss (DEC-117) |
+| flocking | `peer_broadcast_hz` | 5 | `PeerStatus` P2P broadcast rate (Hz, DEC-121) |
 | waypoint, formation (leader), flocking | `approval_tasks` | empty | Task kinds that need GCS approval before they start, comma-separated (for example `move_to,hold`). Empty means run at once without approval |
 | waypoint, formation (leader), flocking | `approval_timeout_s` | 0 | Simulation time (s) to wait for an approval response. `REJECTED` when exceeded. 0 means no limit |
 | all baseline MAs | `track_share_hz` | 0 | Rate (Hz) at which the vehicle broadcasts its own detections to peers and the GCS. 0 turns it off |

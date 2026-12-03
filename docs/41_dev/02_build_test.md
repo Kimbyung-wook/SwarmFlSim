@@ -38,15 +38,16 @@ ctest --preset <preset>
 - Zenoh를 못 찾으면 CMake가 `bus: Zenoh not found, memory backend only` 경고를 내고 memory 백엔드만으로 구성을 마친다. 이렇게 만든 실행 파일은 프로세스 사이 통신이 안 돼 시작에서 멈춘다(D-34). 경고를 놓치지 않으려면 `-DSWARM_REQUIRE_ZENOH=ON`을 더한다. 그러면 Zenoh가 없을 때 구성이 실패한다(IMP-API-023). 성능 측정용 빌드는 이 옵션을 켠다.
 - `CMAKE_PREFIX_PATH`를 환경 변수로 뒀다면 `-D` 옵션은 빼도 된다. worktree처럼 경로가 긴 곳에서는 [1.4](01_setup.md#14-자주-나는-실패)의 `VCPKG_INSTALL_OPTIONS`도 함께 준다.
 - 산출물: `build/<preset>/core/swarm_core`, `build/<preset>/datalink/swarm_datalink`, `build/<preset>/logger/swarm_logger`
+- `testPresets`는 `msvc-debug`·`msvc-release`·`mingw-debug`·`mingw-release`·`linux-debug`·`linux-release` 모두 정의돼 있다. GitHub Actions CI(`.github/workflows/ci.yml`)가 Linux C++·Python(통합 workspace + QA)·UI/Monitor 시험을 자동 실행한다.
 - 시험 이름은 모듈 접두어가 붙는다(예: `pay.TC-PAY-018`). 일부만 돌릴 때는 다음과 같이 쓴다.
 
 ```bash
 ctest --preset <preset> -R pay
 ```
 
-## 2.3 Python (API, 시나리오, Bridge, Agent, 알고리즘)
+## 2.3 Python (API, 시나리오, Bridge, Agent, 알고리즘, Gateway)
 
-루트 `pyproject.toml`의 uv workspace가 여섯 패키지(예제 패키지 포함)를 묶는다.
+루트 `pyproject.toml`의 uv workspace가 일곱 패키지(예제 패키지·Gateway 포함, DEC-125)를 묶는다.
 
 ```bash
 uv sync
@@ -60,7 +61,7 @@ uv run python scripts/gen_proto.py
 uv run pytest
 ```
 
-- 대상은 루트 `pyproject.toml`의 `testpaths`다: `api/python/tests`, `scenario/tests`, `bridge/tests`, `agent/tests`, `algorithms/tests`, `examples/plugins/tests`.
+- 대상은 루트 `pyproject.toml`의 `testpaths`다: `api/python/tests`, `scenario/tests`, `bridge/tests`, `agent/tests`, `algorithms/tests`, `examples/plugins/tests`, `gateway/tests`.
 - 한 패키지만 돌린다.
 
 ```bash
@@ -109,22 +110,22 @@ cd ui/monitor && npm run build
 
 ## 2.6 Gateway
 
-Gateway는 루트 workspace에 들어 있지 않은 독립 uv 프로젝트다(CR-GW-004). LA-CAL 클라이언트는 서브모듈에서 가져온다(DEC-069).
+계약 0.25.0(DEC-125, CR-GW-004 해소)부터 Gateway는 루트 uv workspace 멤버로 통합됐다. 루트 `uv sync`와 `uv run pytest`에 포함되며, `eclipse-zenoh`와 `agra_lacal` 의존성도 루트 `.venv`에서 관리한다. LA-CAL 클라이언트는 서브모듈에서 가져온다(DEC-069).
 
 ```bash
 git submodule update --init third_party/agra_lacal
 ```
 
 ```bash
-cd gateway && uv sync --extra zenoh
+uv sync
 ```
 
 ```bash
-cd gateway && uv run pytest
+uv run pytest gateway/tests
 ```
 
 - proto 생성물이 없으면 루트에서 2.3의 `gen_proto.py`를 먼저 실행한다.
-- 시험은 프로세스 안에서 띄운 CAL Server와 `InMemoryBus`를 쓴다. `--extra zenoh`를 빼도 시험은 통과하지만, 실행하면 Gateway가 설치 방법을 알리고 종료 코드 1로 끝난다. 실행 방법은 [사용자 매뉴얼 9장](../42_user/09_gateway.md).
+- 시험은 프로세스 안에서 띄운 CAL Server와 `InMemoryBus`를 쓴다. 실행 방법은 [사용자 매뉴얼 9장](../42_user/09_gateway.md).
 
 ## 2.7 커밋하지 않는 것
 

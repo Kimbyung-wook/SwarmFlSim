@@ -1,6 +1,6 @@
 # 4. Writing an MA plugin
 
-> Source: [docs/41_dev/04_ma_plugin.md](../../41_dev/04_ma_plugin.md) at commit `989697a`.
+> Source: [docs/41_dev/04_ma_plugin.md](../../41_dev/04_ma_plugin.md) (contract 0.25.0).
 
 An MA (Mission Autonomy) is a Python class that makes the mission decisions for one vehicle or a swarm. It takes tasks and turns them into flight commands and equipment commands.
 
@@ -70,7 +70,7 @@ uv run swarm-agent --list-plugins
 ```
 
 ```text
-swarm.ma: approval_demo, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
+swarm.ma: approval_demo, bt_mission, example_patrol, example_rendezvous, example_turn, flocking, flocking_basic, formation, hold, waypoint
 swarm.fa: default, example_hsa
 ```
 
@@ -143,9 +143,9 @@ Plugins communicate with the outside only through `ctx.ports` (DEC-013). They do
 
 | Port | Methods | Contents |
 |---|---|---|
-| `c2` | `inbox()`, `send(msg)` | Receives tasks and `ApprovalResponse` from the controlling GCS, sends `TaskStatus`, `ApprovalRequest` and others |
+| `c2` | `inbox()`, `send(msg)` | Receives tasks, `ApprovalResponse`, and `GroupAssignment` from the controlling GCS; sends `TaskStatus`, `ApprovalRequest`, `GroupAssignmentStatus`, and `SystemNotification` |
 | `vi` | `nav()`, `capability()`, `system_status()`, `command(cmd)`, `command_status()` | Navigation report, FA capability, vehicle status, flight commands and their status |
-| `ms` | `loadout()`, `detections()`, `command(msg)`, `activities()` | Payload list, detection results, equipment commands (`SensorCommand`, `JammerCommand`, `StrikeCommand`), equipment status |
+| `ms` | `loadout()`, `detections()`, `command(msg)`, `activities()`, `wez()` | Payload list, detection results, equipment commands (`SensorCommand`, `JammerCommand`, `StrikeCommand`), equipment status, dynamic engagement zone (`WeaponEngagementZone`, DEC-119) |
 | `mp` | `mission_plan()`, `route_plans()`, `engagement_criteria()` | Plans from the scenario and plans received during a run |
 | `p2p` | `send(msg, to=None)`, `inbox()` | Vehicle-to-vehicle communication. Broadcast if `to` is absent. Passes through the datalink, with loss and latency. The GCS on the same side also receives broadcasts, so `LeaderUpdate` and `TrackShare` also go out through the Gateway |
 | `md` | `record(name, value)` | Records values for analysis. For now they stay in runtime memory and do not go to the bus or MCAP |
@@ -232,7 +232,11 @@ Coordinate conversion and path-following tools are public in the plugin API (DEC
 | `TaskTracker(ctx, supported)` | Runs `MissionPlan` in sequence, preempts, cancels and rejects C2 tasks, sends `TaskStatus`. `handle(msg)`, `update(nav)`, `status(...)`, `finish(...)` |
 | `TaskPilot(ctx, acceptance_m, hold_radius_m, speed_mps, supported)` | `TaskTracker` plus flight execution. One `step()` call handles MoveTo, Hold, RTB, SearchArea, Route |
 | `every(ctx, hz)` | Periodic check with a different phase per vehicle |
-| `PayloadTasker` | Carries out Track, Jam and Strike and points sensors (DEC-106). Turned on with `TaskPilot(payload_tasks=True)`. MA variables `track_standoff_m`, `track_acquire_timeout_s`, `track_lost_s`, `strike_range_m` |
+| `PayloadTasker` | Carries out Track, Jam and Strike and points sensors (DEC-106), checks dynamic WEZ (`in_wez`, DEC-119), and auto-retargets via `CopFusion` (`auto_retarget`, DEC-117). Turned on with `TaskPilot(payload_tasks=True)`. MA variables `track_standoff_m`, `track_acquire_timeout_s`, `track_lost_s`, `strike_range_m`, `auto_retarget` |
+| `lawnmower_waypoints` | Generates lawnmower back-and-forth search paths for circular/polygonal `SearchArea` with `search_swath_m` spacing (DEC-116) |
+| `CopFusion` | Fuses own detections (`Detection`) with peer `TrackShare` into a latest COP and selects `auto_retarget` targets (DEC-117) |
+| `apply_group_assignment` / `send_notification` | Applies C2 `GroupAssignment` and replies with `GroupAssignmentStatus` (DEC-118); helper to send `SystemNotification` (DEC-122) |
+| `bt` / `planner` | Lightweight behavior trees (`Selector`, `Sequence`, `Condition`, `Action`, `Blackboard`) and hierarchical planner (`HierarchicalPlanner`, DEC-120) |
 | `peer_status(nav, group_id, task_id)` | Builds a `PeerStatus` |
 | `TrackSharer` | If `track_share_hz` > 0, gathers `ms.detections()` into the latest per target and broadcasts one `TrackShare` per target each period. At 0 it does not touch `detections()` |
 | `CommandIds` | Issues flight command IDs. One flow for the same purpose keeps one ID; after the flow ends (`end()`) a new ID (`base`, `base-2`, `base-3` …) |
@@ -268,9 +272,10 @@ Flight command ID rule (IMP-AGT-051): do not reuse a `FlightCommand` ID that has
 |---|---|---|---|
 | `hold` | [hold.py](../../../algorithms/src/swarm_algorithms/hold.py) | Holds the heading, speed and altitude of the first navigation state. Does not handle tasks | `orbit_radius_m` (0 means straight) |
 | `waypoint` | [waypoint.py](../../../algorithms/src/swarm_algorithms/waypoint.py) | Executes tasks with `TaskPilot`. Also carries out Track, Jam and Strike with `PayloadTasker` | `acceptance_m`, `hold_radius_m`, `speed_mps`, `track_*`, `strike_range_m` |
-| `formation` | [formation.py](../../../algorithms/src/swarm_algorithms/formation.py) | Leader-follower formation. The leader acts like `waypoint`, followers track their slots with HSA. When the leader is set or changes, the new leader broadcasts `LeaderUpdate` (`term` = the number of leader changes that vehicle has seen). Followers issue no command when leader information is missing or older than `leader_timeout_s` | `group`, `peer_hz`, `leader_speed_mps`, `leader_timeout_s`, `corr_max_mps` and others |
+| `formation` | [formation.py](../../../algorithms/src/swarm_algorithms/formation.py) | Leader-follower formation. The leader acts like `waypoint`, followers track their slots with HSA. On leader loss, runs lightweight Raft voting (`RaftVoteRequest`/`Response`/`AppendEntries`, DEC-115) for automatic leader re-election and broadcasts `LeaderUpdate`. Updates group/members on `GroupAssignment` (DEC-118) | `group`, `peer_hz`, `leader_speed_mps`, `leader_timeout_s`, `corr_max_mps`, `election_timeout_s` and others |
+| `bt_mission` | [bt_mission.py](../../../algorithms/src/swarm_algorithms/bt_mission.py) | Lightweight BT and hierarchical-planner baseline mission MA (DEC-120). Composes the same task set as `waypoint` as BT nodes with link-loss, approval, COP and payload handling | `waypoint` parameters + `SEARCH_AND_COP_PARAMS` |
 | `approval_demo` | [approval_demo.py](../../../algorithms/src/swarm_algorithms/approval_demo.py) | For approval-flow tests and demos only, not a baseline MA (DEC-103). Carries out only `strike`; when approval is needed it sends the guided object only after an approving `ApprovalResponse`. On denial or timeout it sends nothing and reports `REJECTED` | `approval_tasks`, `approval_timeout_s` |
-| `flocking` | [flocking.py](../../../algorithms/src/swarm_algorithms/flocking.py) | Reynolds separation, alignment and cohesion batch MA. Rejects Route and payload tasks. `EXECUTING` on the tick after acceptance (IMP-AGT-057) | `cruise_mps`, `neighbor_radius_m`, `separation_m`, `w_sep`, `w_align`, `w_coh`, `peer_hz`, `stale_s`, `goal_radius_m`, `hold_radius_m`, `wander_deg`, `group` |
+| `flocking` | [flocking.py](../../../algorithms/src/swarm_algorithms/flocking.py) | Reynolds separation, alignment and cohesion batch MA. NumPy vectorization/array caching and `peer_broadcast_hz` (DEC-121), `GroupAssignment` support (DEC-118). Rejects Route and payload tasks. `EXECUTING` on the tick after acceptance (IMP-AGT-057) | `cruise_mps`, `neighbor_radius_m`, `separation_m`, `w_sep`, `w_align`, `w_coh`, `peer_hz`, `peer_broadcast_hz`, `stale_s`, `goal_radius_m`, `hold_radius_m`, `wander_deg`, `group` |
 
 `flocking_basic` is a variant for example scenarios. The full list is in [algorithms/TRACE.md](../../../algorithms/TRACE.md).
 

@@ -12,19 +12,21 @@ flowchart LR
     GW -- "swarm/gcs-01/tx/c2/* · tx/mp/*" --> SIM
 ```
 
-교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 기체가 낸 승인 요청(`MA_ApprovalRequest`)·리더 변경(`MA_LeaderUpdateRequest`)·탐지 공유(`MA_Entity`)·적재 구성(`StoreLoadoutConfiguration`, DEC-088)을 내보내고 `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다.
+교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 유도 객체 비행(`StrikeActivity.MunitionInFlight`, DEC-129)을 내보내고 `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다.
 
 ## 9.1 준비
+
+계약 0.25.0(DEC-125)부터 Gateway는 루트 uv workspace에 통합됐다. 루트에서 `uv sync` 한 번으로 `eclipse-zenoh`와 `agra_lacal`까지 함께 설치된다.
 
 ```bash
 git submodule update --init third_party/agra_lacal
 ```
 
 ```bash
-cd gateway && uv sync --extra zenoh
+uv sync
 ```
 
-> 주의: `--extra zenoh`를 빼면 Gateway는 설치 방법을 알리고 종료 코드 1로 끝난다. 저장소를 갱신한 뒤 다시 동기화할 때도 `--extra zenoh`를 붙인다. 빼고 `uv sync`를 하면 zenoh가 빠져 Gateway가 시작하지 못한다(QA 39차). 시뮬레이터 없이 확인만 할 때는 `--bus memory`를 명시한다. 이때는 시뮬레이터 메시지가 오지 않는다.
+> 주의: 시뮬레이터 없이 확인만 할 때는 `--bus memory`를 명시한다. 이때는 시뮬레이터 메시지가 오지 않는다.
 
 ## 9.2 실행 순서
 
@@ -126,7 +128,7 @@ Gateway는 CAL Server에 접속하자마자 외부 명령 구독을 건다. 그 
 
 - `MA_RoutePlan`을 먼저 보낸 뒤 그 경로를 참조하는 `MA_MissionPlan`을 보낸다. 받은 경로는 Gateway 메모리에만 있어(최근 1024건) 재기동 뒤에는 다시 보낸다.
 - `MA_MissionPlan`은 참조한 경로마다 작업 하나가 된다. 항로점 하나면 `move_to`, 둘 이상이면 `route`이고 `task_id`는 경로 ID다.
-- 대상은 `ApplicableToIDs/SystemID` 하나다. `ALL`, `NON`, `PackageID`는 거부한다(CR-GW-009).
+- 대상 `ApplicableToIDs`는 4분기(`SystemID`, `ALL`, `PackageID`, `NON`)를 모두 지원한다(DEC-128, CR-GW-009 해소). `ALL`은 알려진 아군 UAV 전체로 확장하고, `PackageID`는 `GroupAssignment`로 추적 중인 그룹 멤버로 확장(미등록 패키지는 거부), `NON`은 버스로 전송하지 않고 무동작 수락한다.
 - 영역 탐색처럼 경로로 표현되지 않는 작업은 받지 못한다(CR-GW-007).
 
 내장 MA는 실행 중 받은 계획을 다음과 같이 반영한다.
@@ -201,7 +203,7 @@ UCI 머리 `Timestamp`와 위치·속도·자세 시각은 벽시계가 아니�
 - `stores`: `PayloadSpec.type`(예: `agm_short`)에 `{store_type, category}`를 적으면 `StoreLoadoutConfiguration`의 `Loadout[].Hardpoint`(잔량 N만큼 Location 1..N, 최대 256)에 `StoreType`·`StoreCategory`·`Mnemonic`을 싣는다.
 - `platforms`: `EntityKind` 이름(예: `FPV`, `MISSILE`)에 `{platform_type, category, threat}`를 적으면 `MA_Entity`의 `Identity.Platform[]`에 싣는다.
 - 번호표가 비었거나 해당 종류가 없으면 기존처럼 `Mnemonic`(탑재)·`Environment`(트랙)만 나간다. 열거 값(`StoreCategoryEnum`, `EnvironmentEnum`, `ThreatEnum`)은 Gateway 시작 시 XSD 열거로 검사한다.
-- 제약(OPN-096): 발사 뒤 유도 객체 상태(`StrikeActivity`의 `MunitionInFlight`·`MA_MunitionActive`)는 `TimeToImpact`가 필수인데 proto에 값이 없어 외부로 싣지 않는다.
+- `StrikeActivity`의 `time_to_impact_s`가 양수이면 `MunitionInFlight`에 잔여비행시간을 실어 외부로 내보낸다(DEC-129, IMP-GW-045, OPN-096 해소).
 
 ### 시험 하네스 STOMP 경로
 

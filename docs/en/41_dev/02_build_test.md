@@ -1,6 +1,6 @@
 # 2. Build and test
 
-> Source: [docs/41_dev/02_build_test.md](../../41_dev/02_build_test.md) at commit `989697a`.
+> Source: [docs/41_dev/02_build_test.md](../../41_dev/02_build_test.md) (contract 0.25.0).
 
 Each area is built and tested separately, so if you only change Python, start at 2.3. Run the commands from the repository root. Exceptions are written in front of the command.
 
@@ -40,15 +40,16 @@ ctest --preset <preset>
 - If Zenoh is not found, CMake prints the warning `bus: Zenoh not found, memory backend only` and finishes configuring with the memory backend only. Executables built this way cannot talk between processes and stall at start (D-34). To make sure you do not miss the warning, add `-DSWARM_REQUIRE_ZENOH=ON`. Configuration then fails when Zenoh is missing (IMP-API-023). Builds for performance measurement turn this option on.
 - If `CMAKE_PREFIX_PATH` is set as an environment variable, you can drop the `-D` option. Where the path is long, such as a worktree, also pass `VCPKG_INSTALL_OPTIONS` from [1.4](01_setup.md#14-common-failures).
 - Outputs: `build/<preset>/core/swarm_core`, `build/<preset>/datalink/swarm_datalink`, `build/<preset>/logger/swarm_logger`
+- `testPresets` are defined for `msvc-debug`, `msvc-release`, `mingw-debug`, `mingw-release`, `linux-debug`, and `linux-release`. GitHub Actions CI (`.github/workflows/ci.yml`) runs Linux C++, Python (unified workspace + QA), and UI/Monitor tests automatically.
 - Test names carry a module prefix (for example `pay.TC-PAY-018`). To run only some of them:
 
 ```bash
 ctest --preset <preset> -R pay
 ```
 
-## 2.3 Python (API, scenarios, Bridge, Agent, algorithms)
+## 2.3 Python (API, scenarios, Bridge, Agent, algorithms, Gateway)
 
-The uv workspace in the root `pyproject.toml` groups six packages (including the example package).
+The uv workspace in the root `pyproject.toml` groups seven packages (including the example package and Gateway, DEC-125).
 
 ```bash
 uv sync
@@ -62,7 +63,7 @@ uv run python scripts/gen_proto.py
 uv run pytest
 ```
 
-- The targets are `testpaths` in the root `pyproject.toml`: `api/python/tests`, `scenario/tests`, `bridge/tests`, `agent/tests`, `algorithms/tests`, `examples/plugins/tests`.
+- The targets are `testpaths` in the root `pyproject.toml`: `api/python/tests`, `scenario/tests`, `bridge/tests`, `agent/tests`, `algorithms/tests`, `examples/plugins/tests`, `gateway/tests`.
 - To run one package:
 
 ```bash
@@ -111,22 +112,22 @@ cd ui/monitor && npm run build
 
 ## 2.6 Gateway
 
-The Gateway is a standalone uv project outside the root workspace (CR-GW-004). The LA-CAL client comes from a submodule (DEC-069).
+As of contract 0.25.0 (DEC-125, resolving CR-GW-004), Gateway is a member of the root uv workspace. It is installed and tested by the root `uv sync` and `uv run pytest`, managing `eclipse-zenoh` and `agra_lacal` in the root `.venv`. The LA-CAL client comes from a submodule (DEC-069).
 
 ```bash
 git submodule update --init third_party/agra_lacal
 ```
 
 ```bash
-cd gateway && uv sync --extra zenoh
+uv sync
 ```
 
 ```bash
-cd gateway && uv run pytest
+uv run pytest gateway/tests
 ```
 
 - If the proto generated code is missing, run `gen_proto.py` from 2.3 at the root first.
-- The tests use a CAL Server started in-process and `InMemoryBus`. Without `--extra zenoh` the tests still pass, but at run time the Gateway reports how to install it and exits with code 1. For how to run it, see [user manual chapter 9](../42_user/09_gateway.md).
+- The tests use a CAL Server started in-process and `InMemoryBus`. For how to run it, see [user manual chapter 9](../42_user/09_gateway.md).
 
 ## 2.7 What is not committed
 
