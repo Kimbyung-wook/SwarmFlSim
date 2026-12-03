@@ -31,6 +31,7 @@
 #include "swarm/core/scenario.hpp"
 #include "swarm/core/sim_core.hpp"
 #include "swarm/core/wp2_dynamics.hpp"
+#include "swarm/dyn/models.hpp"
 #include "swarm/dyn/terrain.hpp"
 #include "swarm/v1/truth.pb.h"
 
@@ -1343,20 +1344,20 @@ void test_load_validation() {
   CHECK(sim.state() == v1::SIM_RUN_STATE_RUNNING && !sim.load(one_uav()) && sim.status().scenario_name() == "ok");
 }
 
-// TC-CORE-029: 지원하지 않는 DoF(dof5, dof6)는 적재를 거부하고 Core는 계속 산다 (D-3, DEC-038)
+// TC-CORE-029: 지원하지 않는 DoF(dof5)는 적재를 거부하고 Core는 계속 산다 (D-3, DEC-038, DEC-126으로 dof6은 지원)
 void test_unsupported_dof() {
   InMemoryBus bus;
   core::SimCore sim(bus, core::wp2_provider(), quiet());
-  for (auto kind : {v1::DYNAMICS_KIND_DOF5, v1::DYNAMICS_KIND_DOF6}) {
+  {
     core::Scenario sc = one_uav();
     sc.name = "dof";
-    sc.entities[0].set_dynamics(kind);
+    sc.entities[0].set_dynamics(v1::DYNAMICS_KIND_DOF5);
     CHECK(!sim.load(sc));  // 예외 없이 거부
     CHECK(sim.state() == v1::SIM_RUN_STATE_IDLE);
   }
   CHECK(sim.load(one_uav()));
   core::Scenario sc = one_uav();
-  sc.entities[0].set_dynamics(v1::DYNAMICS_KIND_DOF6);
+  sc.entities[0].set_dynamics(v1::DYNAMICS_KIND_DOF5);
   CHECK(!sim.load(sc) && sim.state() == v1::SIM_RUN_STATE_LOADED && sim.status().scenario_name() == "one");
 
   // LoadScenario 명령으로 받아도 같다
@@ -2622,10 +2623,137 @@ void test_wez_and_strike_tti() {
   CHECK(rej_seen && !rej_has_tti);
 }
 
+// TC-CORE-050: Aerosonde 6-DoF 시나리오 적재·ActuatorCmd 제어·ENGINE 고장·lockstep 결정론 (IMP-DYN-011, DEC-126)
+void test_dof6_scenario_run() {
+  dyn::Dof6Model ref_m;
+  const auto tr = ref_m.compute_trim(25.0, 0.0, dyn::Environment{});
+  CHECK(tr.ok);
+
+  auto make_sc = [&]() {
+    core::Scenario sc;
+    sc.name = "aerosonde-dof6";
+    sc.frame_hz = 50;
+    sc.mode = v1::RUN_MODE_LOCKSTEP;
+    sc.rate = 0.0;
+    sc.seed = 42;
+    sc.participants = {"agent-0"};
+    v1::EntitySpec u;
+    u.set_id("uav-001");
+    u.set_kind(v1::ENTITY_KIND_UAV);
+    u.set_side(v1::SIDE_BLUE);
+    u.set_dynamics(v1::DYNAMICS_KIND_DOF6);
+    u.set_airframe("aerosonde");
+    auto* k = u.mutable_initial();
+    k->mutable_position()->set_lat_deg(37.5);
+    k->mutable_position()->set_lon_deg(127.5);
+    k->mutable_position()->set_alt_m(500.0);
+    // 트림 자세·속도
+    k->mutable_velocity_ned_mps()->set_x(25.0);
+    k->mutable_velocity_ned_mps()->set_y(0.0);
+    k->mutable_velocity_ned_mps()->set_z(0.0);
+    double q[4];
+    const double cph = std::cos(0.5 * tr.phi), sph = std::sin(0.5 * tr.phi);
+    const double cth = std::cos(0.5 * tr.theta), sth = std::sin(0.5 * tr.theta);
+    q[0] = cth * cph;
+    q[1] = cth * sph;
+    q[2] = sth * cph;
+    q[3] = -sth * sph;
+    k->mutable_attitude()->set_w(q[0]);
+    k->mutable_attitude()->set_x(q[1]);
+    k->mutable_attitude()->set_y(q[2]);
+    k->mutable_attitude()->set_z(q[3]);
+    sc.entities.push_back(std::move(u));
+    return sc;
+  };
+
+  auto run_once = [&](const std::string& integ, bool with_engine_fault) {
+    InMemoryBus bus;
+    Recorder rec(bus);
+    core::Wp2DynamicsOptions opt;
+    opt.integrator = integ;
+    core::SimCore sim(bus, core::wp2_provider(opt), quiet());
+    CHECK(sim.load(make_sc()));
+    CHECK(!rec.params.empty() && rec.params.back().plugin() == "dof6");
+
+    // runtime=false 구조 매개변수(mass_kg) 실행 중 변경 거부 확인
+    v1::SimCommand sp;
+    sp.set_issuer("test");
+    sp.mutable_set_params()->set_entity_id("uav-001");
+    sp.mutable_set_params()->set_owner(v1::PARAM_OWNER_DYNAMICS);
+    (*sp.mutable_set_params()->mutable_values()->mutable_fields())["mass_kg"].set_number_value(15.0);
+    sim.submit(sp);
+
+    // lockstep 준비 신호 + 시작
+    v1::FrameDone ready;
+    ready.set_participant("agent-0");
+    ready.set_frame(0);
+    put(bus, keys::clock_done("agent-0"), ready);
+    sim.submit(start_cmd(v1::RUN_MODE_LOCKSTEP, 0.0, 50, 42));
+    auto now = Clock::now();
+    sim.poll(now);  // frame 0 발행
+
+    bool saw_mass_rejected = false;
+    for (const auto& ep : rec.params)
+      for (const auto& r : ep.rejected())
+        if (r.name() == "mass_kg" && r.reason() == "not_runtime") saw_mass_rejected = true;
+    CHECK(saw_mass_rejected);
+
+    // 잘못된 형식(KinematicCmd) 송신 → mismatch 증가 확인
+    v1::ControlOutput bad_cmd;
+    bad_cmd.mutable_kinematic()->set_speed_mps(25.0);
+    put_control(bus, "uav-001", bad_cmd, "agent-0");
+
+    for (std::uint64_t f = 0; f < 100; ++f) {
+      if (with_engine_fault && f == 20) {
+        sim.submit(fault_cmd("uav-001", v1::FAULT_KIND_ENGINE));
+      }
+      if (f >= 1) {
+        v1::ControlOutput act;
+        auto* a = act.mutable_actuator();
+        a->set_aileron(tr.aileron + (f >= 50 && !with_engine_fault ? 0.03 : 0.0));
+        a->set_elevator(tr.elevator);
+        a->set_rudder(tr.rudder);
+        a->set_throttle(tr.throttle);
+        put_control(bus, "uav-001", act, "agent-0");
+      }
+      v1::FrameDone done;
+      done.set_participant("agent-0");
+      done.set_frame(f);
+      put(bus, keys::clock_done("agent-0"), done);
+      now += 20ms;
+      sim.poll(now);
+    }
+    CHECK(sim.control_mismatches() >= 1);
+    return std::make_pair(rec.truth_bytes, rec.truths.back());
+  };
+
+  auto [bytes1, end1] = run_once("rk45", false);
+  auto [bytes2, end2] = run_once("rk45", false);
+  auto [bytes_rk4, end_rk4] = run_once("rk4", false);
+  CHECK(bytes1 == bytes2);  // lockstep 바이트 결정론
+  const auto& k_end = end1.entities(0).kinematics();
+  CHECK(end1.entities(0).alive());
+  CHECK(std::abs(k_end.position().alt_m() - 500.0) < 5.0);
+  CHECK(k_end.angular_rate_frd_rps().x() > 0.01);  // 에일러론 +0.03 rad 입력에 우측 롤 응답
+  CHECK(std::abs(end_rk4.entities(0).kinematics().position().alt_m() - k_end.position().alt_m()) < 0.05);
+
+  // ENGINE 고장(스로틀 0 차단) → 속도 감소 확인
+  auto [bytes_ef, end_ef] = run_once("rk45", true);
+  (void)bytes_ef;
+  const auto& v_ef = end_ef.entities(0).kinematics().velocity_ned_mps();
+  const double spd_ef = std::sqrt(v_ef.x() * v_ef.x() + v_ef.y() * v_ef.y() + v_ef.z() * v_ef.z());
+  CHECK(spd_ef < 24.5);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
     if (g_failures == 0) std::puts("TC-CORE-049: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-050") == 0) {
+    test_dof6_scenario_run();
+    if (g_failures == 0) std::puts("TC-CORE-050: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -2672,6 +2800,7 @@ int main(int argc, char** argv) {
   test_scenario_query();
   test_duration_stop();
   test_wez_and_strike_tti();
+  test_dof6_scenario_run();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,6 +1,6 @@
-// IMP-DYN-006: 동역학 모델·적분기 팩토리 (REQ-DYN-001, REQ-DYN-004)
+// IMP-DYN-006, IMP-DYN-011: 동역학 모델·적분기 팩토리 (REQ-DYN-001, REQ-DYN-004, DEC-126)
 //
-// 모델: "dof2", "dof3". "dof5", "dof6"(Aerosonde)는 자리만 있고 nullptr를 돌려준다.
+// 모델: "dof2", "dof3", "dof6"(Aerosonde). "dof5"는 자리만 있고 nullptr를 돌려준다.
 // 적분기: "rk4", "rk45".
 // 파라미터 이름은 각 Params/Config 필드 이름과 같다. 모르는 이름이면 std::invalid_argument.
 #pragma once

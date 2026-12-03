@@ -51,6 +51,22 @@ const FieldTable<Dof3Model::Params> kDof3Fields = {
     {"max_gamma_rad", &Dof3Model::Params::max_gamma_rad},
 };
 
+const FieldTable<Dof6Model::Params> kDof6Fields = {
+    {"mass_kg", &Dof6Model::Params::mass_kg},
+    {"jx_kgm2", &Dof6Model::Params::jx_kgm2},
+    {"jy_kgm2", &Dof6Model::Params::jy_kgm2},
+    {"jz_kgm2", &Dof6Model::Params::jz_kgm2},
+    {"jxz_kgm2", &Dof6Model::Params::jxz_kgm2},
+    {"wing_area_m2", &Dof6Model::Params::wing_area_m2},
+    {"wing_span_m", &Dof6Model::Params::wing_span_m},
+    {"chord_m", &Dof6Model::Params::chord_m},
+    {"min_speed_mps", &Dof6Model::Params::min_speed_mps},
+    {"max_speed_mps", &Dof6Model::Params::max_speed_mps},
+    {"act_bw_rps", &Dof6Model::Params::act_bw_rps},
+    {"engine_tau_s", &Dof6Model::Params::engine_tau_s},
+    {"max_deflection_rad", &Dof6Model::Params::max_deflection_rad},
+};
+
 const FieldTable<Rk4Integrator::Config> kRk4Fields = {
     {"max_step_s", &Rk4Integrator::Config::max_step_s},
     {"event_time_tol_s", &Rk4Integrator::Config::event_time_tol_s},
@@ -69,7 +85,8 @@ const FieldTable<Rk45Integrator::Config> kRk45Fields = {
 std::unique_ptr<DynamicsModel> make_model(std::string_view name, const Params& params) {
   if (name == "dof2") return std::make_unique<Dof2Model>(apply(Dof2Model::Params{}, kDof2Fields, params, name));
   if (name == "dof3") return std::make_unique<Dof3Model>(apply(Dof3Model::Params{}, kDof3Fields, params, name));
-  return nullptr;  // dof5, dof6: 이번 범위 밖
+  if (name == "dof6") return std::make_unique<Dof6Model>(apply(Dof6Model::Params{}, kDof6Fields, params, name));
+  return nullptr;  // dof5: 미구현
 }
 
 std::unique_ptr<DynamicsModel> make_model(swarm::v1::DynamicsKind kind, const Params& params) {
@@ -101,8 +118,8 @@ std::string_view model_name(swarm::v1::DynamicsKind kind) {
   }
 }
 
-std::vector<std::string> model_names() { return {"dof2", "dof3"}; }
-std::vector<std::string> reserved_model_names() { return {"dof5", "dof6"}; }
+std::vector<std::string> model_names() { return {"dof2", "dof3", "dof6"}; }
+std::vector<std::string> reserved_model_names() { return {"dof5"}; }
 std::vector<std::string> integrator_names() { return {"rk4", "rk45"}; }
 
 }  // namespace swarm::dyn

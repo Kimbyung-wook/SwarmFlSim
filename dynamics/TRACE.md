@@ -9,9 +9,10 @@
 flowchart LR
     F["factory<br/>make_model / make_integrator"] --> M2["Dof2Model"]
     F --> M3["Dof3Model"]
+    F --> M6["Dof6Model (Aerosonde)"]
     F --> I4["Rk4Integrator"]
     F --> I45["Rk45Integrator"]
-    M2 & M3 -. "ErrorScaleProvider" .-> I45
+    M2 & M3 & M6 -. "ErrorScaleProvider" .-> I45
     T["FlatTerrain / GridTerrain<br/>DemLoader(인터페이스)"] --> E["make_ground_event → EventFn"]
     E --> I4 & I45
 ```
@@ -30,6 +31,7 @@ flowchart LR
 | IMP-DYN-008 | 2/3-DoF 매개변수 노출: `param_descs`·`get_param`·`set_param`. 시정수는 제어(CONTROL), 속도·선회·상승 한계는 기체(AIRFRAME). 범위 밖·모르는 이름은 false이고 값을 바꾸지 않는다. 질량·관성 같은 실행 중 변경 불가 항목은 질점 모델에 없어 모두 `runtime`=true. dof5/6은 자리만 | `include/swarm/dyn/models.hpp`, `src/models.cpp` | DEC-035, REQ-CFG-003, IMP-API-012 | TC-DYN-014 |
 | IMP-DYN-009 | DEM 적재: `RawDemLoader`(int16 리틀엔디언 원시 격자 + JSON 머리글 `swarm-dem-grid` v1, 남→북 행, nodata 채움, 형식 오류 `invalid_argument`·파일 오류 `runtime_error`), `GridTerrain` int16 격자(`kInt16Heights` 생성자, float 격자의 절반 메모리). 자료는 `scripts/fetch_dem.py`가 Copernicus GLO-90에서 만든다 | `include/swarm/dyn/terrain.hpp`, `src/terrain.cpp`, `../scripts/fetch_dem.py`, `tests/data/` | DEC-053, DEC-004, REQ-SIM-003, QA-022 | TC-DYN-015 |
 | IMP-DYN-010 | GCC 이식성: `Rk4Integrator`·`Rk45Integrator`·`Dof2Model`·`Dof3Model`의 `explicit X(Config cfg = {})`를 기본 생성자 `X() : X(Config{})`와 `explicit X(Config)`로 나눔. GCC 13은 바깥 클래스 완성 전 중첩 구조체의 기본 멤버 초기화를 기본 인자에서 쓰지 못한다(linux·mingw 프리셋 컴파일 오류) | `include/swarm/dyn/integrators.hpp`, `include/swarm/dyn/models.hpp` | DEC-022 | TC-DYN-016 |
+| IMP-DYN-011 | Aerosonde 6-DoF 강체 동역학(`Dof6Model`, `dof6`): Beard & McLain Table E.2 공력(실속 블렌딩 포함)·프로펠러/모터 추진·강체 13상태 + 1차 조종면 구동기(`act_bw_rps=25 rad/s`)·엔진 지연(`engine_tau_s=0.3 s`) 4상태(총 17상태), Baumgarte 쿼터니언 노름 안정화, 정상풍 대지속도(DEC-023), `ActuatorCmd` 입력 매핑, Levenberg-Marquardt 7×7 트림 솔버(`compute_trim`/`make_trim_state`), 매개변수 노출(질량·관성·기하 `runtime=false`, 구동기·비행영역 `runtime=true`), 팩토리·Core `wp2_provider` 연결(`init_input` 트림, `ENGINE` 고장 스로틀 0 차단) | `include/swarm/dyn/models.hpp`, `src/dof6.cpp`, `src/factory.cpp`, `../core/src/wp2_dynamics.cpp` | REQ-DYN-001, REQ-DYN-002, DEC-005, DEC-007, DEC-023, DEC-035, DEC-126 | TC-DYN-018~020, TC-CORE-050 |
 
 ## 시험 (TC)
 
@@ -50,7 +52,11 @@ flowchart LR
 | TC-DYN-013 | 바람: 북향 50 m/s, 동풍 10 m/s 60 s 비행의 북·동 이동 거리, 대지 속도 출력, 3-DoF 선회율의 중력값 | `tests/test_dynamics.cpp` | IMP-DYN-007 | 통과 (msvc-debug, 2026-11-01) |
 | TC-DYN-014 | 매개변수 노출: 선언 기본값 = 모델 기본값, 두 계층 존재, set/get, 하한·상한·NaN·모르는 이름 거부(값 불변), 선언 이름 = 팩토리 파라미터 이름, 변경한 한계가 `derivatives`에 반영 | `tests/test_dynamics.cpp` | IMP-DYN-008 | 통과 (msvc-debug, 2026-11-02) |
 | TC-DYN-015 | 합성 능선 DEM(101×101, `tests/data/ridge.{bin,json}`, `gen_test_dem.py`) 적재: 능선·사면 고도, nodata 채움, 격자 밖 값, `contains` 경계, 머리글 오류 14종 거부, 자료·머리글 파일 없음, int16 크기 불일치·쌍선형 | `tests/test_dynamics.cpp` | IMP-DYN-009 | 통과 (msvc-debug, 2026-11-06) |
-| TC-DYN-016 | 기본 생성자: 네 클래스 기본 생성 가능, `Config`/`Params`에서 암시 변환 불가(explicit 유지), 기본 생성 값 = `Config{}`/`Params{}` 값, 설정 생성자 값 전달 | `tests/test_dynamics.cpp` | IMP-DYN-010 | PENDING |
+| TC-DYN-016 | 기본 생성자: 네 클래스 기본 생성 가능, `Config`/`Params`에서 암시 변환 불가(explicit 유지), 기본 생성 값 = `Config{}`/`Params{}` 값, 설정 생성자 값 전달 | `tests/test_dynamics.cpp` | IMP-DYN-010 | 통과 (msvc-debug, 2026-12-04) |
+| TC-DYN-017 | 속도 상·하한 교차 설정 거부 (`min_speed_mps <= max_speed_mps` 유지) | `tests/test_dynamics.cpp` | IMP-DYN-008 | 통과 (msvc-debug, 2026-12-04) |
+| TC-DYN-018 | Aerosonde 6-DoF: 비행영역(18/25/32 m/s) 트림 수렴(`res < 1e-9`) 및 10 s 평형 유지(고도·속도 오차 < 0.05, 쿼터니언 단위 노름), `to/from_kinematic` 왕복, 조종면·추력 응답 부호(`+δe` 기수 내림, `+δa` 우측 롤, `+δr` 좌측 요, `+δt` 가속), `map_control`(`ActuatorCmd`만 수락), 매개변수 노출(`runtime=false/true` 구분) | `tests/test_dynamics.cpp` | IMP-DYN-011, DEC-126 | 통과 (msvc-debug, 2026-12-04) |
+| TC-DYN-019 | Aerosonde 6-DoF 바람 표류(동풍 10 m/s 10 s → 북 250 m·동 100 m 표류, 대지속도 출력) 및 하강 트림(`γ=-10°`) 지면 충돌 이벤트(RK4·RK45) | `tests/test_dynamics.cpp` | IMP-DYN-011, DEC-023, DEC-126 | 통과 (msvc-debug, 2026-12-04) |
+| TC-DYN-020 | Aerosonde 6-DoF RK45 대 RK4 적분 오차 비교(에일러론 +4°·엘리베이터 −2° 4 s 복합 기동, 기준 RK45 `1e-11`): RK45(`1e-6`, 207 substeps) 위치 오차 `2.13e-8 m`·각속도 `2.52e-10 rad/s`, RK4(20 ms, 200 substeps) `5.69e-7 m`·`2.87e-8 rad/s`, RK4(5 ms) `1.14e-8 m`·`1.01e-10 rad/s` (4차 수렴 확인) | `tests/test_dynamics.cpp` | IMP-DYN-011, DEC-005, DEC-126 | 통과 (msvc-debug, 2026-12-04) |
 
 ## 제약과 계약 변경 요청
 

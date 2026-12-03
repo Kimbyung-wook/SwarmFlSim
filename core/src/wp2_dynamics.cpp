@@ -62,6 +62,11 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof3Model::kSpeedCmd] = x[dyn::Dof3Model::kSpeed];
       u[dyn::Dof3Model::kBankCmd] = 0.0;
       u[dyn::Dof3Model::kClimbRateCmd] = x[dyn::Dof3Model::kSpeed] * std::sin(x[dyn::Dof3Model::kGamma]);
+    } else if (dynamic_cast<const dyn::Dof6Model*>(&m)) {
+      u[dyn::Dof6Model::kAileronCmd] = x[dyn::Dof6Model::kAileron];
+      u[dyn::Dof6Model::kElevatorCmd] = x[dyn::Dof6Model::kElevator];
+      u[dyn::Dof6Model::kRudderCmd] = x[dyn::Dof6Model::kRudder];
+      u[dyn::Dof6Model::kThrottleCmd] = x[dyn::Dof6Model::kThrottle];
     }
   };
   p.engine_out = [](const dyn::DynamicsModel& m, std::span<double> u) {
@@ -69,6 +74,8 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof2Model::kSpeedCmd] = d2->params().min_speed_mps;
     else if (const auto* d3 = dynamic_cast<const dyn::Dof3Model*>(&m))
       u[dyn::Dof3Model::kSpeedCmd] = d3->params().min_speed_mps;
+    else if (dynamic_cast<const dyn::Dof6Model*>(&m))
+      u[dyn::Dof6Model::kThrottleCmd] = 0.0;
   };
 
   p.terrain = opt.terrain ? opt.terrain : std::make_shared<dyn::FlatTerrain>(opt.terrain_flat_m);
