@@ -94,3 +94,41 @@ def test_c5_supports_package_management_command_status_and_request_status_in_seq
         CMD_OK,
     )
     assert bad_req["verdict"] == FAIL and "끝 상태 뒤" in bad_req["fail"][0]
+
+
+def test_analyze_c5_inputs_wires_request_status_nested_dict():
+    """analyze.c5_inputs가 r.c5_requests를 {표 이름: {RequestID: [상태...]}}로 채워 judge_c5에 전달된다."""
+    from types import SimpleNamespace
+    import analyze as A  # noqa: E402
+
+    fake = SimpleNamespace(
+        bus_in=[],
+        bus_before_join=[],
+        obs={"tx": []},
+        ext={"cmds": []},
+        rx=[
+            {
+                "name": "QueryDataRequestStatus",
+                "body": {
+                    "MessageData": {
+                        "RequestID": {"UUID": "u1", "DescriptiveLabel": "q-1"},
+                        "RequestProcessingState": "PROCESSING",
+                    }
+                },
+            },
+            {
+                "name": "QueryDataRequestStatus",
+                "body": {
+                    "MessageData": {
+                        "RequestID": {"UUID": "u1", "DescriptiveLabel": "q-1"},
+                        "RequestProcessingState": "COMPLETED",
+                    }
+                },
+            },
+        ],
+    )
+    seqs, approvals, _ = A.c5_inputs(fake)
+    assert fake.c5_requests == {"QueryDataRequestStatus(외부)": {"q-1": ["PROCESSING", "COMPLETED"]}}
+    res = J.judge_c5(seqs, approvals, CMD_OK, requests=fake.c5_requests)
+    assert res["verdict"] == PASS, res["fail"]
+    assert res["requests"]["QueryDataRequestStatus(외부)"]["targets"] == 1

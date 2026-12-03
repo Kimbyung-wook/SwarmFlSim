@@ -180,10 +180,12 @@ def negatives() -> list[dict]:
     out.append({"tag": "neg-xsd-enum", "why": "XSD 위반 enum(RequestProcessingState DONE)", "raw": "MA_ApprovalRequestStatus",
                 "topic": "swarm.c2", "data": {"RequestID": {"UUID": gp.u("neg-xsd-enum"), "DescriptiveLabel": "neg-xsd-enum"},
                                               "RequestProcessingState": "DONE", "ApprovalRequestProcessingState": "APPROVED"}})
-    d = gp.route_data("neg-r-all", "uav-011", pts)
-    d["Plan"]["Applicability"]["ApplicableToIDs"] = {"ALL": ""}
-    out.append({"tag": "neg-route-all", "why": "적용 대상 ALL(기체 하나가 아님)", "raw": "MA_RoutePlan", "topic": "swarm.mp",
-                "data": d})
+    d = gp.route_data("neg-r-pkg-unk", "uav-011", pts)
+    d["Plan"]["Applicability"]["ApplicableToIDs"] = {
+        "PackageID": {"UUID": gp.u("pkg-unknown"), "DescriptiveLabel": "pkg-unknown"}
+    }
+    out.append({"tag": "neg-route-pkg-unknown", "why": "알 수 없는 PackageID 대상(DEC-128 거부)", "raw": "MA_RoutePlan",
+                "topic": "swarm.mp", "data": d})
     d = gp.route_data("neg-r-cycle", "uav-011", pts)
     d["Plan"]["Route"]["Path"][0]["PathSegment"][1]["NextPathSegment"] = {"PathSegmentID": {"UUID": gp.u("neg-r-cycle/seg0")}}
     out.append({"tag": "neg-route-cycle", "why": "경로 구간 순환", "raw": "MA_RoutePlan", "topic": "swarm.mp", "data": d})

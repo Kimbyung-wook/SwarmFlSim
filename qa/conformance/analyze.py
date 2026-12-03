@@ -310,14 +310,14 @@ def c5_inputs(r: Run) -> tuple[dict, list, list]:
             seqs["MA_*CommandStatus(외부)"][f"pkg/{label(md.get('CommandID'))}"].append(
                 md.get("CommandProcessingState"))
     # DEC-130: DataRequest-2 / ActionRequest-2 (*RequestStatus) 상태열 수집
-    req_seqs: dict[str, list[str]] = defaultdict(list)
+    req_seqs: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for x in r.rx:
         md = x["body"].get("MessageData", {})
         rstate = md.get("RequestProcessingState")
         rid = md.get("RequestID")
         if rstate and isinstance(rid, dict):
-            req_seqs[f"{x['name']}/{label(rid)}"].append(rstate)
-    r.c5_requests = dict(req_seqs)
+            req_seqs[f"{x['name']}(외부)"][label(rid)].append(rstate)
+    r.c5_requests = {k: dict(v) for k, v in req_seqs.items()}
     # 39차(late_gw): Gateway가 붙기 전에 시작한 작업 순서는 합류 시점 상태(내부 마지막 값)를 앞에 붙여 전이만 본다.
     # 외부 쪽은 그 상태의 DEC-090 표 값을 붙인다. 붙인 순서는 r.c5_joined_mid에 남긴다(정보)
     r.c5_joined_mid = []
