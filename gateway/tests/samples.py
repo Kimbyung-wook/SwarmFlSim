@@ -99,6 +99,50 @@ def store_loadout() -> ms_pb2.StoreLoadout:
     return m
 
 
+def raft_vote_request() -> p2p_pb2.RaftVoteRequest:
+    return _h(p2p_pb2.RaftVoteRequest(
+        request_id="rv-1", group_id="grp-a", candidate=UAV, term=3, last_log_index=5, last_log_term=2))
+
+
+def raft_vote_response() -> p2p_pb2.RaftVoteResponse:
+    return _h(p2p_pb2.RaftVoteResponse(
+        request_id="rv-1", group_id="grp-a", term=3, vote_granted=True,
+        state=common_pb2.COMMAND_STATE_COMPLETED))
+
+
+def raft_append_entries() -> p2p_pb2.RaftAppendEntries:
+    return _h(p2p_pb2.RaftAppendEntries(
+        request_id="rae-1", group_id="grp-a", leader=UAV, term=3, commit_index=5))
+
+
+def group_assignment_status() -> c2_pb2.GroupAssignmentStatus:
+    return _h(c2_pb2.GroupAssignmentStatus(
+        command_id="pkg-cmd-1", group_id="grp-a", state=common_pb2.COMMAND_STATE_ACCEPTED))
+
+
+def system_notification() -> c2_pb2.SystemNotification:
+    return _h(c2_pb2.SystemNotification(
+        notification_id="notif-1",
+        kind=c2_pb2.NOTIFICATION_KIND_LINK_LOST,
+        severity=c2_pb2.NOTIFICATION_SEVERITY_WARNING,
+        subject_ids=[UAV],
+        message="GCS link lost on uav-001",
+        related_id="link-gcs",
+    ))
+
+
+def weapon_engagement_zone() -> ms_pb2.WeaponEngagementZone:
+    m = _h(ms_pb2.WeaponEngagementZone(
+        wez_id="wez-1", payload_id="sta1", target_id="tgt-001",
+        time_to_release_s=4.5, fov_half_angle_rad=0.5))
+    for field, r in (
+        ("range_minimum", 500.0), ("range_turn_and_run", 3000.0), ("range_prob_intercept", 4500.0),
+        ("range_max_guidance", 6000.0), ("range_optimal", 5000.0), ("range_max_aero", 8000.0),
+    ):
+        getattr(m, field).add(azimuth_rad=0.0, range_m=r)
+    return m
+
+
 # 1단계에서 내보내는 STD 상태 메시지 → 기대 UCI 메시지명
 EXPORT_SAMPLES = {
     "MA_NavigationReport": nav,
@@ -107,13 +151,19 @@ EXPORT_SAMPLES = {
     "MA_FlightCapability": flight_capability,
     "MA_TaskStatus": task_status,
     "MA_ApprovalRequest": approval_request,
+    "MA_PackageManagementCommandStatus": group_assignment_status,
+    "MA_SystemNotification": system_notification,
     "MA_PackagePartnerStatusReport": peer_status,
     "MA_LeaderUpdateRequest": leader_update,
+    "MA_RaftVoteRequest": raft_vote_request,
+    "MA_RaftVoteRequestStatus": raft_vote_response,
+    "MA_RaftAppendEntriesRequest": raft_append_entries,
     "MA_Entity": track_share,
     "PO_Activity": sensor_activity,
     "EA_Activity": jammer_activity,
     "StrikeActivity": strike_activity,
     "StoreLoadoutConfiguration": store_loadout,
+    "MA_WEZ": weapon_engagement_zone,
 }
 
 

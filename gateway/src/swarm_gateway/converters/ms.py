@@ -5,7 +5,42 @@ import math
 
 from swarm.v1 import ms_pb2
 
-from .base import ConvContext, Converter, finite, rad, register
+from .base import ConvContext, ConversionError, Converter, finite, rad, register
+
+
+def _xsd_duration(seconds: float) -> str:
+    """초 단위 시간을 W3C xs:duration 문자열로 변환한다 (DEC-124, MunitionInFlight.TimeToImpact)"""
+    finite(seconds)
+    sign = "-" if seconds < 0 else ""
+    frac = f"{abs(seconds):.6f}".rstrip("0").rstrip(".")
+    return f"{sign}PT{frac}S"
+
+
+def _xsd_time_z(seconds: float) -> str:
+    """초 단위 상대 시각을 UCI TimeType(xs:time, .+Z) 문자열로 변환한다 (DEC-119, TimeToRelease)"""
+    finite(seconds)
+    if seconds < 0 or seconds >= 86400:
+        raise ConversionError(f"time_to_release_s out of xs:time range [0, 86400): {seconds}")
+    total_us = round(seconds * 1_000_000)
+    if total_us >= 86_400_000_000:
+        total_us = 86_399_999_999
+    hh, rem = divmod(total_us, 3_600_000_000)
+    mm, rem = divmod(rem, 60_000_000)
+    ss, us = divmod(rem, 1_000_000)
+    return f"{hh:02d}:{mm:02d}:{ss:02d}.{us:06d}Z"
+
+
+def _wez_ranges(samples, field: str) -> list[dict]:
+    if not samples:
+        raise ConversionError(f"WEZ_Data requires non-empty {field}")
+    out = []
+    for s in samples:
+        finite(s.range_m, s.azimuth_rad)
+        if s.range_m < 0:
+            raise ConversionError(f"{field}: negative range {s.range_m}")
+        az = math.atan2(math.sin(s.azimuth_rad), math.cos(s.azimuth_rad))
+        out.append({"Range": float(s.range_m), "Azimuth": az})
+    return out
 
 _STRIKE_STATE = {
     ms_pb2.STRIKE_STATE_UNSPECIFIED: "ENABLED",
@@ -88,7 +123,35 @@ class StrikeActivityConverter(Converter):
             if msg.reason:
                 reason["Description"] = msg.reason[:1024]
             act["ActivityReason"] = reason
+        if msg.HasField("time_to_impact_s"):
+            act["MunitionInFlight"] = {"TimeToImpact": _xsd_duration(msg.time_to_impact_s)}
         return {"SubsystemID": _subsystem(ctx, msg), "Activity": [act]}
+
+
+@register
+class WeaponEngagementZoneConverter(Converter):
+    """무장 교전 범위 변환기 (DEC-119). 자발 발행 시 request_id가 비어 있으면 wez_id+payload_id 기반 결정론적 UUID 부여"""
+    proto = "swarm.v1.WeaponEngagementZone"
+
+    def to_uci(self, msg: ms_pb2.WeaponEngagementZone, ctx: ConvContext) -> dict:
+        wez_key = msg.wez_id or f"{msg.header.source}/{msg.payload_id}"
+        req_key = msg.request_id or f"wez/{wez_key}/{msg.payload_id}"
+        out: dict = {
+            "WEZ_ID": ctx.ids.ref("wez", wez_key),
+            "WEZ_RequestID": ctx.ids.ref("request", req_key),
+        }
+        if msg.payload_id:
+            out["CapabilityID"] = ctx.ids.ref("capability", f"{msg.header.source}/{msg.payload_id}")
+        out["WEZ_Data"] = {
+            "RangeMinimum": _wez_ranges(msg.range_minimum, "RangeMinimum"),
+            "RangeTurnAndRun": _wez_ranges(msg.range_turn_and_run, "RangeTurnAndRun"),
+            "RangeProbabilityOfIntercept": _wez_ranges(msg.range_prob_intercept, "RangeProbabilityOfIntercept"),
+            "RangeMaxGuidance": _wez_ranges(msg.range_max_guidance, "RangeMaxGuidance"),
+            "RangeOptimal": _wez_ranges(msg.range_optimal, "RangeOptimal"),
+            "RangeMaxAero": _wez_ranges(msg.range_max_aero, "RangeMaxAero"),
+            "TimeToRelease": _xsd_time_z(msg.time_to_release_s),
+        }
+        return out
 
 
 MAX_HARDPOINTS = 256   # 한 무장의 Hardpoint 상한 (잔량이 이보다 크면 Mnemonic의 수량만 맞다)

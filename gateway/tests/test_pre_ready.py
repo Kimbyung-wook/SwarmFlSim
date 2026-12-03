@@ -125,9 +125,10 @@ def test_subscription_set_does_not_need_xsd():
     from swarm_gateway.mapping import MappingTable
 
     early = {e.uci_name for e in inbound_entries(MappingTable.from_descriptors(), load_converters())}
-    assert early == {"MA_TaskCommand", "MA_ApprovalRequestStatus", "MA_RoutePlan", "MA_MissionPlan"}
+    assert early == {"MA_TaskCommand", "MA_ApprovalRequestStatus", "MA_PackageManagementCommand",
+                     "MA_RoutePlan", "MA_MissionPlan"}
 
 
 def test_full_gateway_import_names_match(gateway):
-    assert set(gateway.import_names()) == {"MA_TaskCommand", "MA_ApprovalRequestStatus", "MA_RoutePlan",
-                                           "MA_MissionPlan"}
+    assert set(gateway.import_names()) == {"MA_TaskCommand", "MA_ApprovalRequestStatus",
+                                           "MA_PackageManagementCommand", "MA_RoutePlan", "MA_MissionPlan"}

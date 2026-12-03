@@ -631,6 +631,15 @@ TRANS_EXT_CMD = {
     None: {"RECEIVED", "ACCEPTED", "REJECTED", "CANCELED"},
     "RECEIVED": {"ACCEPTED", "REJECTED", "CANCELED"},
 }
+# 외부 DataRequest-2 / ActionRequest-2 RequestProcessingState (DEC-130, OPN-086):
+# COMPLETED·FAILED·CANCELED·REJECTED는 끝 상태이며, 끝 상태 이후 동일 RequestID 상태 재송신(반복 포함)을 금지한다.
+# 첫 보고는 QUEUED·PROCESSING 없이 곧바로 끝 상태여도 된다(예: 즉시 REJECTED·COMPLETED).
+TERMINAL_EXT_REQ = {"COMPLETED", "FAILED", "CANCELED", "REJECTED"}
+TRANS_EXT_REQ = {
+    None: {"QUEUED", "PROCESSING", "COMPLETED", "FAILED", "CANCELED", "REJECTED"},
+    "QUEUED": {"PROCESSING", "COMPLETED", "FAILED", "CANCELED", "REJECTED"},
+    "PROCESSING": {"COMPLETED", "FAILED", "CANCELED", "REJECTED"},
+}
 # 표 이름 → (전이 표, 끝 상태, 끝 상태 뒤 같은 상태 반복도 실패인가)
 # 외부 명령 상태는 DEC-097 "끝 상태 뒤 보고가 있으면 실패": 같은 CommandID에 끝 상태를 보낸 뒤에는 같은 상태도 다시 보내지 않는다
 TABLES = {"TaskStatus(내부)": (TRANS_INT, TERMINAL_INT, False),
@@ -641,7 +650,7 @@ TABLES = {"TaskStatus(내부)": (TRANS_INT, TERMINAL_INT, False),
 
 def check_sequence(states: list[str], table: dict, terminal: set[str], strict_terminal: bool = False) -> list[str]:
     """같은 상태 반복은 허용(변화 보고 재송신). 끝 상태 뒤의 다른 상태와 표 밖 전이를 돌려준다.
-    strict_terminal이면 끝 상태 뒤의 같은 상태 반복도 실패다(DEC-097 외부 명령 상태)"""
+    strict_terminal이면 끝 상태 뒤의 같은 상태 반복도 실패다(DEC-097 외부 명령 상태, DEC-130 외부 요청 상태)"""
     bad, prev = [], None
     for s in states:
         if s == prev:
@@ -656,14 +665,42 @@ def check_sequence(states: list[str], table: dict, terminal: set[str], strict_te
     return bad
 
 
-def judge_c5(seqs: dict[str, dict[str, list[str]]], approvals: list[dict], commands: list[dict]) -> dict:
+def check_request_terminal(per_request: dict[str, list[str]], label: str = "RequestStatus(외부)") -> tuple[dict[str, list[str]], list[str]]:
+    """DataRequest-2 / ActionRequest-2 터미널 불변식 검사 (DEC-130, OPN-086).
+
+    COMPLETED·FAILED·CANCELED·REJECTED 이후 동일 RequestID 상태 재송신(같은 끝 상태 반복 포함) 및
+    허용 전이 밖 상태 전이를 검출한다.
+    """
+    bad_all: dict[str, list[str]] = {}
+    fails: list[str] = []
+    for req_id, st in per_request.items():
+        bad = check_sequence(st, TRANS_EXT_REQ, TERMINAL_EXT_REQ, strict_terminal=True)
+        if bad:
+            bad_all[req_id] = bad
+            fails.append(f"{label} {req_id}: 허용 전이 밖 {', '.join(bad)} (순서 {' → '.join(st)})")
+    return bad_all, fails
+
+
+def _table_for(name: str) -> tuple[dict, set[str], bool]:
+    if name in TABLES:
+        return TABLES[name]
+    if name.endswith("CommandStatus(외부)"):
+        return (TRANS_EXT_CMD, TERMINAL_EXT_CMD, True)
+    if name.endswith("RequestStatus(외부)"):
+        return (TRANS_EXT_REQ, TERMINAL_EXT_REQ, True)
+    raise KeyError(name)
+
+
+def judge_c5(seqs: dict[str, dict[str, list[str]]], approvals: list[dict], commands: list[dict],
+             requests: dict[str, dict[str, list[str]]] | None = None) -> dict:
     """seqs: 표 이름 → {대상: [상태...]} (대상은 '기체/작업' 또는 '기체/명령'. 새 명령이 오면 분절은 호출 쪽이 나눈다)
     approvals: [{entity, task, need, response: approved|rejected|None, t_resp, t_exec}] (시각은 모의 s, None 가능)
-    commands: [{entity, task, src, status_seen: bool}] 링크 정상 구간의 외부 명령"""
+    commands: [{entity, task, src, status_seen: bool}] 링크 정상 구간의 외부 명령
+    requests: DataRequest-2 / ActionRequest-2 상태 순서 {표 이름: {RequestID: [RequestProcessingState...]}} (DEC-130)"""
     fails: list[str] = []
     res = {}
     for name, per in seqs.items():
-        table, term, strict = TABLES[name]
+        table, term, strict = _table_for(name)
         bad_all = {}
         for tgt, st in per.items():
             bad = check_sequence(st, table, term, strict)
@@ -671,6 +708,11 @@ def judge_c5(seqs: dict[str, dict[str, list[str]]], approvals: list[dict], comma
                 bad_all[tgt] = bad
                 fails.append(f"{name} {tgt}: 허용 전이 밖 {', '.join(bad)} (순서 {' → '.join(st)})")
         res[name] = {"targets": len(per), "bad": bad_all}
+    req_res = {}
+    for name, per in (requests or {}).items():
+        bad_all, r_fails = check_request_terminal(per, name)
+        fails.extend(r_fails)
+        req_res[name] = {"targets": len(per), "bad": bad_all}
     ap_rows = []
     for a in approvals:
         row = dict(a)
@@ -688,11 +730,13 @@ def judge_c5(seqs: dict[str, dict[str, list[str]]], approvals: list[dict], comma
         fails.append(f"명령 {c['src']} {c['entity']}/{c['task']}: 상태 보고 없음")
     if not commands:
         fails.append("외부 명령 0건")
-    return {"verdict": verdict(fails), "fail": fails, "seq": res, "approvals": ap_rows,
+    return {"verdict": verdict(fails), "fail": fails, "seq": res, "requests": req_res, "approvals": ap_rows,
             "commands": {"n": len(commands), "missing": len(miss)},
             "tables": {k: {"transitions": {str(a): sorted(b) for a, b in t.items()}, "terminal": sorted(term),
                            "strict_terminal": strict}
-                       for k, (t, term, strict) in TABLES.items()}}
+                       for k, (t, term, strict) in TABLES.items()},
+            "request_table": {"transitions": {str(a): sorted(b) for a, b in TRANS_EXT_REQ.items()},
+                              "terminal": sorted(TERMINAL_EXT_REQ), "strict_terminal": True}}
 
 
 # ---------------------------------------------------------------------------------------------------------- C6

@@ -24,8 +24,8 @@ from swarm.v1 import c2_pb2, common_pb2, link_pb2, mp_pb2, options_pb2, sim_pb2
 from swarm_api import keys
 from swarm_api.bus import Bus, Sample, protobuf_encoding
 
-from .converters import (AlsoConverter, ConvContext, ConversionError, Converter, load_also_converters,
-                         load_converters)
+from .converters import (AlsoConverter, ConvContext, ConversionError, Converter, NoOp, load_also_converters,
+                         load_converters, resolve_applicable)
 from .converters.base import SimClock
 from .command_state import CommandStateGate
 from .entities import KnownEntities
@@ -125,8 +125,9 @@ class Gateway:
         self.codec = codec or load_codec()
         self.ids = ids or IdMap()
         self.clock = SimClock(config.sim_epoch)
-        self.ctx = ConvContext(ids=self.ids, gcs=config.gcs, clock=self.clock, codes=config.codes.check(self.codec))
         self.entities = KnownEntities(config.gcs)
+        self.ctx = ConvContext(ids=self.ids, gcs=config.gcs, clock=self.clock,
+                               codes=config.codes.check(self.codec), entities=self.entities)
         self.commands = CommandStateGate()   # 외부 명령 상태 상태 기계 (DEC-097)   # 외부 명령이 가리킬 수 있는 기체 (D-35)
         self.sink = sink
         self.system_uuid = OFFLINE_SYSTEM_UUID
@@ -372,6 +373,14 @@ class Gateway:
             self.counters["skipped_sim" if entry.mapping == SIM else "unmapped"] += 1
             return Outcome("skipped_sim" if entry.mapping == SIM else "unmapped", proto=entry.full_name, key=key)
         if entry.uci_name in self.import_names():  # 외부에서 받는 명령은 되돌려 보내지 않는다
+            if entry.full_name == c2_pb2.GroupAssignment.DESCRIPTOR.full_name:
+                try:
+                    ga = c2_pb2.GroupAssignment()
+                    ga.ParseFromString(env.payload)
+                    if ga.group_id and ga.members:
+                        self.entities.apply_group_assignment(ga)
+                except DecodeError:
+                    pass
             self.counters["skipped_inbound_kind"] += 1
             return Outcome("skipped_inbound_kind", proto=entry.full_name, uci_name=entry.uci_name, key=key)
         msg = entry.new_message()
@@ -527,6 +536,10 @@ class Gateway:
                  rid.get("DescriptiveLabel", rid["UUID"]))
         return obj
 
+    def resolve_applicable(self, applicable_to: dict, what: str = "message") -> tuple[str, list[str]]:
+        """MA_PackageSystemType(ALL | NON | PackageID | SystemID) 공통 해석 (DEC-128, CR-GW-009)"""
+        return resolve_applicable(applicable_to, self.ctx, what)
+
     def handle_external(self, uci_name: str, obj: dict) -> Outcome:
         """LA-CAL에서 받은 외부 메시지. 검증 → 변환 → swarm/<gcs>/tx/<c2|mp>/<msg>"""
         if uci_name == QUERY:   # 버스로 넘기지 않고 Gateway가 답한다 (DEC-112)
@@ -553,6 +566,10 @@ class Gateway:
                 continue
             if result is None:
                 continue
+            if isinstance(result, NoOp):   # ApplicableToIDs/NON: 무동작 수락, 버스로 빈 대상 전송 금지 (DEC-128)
+                self.counters["ext_noop"] += 1
+                log.info("gateway: %s accepted as no-op (%s)", uci_name, result.reason)
+                return Outcome("noop", proto=entry.full_name, uci_name=uci_name, reason=result.reason)
             msg, dst = result
             unknown = self.entities.unknown(dst)
             if unknown:   # 시나리오에도 수신 보고에도 없는 기체 (D-35). 버스에 내지 않는다
@@ -561,6 +578,8 @@ class Gateway:
                 self._notify_rejected(msg, unknown, reason)
                 continue
             key = self.publish_inbound(entry, msg, dst)
+            if isinstance(msg, c2_pb2.GroupAssignment):
+                self.entities.apply_group_assignment(msg)
             self.counters["ext_published"] += 1
             return Outcome("published", proto=entry.full_name, uci_name=uci_name, key=key)
         self.counters["ext_rejected"] += 1
@@ -583,8 +602,24 @@ class Gateway:
         return key
 
     def _notify_rejected(self, msg, entities: list[str], reason: str) -> None:
-        """거부한 외부 작업 명령·임무 계획을 외부에 알린다 (D-35): 기체별 MA_TaskStatus(DROPPED).
-        작업 ID가 없는 것(항로 계획만)은 거부 기록만 남는다"""
+        """거부한 외부 작업 명령·임무 계획·패키지 명령을 외부에 알린다 (D-35, DEC-118).
+        작업/패키지 명령은 각각 MA_TaskStatus(DROPPED) / MA_PackageManagementCommandStatus(REJECTED)를 낸다"""
+        if isinstance(msg, c2_pb2.GroupAssignment) and msg.command_id:
+            entry = self.table.by_full_name(c2_pb2.GroupAssignmentStatus.DESCRIPTOR.full_name)
+            if entry is not None:
+                at = self.ctx.now()
+                ctx = replace(self.ctx, now=lambda: at)
+                st = c2_pb2.GroupAssignmentStatus(
+                    command_id=msg.command_id, group_id=msg.group_id,
+                    state=common_pb2.COMMAND_STATE_REJECTED,
+                    reason=f"rejected by gateway: {reason}"[:200])
+                st.header.source = self.config.gcs
+                if self.clock.last_us is not None:
+                    st.header.sim_time_us = self.clock.last_us
+                out = self._export_one(entry, entry.uci_name, st, "", ctx, at)
+                if out.status == "exported":
+                    self.counters["ext_rejected_notified"] += 1
+            return
         pairs: list[tuple[str, str]] = []
         unknown_set = set(entities)
         if isinstance(msg, c2_pb2.TaskCommand) and msg.task_id:
