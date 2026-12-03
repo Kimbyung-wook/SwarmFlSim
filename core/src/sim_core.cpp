@@ -6,6 +6,7 @@
 // IMP-CORE-029·030: 항법·제어 일괄 메시지 (DEC-081)
 // IMP-CORE-031: 모의 시각 기준 RunSpec.epoch_utc_us 채우기 (DEC-098)
 // IMP-CORE-032: sim/ctrl/scenario 조회 응답 (DEC-109)
+// IMP-CORE-033: onboard/<id>/WeaponEngagementZone 발행 및 StrikeActivity.time_to_impact_s 전달 (DEC-119, DEC-124)
 #include "swarm/core/sim_core.hpp"
 
 #include <algorithm>
@@ -696,6 +697,7 @@ std::vector<std::string> SimCore::step_payload(std::vector<payload::Addressed<v1
     for (auto& m : ob.sensor_activity) put_onboard(ob.entity, "SensorActivity", m);
     for (auto& m : ob.jammer_activity) put_onboard(ob.entity, "JammerActivity", m);
     for (auto& m : ob.strike_activity) put_onboard(ob.entity, "StrikeActivity", m);
+    for (auto& m : ob.wez) put_onboard(ob.entity, "WeaponEngagementZone", m);
     if (ob.loadout) put_onboard(ob.entity, "StoreLoadout", *ob.loadout);
   }
   std::set<std::string> zone_sent;  // 이번 프레임에 변화로 이미 낸 owner

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <stdexcept>
 
 #include "swarm/dyn/geo.hpp"
@@ -73,6 +74,7 @@ struct Weapon {
   bool alive = true;
   bool los_lost = false;  // DEC-064: 탐색기-표적 가시선 상실로 락을 푼 상태
   GuidanceTarget last;    // 마지막으로 본 표적. 표적 소실·가시선 상실이면 이 위치로 좌표 유도
+  std::uint64_t next_tti_us = 0;  // DEC-124: 다음 1 Hz 도달 예상 시각 보고 시점(모의 µs)
 };
 
 struct Body {
@@ -119,6 +121,27 @@ double angle_deg(Vec3 a, Vec3 b) {
   return std::acos(std::clamp(dot(unit(a), unit(b)), -1.0, 1.0)) * geo::kRadToDeg;
 }
 
+// IMP-PAY-011 (DEC-124): 비행 중 유도 객체의 도달 예상 시각(time_to_impact_s) 추정
+// 잔여 거리 / 접근 속력(유효하지 않으면 유도 객체 속력, 하한 1 m/s)으로 산출하고 남은 비행 시간으로 상한
+double estimate_tti_s(const Weapon& w, const GuidanceTarget& tgt, double dt_extrap) {
+  const double rem_flight = std::max(0.0, w.p.max_flight_time_s - w.s.t_flight_s);
+  if (!tgt.valid) return std::isfinite(rem_flight) ? rem_flight : 0.0;
+  const Geo tpos = dt_extrap > 0.0 ? offset(tgt.pos, dt_extrap * tgt.vel_ned) : tgt.pos;
+  const Vec3 r = ned_between(w.s.pos, tpos);
+  const double dist = norm(r);
+  if (!std::isfinite(dist) || dist <= 0.0) return 0.0;
+  const Vec3 u = unit(r);
+  const double v_closing = dot(w.s.vel_ned - tgt.vel_ned, u);
+  const double v_weapon = norm(w.s.vel_ned);
+  double v_eff = (std::isfinite(v_closing) && v_closing > 1.0)
+                     ? v_closing
+                     : (std::isfinite(v_weapon) ? std::max(v_weapon, 1.0) : 1.0);
+  if (!std::isfinite(v_eff) || v_eff < 1.0) v_eff = 1.0;
+  double tti = dist / v_eff;
+  if (rem_flight > 0.0) tti = std::min(tti, rem_flight);
+  return std::isfinite(tti) ? std::max(0.0, tti) : 0.0;
+}
+
 }  // namespace
 
 struct PayloadSystem::Impl {
@@ -131,6 +154,7 @@ struct PayloadSystem::Impl {
   std::map<std::string, Weapon> weapons;
   std::set<std::string> killed;
   std::uint64_t step_count = 0;
+  std::uint64_t next_wez_us = 0;  // DEC-119: 다음 1 Hz WEZ 발행 시각(모의 µs)
 
   bool visible(const Geo& a, const Geo& b) const { return !los || los(a, b); }
 
@@ -184,7 +208,7 @@ struct PayloadSystem::Impl {
 
   void strike_activity(const std::string& shooter, const std::string& station, const std::string& weapon,
                        v1::StrikeState st, const std::string& reason, std::uint64_t at_us,
-                       const std::string& corr = {}) {
+                       const std::string& corr = {}, std::optional<double> tti_s = std::nullopt) {
     if (!body_alive(shooter)) return;
     auto& a = onboard(shooter).strike_activity.emplace_back();
     put_header(a.mutable_header(), at_us, frame, shooter, corr);
@@ -192,6 +216,7 @@ struct PayloadSystem::Impl {
     a.set_weapon_entity(weapon);
     a.set_state(st);
     a.set_reason(reason);
+    if (tti_s && std::isfinite(*tti_s)) a.set_time_to_impact_s(std::max(0.0, *tti_s));
   }
 
   Station* find_station(const std::string& entity, const std::string& pid) {
@@ -316,9 +341,11 @@ struct PayloadSystem::Impl {
     w.s.vel_ned = sh.vel + p.launch_speed_mps * frd_to_ned(sh.quat, {1.0, 0.0, 0.0});
     w.s.coordinate_mode = coordinate;
     w.last = tgt;
+    w.next_tti_us = opt.tti_period_us > 0 ? t_us + opt.tti_period_us : std::numeric_limits<std::uint64_t>::max();
     spawned_ids.insert(w.id);
 
-    strike_activity(c.entity, pid, w.id, v1::STRIKE_STATE_LAUNCHED, "", t_us, corr);
+    const double init_tti = estimate_tti_s(w, tgt, 0.0);
+    strike_activity(c.entity, pid, w.id, v1::STRIKE_STATE_LAUNCHED, "", t_us, corr, init_tti);
     auto& le = *event(t_us, c.entity).mutable_launch();
     le.set_shooter(c.entity);
     le.set_weapon_entity(w.id);
@@ -412,6 +439,8 @@ struct PayloadSystem::Impl {
   }
 
   void run_weapons(double dt, std::map<std::string, std::uint64_t>& kill_time) {
+    const std::uint64_t t_end_us = t_us + static_cast<std::uint64_t>(std::llround(dt * 1e6));
+    std::map<std::string, GuidanceTarget> active_targets;
     for (auto& [wid, w] : weapons) {
       if (!w.alive) continue;
       GuidanceTarget tgt = w.last;
@@ -441,7 +470,10 @@ struct PayloadSystem::Impl {
         }
       }
       const WeaponStepResult r = advance_weapon(w.type, w.p, w.s, tgt, dt, terrain, opt.max_substep_s);
-      if (r.end == StepEnd::kFlying) continue;
+      if (r.end == StepEnd::kFlying) {
+        active_targets[wid] = tgt;
+        continue;
+      }
       const std::uint64_t at = t_us + static_cast<std::uint64_t>(std::llround(r.tau_s * 1e6));
       w.alive = false;
       bodies[wid].alive = false;
@@ -473,6 +505,17 @@ struct PayloadSystem::Impl {
           out->killed.push_back(k);
           kill_time[k] = at;
         }
+      }
+    }
+    // IMP-PAY-011 (DEC-124): 비행 중 유도 객체의 도달 예상 시각(time_to_impact_s) 1 Hz 보고
+    if (opt.tti_period_us > 0) {
+      for (const auto& [wid, tgt] : active_targets) {
+        Weapon& w = weapons.at(wid);
+        if (!w.alive) continue;
+        if (t_end_us < w.next_tti_us) continue;
+        while (w.next_tti_us <= t_end_us) w.next_tti_us += opt.tti_period_us;
+        const double tti_s = estimate_tti_s(w, tgt, dt);
+        strike_activity(w.shooter, w.station, wid, v1::STRIKE_STATE_LAUNCHED, "", t_end_us, {}, tti_s);
       }
     }
   }
@@ -584,6 +627,7 @@ void PayloadSystem::reset() {
   impl_->spawned_ids.clear();
   impl_->killed.clear();
   impl_->step_count = 0;
+  impl_->next_wez_us = 0;
 }
 
 bool PayloadSystem::owns(const std::string& id) const { return impl_->spawned_ids.count(id) != 0; }
@@ -618,6 +662,40 @@ std::optional<WeaponTrack> PayloadSystem::weapon_track(const std::string& id) co
   t.locked = !w.target.empty() && !w.s.coordinate_mode && w.s.seeker_locked;
   t.guide_point = w.last.pos;
   return t;
+}
+
+std::optional<v1::WeaponEngagementZone> PayloadSystem::compute_wez(
+    const std::string& entity_id, const std::string& payload_id, const v1::EntityState& shooter_state,
+    const std::optional<WezTargetInput>& target, std::uint64_t sim_time_us, std::uint64_t frame) const {
+  auto it = impl_->carriers.find(entity_id);
+  if (it == impl_->carriers.end()) return std::nullopt;
+  const Station* st = nullptr;
+  for (const auto& s : it->second.st) {
+    if (s.spec.id() == payload_id) {
+      st = &s;
+      break;
+    }
+  }
+  if (!st || st->cat != Cat::kWeapon) return std::nullopt;
+  WezInput wi;
+  wi.entity_id = entity_id;
+  wi.payload_id = payload_id;
+  wi.weapon_type = st->wtype;
+  wi.params = st->wp;
+  wi.shooter_pos = to_geo(shooter_state.kinematics().position());
+  const auto& v = shooter_state.kinematics().velocity_ned_mps();
+  wi.shooter_vel_ned = {v.x(), v.y(), v.z()};
+  if (shooter_state.kinematics().has_attitude()) {
+    const auto& q = shooter_state.kinematics().attitude();
+    wi.shooter_quat_wxyz[0] = q.w();
+    wi.shooter_quat_wxyz[1] = q.x();
+    wi.shooter_quat_wxyz[2] = q.y();
+    wi.shooter_quat_wxyz[3] = q.z();
+  }
+  wi.target = target;
+  wi.sim_time_us = sim_time_us;
+  wi.frame = frame;
+  return swarm::payload::compute_wez(wi);
 }
 
 FrameOutput PayloadSystem::step(const FrameInput& in) {
@@ -692,13 +770,37 @@ FrameOutput PayloadSystem::step(const FrameInput& in) {
   // 6. 재머 (이번 프레임 파괴를 반영)
   m.run_jammers(periodic, kill_time);
 
-  // 7. 탑재 구성
+  // 7. 탑재 구성 및 동적 WEZ (DEC-119)
+  const bool periodic_wez = m.opt.wez_period_us > 0 && m.t_us >= m.next_wez_us;
+  if (periodic_wez) {
+    while (m.next_wez_us <= m.t_us) m.next_wez_us += m.opt.wez_period_us;
+  }
   for (auto& [id, car] : m.carriers) {
-    if (!car.loadout_dirty || !m.body_alive(id)) continue;
-    car.loadout_dirty = false;
-    auto& lo = m.onboard(id).loadout.emplace();
-    put_header(lo.mutable_header(), m.t_us, m.frame, id);
-    for (const auto& p : loadout(id)) *lo.add_stores() = p;
+    if (!m.body_alive(id)) continue;
+    const bool stores_changed = car.loadout_dirty;
+    if (stores_changed) {
+      car.loadout_dirty = false;
+      auto& lo = m.onboard(id).loadout.emplace();
+      put_header(lo.mutable_header(), m.t_us, m.frame, id);
+      for (const auto& p : loadout(id)) *lo.add_stores() = p;
+    }
+    if (periodic_wez || stores_changed) {
+      const Body& b = m.bodies.at(id);
+      for (const auto& s : car.st) {
+        if (s.cat != Cat::kWeapon || s.count == 0) continue;
+        WezInput wi;
+        wi.entity_id = id;
+        wi.payload_id = s.spec.id();
+        wi.weapon_type = s.wtype;
+        wi.params = s.wp;
+        wi.shooter_pos = b.pos;
+        wi.shooter_vel_ned = b.vel;
+        for (int k = 0; k < 4; ++k) wi.shooter_quat_wxyz[k] = b.quat[k];
+        wi.sim_time_us = m.t_us;
+        wi.frame = m.frame;
+        m.onboard(id).wez.push_back(swarm::payload::compute_wez(wi));
+      }
+    }
   }
 
   // 8. 출력 조립

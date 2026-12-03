@@ -1,6 +1,6 @@
 # WP8 Payload 추적표
 
-모듈 코드 PAY. 근거: DEC-046(P5 착수, 순수 계산기), DEC-047(SENSOR 고장), DEC-064(비행 중 탐색기 가시선), DEC-066(조준점 발사 FOV), DEC-067(IMPACT = 도달), DEC-009, DEC-012, DEC-018, DEC-019, PRP-DYN-003, PRP-PAY-001.
+모듈 코드 PAY. 근거: DEC-046(P5 착수, 순수 계산기), DEC-047(SENSOR 고장), DEC-064(비행 중 탐색기 가시선), DEC-066(조준점 발사 FOV), DEC-067(IMPACT = 도달), DEC-119(동적 WEZ `MA_WEZ`), DEC-124(비행 중 `StrikeActivity.time_to_impact_s`), DEC-009, DEC-012, DEC-018, DEC-019, PRP-DYN-003, PRP-PAY-001.
 
 ## 구조
 
@@ -31,10 +31,12 @@ flowchart LR
 | IMP-PAY-007 | 프레임 계산기: 벽시계·난수 없음, 엔티티 ID 순 처리, 이벤트 시각 순 정렬, reset | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | DEC-046, PRP-PAY-001, REQ-SIM-001 | TC-PAY-012 |
 | IMP-PAY-008 | 표적 지정 무장의 비행 중 탐색기-표적 DEM 가시선(프레임 시작 위치, 센서와 같은 `LosFn`). 끊기면 락 해제·마지막으로 본 위치로 좌표 유도, 다시 보이고 탐색기 FOV·`lock_range_m` 안이면 재획득. 조준점 발사와 FOV로 유도를 멈춘 무장은 보지 않는다. `weapon_track()`으로 유도 상태 조회(버스 보고 없음) | `src/payload_system.cpp`, `src/weapon.cpp`, `include/swarm/payload/payload.hpp`, `include/swarm/payload/weapon.hpp` | DEC-064, DEC-018, REQ-PAY-004 | TC-PAY-015~017 |
 | IMP-PAY-009 | 조준점 발사의 발사 기체 기준 탐색 FOV 판정. 축은 기수에서 `seeker_el_deg`만큼 기운 방향, 반각 `seeker_fov_deg`/2(360 이상이면 판정 없음). 벗어나면 REJECTED `out_of_fov`, 잔량·유도 객체 생성 없음. 유도 식 변경 없음 | `src/payload_system.cpp` | DEC-066, DEC-019, REQ-PAY-004 | TC-PAY-018 |
+| IMP-PAY-010 | 동적 WEZ(`WeaponEngagementZone`, `MA_WEZ`) 계산기(`compute_wez`, `PayloadSystem::compute_wez`) 및 주기·변화 발행. 발사 기체 고도·속력·자세(기수), 무장 프로파일(`aam_short`·`agm_short`·`fpv`), 선택적 표적 정보로 6종 사거리(`range_minimum`, `range_turn_and_run`, `range_prob_intercept`, `range_max_guidance`, `range_optimal`, `range_max_aero`)를 방위각 5점(`-fov..+fov`, 오프보어사이트 cos 감쇄) 단조 산출(`0 < Rmin <= Rnez <= Rpi <= Ropt <= Rmax_guid <= Rmax_aero`). `wez_id`(`wez-<entity>-<payload_id>`), `fov_half_angle_rad`, `time_to_release_s`(>= 0) 채움. 무장 잔량 > 0인 생존 기체에 1 Hz(모의 시간) 및 잔량 변화 시 `OnboardOutput::wez`로 산출 | `include/swarm/payload/wez.hpp`, `src/wez.cpp`, `include/swarm/payload/payload.hpp`, `src/payload_system.cpp`, `CMakeLists.txt` | DEC-119, DEC-019, DEC-046 | TC-PAY-020, 021 |
+| IMP-PAY-011 | `StrikeActivity.time_to_impact_s` 발사 직후 및 비행 중 1 Hz(모의 시간) 보고. 잔여 거리 / 접근 속력(미유효 시 유도 객체 속력, 하한 1 m/s·잔여 비행 시간 상한·유한성 보장)으로 산출해 `STRIKE_STATE_LAUNCHED`에 채운다. 종료 상태(`IMPACT`/`MISSED`/`REJECTED`)에서는 생략하여 기존 계약(DEC-063/067) 보존 | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | DEC-124, DEC-063, DEC-067 | TC-PAY-021 |
 
 ## 시험 (TC)
 
-ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-debug 2026-11-07 전체 18건 통과.
+ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-debug 2026-12-03 전체 21건 통과.
 
 | ID | 내용 | 근거 | 결과 |
 |---|---|---|---|
@@ -56,6 +58,9 @@ ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-debug 2
 | TC-PAY-016 | 좁은 탑에 잠깐 가린 표적: 락 해제 후 재획득(추적 복귀), 근접 신관 도달·파괴 | DEC-064 | 통과 |
 | TC-PAY-017 | 평지 회귀 없음(LosFn 없음과 평지 LosFn의 이벤트 바이트 동일, 상실 0), 비행 중 무장 1개당 프레임당 가시선 1회, 조준점 발사는 0회, 10 km 판정 비용 측정 | DEC-064, DEC-046 | 통과 |
 | TC-PAY-018 | 조준점 FOV: 축 위 LAUNCHED, 후방·측방 out_of_fov(잔량 불변, Spawn·Launch·유도 객체 없음), 경계 고각 +14.8°/+15.2°·−74.8°/−75.2°, out_of_range가 out_of_fov보다 먼저, fpv(360°) 후방 발사, 같은 입력 2회 동일 출력 | DEC-066, DEC-046 | 통과 |
+| TC-PAY-019 | 비유한 조준점(NaN) 거부 및 센서 짐벌 지향 3모드(az/el·geo·track) 확인 | DEC-038, DEC-066, REQ-PAY-002 | 통과 |
+| TC-PAY-020 | 동적 WEZ(`MA_WEZ`): `aam_short`·`agm_short`·`fpv` 프로파일별 6종 사거리 단조성(`0 < Rmin <= Rnez <= Rpi <= Ropt <= Rmax_guid <= Rmax_aero`), 5점 방위각 샘플·오프보어사이트 cos 대칭 감쇄, 고도·속력 상승 시 사거리 확장, 표적 정면/이탈·`time_to_release_s`, 비무장/미지 스테이션 `nullopt` | DEC-119, DEC-019 | 통과 |
+| TC-PAY-021 | `StrikeActivity.time_to_impact_s` 발사 직후·비행 중 1 Hz 단조 감소 보고, `IMPACT`/`MISSED`/`REJECTED` 생략, `OnboardOutput::wez` 프레임 0·1 Hz·잔량 변화 발행 및 잔량 0 중단, 2회 실행 바이트 동일 | DEC-119, DEC-124, DEC-046 | 통과 |
 
 ## 결정과 근거 (WP8 내부)
 

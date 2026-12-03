@@ -640,6 +640,7 @@ std::string run_mixed(PayloadSystem& ps) {
       for (const auto& m : ob.sensor_activity) acc += serialize(m);
       for (const auto& m : ob.jammer_activity) acc += serialize(m);
       for (const auto& m : ob.strike_activity) acc += serialize(m);
+      for (const auto& m : ob.wez) acc += serialize(m);
       if (ob.loadout) acc += serialize(*ob.loadout);
     }
     for (const auto& m : o.spawned) acc += serialize(m);
@@ -1089,6 +1090,249 @@ void tc_019() {
   }
 }
 
+// TC-PAY-020: 동적 WEZ(MA_WEZ, DEC-119) — 6종 사거리 단조성·방위각 cos 감쇄·고도/속력 민감도·무장별 프로파일
+void tc_020() {
+  const auto& lib = ProfileLibrary::builtin();
+  const std::vector<v1::EntitySpec> specs = {
+      spec("uav-001", v1::ENTITY_KIND_UAV,
+           {pay("cam0", "camera"), pay("aam1", "aam_short", 2), pay("agm1", "agm_short", 2), pay("fpv1", "fpv", 1)})};
+  PayloadSystem ps(lib, specs, nullptr, nullptr);
+
+  auto make_state = [](const std::string& id, double alt_m, double speed_mps, double yaw_deg = 0.0) {
+    const double rad = yaw_deg * geo::kDegToRad;
+    Ent e{id, v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, {kOrigin.lat_deg, kOrigin.lon_deg, alt_m},
+          {speed_mps * std::cos(rad), speed_mps * std::sin(rad), 0.0}, yaw_deg};
+    return to_input(e).state;
+  };
+
+  auto check_wez_invariants = [](const v1::WeaponEngagementZone& w, const std::string& expect_id,
+                                 const std::string& expect_pid, double expect_fov_rad, const char* tag) {
+    check(w.wez_id() == expect_id, tag);
+    check(w.payload_id() == expect_pid, tag);
+    check(w.request_id().empty(), "request_id empty (Gateway assigns deterministic UUID)");
+    check(std::isfinite(w.time_to_release_s()) && w.time_to_release_s() >= 0.0, "time_to_release_s >= 0");
+    check_near(w.fov_half_angle_rad(), expect_fov_rad, 1e-9, "fov_half_angle_rad");
+
+    const int n = w.range_max_aero_size();
+    check(n >= 3, "at least 3 azimuth samples");
+    check(w.range_minimum_size() == n && w.range_turn_and_run_size() == n && w.range_prob_intercept_size() == n &&
+              w.range_max_guidance_size() == n && w.range_optimal_size() == n,
+          "all 6 range curves have same sample count");
+    if (n < 3) return;
+    check_near(w.range_max_aero(0).azimuth_rad(), -expect_fov_rad, 1e-9, "first sample = -fov");
+    check_near(w.range_max_aero(n / 2).azimuth_rad(), 0.0, 1e-9, "center sample = 0");
+    check_near(w.range_max_aero(n - 1).azimuth_rad(), expect_fov_rad, 1e-9, "last sample = +fov");
+
+    for (int i = 0; i < n; ++i) {
+      const double az = w.range_max_aero(i).azimuth_rad();
+      if (i > 0) check(az > w.range_max_aero(i - 1).azimuth_rad(), "azimuth strictly ascending");
+      check_near(w.range_minimum(i).azimuth_rad(), az, 1e-12, "min az matches");
+      check_near(w.range_turn_and_run(i).azimuth_rad(), az, 1e-12, "nez az matches");
+      check_near(w.range_prob_intercept(i).azimuth_rad(), az, 1e-12, "pi az matches");
+      check_near(w.range_max_guidance(i).azimuth_rad(), az, 1e-12, "guid az matches");
+      check_near(w.range_optimal(i).azimuth_rad(), az, 1e-12, "opt az matches");
+
+      const double rmin = w.range_minimum(i).range_m();
+      const double rnez = w.range_turn_and_run(i).range_m();
+      const double rpi = w.range_prob_intercept(i).range_m();
+      const double ropt = w.range_optimal(i).range_m();
+      const double rguid = w.range_max_guidance(i).range_m();
+      const double raero = w.range_max_aero(i).range_m();
+      check(rmin > 0.0 && rmin <= rnez && rnez <= rpi && rpi <= ropt && ropt <= rguid && rguid <= raero,
+            "6-range monotonic: 0 < Rmin <= Rnez <= Rpi <= Ropt <= Rmax_guid <= Rmax_aero");
+    }
+    // 오프보어사이트 cos 감쇄: 0 rad 최대, ±fov 대칭 감소
+    const double center = w.range_max_aero(n / 2).range_m();
+    const double left = w.range_max_aero(0).range_m();
+    const double right = w.range_max_aero(n - 1).range_m();
+    check(center > left && center > right, "off-boresight attenuation reduces range");
+    check_near(left, right, 1e-9, "symmetric off-boresight attenuation");
+  };
+
+  // 1) 무장별 프로파일 및 6종 사거리 불변식 확인
+  const auto st_low = make_state("uav-001", 500.0, 25.0);
+  const auto w_aam = ps.compute_wez("uav-001", "aam1", st_low, std::nullopt, 1000, 1);
+  const auto w_agm = ps.compute_wez("uav-001", "agm1", st_low, std::nullopt, 1000, 1);
+  const auto w_fpv = ps.compute_wez("uav-001", "fpv1", st_low, std::nullopt, 1000, 1);
+  check(w_aam.has_value() && w_agm.has_value() && w_fpv.has_value(), "compute_wez returns value for weapon stations");
+  check(!ps.compute_wez("uav-001", "cam0", st_low).has_value(), "camera station returns nullopt");
+  check(!ps.compute_wez("uav-999", "aam1", st_low).has_value(), "unknown entity returns nullopt");
+  check(!ps.compute_wez("uav-001", "nope", st_low).has_value(), "unknown payload returns nullopt");
+
+  if (w_aam && w_agm && w_fpv) {
+    check_wez_invariants(*w_aam, "wez-uav-001-aam1", "aam1", 45.0 * geo::kDegToRad, "aam_short invariants");
+    check_wez_invariants(*w_agm, "wez-uav-001-agm1", "agm1", 45.0 * geo::kDegToRad, "agm_short invariants");
+    check_wez_invariants(*w_fpv, "wez-uav-001-fpv1", "fpv1", 180.0 * geo::kDegToRad, "fpv invariants");
+    const int mid = w_aam->range_max_aero_size() / 2;
+    check(w_aam->range_max_aero(mid).range_m() > w_agm->range_max_aero(mid).range_m(), "aam Rmax > agm Rmax");
+    check(w_agm->range_max_aero(mid).range_m() > w_fpv->range_max_aero(mid).range_m(), "agm Rmax > fpv Rmax");
+    check(w_fpv->range_max_guidance(mid).range_m() < w_fpv->range_max_aero(mid).range_m(),
+          "fpv guidance range bounded below aero max");
+  }
+
+  // 2) 고도 상승 시 사거리 확장 (aam/agm/fpv 모두)
+  const auto st_hi_alt = make_state("uav-001", 5000.0, 25.0);
+  for (const char* pid : {"aam1", "agm1", "fpv1"}) {
+    const auto lo = ps.compute_wez("uav-001", pid, st_low);
+    const auto hi = ps.compute_wez("uav-001", pid, st_hi_alt);
+    check(lo && hi, "alt sensitivity valid");
+    if (lo && hi) {
+      const int mid = lo->range_max_aero_size() / 2;
+      check(hi->range_max_aero(mid).range_m() > lo->range_max_aero(mid).range_m(), "higher alt expands Rmax_aero");
+      check(hi->range_optimal(mid).range_m() > lo->range_optimal(mid).range_m(), "higher alt expands Ropt");
+      check(hi->range_turn_and_run(mid).range_m() > lo->range_turn_and_run(mid).range_m(), "higher alt expands Rnez");
+    }
+  }
+
+  // 3) 기체 속력 증가 시 사거리 확장 (aam/agm/fpv 모두)
+  const auto st_fast = make_state("uav-001", 500.0, 120.0);
+  for (const char* pid : {"aam1", "agm1", "fpv1"}) {
+    const auto slow = ps.compute_wez("uav-001", pid, st_low);
+    const auto fast = ps.compute_wez("uav-001", pid, st_fast);
+    check(slow && fast, "speed sensitivity valid");
+    if (slow && fast) {
+      const int mid = slow->range_max_aero_size() / 2;
+      check(fast->range_max_aero(mid).range_m() > slow->range_max_aero(mid).range_m(), "higher speed expands Rmax_aero");
+      check(fast->range_optimal(mid).range_m() > slow->range_optimal(mid).range_m(), "higher speed expands Ropt");
+      check(fast->range_turn_and_run(mid).range_m() > slow->range_turn_and_run(mid).range_m(),
+            "higher speed expands Rnez");
+    }
+  }
+
+  // 4) 선택적 표적 정보: 정면 접근 > 이탈 사거리, 원거리 표적 time_to_release_s > 0, 사거리 내 표적 = 0
+  const auto st_mid = make_state("uav-001", 2000.0, 80.0, 0.0);
+  const WezTargetInput head_on{"tgt-a", at(Geo{kOrigin.lat_deg, kOrigin.lon_deg, 2000.0}, 0.0, 12000.0), {-60.0, 0.0, 0.0}};
+  const WezTargetInput fleeing{"tgt-a", at(Geo{kOrigin.lat_deg, kOrigin.lon_deg, 2000.0}, 0.0, 12000.0), {+60.0, 0.0, 0.0}};
+  const WezTargetInput in_range{"tgt-a", at(Geo{kOrigin.lat_deg, kOrigin.lon_deg, 2000.0}, 0.0, 3000.0), {0.0, 0.0, 0.0}};
+  const auto w_head = ps.compute_wez("uav-001", "aam1", st_mid, head_on);
+  const auto w_flee = ps.compute_wez("uav-001", "aam1", st_mid, fleeing);
+  const auto w_close = ps.compute_wez("uav-001", "aam1", st_mid, in_range);
+  check(w_head && w_flee && w_close, "target WEZ computed");
+  if (w_head && w_flee && w_close) {
+    const int mid = w_head->range_max_aero_size() / 2;
+    check(w_head->target_id() == "tgt-a", "target_id populated");
+    check(w_head->range_max_aero(mid).range_m() > w_flee->range_max_aero(mid).range_m(),
+          "head-on target increases Rmax_aero vs fleeing");
+    check(w_head->time_to_release_s() > 0.0 && std::isfinite(w_head->time_to_release_s()),
+          "distant target has positive finite time_to_release_s");
+    check_near(w_close->time_to_release_s(), 0.0, 1e-12, "in-range target has time_to_release_s == 0");
+  }
+}
+
+// TC-PAY-021: StrikeActivity.time_to_impact_s 발사 직후·비행 중 1 Hz 감소 보고 및 WEZ 주기/잔량변화 발행 (DEC-119, DEC-124)
+void tc_021() {
+  auto run_once = [](bool verify) {
+    const std::vector<v1::EntitySpec> sp = {
+        spec("uav-001", v1::ENTITY_KIND_UAV,
+             {pay("agm1", "agm_short", 2), pay("fpv1", "fpv", 1),
+              pay("aam1", "aam_short", 1, {{"max_g", 0.5}, {"max_flight_time_s", 3.0}})}),
+        spec("gnd-001", v1::ENTITY_KIND_GROUND_TARGET),
+        spec("air-001", v1::ENTITY_KIND_AIR_TARGET)};
+    PayloadSystem ps(ProfileLibrary::builtin(), sp, nullptr, nullptr);
+    Geo start = kOrigin;
+    start.alt_m = 600.0;
+    Geo gpos = at(start, 0.0, 2800.0);
+    gpos.alt_m = 0.0;
+    Geo apos = at(start, 20.0, 2500.0, 100.0);
+
+    std::vector<Ent> ents = {
+        {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, start, {25.0, 0.0, 0.0}},
+        {"gnd-001", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, gpos, {0.0, 0.0, 0.0}},
+        {"air-001", v1::ENTITY_KIND_AIR_TARGET, v1::SIDE_RED, apos, {0.0, 200.0, 0.0}},
+    };
+
+    std::vector<std::uint64_t> wez_frames_agm;
+    std::vector<std::uint64_t> wez_frames_fpv;
+    std::vector<std::pair<std::uint64_t, double>> agm_tti;
+    bool agm_impact_seen = false, agm_impact_has_tti = false;
+    bool aam_missed_seen = false, aam_missed_has_tti = false;
+    bool reject_seen = false, reject_has_tti = false;
+    std::string acc;
+
+    for (std::uint64_t f = 0; f < 800; ++f) {
+      FrameInput in = frame_in(f, ents);
+      // 프레임 10(0.2 s): agm1 1발 발사 (잔량 2→1)
+      if (f == 10) in.strike_cmds.push_back(strike_target("uav-001", "agm1", "gnd-001"));
+      // 프레임 20(0.4 s): aam1 1발 발사 (잔량 1→0, 3 s 뒤 MISSED 만료 예정)
+      if (f == 20) in.strike_cmds.push_back(strike_target("uav-001", "aam1", "air-001"));
+      // 프레임 30(0.6 s): 잔량 0인 aam1 재발사 → REJECTED(no_stores)
+      if (f == 30) in.strike_cmds.push_back(strike_target("uav-001", "aam1", "air-001"));
+      // 프레임 120(2.4 s): fpv1 1발 발사 (잔량 1→0)
+      if (f == 120) in.strike_cmds.push_back(strike_point("uav-001", "fpv1", gpos));
+
+      const auto o = ps.step(in);
+      if (const auto* ob = find_ob(o, "uav-001")) {
+        for (const auto& w : ob->wez) {
+          acc += serialize(w);
+          if (w.payload_id() == "agm1") wez_frames_agm.push_back(f);
+          if (w.payload_id() == "fpv1") wez_frames_fpv.push_back(f);
+          if (verify) {
+            // aam1은 프레임 20 발사 후 잔량 0 → 프레임 20 이후 WEZ 미발행
+            if (f >= 20) check(w.payload_id() != "aam1", "aam1 count 0: no WEZ");
+            // fpv1은 프레임 120 발사 후 잔량 0 → 프레임 120 이후 WEZ 미발행
+            if (f >= 120) check(w.payload_id() != "fpv1", "fpv1 count 0: no WEZ");
+          }
+        }
+        for (const auto& sa : ob->strike_activity) {
+          acc += serialize(sa);
+          if (sa.payload_id() == "agm1") {
+            if (sa.state() == v1::STRIKE_STATE_LAUNCHED) {
+              if (verify) {
+                check(sa.has_time_to_impact_s(), "agm LAUNCHED has time_to_impact_s");
+                check(std::isfinite(sa.time_to_impact_s()) && sa.time_to_impact_s() >= 0.0,
+                      "agm time_to_impact_s finite >= 0");
+              }
+              agm_tti.emplace_back(sa.header().sim_time_us(), sa.time_to_impact_s());
+            } else if (sa.state() == v1::STRIKE_STATE_IMPACT) {
+              agm_impact_seen = true;
+              agm_impact_has_tti = sa.has_time_to_impact_s();
+            }
+          } else if (sa.payload_id() == "aam1") {
+            if (sa.state() == v1::STRIKE_STATE_MISSED) {
+              aam_missed_seen = true;
+              aam_missed_has_tti = sa.has_time_to_impact_s();
+            } else if (sa.state() == v1::STRIKE_STATE_REJECTED) {
+              reject_seen = true;
+              reject_has_tti = sa.has_time_to_impact_s();
+            }
+          }
+        }
+      }
+      for (auto& e : ents) {
+        if (std::find(o.killed.begin(), o.killed.end(), e.id) != o.killed.end()) e.alive = false;
+        e.pos = offset(e.pos, kDt * e.vel);
+      }
+    }
+
+    if (verify) {
+      // agm1 WEZ: 프레임 0(초기/1Hz), 10(잔량 변화 2→1), 20(aam 발사 로드아웃 변화), 50(1Hz), 100(2Hz), 120(fpv 발사)...
+      check(!wez_frames_agm.empty() && wez_frames_agm.front() == 0, "WEZ emitted on frame 0");
+      check(std::find(wez_frames_agm.begin(), wez_frames_agm.end(), 10) != wez_frames_agm.end(),
+            "WEZ emitted on store count change (2->1)");
+      check(std::find(wez_frames_agm.begin(), wez_frames_agm.end(), 50) != wez_frames_agm.end(),
+            "WEZ emitted at 1 Hz (frame 50)");
+      check(std::find(wez_frames_agm.begin(), wez_frames_agm.end(), 100) != wez_frames_agm.end(),
+            "WEZ emitted at 2 Hz (frame 100)");
+      check(!wez_frames_fpv.empty() && wez_frames_fpv.back() < 120, "fpv WEZ stops when count becomes 0");
+
+      // agm1 StrikeActivity.time_to_impact_s: 발사 직후 + 비행 중 1 Hz 보고(최소 4회 이상), 단조 감소
+      check(agm_tti.size() >= 4, "agm LAUNCHED + 1 Hz in-flight TTI reports");
+      for (std::size_t i = 1; i < agm_tti.size(); ++i) {
+        check(agm_tti[i].first - agm_tti[i - 1].first == 1'000'000, "1 Hz sim-time spacing for in-flight TTI");
+        check(agm_tti[i].second < agm_tti[i - 1].second, "time_to_impact_s decreases monotonically during approach");
+      }
+      check(agm_impact_seen && !agm_impact_has_tti, "IMPACT omits time_to_impact_s");
+      check(aam_missed_seen && !aam_missed_has_tti, "MISSED omits time_to_impact_s");
+      check(reject_seen && !reject_has_tti, "REJECTED omits time_to_impact_s");
+    }
+    return acc;
+  };
+
+  const std::string a = run_once(true);
+  const std::string b = run_once(false);
+  check(!a.empty() && a == b, "WEZ and StrikeActivity TTI deterministic across runs");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1103,7 +1347,7 @@ int main(int argc, char** argv) {
                         {"TC-PAY-010", tc_010}, {"TC-PAY-011", tc_011}, {"TC-PAY-012", tc_012},
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
-                        {"TC-PAY-019", tc_019}};
+                        {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

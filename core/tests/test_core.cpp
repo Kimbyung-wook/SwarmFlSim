@@ -7,12 +7,14 @@
 // TC-CORE-044~045: 항법·제어 일괄 메시지 (DEC-081)
 // TC-CORE-046: 모의 시각 기준 epoch_utc_us 채우기 (DEC-098)
 // TC-CORE-047: sim/ctrl/scenario 조회 응답 (DEC-109)
+// TC-CORE-049: onboard/<id>/WeaponEngagementZone 1 Hz·잔량변화 발행 및 StrikeActivity.time_to_impact_s 통합 검증 (DEC-119, DEC-124)
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -2455,7 +2457,177 @@ void test_duration_stop() {
   CHECK(sim.frame() == 10);
 }
 
-int main() {
+// TC-CORE-049: onboard/<id>/WeaponEngagementZone 1 Hz·잔량변화 발행 및 StrikeActivity.time_to_impact_s 1 Hz 비행 중 보고
+// (IMP-CORE-033, DEC-119, DEC-124)
+void test_wez_and_strike_tti() {
+  struct Rec {
+    std::vector<std::pair<std::string, v1::WeaponEngagementZone>> wez;
+    std::vector<v1::StrikeActivity> strikes;
+    std::vector<std::string> wez_bytes;
+    std::vector<std::string> strike_bytes;
+    std::vector<std::string> wez_encodings;
+  };
+
+  auto run_lockstep = []() {
+    Rec r;
+    core::Scenario sc;
+    sc.name = "wez-tti";
+    sc.seed = 42;
+    sc.mode = v1::RUN_MODE_LOCKSTEP;
+    sc.rate = 0.0;
+    sc.frame_hz = 50;
+    sc.participants = {"agent-1"};
+
+    auto add = [&](const char* id, v1::EntityKind kind, v1::Side side, double lat, double alt) {
+      v1::EntitySpec e;
+      e.set_id(id);
+      e.set_kind(kind);
+      e.set_side(side);
+      e.set_dynamics(v1::DYNAMICS_KIND_STATIC);
+      e.mutable_initial()->mutable_position()->set_lat_deg(lat);
+      e.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+      e.mutable_initial()->mutable_position()->set_alt_m(alt);
+      e.mutable_initial()->mutable_attitude()->set_w(1.0);
+      sc.entities.push_back(e);
+      return &sc.entities.back();
+    };
+    auto* armed = add("uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 37.0, 600.0);
+    auto* agm = armed->add_payloads();
+    agm->set_id("agm1");
+    agm->set_type("agm_short");
+    agm->set_count(2);
+
+    auto* unarmed = add("uav-002", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 37.0, 600.0);
+    auto* cam = unarmed->add_payloads();
+    cam->set_id("cam0");
+    cam->set_type("camera");
+
+    add("tgt-01", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, 37.025, 0.0);  // 북쪽 약 2.77 km
+
+    InMemoryBus bus;
+    std::vector<std::unique_ptr<Subscription>> subs;
+    subs.push_back(bus.subscribe("onboard/*/WeaponEngagementZone", [&](const Sample& s) {
+      r.wez.emplace_back(s.key, decode<v1::WeaponEngagementZone>(s));
+      r.wez_bytes.emplace_back(s.payload.begin(), s.payload.end());
+      r.wez_encodings.push_back(s.encoding);
+    }));
+    subs.push_back(bus.subscribe("onboard/*/StrikeActivity", [&](const Sample& s) {
+      r.strikes.push_back(decode<v1::StrikeActivity>(s));
+      r.strike_bytes.emplace_back(s.payload.begin(), s.payload.end());
+    }));
+
+    core::SimCore sim(bus, core::mock::provider(), quiet());
+    CHECK(sim.load(sc));
+    ready(bus, "agent-1");
+    sim.submit(start_cmd(v1::RUN_MODE_LOCKSTEP, 0.0, 50));
+
+    auto t = Clock::now();
+    sim.poll(t);  // tick 0 발행
+    auto step_frame = [&](std::uint64_t f) {
+      v1::FrameDone d;
+      d.set_participant("agent-1");
+      d.set_frame(f);
+      put(bus, keys::clock_done("agent-1"), d);
+      CHECK(sim.poll(t += 1ms));
+    };
+
+    for (std::uint64_t f = 0; f < 900; ++f) {
+      // 프레임 65(1.3 s): 첫 발사(잔량 2→1)
+      if (f == 65) {
+        v1::StrikeCommand cmd;
+        cmd.set_payload_id("agm1");
+        cmd.set_target_id("tgt-01");
+        put(bus, keys::onboard("uav-001", "StrikeCommand"), cmd);
+      }
+      // 프레임 700(14.0 s): 두 번째 발사(잔량 1→0, 조준점 사격)
+      if (f == 700) {
+        v1::StrikeCommand cmd;
+        cmd.set_payload_id("agm1");
+        cmd.mutable_aim_point()->set_lat_deg(37.025);
+        cmd.mutable_aim_point()->set_lon_deg(127.0);
+        cmd.mutable_aim_point()->set_alt_m(0.0);
+        put(bus, keys::onboard("uav-001", "StrikeCommand"), cmd);
+      }
+      // 프레임 720(14.4 s): 잔량 0 → REJECTED(no_stores)
+      if (f == 720) {
+        v1::StrikeCommand cmd;
+        cmd.set_payload_id("agm1");
+        cmd.mutable_aim_point()->set_lat_deg(37.025);
+        cmd.mutable_aim_point()->set_lon_deg(127.0);
+        cmd.mutable_aim_point()->set_alt_m(0.0);
+        put(bus, keys::onboard("uav-001", "StrikeCommand"), cmd);
+      }
+      step_frame(f);
+    }
+    return r;
+  };
+
+  const auto a = run_lockstep();
+  const auto b = run_lockstep();
+
+  // lockstep 결정성: 두 실행의 WEZ·StrikeActivity 바이트열 완전 일치
+  CHECK(!a.wez_bytes.empty() && a.wez_bytes == b.wez_bytes);
+  CHECK(!a.strike_bytes.empty() && a.strike_bytes == b.strike_bytes);
+
+  // WEZ 검증: uav-001만 발행, uav-002(비무장) 미발행, 인코딩·seq 연속, 1 Hz 및 잔량변화(프레임 65) 발행, 잔량 0(>=700) 중단
+  std::vector<std::uint64_t> wez_frames;
+  for (std::size_t i = 0; i < a.wez.size(); ++i) {
+    const auto& [key, w] = a.wez[i];
+    CHECK(key == "onboard/uav-001/WeaponEngagementZone");
+    CHECK(a.wez_encodings[i] == protobuf_encoding("swarm.v1.WeaponEngagementZone"));
+    CHECK(w.header().source() == "uav-001");
+    CHECK(w.header().seq() == i);
+    CHECK(w.wez_id() == "wez-uav-001-agm1" && w.payload_id() == "agm1");
+    CHECK(w.range_max_aero_size() >= 3);
+    CHECK(w.fov_half_angle_rad() > 0.0 && w.time_to_release_s() >= 0.0);
+    const int mid = w.range_max_aero_size() / 2;
+    CHECK(w.range_minimum(mid).range_m() > 0.0 &&
+          w.range_minimum(mid).range_m() <= w.range_turn_and_run(mid).range_m() &&
+          w.range_turn_and_run(mid).range_m() <= w.range_optimal(mid).range_m() &&
+          w.range_optimal(mid).range_m() <= w.range_max_aero(mid).range_m());
+    wez_frames.push_back(w.header().frame());
+  }
+  CHECK(!wez_frames.empty() && wez_frames.front() == 0);
+  CHECK(std::find(wez_frames.begin(), wez_frames.end(), 50) != wez_frames.end());
+  CHECK(std::find(wez_frames.begin(), wez_frames.end(), 65) != wez_frames.end());  // 잔량 2→1 즉시 발행
+  CHECK(std::find(wez_frames.begin(), wez_frames.end(), 100) != wez_frames.end());
+  CHECK(wez_frames.back() < 700);  // 프레임 700에서 잔량 0 → 이후 4 s 동안 미발행
+
+  // StrikeActivity.time_to_impact_s 검증: 첫 발사(wpn-uav-001-01) 발사 직후 + 비행 중 1 Hz 감소, IMPACT·REJECTED 생략
+  std::vector<std::pair<std::uint64_t, double>> w1_tti;
+  bool w1_impact = false, w1_impact_has_tti = false;
+  bool rej_seen = false, rej_has_tti = false;
+  for (std::size_t i = 0; i < a.strikes.size(); ++i) {
+    const auto& sa = a.strikes[i];
+    CHECK(sa.header().seq() == i);
+    if (sa.weapon_entity() == "wpn-uav-001-01") {
+      if (sa.state() == v1::STRIKE_STATE_LAUNCHED) {
+        CHECK(sa.has_time_to_impact_s() && std::isfinite(sa.time_to_impact_s()) && sa.time_to_impact_s() >= 0.0);
+        w1_tti.emplace_back(sa.header().sim_time_us(), sa.time_to_impact_s());
+      } else if (sa.state() == v1::STRIKE_STATE_IMPACT) {
+        w1_impact = true;
+        w1_impact_has_tti = sa.has_time_to_impact_s();
+      }
+    } else if (sa.state() == v1::STRIKE_STATE_REJECTED && sa.reason() == "no_stores") {
+      rej_seen = true;
+      rej_has_tti = sa.has_time_to_impact_s();
+    }
+  }
+  CHECK(w1_tti.size() >= 4);
+  for (std::size_t i = 1; i < w1_tti.size(); ++i) {
+    CHECK(w1_tti[i].first - w1_tti[i - 1].first == 1'000'000);
+    CHECK(w1_tti[i].second < w1_tti[i - 1].second);
+  }
+  CHECK(w1_impact && !w1_impact_has_tti);
+  CHECK(rej_seen && !rej_has_tti);
+}
+
+int main(int argc, char** argv) {
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
+    test_wez_and_strike_tti();
+    if (g_failures == 0) std::puts("TC-CORE-049: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
   test_freerun_progress();
   test_realtime_pacing();
   test_lockstep_barrier();
@@ -2499,6 +2671,7 @@ int main() {
   test_epoch_utc();
   test_scenario_query();
   test_duration_stop();
+  test_wez_and_strike_tti();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

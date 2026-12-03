@@ -16,6 +16,7 @@
 #include "swarm/payload/geometry.hpp"
 #include "swarm/payload/profiles.hpp"
 #include "swarm/payload/weapon.hpp"
+#include "swarm/payload/wez.hpp"
 #include "swarm/v1/entity.pb.h"
 #include "swarm/v1/ms.pb.h"
 #include "swarm/v1/truth.pb.h"
@@ -23,8 +24,10 @@
 namespace swarm::payload {
 
 struct Options {
-  double max_substep_s = 0.005;         // 무장 부 스텝 상한
-  std::uint32_t activity_period_frames = 1;  // SensorActivity·JammerActivity 주기(프레임). 명령을 받은 프레임에는 항상 낸다
+  double max_substep_s = 0.005;               // 무장 부 스텝 상한
+  std::uint32_t activity_period_frames = 1;   // SensorActivity·JammerActivity 주기(프레임). 명령을 받은 프레임에는 항상 낸다
+  std::uint64_t wez_period_us = 1'000'000;    // WeaponEngagementZone 발행 주기(모의 µs, DEC-119). 0이면 주기 발행 안 함
+  std::uint64_t tti_period_us = 1'000'000;    // 비행 중 StrikeActivity.time_to_impact_s 보고 주기(모의 µs, DEC-124). 0이면 주기 보고 안 함
 };
 
 // 엔티티 하나의 프레임 시작 상태
@@ -57,6 +60,7 @@ struct OnboardOutput {
   std::vector<v1::SensorActivity> sensor_activity;
   std::vector<v1::JammerActivity> jammer_activity;
   std::vector<v1::StrikeActivity> strike_activity;
+  std::vector<v1::WeaponEngagementZone> wez;  // DEC-119: 무장 잔량 > 0인 생존 기체(1 Hz 및 잔량 변화 시)
   std::optional<v1::StoreLoadout> loadout;  // 처음 프레임과 잔량이 바뀐 프레임에만
 };
 
@@ -103,6 +107,11 @@ class PayloadSystem {
   const ParamMap* params(const std::string& entity_id, const std::string& payload_id) const;
   // 비행 중 무장의 유도 상태 (마지막 step 뒤). 끝난 무장이나 모르는 ID면 nullopt
   std::optional<WeaponTrack> weapon_track(const std::string& weapon_id) const;
+  // 지정 기체·무장 스테이션의 동적 WEZ를 계산한다 (DEC-119). 무장 스테이션이 아니거나 모르는 ID면 nullopt
+  std::optional<v1::WeaponEngagementZone> compute_wez(const std::string& entity_id, const std::string& payload_id,
+                                                      const v1::EntityState& shooter_state,
+                                                      const std::optional<WezTargetInput>& target = std::nullopt,
+                                                      std::uint64_t sim_time_us = 0, std::uint64_t frame = 0) const;
 
  private:
   struct Impl;
