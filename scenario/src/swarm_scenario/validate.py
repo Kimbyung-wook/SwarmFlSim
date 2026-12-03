@@ -21,9 +21,8 @@ MAX_RATE = 1000.0           # DEC-038: core::kMaxRate
 BUILTIN_LINK_PROFILES = frozenset({"default", "uav_default", "gcs_default", "fpv_default", "ideal"})
 
 
-# IMP-SCN-011: Core가 받는 동역학 종류. 스키마·proto는 dof5·dof6를 담지만 구현은 로드맵 P3다.
-# P3에서 5·6-DoF가 구현되면 여기에 더한다 (이 한 곳만 고친다)
-IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "scripted", "static"})
+# IMP-SCN-011, IMP-SCN-014 (DEC-126): Core가 받는 동역학 종류. dof6(Aerosonde 6-DoF) 구현 완료, dof5만 미구현
+IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof6", "scripted", "static"})
 
 
 @dataclass(frozen=True)

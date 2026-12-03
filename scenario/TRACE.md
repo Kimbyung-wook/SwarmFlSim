@@ -17,6 +17,7 @@
 | IMP-SCN-011 | 미구현 동역학 거부: 스키마·proto는 dof5·dof6를 담지만 검증기가 "미구현(로드맵 P3)"로 거부한다. 허용 목록 `IMPLEMENTED_DYNAMICS` 한 곳에서 관리하며 P3에서 5·6-DoF가 구현되면 여기에 더한다 | `src/swarm_scenario/validate.py` | REQ-CFG-002, DEC-005 |
 | IMP-SCN-012 | `run.epoch_utc`(ISO 8601, 시간대 필수) ⇄ `RunSpec.epoch_utc_us`. 스키마 pattern + 의미 검증(`parse_epoch_utc`), 변환기 양방향(역변환은 UTC `Z`로 적음), 비우면 0(Core가 채움). `1970-01-01T00:00:00Z`는 0과 구분되지 않아 거부 | `src/swarm_scenario/schema/scenario.schema.json`, `validate.py`, `convert.py` | REQ-CFG-001, DEC-098 |
 | IMP-SCN-013 | 사전 검증과 Core 적재 규칙 일치화: 엔티티 ID 25자 상한(`EntityId` maxLength 25, `ParticipantId` 32자 분리, DEC-050), 엔티티당 재머(`type=='jammer'`) 1개 제한(DEC-049), `entity.link_profile` 참조 무결성(내장 5종 + `scenario.link_profiles`) 및 `link_profiles[].name` 중복 검사(DEC-029), `run.rate <= 1000.0` 상한(DEC-038, `core::kMaxRate`) | `src/swarm_scenario/schema/scenario.schema.json`, `src/swarm_scenario/validate.py` | REQ-CFG-002, DEC-029, DEC-038, DEC-049, DEC-050 |
+| IMP-SCN-014 | `dof6` 동역학 허용: `IMPLEMENTED_DYNAMICS`에 `"dof6"` 추가(Aerosonde 6-DoF 구현 완료, `dof5`만 미구현 유지) | `src/swarm_scenario/validate.py` | REQ-DYN-001, REQ-CFG-002, DEC-126 |
 
 ## 시험
 
@@ -37,16 +38,19 @@
 | TC-SCN-011 | `dynamics_params`·`fa_params`·`ma_params` JSON ⇄ proto 왕복(수·문자열·불리언) | `tests/test_convert.py` | IMP-SCN-009 | Pass |
 | TC-SCN-012 | P5 예제가 스키마·의미 검증을 통과하고 구성(고정익 4~6, 스크립트 표적, 재머), 형식 혼합, 재정의 1건, ID ≤25자, 프로파일·재정의 키가 `payload/profiles`에 있음, 재머가 경로 일부를 덮음 | `tests/test_p5_example.py` | IMP-SCN-010 | Pass |
 | TC-SCN-013 | 변환한 .pb를 `swarm_core`가 적재(11 엔티티, 거부 없음)하고 1000 프레임 진행. 빌드가 없으면 건너뜀 | `tests/test_p5_example.py` | IMP-SCN-010, IMP-CORE-022 | Pass |
-| TC-SCN-014 | dof5·dof6가 `/entities/N/dynamics` 경로와 "미구현(로드맵 P3)" 메시지로 거부되고(`check`도 예외), 구현된 DoF(dof2·dof3·scripted·static)는 통과, 허용 목록에 dof5·dof6 없음 | `tests/test_validate.py` | IMP-SCN-011 | Pass |
+| TC-SCN-014 | 미구현 DoF(`dof5`)가 `/entities/N/dynamics` 경로와 "미구현(로드맵 P3)" 메시지로 거부되고(`check`도 예외), 구현된 DoF(`dof2`·`dof3`·`dof6`·`scripted`·`static`)는 통과, 허용 목록에 `dof6` 포함·`dof5` 제외 | `tests/test_validate.py` | IMP-SCN-011, IMP-SCN-014 | Pass |
 | TC-SCN-015 | `run.epoch_utc` 허용(Z·+09:00·마이크로초)과 거부(시간대 없음·날짜만·없는 달·T 없음·숫자·0 시각)가 `/run/epoch_utc` 경로의 검증 오류로 나온다 | `tests/test_validate.py` | IMP-SCN-012 | Pass |
 | TC-SCN-016 | `epoch_utc` ⇄ `epoch_utc_us` 변환(+09:00 → UTC µs), proto·JSON 왕복, 마이크로초 보존, 생략 시 0이고 JSON에 안 나온다. 스키마·proto 필드명 일치 시험은 `epoch_utc`↔`epoch_utc_us`를 같은 필드로 본다 | `tests/test_convert.py` | IMP-SCN-012 | Pass |
 | TC-SCN-017 | 엔티티 ID 25자 제한: 25자 통과·26자 `/entities/2/id` 거부, `run.participants`는 32자 허용 | `tests/test_validate.py` | IMP-SCN-013, DEC-050 | Pass |
 | TC-SCN-018 | 엔티티당 재머 1개 제한: 기체별 1개 통과, 같은 엔티티 2개 `/entities/1/payloads` 거부 | `tests/test_validate.py` | IMP-SCN-013, DEC-049 | Pass |
 | TC-SCN-019 | `entity.link_profile` 참조 무결성(내장 5종·사용자 정의·내장 1회 재정의·생략 통과, 미지 프로파일 `/entities/3/link_profile` 거부) 및 `link_profiles[].name` 중복(`/link_profiles/2/name` 거부) | `tests/test_validate.py` | IMP-SCN-013, DEC-029 | Pass |
 | TC-SCN-020 | `run.rate <= 1000.0` 상한: lockstep·freerun 1000.0 통과, 1000.1·2000.0·`inf` `/run/rate` 거부 | `tests/test_validate.py` | IMP-SCN-013, DEC-038 | Pass |
+| TC-SCN-021 | Aerosonde `dof6` 시나리오(`fa_plugin` = `dof6_pid`/`dof6_3loop`, `dynamics_params` 포함)가 `validate()` 및 CLI `swarm-scenario validate`를 통과 | `tests/test_validate.py` | IMP-SCN-014, DEC-126 | Pass |
 
 시험 결과(2026-11-05): 78 passed (TC-SCN-012~013 추가, 예제 검증 파라미터화 1건 포함)
 
 시험 결과(2026-11-20): 99 passed (TC-SCN-015~016 추가, 계약 0.20.0 병합 상태)
 
 시험 결과(2026-12-03): 114 passed (TC-SCN-017~020 추가, 계약 0.24.0, Core 적재 규칙 일치화)
+
+시험 결과(2026-12-04): 116 passed (TC-SCN-021 추가, DEC-126 `dof6` 허용)

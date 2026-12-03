@@ -130,8 +130,8 @@ def test_cli_validate(tmp_path, doc, capsys):
     assert "/run/frame_hz" in capsys.readouterr().out
 
 
-# TC-SCN-014: 미구현 DoF(dof5·dof6)는 검증 단계에서 거부하고, 구현된 DoF는 통과한다 (IMP-SCN-011)
-@pytest.mark.parametrize("dyn", ["dof5", "dof6"])
+# TC-SCN-014: 미구현 DoF(dof5)는 검증 단계에서 거부하고, 구현된 DoF(dof2·dof3·dof6·scripted·static)는 통과한다 (IMP-SCN-011, IMP-SCN-014)
+@pytest.mark.parametrize("dyn", ["dof5"])
 def test_unimplemented_dynamics_rejected(doc, dyn):
     _uav(doc)["dynamics"] = dyn
     issues = validate(doc)
@@ -151,7 +151,25 @@ def test_implemented_dynamics_pass(doc, dyn):
 
 
 def test_dynamics_allowlist_single_place():
-    assert {"dof2", "dof3"} <= IMPLEMENTED_DYNAMICS and not {"dof5", "dof6"} & IMPLEMENTED_DYNAMICS
+    assert {"dof2", "dof3", "dof6"} <= IMPLEMENTED_DYNAMICS and "dof5" not in IMPLEMENTED_DYNAMICS
+
+
+# TC-SCN-021: Aerosonde 6-DoF 시나리오(dof6_pid / dof6_3loop + dynamics_params)가 검증·CLI를 통과한다 (IMP-SCN-014, DEC-126)
+@pytest.mark.parametrize("fa_plugin,fa_params", [
+    ("dof6_pid", {"l1_dist_m": 100.0, "anti_windup": True}),
+    ("dof6_3loop", {"guidance_law": "png", "turn_mode": "bank", "anti_windup": True}),
+])
+def test_tc_scn_021_dof6_scenario_valid(tmp_path, doc, fa_plugin, fa_params):
+    ent = _uav(doc)
+    ent["dynamics"] = "dof6"
+    ent["airframe"] = "aerosonde"
+    ent["autonomy"]["fa_plugin"] = fa_plugin
+    ent["autonomy"]["fa_params"] = fa_params
+    ent["dynamics_params"] = {"act_bw_rps": 25.0, "engine_tau_s": 0.3}
+    assert validate(doc) == []
+    p = tmp_path / f"dof6_{fa_plugin}.json"
+    p.write_text(json.dumps(doc), encoding="utf-8")
+    assert main(["validate", str(p)]) == 0
 
 
 # TC-SCN-015: run.epoch_utc (DEC-098) — 시간대 필수, 형식 오류는 검증 오류
