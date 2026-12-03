@@ -138,6 +138,8 @@ flowchart LR
 | TC-AGT-176 | `flocking` 100대 `peer_broadcast_hz` + NumPy 벡터화 ≥ 2배속 및 결정성 | `tests/test_alg_c2.py` | IMP-AGT-070 | Pass |
 | TC-AGT-177 | `SystemNotification` 핵심 사건(링크 상실·복구, 작업 거부·취소) 발행 및 일반 Ack 미발행 | `tests/test_alg_c2.py` | IMP-AGT-071 | Pass |
 
+실스택 계측(2026-12-04, QA 41차 `docs/21_qa_report.md` §50, `msvc-release`, `TC-QA-221`): 100대 `dof3` `flocking` lockstep에서 `peer_broadcast_hz` 5.0 Hz → 0.31~0.35×(21차 기준선 0.27×), 2.0 Hz → 0.61~0.69×, 1.0 Hz → **1.16~1.22×**(실시간 초과). `SWARM_AGENT_PROFILE` 분해 결과 프레임 시간의 60~73%가 `outside_agent`(Datalink $O(N^2)$ 팬아웃 및 Zenoh 기체별 800구독 배송)이며 `Flocking.on_step_batch` 자체는 병목이 아님을 확인.
+
 시험 결과(2026-11-24, DEC-106 반영 후): algorithms/tests 142 passed(TC-AGT-150~157 17건 포함), 전체(agent·algorithms·api/python·examples/plugins) 302 passed, scenario/tests 100 passed. DEC-106으로 waypoint가 Strike를 수행해 기존 시험을 고쳤다: TC-AGT-015·TC-AGT-080은 값이 잘못된 Strike로 REJECTED를 보고, TC-AGT-133(Strike 거부 부분)·TC-AGT-138·결정성 실행은 flocking으로, TC-AGT-029는 새 변수 4개를 기대한다. 실스택 예제 `scenario/examples/ms_tasks_demo_7.json`.
 
 시험 결과(2026-11-23, 계약 0.23.0 DEC-105 반영 후): algorithms/tests 125 passed(TC-AGT-149 6건 포함), 전체(agent·algorithms·api/python·examples/plugins) 284 passed. 이전(2026-11-22): algorithms/tests 119 passed. 링크 복구 재보고(TC-AGT-144, 런타임 IMP-AGT-054)는 `agent/TRACE.md`에 있다. DEC-088 시험(TC-AGT-132~137)과 O-45 시험(TC-AGT-138)은 `agent/tests/test_agent_agra.py`에 있다
