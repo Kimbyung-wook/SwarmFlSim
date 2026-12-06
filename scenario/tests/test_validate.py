@@ -396,3 +396,44 @@ def test_deployed_fpv_validation_errors(doc):
         "deployed_autonomy": {"ma_plugin": "waypoint"},
     }]
     assert any(i.path == "/entities/0/payloads/0" and "32자" in i.message for i in validate(d))
+
+
+# TC-SCN-024: dof6_swarm_strike_demo.json 스키마·프로파일·6-DoF FA/동역학 정합 검증 (IMP-SCN-017, DEC-126)
+def test_tc_scn_024_dof6_swarm_strike_demo():
+    repo = Path(__file__).resolve().parents[2]
+    demo_path = repo / "scenario" / "examples" / "dof6_swarm_strike_demo.json"
+    assert demo_path.is_file(), f"missing {demo_path}"
+    demo = json.loads(demo_path.read_text(encoding="utf-8"))
+    assert validate(demo) == []
+    check(demo)
+    assert main(["validate", str(demo_path)]) == 0
+
+    by_id = {e["id"]: e for e in demo["entities"]}
+    uavs = [e for e in demo["entities"] if e["kind"] == "uav"]
+    assert len(uavs) == 4
+    assert {"gcs-01", "air-001", "tgt-001"} <= set(by_id)
+    assert by_id["air-001"]["kind"] == "air_target" and by_id["air-001"]["dynamics"] == "scripted"
+    assert by_id["tgt-001"]["kind"] == "ground_target" and by_id["tgt-001"]["dynamics"] == "scripted"
+
+    # 모든 UAV는 Aerosonde dof6 + dof6_pid(2기) / dof6_3loop(2기) 혼합
+    fa_counts: dict[str, int] = {}
+    weapon_types: set[str] = set()
+    prof_dir = repo / "payload" / "profiles"
+    known: dict[str, set[str]] = {}
+    for p in prof_dir.glob("*.json"):
+        data = json.loads(p.read_text(encoding="utf-8"))
+        known[data["type"]] = set(data["profiles"].keys())
+
+    for u in uavs:
+        assert u["dynamics"] == "dof6"
+        assert u["airframe"] == "aerosonde"
+        fa = u["autonomy"]["fa_plugin"]
+        fa_counts[fa] = fa_counts.get(fa, 0) + 1
+        assert any(pl["type"] == "camera" for pl in u["payloads"])
+        for pl in u["payloads"]:
+            assert pl["type"] in known and pl["profile"] in known[pl["type"]], pl
+            if pl["type"] in ("aam_short", "agm_short"):
+                weapon_types.add(pl["type"])
+
+    assert fa_counts == {"dof6_pid": 2, "dof6_3loop": 2}
+    assert weapon_types == {"aam_short", "agm_short"}
