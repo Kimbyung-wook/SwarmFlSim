@@ -239,6 +239,7 @@ def test_declared_flows_match_mode(codec, fname, envelope):
         sub = {f"{e.uci_name}@{gw.config.topic(e.iface)}" for e in gw.import_entries()}
         pub.add(gw.query_flows()[1])                                   # 조회 (DEC-112)
         sub.add(gw.query_flows()[0])
+        sub.update(gw.task_cache_flows())                              # MA_Task·MA_TaskPlan 캐시 (DEC-139)
     assert set(cfg["swarm_gateway"]["declared"]["pub"]) == pub == set(cfg["external_c2"]["declared"]["sub"])
     assert set(cfg["swarm_gateway"]["declared"]["sub"]) == sub == set(cfg["external_c2"]["declared"]["pub"])
 

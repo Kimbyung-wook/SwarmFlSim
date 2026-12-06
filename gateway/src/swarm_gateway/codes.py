@@ -100,3 +100,14 @@ class CodeTable:
             if p.threat and p.threat not in threats:
                 raise ValueError(f"platforms.{n}.threat {p.threat!r} not in ThreatEnum")
         return self
+
+    def resolve_store(self, store_type: int, category: str, variant_key: str = "") -> str | None:
+        """MIL-STD-6016 (store_type, category) → 내부 무장 종류 역매핑 (IMP-GW-047, DEC-139).
+        --codes 역매핑을 우선하고, 미설정 시 StoreTypeVariant.Key(aam_short/agm_short/fpv) 폴백을 허용한다."""
+        for name, sc in self.stores.items():
+            if sc.store_type == store_type and sc.category == category:
+                return name
+        key = variant_key.strip()
+        if key in ("aam_short", "agm_short", "fpv"):
+            return key
+        return None

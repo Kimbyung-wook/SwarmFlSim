@@ -166,6 +166,8 @@ class ConvContext:
     clock: SimClock = field(default_factory=SimClock)
     now: Callable[[], dt.datetime] | None = None    # 비우면 clock.now. 1단계는 메시지마다 그 모의 시각으로 바꿔 쓴다
     routes: BoundedStore = field(default_factory=BoundedStore)      # 수신한 RoutePlan (UUID → 메시지, DEC-076)
+    tasks: BoundedStore = field(default_factory=BoundedStore)       # 수신한 MA_Task (UUID → MessageData, DEC-139)
+    task_plans: BoundedStore = field(default_factory=BoundedStore)  # 수신한 MA_TaskPlan (UUID → MessageData, DEC-139)
     approvals: BoundedStore = field(default_factory=BoundedStore)   # 내보낸 ApprovalRequest (request_id → 요청 기체)
     codes: CodeTable = field(default_factory=CodeTable)             # 운용자 6016 번호표 (IMP-GW-040, 기본 비어 있음)
     entities: KnownEntities | None = None                           # 알려진 기체·패키지 추적 (DEC-128)

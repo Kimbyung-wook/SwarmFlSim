@@ -18,6 +18,7 @@ from typing import Iterable
 from swarm.v1 import c2_pb2, mp_pb2, vi_pb2
 
 from .base import ConvContext, ConversionError, Converter, NoOp, register, resolve_applicable
+from .c2 import task_from_uci
 
 _TOP_ROUTE = {"RoutePlanID", "PlanCommandID", "Plan", "ForPlanningUseOnly", "PlanInputs"}
 _PLAN = {"Applicability", "Parts", "Route"}
@@ -29,6 +30,9 @@ _WAYPOINT = {"PointChoice", "WaypointType"}
 _POINT = {"Latitude", "Longitude", "Altitude", "AltitudeReference", "Timestamp"}
 _TOP_MISSION = {"MissionPlanID", "MissionPlanCommandID", "Applicability", "SubPlans", "ForPlanningUseOnly",
                 "PlanInputs", "Remarks"}
+_TOP_TASK_PLAN = {"TaskPlanID", "PlanCommandID", "Plan", "ForPlanningUseOnly", "PlanInputs"}
+_TASK_PLAN = {"Applicability", "Parts", "AllocatedTask"}
+_TASK_ALLOC = {"Locked", "TaskID"}
 
 _TERMINATORS = {"TF_TrackToFix", "DF_DirectToFix", "IF_InitialFix"}   # 고정점으로 곧장 가는 구간만
 _SPEED_REFERENCES = {"GROUNDSPEED", "TRUE_AIRSPEED"}                  # CAS·Mach는 대기 모델이 있어야 바꿀 수 있다
@@ -196,12 +200,13 @@ class MissionPlanConverter(Converter):
         if branch == "NON":
             return NoOp("MissionPlan: ApplicableToIDs/NON")
         subplans = data.get("SubPlans") or {}
-        _only(subplans, {"RoutePlanID"}, "SubPlans")               # 작업 내용(TaskPlan 등)은 내부 매핑이 없다
-        refs = subplans.get("RoutePlanID") or []
-        if not refs:
-            raise ConversionError("MissionPlan has no RoutePlanID sub-plan")
+        _only(subplans, {"RoutePlanID", "TaskPlanID"}, "SubPlans")
+        route_refs = subplans.get("RoutePlanID") or []
+        task_plan_refs = subplans.get("TaskPlanID") or []
+        if not route_refs and not task_plan_refs:
+            raise ConversionError("MissionPlan has no RoutePlanID or TaskPlanID sub-plan")
         msg = mp_pb2.MissionPlan(plan_id=ctx.ids.internal(data["MissionPlanID"]))
-        for ref in refs:
+        for ref in route_refs:
             stored = ctx.routes.get(_key(ref), ref.get("Version"))
             if stored is None:
                 raise ConversionError(f"RoutePlan {ctx.ids.internal(ref)} was not received (or version differs)")
@@ -211,4 +216,29 @@ class MissionPlanConverter(Converter):
                 tgt_desc = targets[0] if len(targets) == 1 else targets
                 raise ConversionError(f"RoutePlan {route.route_id} is for {who}, not {tgt_desc}")
             msg.tasks.append(_route_to_task(route, targets))
+        for ref in task_plan_refs:
+            tp_data = ctx.task_plans.get(_key(ref), ref.get("Version"))
+            if tp_data is None:
+                raise ConversionError(f"TaskPlanID {ctx.ids.internal(ref)} was not received (or version differs)")
+            _only(tp_data, _TOP_TASK_PLAN, "TaskPlan")
+            _not_planning_only(tp_data, "TaskPlan")
+            tp_plan = tp_data["Plan"]
+            _only(tp_plan, _TASK_PLAN, "TaskPlan.Plan")
+            tp_branch, tp_targets = _targets(tp_plan["Applicability"], ctx, "TaskPlan")
+            if tp_branch == "NON":
+                continue
+            if not set(targets) <= set(tp_targets):
+                raise ConversionError(f"TaskPlan {ctx.ids.internal(ref)} is for {tp_targets}, not {targets}")
+            allocs = tp_plan.get("AllocatedTask") or []
+            if not allocs:
+                raise ConversionError(f"TaskPlan {ctx.ids.internal(ref)} has no AllocatedTask")
+            for alloc in allocs:
+                _only(alloc, _TASK_ALLOC, "AllocatedTask")
+                tref = alloc["TaskID"]
+                task_data = ctx.tasks.get(_key(tref), tref.get("Version"))
+                if task_data is None:
+                    raise ConversionError(
+                        f"Task {ctx.ids.internal(tref)} in TaskPlan {ctx.ids.internal(ref)} was not received (or version differs)"
+                    )
+                msg.tasks.append(task_from_uci(task_data, ctx.ids.internal(tref), list(targets), ctx))
         return msg, list(targets)

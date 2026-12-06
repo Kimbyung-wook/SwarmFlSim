@@ -16,7 +16,7 @@ from swarm.v1 import c2_pb2, entity_pb2, sim_pb2
 
 log = logging.getLogger("swarm_gateway")
 
-COMMANDABLE_KINDS = (entity_pb2.ENTITY_KIND_UAV,)
+COMMANDABLE_KINDS = (entity_pb2.ENTITY_KIND_UAV, entity_pb2.ENTITY_KIND_FPV)
 NON_FRIENDLY_SIDES = (entity_pb2.SIDE_RED, entity_pb2.SIDE_NEUTRAL)
 
 
@@ -39,7 +39,8 @@ class KnownEntities:
             except DecodeError:
                 return False
         ids = frozenset(e.id for e in sc.entities
-                        if e.kind in COMMANDABLE_KINDS and e.id and e.side not in NON_FRIENDLY_SIDES)
+                        if e.kind in COMMANDABLE_KINDS and e.id and e.side not in NON_FRIENDLY_SIDES
+                        and not getattr(e, "stowed", False))
         with self._lock:
             if ids == self._scenario:
                 return True

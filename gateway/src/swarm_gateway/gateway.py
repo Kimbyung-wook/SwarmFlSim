@@ -48,6 +48,11 @@ DEFAULT_PARTICIPANT = "gateway-0"
 # 외부 메시지를 받아 내부로 보낼 수 있는 L1 (DEC-068, DEC-076). 발행 키의 범위이기도 하다
 INBOUND_L1 = (options_pb2.L1_INTERFACE_C2, options_pb2.L1_INTERFACE_MP)
 
+# 외부에서 수신하여 XSD 검증 후 내부 캐시에만 저장하는 UCI 메시지 (버스 미발행, DEC-139, CR-GW-007)
+TASK_UCI = "MA_Task"
+TASK_PLAN_UCI = "MA_TaskPlan"
+TASK_CACHE_UCIS = (TASK_UCI, TASK_PLAN_UCI)
+
 
 def inbound_entries(table: MappingTable, converters: dict[str, Converter]) -> list[MappingEntry]:
     """외부 C2·MP로 받을 수 있는 STD 메시지. XSD 없이 descriptor와 변환기로 정한다(준비 전 SUB, IMP-GW-034)"""
@@ -193,6 +198,11 @@ class Gateway:
     def query_flows(self) -> tuple[str, str]:
         """(받는 흐름, 내는 흐름) 조회 응답용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-112)"""
         return f"{QUERY}@{self.config.topic('c2')}", f"{QUERY_STATUS}@{self.config.topic('c2')}"
+
+    def task_cache_flows(self) -> tuple[str, ...]:
+        """MA_Task·MA_TaskPlan 캐시 수신용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-139)"""
+        mp = self.config.topic("mp")
+        return (f"{TASK_UCI}@{mp}", f"{TASK_PLAN_UCI}@{mp}")
 
     def handle_query(self, obj: dict) -> Outcome:
         """외부 QueryDataRequest → QueryDataRequestStatus (DEC-112, IMP-GW-039).
@@ -540,11 +550,35 @@ class Gateway:
         """MA_PackageSystemType(ALL | NON | PackageID | SystemID) 공통 해석 (DEC-128, CR-GW-009)"""
         return resolve_applicable(applicable_to, self.ctx, what)
 
+    def _handle_task_cache(self, uci_name: str, obj: dict) -> Outcome:
+        """외부 MA_Task·MA_TaskPlan을 공개 XSD로 검증해 내부 캐시에만 저장한다 (버스 미발행, DEC-139)"""
+        self.counters["ext_rx"] += 1
+        try:
+            if set(obj) != {uci_name}:
+                raise InvalidMessage(f"message name mismatch: {sorted(obj)}")
+            self.codec.validate_xml(self.codec.json_to_xml(obj))
+        except (InvalidMessage, ValueError, TypeError, KeyError) as exc:
+            self.counters["ext_invalid"] += 1
+            return self._reject(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
+        data = obj[uci_name].get("MessageData", {})
+        if uci_name == TASK_UCI:
+            ref = data["TaskID"]
+            key = str(ref.get("UUID", "")).lower()
+            self.ctx.tasks.put(key, ref.get("Version"), data)
+        else:
+            ref = data["TaskPlanID"]
+            key = str(ref.get("UUID", "")).lower()
+            self.ctx.task_plans.put(key, ref.get("Version"), data)
+        self.counters["ext_cached"] += 1
+        return Outcome("cached", uci_name=uci_name)
+
     def handle_external(self, uci_name: str, obj: dict) -> Outcome:
         """LA-CAL에서 받은 외부 메시지. 검증 → 변환 → swarm/<gcs>/tx/<c2|mp>/<msg>"""
         if uci_name == QUERY:   # 버스로 넘기지 않고 Gateway가 답한다 (DEC-112)
             self.counters["ext_rx"] += 1
             return self.handle_query(obj)
+        if uci_name in TASK_CACHE_UCIS:   # 버스로 넘기지 않고 내부 캐시에 보관 (DEC-139)
+            return self._handle_task_cache(uci_name, obj)
         self.counters["ext_rx"] += 1
         candidates = [e for e in self.import_entries() if e.uci_name == uci_name]
         if not candidates:

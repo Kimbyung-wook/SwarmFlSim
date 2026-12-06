@@ -12,13 +12,15 @@ MA_TaskCommand는 "TaskID 작업을 CapabilityID 능력으로 수행하라"는 �
 from __future__ import annotations
 
 import datetime as dt
+import math
+from typing import Iterable
 
 from swarm.v1 import c2_pb2, common_pb2
 from swarm_api.keys import ENTITY_ID_RE
 
 from ..envelope import to_ascii
 from ..lacal import uci_timestamp
-from .base import ConvContext, ConversionError, Converter, label_ok, register
+from .base import ConvContext, ConversionError, Converter, finite, label_ok, register
 
 _CMD_PROCESSING = {
     common_pb2.COMMAND_STATE_UNSPECIFIED: "RECEIVED",
@@ -86,10 +88,150 @@ _EXECUTION = {
     common_pb2.COMMAND_STATE_CANCELLED: "CANCELED",
 }
 
-# 외부 명령으로 받을 수 있는 작업 종류 (oneof 필드 이름)
+# 외부 명령으로 받을 수 있는 작업 종류 (MA_Task 캐시 없을 때 임시 규칙, DEC-076)
 IMPORTABLE_TASKS = ("hold", "return_to_base")
 
 APPROVAL_WINDOW = dt.timedelta(seconds=60)
+
+_TASK_TOP_ALLOWED = {"TaskID", "TaskType", "TaskPlurality", "Metadata"}
+_STRIKE_ALLOWED = {"Target", "WeaponList", "NoStrike"}
+_POINT_ALLOWED = {"Latitude", "Longitude", "Altitude", "AltitudeReference", "Timestamp"}
+
+
+def _only(obj: dict, allowed: Iterable[str], where: str) -> None:
+    extra = sorted(set(obj) - set(allowed))
+    if extra:
+        raise ConversionError(f"{where}: unsupported element(s) {extra}")
+
+
+def _parse_abs_point(choice: dict, where: str) -> tuple[float, float, float]:
+    if not isinstance(choice, dict) or "AbsolutePoint" not in choice:
+        raise ConversionError(f"{where}: unsupported choice {sorted(choice) if isinstance(choice, dict) else choice!r} (only AbsolutePoint)")
+    p = choice["AbsolutePoint"]
+    _only(p, _POINT_ALLOWED, f"{where}.AbsolutePoint")
+    if "AltitudeReference" in p and p["AltitudeReference"] != "MSL":
+        raise ConversionError(f"{where}.AbsolutePoint: AltitudeReference must be MSL, got {p['AltitudeReference']}")
+    lat_deg = math.degrees(p["Latitude"])
+    lon_deg = math.degrees(p["Longitude"])
+    alt_m = float(p.get("Altitude", 0.0))
+    finite(lat_deg, lon_deg, alt_m)
+    return lat_deg, lon_deg, alt_m
+
+
+def _resolve_weapon_type(store_info: dict, ctx: ConvContext) -> str:
+    _only(store_info, {"StoreType", "StoreCategory", "StoreTypeVariant", "StoreQuantity"}, "StoreInformation")
+    store_type = int(store_info["StoreType"])
+    category = str(store_info["StoreCategory"])
+    variant = store_info.get("StoreTypeVariant") or {}
+    variant_key = str(variant.get("Key", "")).strip() if isinstance(variant, dict) else ""
+    resolved = ctx.codes.resolve_store(store_type, category, variant_key)
+    if resolved is None:
+        raise ConversionError(
+            f"Strike.WeaponList: cannot resolve StoreType={store_type}, StoreCategory={category!r}"
+            + (f", StoreTypeVariant.Key={variant_key!r}" if variant_key else "")
+        )
+    return resolved
+
+
+def task_from_uci(task_data: dict, task_id: str, assignees: list[str], ctx: ConvContext) -> c2_pb2.TaskCommand:
+    """캐시된 MA_Task MessageData → 내부 TaskCommand 변환 (IMP-GW-048, DEC-139, CR-GW-007)."""
+    _only(task_data, _TASK_TOP_ALLOWED, "MA_Task")
+    tt = task_data.get("TaskType") or {}
+    if not isinstance(tt, dict) or len(tt) != 1:
+        raise ConversionError("MA_Task.TaskType must have exactly one choice")
+    msg = c2_pb2.TaskCommand(task_id=task_id, assignees=list(assignees))
+
+    if "Strike" in tt:
+        strike = tt["Strike"]
+        if "NoStrike" in strike:
+            raise ConversionError("Strike.NoStrike is set: refusing to emit StrikeTask")
+        _only(strike, _STRIKE_ALLOWED, "MA_Task.TaskType.Strike")
+        target = strike.get("Target") or {}
+        if "EntityID" in target:
+            tid = ctx.ids.internal(target["EntityID"])
+            if not tid:
+                raise ConversionError("Strike.Target.EntityID is empty")
+            msg.strike.target_id = tid
+        elif "SystemID" in target:
+            tid = ctx.ids.internal(target["SystemID"])
+            if not tid:
+                raise ConversionError("Strike.Target.SystemID is empty")
+            msg.strike.target_id = tid
+        elif "PointTarget" in target:
+            pt = target["PointTarget"]
+            _only(pt, {"Point"}, "Strike.Target.PointTarget")
+            lat_deg, lon_deg, alt_m = _parse_abs_point(pt.get("Point"), "Strike.Target.PointTarget.Point")
+            msg.strike.aim_point.lat_deg = lat_deg
+            msg.strike.aim_point.lon_deg = lon_deg
+            msg.strike.aim_point.alt_m = alt_m
+        else:
+            raise ConversionError(f"Strike.Target: unsupported target choice {sorted(target)}")
+
+        if "WeaponList" in strike:
+            wl = strike["WeaponList"]
+            _only(wl, {"Weapon"}, "Strike.WeaponList")
+            resolved_types: list[str] = []
+            for w in wl.get("Weapon") or []:
+                _only(w, {"StoreInformation", "RequiredWeapon"}, "Strike.WeaponList.Weapon")
+                if "StoreInformation" in w:
+                    wt = _resolve_weapon_type(w["StoreInformation"], ctx)
+                    if wt not in resolved_types:
+                        resolved_types.append(wt)
+            if len(resolved_types) > 1:
+                raise ConversionError(f"Strike.WeaponList: multiple weapon types {resolved_types} not supported")
+            msg.strike.weapon_type = resolved_types[0] if resolved_types else ""
+        else:
+            msg.strike.weapon_type = ""
+        return msg
+
+    if "PO" in tt:
+        po = tt["PO"]
+        _only(po, {"Capability", "Target"}, "MA_Task.TaskType.PO")
+        cap = po.get("Capability", "")
+        pointing = po.get("Target") or {}
+        _only(pointing, {"Geospatial"}, "PO.Target")
+        geos = pointing.get("Geospatial") or []
+        if len(geos) != 1:
+            raise ConversionError("PO.Target.Geospatial: expected exactly 1 target")
+        t0 = geos[0]
+        if cap in ("TRACK", "TRACK_SINGLE"):
+            ref = t0.get("EntityID") if "EntityID" in t0 else t0.get("SystemID")
+            if ref is None:
+                raise ConversionError(f"PO Track: unsupported Target choice {sorted(t0)}")
+            tid = ctx.ids.internal(ref)
+            if not tid:
+                raise ConversionError("PO Track target ID is empty")
+            msg.track.target_id = tid
+            return msg
+        if cap in ("SEARCH", "AREA_IMAGE"):
+            if "ZoneTarget" not in t0:
+                raise ConversionError(f"PO Search: unsupported Target choice {sorted(t0)} (only ZoneTarget)")
+            zt = t0["ZoneTarget"]
+            _only(zt, {"Shape", "MinAltitude", "MaxAltitude", "AltitudeReference"}, "ZoneTarget")
+            if "AltitudeReference" in zt and zt["AltitudeReference"] != "MSL":
+                raise ConversionError(f"ZoneTarget: AltitudeReference must be MSL, got {zt['AltitudeReference']}")
+            shape = zt.get("Shape") or {}
+            if "Ellipse" not in shape:
+                raise ConversionError(f"PO Search ZoneTarget.Shape: unsupported shape {sorted(shape)} (only Ellipse)")
+            el = shape["Ellipse"]
+            _only(el, {"SemiMajorAxisLength", "SemiMinorAxisLength", "Orientation", "CenterPointChoice"}, "Ellipse")
+            lat_deg, lon_deg, alt_m = _parse_abs_point(el.get("CenterPointChoice"), "Ellipse.CenterPointChoice")
+            radius_m = float(max(el["SemiMajorAxisLength"], el["SemiMinorAxisLength"]))
+            finite(radius_m)
+            if radius_m <= 0:
+                raise ConversionError(f"Ellipse radius must be > 0, got {radius_m}")
+            msg.search_area.area.circle.center.lat_deg = lat_deg
+            msg.search_area.area.circle.center.lon_deg = lon_deg
+            msg.search_area.area.circle.center.alt_m = alt_m
+            msg.search_area.area.circle.radius_m = radius_m
+            if "MinAltitude" in zt:
+                msg.search_area.area.min_alt_m = float(zt["MinAltitude"])
+            if "MaxAltitude" in zt:
+                msg.search_area.area.max_alt_m = float(zt["MaxAltitude"])
+            return msg
+        raise ConversionError(f"PO.Capability {cap!r} is not supported")
+
+    raise ConversionError(f"MA_Task.TaskType: unsupported choice {sorted(tt)}")
 
 
 @register
@@ -174,6 +316,8 @@ class TaskCommandConverter(Converter):
         kinds: set[str] = set()
         states: set[str] = set()
         task_ids: set[str] = set()
+        task_uuids: set[str] = set()
+        task_ref: dict | None = None
         for cmd in commands:
             cap = cmd.get("Capability")
             if cap is None:
@@ -184,21 +328,28 @@ class TaskCommandConverter(Converter):
                 raise ConversionError(f"CapabilityID label {label!r} does not name an entity")
             kinds.add(kind)
             states.add(cap.get("CommandState", ""))
-            task_ids.add(ctx.ids.internal(cap.get("TaskID")))
+            tref = cap.get("TaskID") or {}
+            task_ref = tref
+            task_ids.add(ctx.ids.internal(tref))
+            task_uuids.add(str(tref.get("UUID", "")).lower())
             if entity not in msg.assignees:
                 msg.assignees.append(entity)
         if not msg.assignees:
             raise ConversionError("no Command")
-        if len(task_ids) != 1 or len(states) != 1:
+        if len(task_ids) != 1 or len(task_uuids) != 1 or len(states) != 1:
             raise ConversionError("commands must share one TaskID and CommandState")
         msg.task_id = task_ids.pop()
         state = states.pop()
         if state == "CANCEL":
             msg.cancel = True
         else:
-            if len(kinds) != 1 or not kinds <= set(IMPORTABLE_TASKS):
-                raise ConversionError(f"unsupported task kind(s) {sorted(kinds)}")
-            getattr(msg, kinds.pop()).SetInParent()
+            stored = ctx.tasks.get(task_uuids.pop(), task_ref.get("Version") if task_ref else None)
+            if stored is not None:
+                msg = task_from_uci(stored, msg.task_id, list(msg.assignees), ctx)
+            else:
+                if len(kinds) != 1 or not kinds <= set(IMPORTABLE_TASKS):
+                    raise ConversionError(f"unsupported task kind(s) {sorted(kinds)}")
+                getattr(msg, kinds.pop()).SetInParent()
         msg.header.source = ctx.gcs
         return msg, list(msg.assignees)
 

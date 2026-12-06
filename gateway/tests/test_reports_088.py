@@ -227,6 +227,7 @@ def test_o20_lacal_config_declares_all_gateway_messages(gateway):
     q_sub, q_pub = gateway.query_flows()                               # 조회 (DEC-112)
     pub.add(q_pub)
     sub.add(q_sub)
+    sub.update(gateway.task_cache_flows())                             # MA_Task·MA_TaskPlan 캐시 (DEC-139)
     assert "MA_PositionReport@swarm.vi" in declared["pub"] and "MA_PositionReport@swarm.p2p" in declared["pub"]
     assert set(declared["pub"]) == pub
     assert set(declared["sub"]) == sub
