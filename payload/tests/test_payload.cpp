@@ -1333,6 +1333,123 @@ void tc_021() {
   check(!a.empty() && a == b, "WEZ and StrikeActivity TTI deterministic across runs");
 }
 
+// TC-PAY-022: WEZ range_max_guidance 상한 계약 정합 및 무장 항력 ISA 밀도비 반영 (IMP-PAY-012, DEC-119, DEC-133)
+void tc_022() {
+  const auto& lib = ProfileLibrary::builtin();
+  const std::vector<v1::EntitySpec> sp = {
+      spec("uav-001", v1::ENTITY_KIND_UAV,
+           {pay("aam1", "aam_short", 2), pay("agm1", "agm_short", 2), pay("fpv1", "fpv", 2)}),
+      spec("air-001", v1::ENTITY_KIND_AIR_TARGET),
+      spec("gnd-001", v1::ENTITY_KIND_GROUND_TARGET)};
+  PayloadSystem ps(lib, sp, nullptr, nullptr);
+
+  auto make_state = [](const std::string& id, double alt_m, double speed_mps) {
+    Ent e{id, v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, {kOrigin.lat_deg, kOrigin.lon_deg, alt_m}, {speed_mps, 0.0, 0.0}, 0.0};
+    return to_input(e).state;
+  };
+
+  // 1) 고고도(5000 m)·고속(120 m/s)에서도 모든 방위 샘플의 range_max_guidance <= min(max_range_m, lock_range_m)
+  const auto st_hi = make_state("uav-001", 5000.0, 120.0);
+  struct ExpectCap {
+    const char* pid;
+    double cap_m;
+  };
+  for (const ExpectCap ec : {ExpectCap{"aam1", 8000.0}, ExpectCap{"agm1", 6000.0}, ExpectCap{"fpv1", 3000.0}}) {
+    const auto w = ps.compute_wez("uav-001", ec.pid, st_hi, std::nullopt, 1000, 1);
+    check(w.has_value(), "high-alt WEZ present");
+    if (!w) continue;
+    const int n = w->range_max_guidance_size();
+    check(n == 5, "5 azimuth samples");
+    for (int i = 0; i < n; ++i) {
+      const double rmin = w->range_minimum(i).range_m();
+      const double rnez = w->range_turn_and_run(i).range_m();
+      const double rpi = w->range_prob_intercept(i).range_m();
+      const double ropt = w->range_optimal(i).range_m();
+      const double rguid = w->range_max_guidance(i).range_m();
+      const double raero = w->range_max_aero(i).range_m();
+      check(rguid <= ec.cap_m + 1e-9, "range_max_guidance <= min(max_range_m, lock_range_m)");
+      check(rmin > 0.0 && rmin <= rnez && rnez <= rpi && rpi <= ropt && ropt <= rguid && rguid <= raero,
+            "6-range monotonic at high alt");
+    }
+    const int mid = n / 2;
+    check(w->range_max_aero(mid).range_m() > ec.cap_m, "Rmax_aero exceeds cap at high alt");
+    check_near(w->range_max_guidance(mid).range_m(), ec.cap_m, 1e-6, "center Rmax_guidance hits lock_cap");
+  }
+
+  // 2) on_strike_cmd와 WEZ range_max_guidance 정합: r_guid 내부는 LAUNCHED, lock_cap 밖은 REJECTED
+  {
+    const Geo u_pos{kOrigin.lat_deg, kOrigin.lon_deg, 5000.0};
+    const auto w_aam = ps.compute_wez("uav-001", "aam1", st_hi);
+    const double r_guid = w_aam->range_max_guidance(w_aam->range_max_guidance_size() / 2).range_m();
+    // 2a) r_guid - 20 m: LAUNCHED
+    const Geo t_in = at(u_pos, 0.0, r_guid - 20.0);
+    std::vector<Ent> ents_in = {
+        {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, u_pos, {120.0, 0.0, 0.0}, 0.0},
+        {"air-001", v1::ENTITY_KIND_AIR_TARGET, v1::SIDE_RED, t_in, {0.0, 0.0, 0.0}, 0.0},
+    };
+    FrameInput f_in = frame_in(0, ents_in);
+    f_in.strike_cmds.push_back(strike_target("uav-001", "aam1", "air-001"));
+    const auto o_in = ps.step(f_in);
+    const auto* ob_in = find_ob(o_in, "uav-001");
+    check(ob_in && !ob_in->strike_activity.empty() &&
+              ob_in->strike_activity[0].state() == v1::STRIKE_STATE_LAUNCHED,
+          "target inside range_max_guidance launches");
+
+    // 2b) lock_cap + 100 m (Rmax_aero 내부이지만 lock_cap 초과): REJECTED
+    ps.reset();
+    const Geo t_out = at(u_pos, 0.0, r_guid + 100.0);
+    std::vector<Ent> ents_out = {
+        {"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, u_pos, {120.0, 0.0, 0.0}, 0.0},
+        {"air-001", v1::ENTITY_KIND_AIR_TARGET, v1::SIDE_RED, t_out, {0.0, 0.0, 0.0}, 0.0},
+    };
+    FrameInput f_out = frame_in(0, ents_out);
+    f_out.strike_cmds.push_back(strike_target("uav-001", "aam1", "air-001"));
+    const auto o_out = ps.step(f_out);
+    const auto* ob_out = find_ob(o_out, "uav-001");
+    check(ob_out && !ob_out->strike_activity.empty() &&
+              ob_out->strike_activity[0].state() == v1::STRIKE_STATE_REJECTED,
+          "target beyond lock_cap rejected");
+  }
+
+  // 3) 무장 항력 ISA 밀도비(DEC-133): 고고도(5000 m)에서 연소 후 항력 감속이 저고도(200 m)보다 작고 도달 거리가 길다
+  {
+    const ParamMap m = lib.resolve(pay("aam1", "aam_short", 1));
+    const WeaponParams wp = WeaponParams::from(WeaponType::kAam, m);
+    const double v0 = 400.0;
+    const auto run_coast = [&](double alt_m) {
+      WeaponState s;
+      s.pos = {kOrigin.lat_deg, kOrigin.lon_deg, alt_m};
+      s.vel_ned = {v0, 0.0, 0.0};
+      s.t_flight_s = wp.burn_time_s + 0.1;  // 연소 종료 후 순수 항력·중력 구간
+      s.coordinate_mode = true;
+      const GuidanceTarget no_tgt{};
+      for (int i = 0; i < 250; ++i) {  // 5.0 s (자유 낙하 122.6 m < 200 m)
+        advance_weapon(WeaponType::kAam, wp, s, no_tgt, kDt, nullptr, 0.005);
+      }
+      const Vec3 d = ned_between({kOrigin.lat_deg, kOrigin.lon_deg, alt_m}, s.pos);
+      return std::pair<double, double>{s.vel_ned.x, d.x};
+    };
+    const auto [vx_low, dx_low] = run_coast(200.0);
+    const auto [vx_hi, dx_hi] = run_coast(5000.0);
+    check(vx_hi > vx_low + 8.0, "higher altitude retains significantly higher speed under ISA drag");
+    check(dx_hi > dx_low + 20.0, "higher altitude flies farther under ISA drag");
+    // 1스텝(0.005 s) 초기 감속비 정밀 검증: Δvx(5000 m) / Δvx(10 m) ≈ σ(5000) / σ(10)
+    WeaponState s0, s5;
+    s0.pos = {kOrigin.lat_deg, kOrigin.lon_deg, 10.0};
+    s5.pos = {kOrigin.lat_deg, kOrigin.lon_deg, 5000.0};
+    s0.vel_ned = s5.vel_ned = {v0, 0.0, 0.0};
+    s0.t_flight_s = s5.t_flight_s = wp.burn_time_s + 1.0;
+    const GuidanceTarget no_tgt{};
+    advance_weapon(WeaponType::kAam, wp, s0, no_tgt, 0.005, nullptr, 0.005);
+    advance_weapon(WeaponType::kAam, wp, s5, no_tgt, 0.005, nullptr, 0.005);
+    const double dv0 = v0 - s0.vel_ned.x;
+    const double dv5 = v0 - s5.vel_ned.x;
+    const double sigma_10 = std::pow(1.0 - 2.25577e-5 * 10.0, 4.25588);
+    const double sigma_5000 = std::pow(1.0 - 2.25577e-5 * 5000.0, 4.25588);
+    check_near(dv5 / dv0, sigma_5000 / sigma_10, 1e-3, "drag deceleration ratio matches DEC-133 ISA sigma(5000 m)");
+  }
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1347,7 +1464,8 @@ int main(int argc, char** argv) {
                         {"TC-PAY-010", tc_010}, {"TC-PAY-011", tc_011}, {"TC-PAY-012", tc_012},
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
-                        {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021}};
+                        {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021},
+                        {"TC-PAY-022", tc_022}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

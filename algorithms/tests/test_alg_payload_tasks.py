@@ -505,3 +505,93 @@ def test_tc_agt_157_deterministic():
     a, b = once(), once()
     assert a == b
     assert len(a[1]) >= 5
+
+
+# ---- TC-AGT-183: 3D WEZ·재접근 재발사·공중표적 고도 매칭·표적별 자동 무장 선택 (IMP-AGT-075) ----
+
+def test_tc_agt_183_3d_wez_retry_alt_match_and_auto_weapon():
+    from swarm.v1 import vi_pb2
+    from swarm_algorithms.common import in_wez
+
+    # 1) in_wez: 3D 경사거리 + range_max_guidance 우선 + seeker_el_deg 3D FOV 판정
+    nav = vi_pb2.NavigationReport()
+    nav.kinematics.position.lat_deg, nav.kinematics.position.lon_deg, nav.kinematics.position.alt_m = ORIGIN[0], ORIGIN[1], 2500.0
+    nav.kinematics.velocity_ned_mps.x = 30.0  # 진북
+    wez = ms_pb2.WeaponEngagementZone(wez_id="wez-1", payload_id="sta1", fov_half_angle_rad=math.radians(45.0))
+    for az in (-math.radians(45.0), 0.0, math.radians(45.0)):
+        wez.range_minimum.add(azimuth_rad=az, range_m=300.0)
+        wez.range_max_guidance.add(azimuth_rad=az, range_m=3000.0)
+        wez.range_max_aero.add(azimuth_rad=az, range_m=5000.0)
+    # 수평 2500 m, 고도 차 2500 m → 3D 경사거리 = 3535 m > range_max_guidance(3000) → False (range_max_aero 5000 아님!)
+    assert not in_wez(wez, nav, *geo(2500.0, 0.0), tgt_alt=0.0, seeker_el_deg=-30.0)
+    # 수평 2000 m, 고도 차 1500 m → 3D 경사거리 = 2500 m <= 3000, 부각 -36.9° (seeker -30°에서 6.9° ≤ 45°) → True
+    assert in_wez(wez, nav, *geo(2000.0, 0.0), tgt_alt=1000.0, seeker_el_deg=-30.0)
+    # 수평 300 m, 고도 차 2500 m → 부각 -83.2° (seeker -30°에서 53.2° > 45° FOV 밖) → False
+    assert not in_wez(wez, nav, *geo(300.0, 0.0), tgt_alt=0.0, seeker_el_deg=-30.0)
+    # 같은 300 m 수평·고도 2500 m 공중표적(부각 0°)은 seeker_el_deg=0°에서 정면 300 m → True
+    assert in_wez(wez, nav, *geo(300.0, 0.0), tgt_alt=2500.0, seeker_el_deg=0.0)
+
+    # 2) lock_failed/out_of_range 일시 거부 시 즉시 FAILED 대신 상한 내 재접근·재발사 후 성공
+    h, spy = start(scenario(stores=(CAM, AGM), criteria=hostile()))
+    send_c2(h.bus, "gcs-01", task("s-retry", "strike", target="tgt-1", weapon="agm_short"), [A])
+    seconds(h, 240, lambda h: detect(h, "tgt-1", 7000.0, 0.0))
+    assert len(spy.of(ms_pb2.StrikeCommand)) == 1
+    assert states(h, "s-retry") == [(ACC, ""), (EXE, "")]
+    # 1차 lock_failed → FAILED 되지 않고 재접근 후 쿨다운 뒤 재발사
+    activity(h, "sta1", ms_pb2.STRIKE_STATE_REJECTED, "lock_failed")
+    seconds(h, 4, lambda h: detect(h, "tgt-1", 7000.0, 0.0))
+    assert len(spy.of(ms_pb2.StrikeCommand)) == 2
+    assert states(h, "s-retry") == [(ACC, ""), (EXE, "")]  # 중복 EXECUTING/FAILED 없음
+    assert md(h, "strike_retry") == ["lock_failed:1"]
+    activity(h, "sta1", ms_pb2.STRIKE_STATE_IMPACT)
+    h.run_s(0.5)
+    assert states(h, "s-retry") == [(ACC, ""), (EXE, ""), (DONE, "")]
+
+    # 2b) 상한(3회) 초과 시 4번째 거부에 FAILED
+    h_ex, spy_ex = start(scenario(stores=(CAM, AGM), criteria=hostile()))
+    send_c2(h_ex.bus, "gcs-01", task("s-exhaust", "strike", target="tgt-1", weapon="agm_short"), [A])
+    seconds(h_ex, 240, lambda h: detect(h, "tgt-1", 7000.0, 0.0))
+    for k in range(4):
+        assert len(spy_ex.of(ms_pb2.StrikeCommand)) == k + 1
+        activity(h_ex, "sta1", ms_pb2.STRIKE_STATE_REJECTED, "out_of_range")
+        seconds(h_ex, 4, lambda h: detect(h, "tgt-1", 7000.0, 0.0))
+    assert states(h_ex, "s-exhaust")[-1] == (FAIL, "strike rejected: out_of_range")
+    assert len(md(h_ex, "strike_retry")) == 3
+
+    # 3) 공중 표적(AIR_TARGET) 교전 시 고도 매칭 + weapon_type="" 자동 무장 선택(aam_short vs agm_short)
+    AAM = ("sta_aam", "aam_short", 2)
+    AGM_MIX = ("sta_agm", "agm_short", 2)
+    FPV_MIX = ("sta_fpv", "fpv", 2)
+
+    def detect_kind(h_, target, n, e, alt, kind, side=RED):
+        d = ms_pb2.Detection(payload_id="cam0", target_id=target, kind=kind, side=side)
+        d.position.lat_deg, d.position.lon_deg = geo(n, e)
+        d.position.alt_m = alt
+        put_onboard(h_, d)
+
+    # 3a) AIR_TARGET (고도 2400 m) + weapon_type="" → aam_short 선택 & 고도 상승 매칭
+    h_air, spy_air = start(scenario(stores=(CAM, AGM_MIX, AAM, FPV_MIX), criteria=hostile()))
+    send_c2(h_air.bus, "gcs-01", task("s-air", "strike", target="air-1", weapon=""), [A])
+    seconds(h_air, 180, lambda h: detect_kind(h, "air-1", 6000.0, 0.0, 2400.0, entity_pb2.ENTITY_KIND_AIR_TARGET))
+    shots_air = spy_air.of(ms_pb2.StrikeCommand)
+    assert len(shots_air) == 1 and shots_air[0].payload_id == "sta_aam"
+    assert h_air.core.bodies[A].alt > 1800.0  # 초기 1500 m에서 공중표적 2400 m 쪽으로 상승
+
+    # 3b) GROUND_TARGET + weapon_type="" (AAM이 사전순 앞이어도 agm_short 선택)
+    h_gnd, spy_gnd = start(scenario(stores=(CAM, ("a_aam", "aam_short", 2), ("z_agm", "agm_short", 2)), criteria=hostile()))
+    send_c2(h_gnd.bus, "gcs-01", task("s-gnd", "strike", target="tgt-g", weapon=""), [A])
+    seconds(h_gnd, 180, lambda h: detect_kind(h, "tgt-g", 6000.0, 0.0, 0.0, entity_pb2.ENTITY_KIND_GROUND_TARGET))
+    shots_gnd = spy_gnd.of(ms_pb2.StrikeCommand)
+    assert len(shots_gnd) == 1 and shots_gnd[0].payload_id == "z_agm"
+
+    # 4) auto_retarget(mode=strike): AIR_TARGET → aam_short, GROUND_TARGET → agm_short 자동 지정
+    h_rt, _ = start(scenario(
+        stores=(CAM, ("a_aam", "aam_short", 2), ("z_agm", "agm_short", 2)),
+        params={"auto_retarget": True, "auto_retarget_mode": "strike"},
+        criteria=hostile(),
+    ))
+    detect_kind(h_rt, "air-auto", 4000.0, 0.0, 2000.0, entity_pb2.ENTITY_KIND_AIR_TARGET)
+    h_rt.run_s(0.5)
+    cur = h_rt.rt.vehicles[A].ma.pilot.tracker.current
+    assert cur is not None and cur.WhichOneof("task") == "strike"
+    assert cur.strike.target_id == "air-auto" and cur.strike.weapon_type == "aam_short"

@@ -58,6 +58,12 @@ Vec3 limit(Vec3 a, double max_norm) {
   return n > max_norm && n > 0.0 ? (max_norm / n) * a : a;
 }
 
+// IMP-PAY-012 (DEC-133): 대류권 ISA 대기 밀도비 σ(h) = ρ(h) / ρ0 (0~11 km 클램프)
+double isa_density_ratio(double alt_m) {
+  const double h = std::isfinite(alt_m) ? std::clamp(alt_m, 0.0, 11000.0) : 0.0;
+  return std::pow(1.0 - 2.25577e-5 * h, 4.25588);
+}
+
 Vec3 accel(WeaponType type, const WeaponParams& p, WeaponState& s, bool guide, Vec3 r, Vec3 vt) {
   const double g = geo::kStdGravity;
   if (guide && !s.coordinate_mode && s.seeker_locked && !in_seeker_fov(p, s.vel_ned, r)) s.seeker_locked = false;
@@ -74,7 +80,8 @@ Vec3 accel(WeaponType type, const WeaponParams& p, WeaponState& s, bool guide, V
   const Vec3 u = unit(s.vel_ned);
   Vec3 a{0.0, 0.0, g};
   if (s.t_flight_s < p.burn_time_s) a = a + p.thrust_accel_mps2 * u;
-  a = a - (p.drag_k_per_m * v * v) * u;
+  const double sigma = isa_density_ratio(s.pos.alt_m);
+  a = a - (p.drag_k_per_m * sigma * v * v) * u;
   if (steer) {
     const Vec3 up{0.0, 0.0, -g};
     const Vec3 gcomp = up - dot(up, u) * u;  // 중력의 횡성분 상쇄

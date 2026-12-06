@@ -132,14 +132,14 @@ v1::WeaponEngagementZone compute_wez(const WezInput& in) {
   }
 
   r_max_aero_0 = std::max(r_max_aero_0, 100.0);
-  r_min_0 = std::clamp(r_min_0, 10.0, 0.20 * r_max_aero_0);
+  // IMP-PAY-012 (DEC-119): range_max_guidance 상한을 on_strike_cmd 락온/최대사거리 계약 min(max_range_m, lock_range_m)과 일치시킨다.
+  const double lock_cap = p.lock_range_m > 0.0 ? std::min(p.max_range_m, p.lock_range_m) : p.max_range_m;
+  const double r_max_guid_0 = std::max(10.0, std::min(r_max_aero_0, lock_cap));
+  r_min_0 = std::clamp(r_min_0, 10.0, std::min(0.20 * r_max_aero_0, 0.5 * r_max_guid_0));
 
-  const double r_nez_0 = std::max(r_min_0, nez_ratio * r_max_aero_0);
-  const double r_pi_0 = std::max(r_nez_0, pi_ratio * r_max_aero_0);
-  const double r_opt_0 = std::max(r_pi_0, opt_ratio * r_max_aero_0);
-  const double guid_scale = 1.0 + 0.20 * (1.0 - rho_ratio);
-  const double raw_guid_0 = p.lock_range_m > 0.0 ? p.lock_range_m * guid_scale : r_max_aero_0;
-  const double r_max_guid_0 = std::clamp(raw_guid_0, r_opt_0, r_max_aero_0);
+  const double r_nez_0 = std::clamp(nez_ratio * r_max_aero_0, r_min_0, r_max_guid_0);
+  const double r_pi_0 = std::clamp(pi_ratio * r_max_aero_0, r_nez_0, r_max_guid_0);
+  const double r_opt_0 = std::clamp(opt_ratio * r_max_aero_0, r_pi_0, r_max_guid_0);
 
   // 방위각 샘플 5점 (-fov, -0.5*fov, 0, +0.5*fov, +fov)
   const std::array<double, 5> az_samples = {-fov_half_rad, -0.5 * fov_half_rad, 0.0, 0.5 * fov_half_rad, fov_half_rad};

@@ -33,6 +33,7 @@ flowchart LR
 | IMP-PAY-009 | 조준점 발사의 발사 기체 기준 탐색 FOV 판정. 축은 기수에서 `seeker_el_deg`만큼 기운 방향, 반각 `seeker_fov_deg`/2(360 이상이면 판정 없음). 벗어나면 REJECTED `out_of_fov`, 잔량·유도 객체 생성 없음. 유도 식 변경 없음 | `src/payload_system.cpp` | DEC-066, DEC-019, REQ-PAY-004 | TC-PAY-018 |
 | IMP-PAY-010 | 동적 WEZ(`WeaponEngagementZone`, `MA_WEZ`) 계산기(`compute_wez`, `PayloadSystem::compute_wez`) 및 주기·변화 발행. 발사 기체 고도·속력·자세(기수), 무장 프로파일(`aam_short`·`agm_short`·`fpv`), 선택적 표적 정보로 6종 사거리(`range_minimum`, `range_turn_and_run`, `range_prob_intercept`, `range_max_guidance`, `range_optimal`, `range_max_aero`)를 방위각 5점(`-fov..+fov`, 오프보어사이트 cos 감쇄) 단조 산출(`0 < Rmin <= Rnez <= Rpi <= Ropt <= Rmax_guid <= Rmax_aero`). `wez_id`(`wez-<entity>-<payload_id>`), `fov_half_angle_rad`, `time_to_release_s`(>= 0) 채움. 무장 잔량 > 0인 생존 기체에 1 Hz(모의 시간) 및 잔량 변화 시 `OnboardOutput::wez`로 산출 | `include/swarm/payload/wez.hpp`, `src/wez.cpp`, `include/swarm/payload/payload.hpp`, `src/payload_system.cpp`, `CMakeLists.txt` | DEC-119, DEC-019, DEC-046 | TC-PAY-020, 021 |
 | IMP-PAY-011 | `StrikeActivity.time_to_impact_s` 발사 직후 및 비행 중 1 Hz(모의 시간) 보고. 잔여 거리 / 접근 속력(미유효 시 유도 객체 속력, 하한 1 m/s·잔여 비행 시간 상한·유한성 보장)으로 산출해 `STRIKE_STATE_LAUNCHED`에 채운다. 종료 상태(`IMPACT`/`MISSED`/`REJECTED`)에서는 생략하여 기존 계약(DEC-063/067) 보존 | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | DEC-124, DEC-063, DEC-067 | TC-PAY-021 |
+| IMP-PAY-012 | 동적 WEZ `range_max_guidance` 상한을 `on_strike_cmd` 락온/최대사거리 계약 `min(max_range_m, lock_range_m)`과 일치시키고 하위 사거리 곡선을 단조 클램프하며, 미사일 항력에 대류권 ISA 대기 밀도비 $\sigma(h)=(1-2.25577\times 10^{-5}\mathrm{clamp}(h,0,11000))^{4.25588}$를 반영 | `src/wez.cpp`, `src/weapon.cpp` | DEC-012, DEC-019, DEC-119, DEC-133, REQ-PAY-003 | TC-PAY-022 |
 
 ## 시험 (TC)
 
@@ -61,6 +62,7 @@ ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-debug 2
 | TC-PAY-019 | 비유한 조준점(NaN) 거부 및 센서 짐벌 지향 3모드(az/el·geo·track) 확인 | DEC-038, DEC-066, REQ-PAY-002 | 통과 |
 | TC-PAY-020 | 동적 WEZ(`MA_WEZ`): `aam_short`·`agm_short`·`fpv` 프로파일별 6종 사거리 단조성(`0 < Rmin <= Rnez <= Rpi <= Ropt <= Rmax_guid <= Rmax_aero`), 5점 방위각 샘플·오프보어사이트 cos 대칭 감쇄, 고도·속력 상승 시 사거리 확장, 표적 정면/이탈·`time_to_release_s`, 비무장/미지 스테이션 `nullopt` | DEC-119, DEC-019 | 통과 |
 | TC-PAY-021 | `StrikeActivity.time_to_impact_s` 발사 직후·비행 중 1 Hz 단조 감소 보고, `IMPACT`/`MISSED`/`REJECTED` 생략, `OnboardOutput::wez` 프레임 0·1 Hz·잔량 변화 발행 및 잔량 0 중단, 2회 실행 바이트 동일 | DEC-119, DEC-124, DEC-046 | 통과 |
+| TC-PAY-022 | 고고도(5000 m)·고속(120 m/s)에서 전 무장 `range_max_guidance <= min(max_range_m, lock_range_m)`·6종 단조성 및 `on_strike_cmd` 락온 일치(내부 LAUNCHED·초과 REJECTED), 미사일 연소 후 항력 감속비가 ISA $\sigma(5000\text{ m})$와 일치하고 고고도 도달 거리가 확장됨 | DEC-119, DEC-133, REQ-PAY-003 | 통과 |
 
 ## 결정과 근거 (WP8 내부)
 

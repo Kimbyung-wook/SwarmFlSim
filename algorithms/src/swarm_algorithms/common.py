@@ -1280,12 +1280,53 @@ def engagement_reason(crit: mp_pb2.EngagementCriteria | None, target_id: str, si
     return ""
 
 
-def strike_station(ctx: AgentContext, weapon_type: str) -> str:
-    """작업 weapon_type과 같은 종류 중 잔량이 있는 첫 스테이션(ID 순), 종류가 없으면 잔량이 있는 첫 스테이션 (IMP-AGT-056)"""
-    for s in sorted((s for s in ctx.ports.ms.loadout().stores if s.count > 0), key=lambda s: s.id):
-        if not weapon_type or s.type == weapon_type:
-            return s.id
+RETRIABLE_STRIKE_REASONS = frozenset({"lock_failed", "out_of_range", "out_of_fov"})
+DEFAULT_SEEKER_EL_DEG: dict[str, float] = {"agm_short": -30.0, "aam_short": 0.0, "fpv": 0.0}
+DEFAULT_STRIKE_MAX_RETRIES = 3
+DEFAULT_STRIKE_RETRY_COOLDOWN_S = 2.0
+
+
+def strike_station(ctx: AgentContext, weapon_type: str, target_kind: int = 0) -> str:
+    """작업 weapon_type과 같은 종류 중 잔량이 있는 첫 스테이션(ID 순).
+
+    weapon_type이 비어 있으면 표적 종류(AIR_TARGET→aam_short, GROUND_TARGET→agm_short·fpv)에 맞는 잔량 스테이션을 우선 고르고,
+    없으면 잔량이 있는 첫 스테이션으로 폴백한다 (IMP-AGT-056, IMP-AGT-075).
+    """
+    avail = sorted((s for s in ctx.ports.ms.loadout().stores if s.count > 0), key=lambda s: s.id)
+    if not avail:
+        return ""
+    if weapon_type:
+        for s in avail:
+            if s.type == weapon_type:
+                return s.id
+        return ""
+    if target_kind == entity_pb2.ENTITY_KIND_AIR_TARGET:
+        prefs: tuple[str, ...] = ("aam_short",)
+    elif target_kind == entity_pb2.ENTITY_KIND_GROUND_TARGET:
+        prefs = ("agm_short", "fpv")
+    else:
+        prefs = ()
+    for want in prefs:
+        for s in avail:
+            if s.type == want:
+                return s.id
+    return avail[0].id
+
+
+def weapon_type_for_station(ctx: AgentContext, payload_id: str) -> str:
+    """StoreLoadout에서 payload_id의 무장 종류 문자열을 찾는다. 없으면 빈 문자열."""
+    if not payload_id:
+        return ""
+    for s in ctx.ports.ms.loadout().stores:
+        if s.id == payload_id:
+            return s.type
     return ""
+
+
+def preferred_weapon_type(ctx: AgentContext, target_kind: int) -> str:
+    """표적 종류에 맞춰 현재 탑재 잔량이 있는 우선 무장 종류를 돌려준다. 잔량이 없으면 빈 문자열 (IMP-AGT-075)."""
+    sid = strike_station(ctx, "", target_kind=target_kind)
+    return weapon_type_for_station(ctx, sid) if sid else ""
 
 
 def first_payload(ctx: AgentContext, kind: str) -> str:
@@ -1295,7 +1336,7 @@ def first_payload(ctx: AgentContext, kind: str) -> str:
 
 
 class StrikeLauncher:
-    """발사 명령과 결과 판정 (IMP-AGT-056). approval_demo와 PayloadTasker가 같이 쓴다.
+    """발사 명령과 결과 판정 (IMP-AGT-056, IMP-AGT-075). approval_demo와 PayloadTasker가 같이 쓴다.
 
     launch(): 스테이션을 골라 StrikeCommand를 내고 EXECUTING을 보낸다. 잔량이 없으면 아무것도 내지 않고 False.
     result(): 발사한 스테이션의 StrikeActivity로 끝 상태를 정한다. IMPACT(유도 객체 도달) → COMPLETED, MISSED → FAILED("missed"),
@@ -1307,8 +1348,8 @@ class StrikeLauncher:
         self.tracker = tracker
         self.launched: tuple[str, str] | None = None   # (task_id, payload_id)
 
-    def launch(self, task: c2_pb2.TaskCommand) -> bool:
-        payload = strike_station(self.ctx, task.strike.weapon_type)
+    def launch(self, task: c2_pb2.TaskCommand, target_kind: int = 0, *, emit_executing: bool = True) -> bool:
+        payload = strike_station(self.ctx, task.strike.weapon_type, target_kind=target_kind)
         if not payload:
             return False
         cmd = ms_pb2.StrikeCommand(payload_id=payload, target_id=task.strike.target_id)
@@ -1318,22 +1359,31 @@ class StrikeLauncher:
         self.ctx.ports.ms.command(cmd)
         self.launched = (task.task_id, payload)
         self.ctx.ports.md.record("strike_command", task.task_id)
-        self.tracker.status(task, S.COMMAND_STATE_EXECUTING)
+        if emit_executing:
+            self.tracker.status(task, S.COMMAND_STATE_EXECUTING)
         return True
 
-    def result(self, activities: Iterable[Message]) -> tuple[int, str] | None:
+    def raw_result(self, activities: Iterable[Message]) -> tuple[int, str] | None:
+        """발사한 스테이션의 종료/거부 StrikeActivity (state, reason)을 돌려준다."""
         if self.launched is None:
             return None
         for a in activities:
             if not isinstance(a, ms_pb2.StrikeActivity) or a.payload_id != self.launched[1]:
                 continue
-            if a.state == ms_pb2.STRIKE_STATE_IMPACT:
-                return S.COMMAND_STATE_COMPLETED, ""
-            if a.state == ms_pb2.STRIKE_STATE_MISSED:
-                return S.COMMAND_STATE_FAILED, "missed"
-            if a.state == ms_pb2.STRIKE_STATE_REJECTED:
-                return S.COMMAND_STATE_FAILED, f"strike rejected: {a.reason}" if a.reason else "strike rejected"
+            if a.state in (ms_pb2.STRIKE_STATE_IMPACT, ms_pb2.STRIKE_STATE_MISSED, ms_pb2.STRIKE_STATE_REJECTED):
+                return a.state, a.reason
         return None
+
+    def result(self, activities: Iterable[Message]) -> tuple[int, str] | None:
+        raw = self.raw_result(activities)
+        if raw is None:
+            return None
+        state, reason = raw
+        if state == ms_pb2.STRIKE_STATE_IMPACT:
+            return S.COMMAND_STATE_COMPLETED, ""
+        if state == ms_pb2.STRIKE_STATE_MISSED:
+            return S.COMMAND_STATE_FAILED, "missed"
+        return S.COMMAND_STATE_FAILED, f"strike rejected: {reason}" if reason else "strike rejected"
 
 
 @dataclass
@@ -1343,6 +1393,8 @@ class TargetFix:
     lat: float
     lon: float
     side: int | None = None     # 자기 Detection으로 안 진영. TrackShare에는 진영이 없다
+    alt: float = 0.0            # MSL 고도(m) (IMP-AGT-075)
+    kind: int = 0               # EntityKind (IMP-AGT-075)
 
 
 @dataclass
@@ -1488,18 +1540,64 @@ def _interp_wez_range(samples: Sequence[ms_pb2.WezRangeSample], az_rad: float) -
     return float(ordered[-1].range_m)
 
 
-def in_wez(wez: ms_pb2.WeaponEngagementZone, nav: vi_pb2.NavigationReport, tgt_lat: float, tgt_lon: float) -> bool:
-    """DEC-119: 동적 WeaponEngagementZone(MA_WEZ) 기준으로 교전 가능 거리·방위인지 판정한다."""
+def _frd_to_ned_vec(q, vx: float, vy: float, vz: float) -> tuple[float, float, float]:
+    """NED→FRD 자세 쿼터니언(w,x,y,z)으로 기체 FRD 벡터를 NED로 회전한다."""
+    n2 = q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z
+    inv = 1.0 / math.sqrt(n2)
+    w, x, y, z = q.w * inv, q.x * inv, q.y * inv, q.z * inv
+    r00 = 1.0 - 2.0 * (y * y + z * z)
+    r01 = 2.0 * (x * y - w * z)
+    r02 = 2.0 * (x * z + w * y)
+    r10 = 2.0 * (x * y + w * z)
+    r11 = 1.0 - 2.0 * (x * x + z * z)
+    r12 = 2.0 * (y * z - w * x)
+    r20 = 2.0 * (x * z - w * y)
+    r21 = 2.0 * (y * z + w * x)
+    r22 = 1.0 - 2.0 * (x * x + y * y)
+    return (
+        r00 * vx + r01 * vy + r02 * vz,
+        r10 * vx + r11 * vy + r12 * vz,
+        r20 * vx + r21 * vy + r22 * vz,
+    )
+
+
+def in_wez(
+    wez: ms_pb2.WeaponEngagementZone,
+    nav: vi_pb2.NavigationReport,
+    tgt_lat: float,
+    tgt_lon: float,
+    tgt_alt: float | None = None,
+    seeker_el_deg: float = 0.0,
+) -> bool:
+    """DEC-119 / IMP-AGT-075: 동적 WeaponEngagementZone(MA_WEZ) 기준으로 3D 경사거리·range_max_guidance·탐색기 3D FOV를 판정한다."""
     k = nav.kinematics
     n, e = ned_offset(k.position.lat_deg, k.position.lon_deg, tgt_lat, tgt_lon)
-    dist = math.hypot(float(n), float(e))
-    bearing = math.atan2(float(e), float(n))
+    n_f, e_f = float(n), float(e)
+    d_f = float(k.position.alt_m - tgt_alt) if tgt_alt is not None else 0.0
+    dist = math.sqrt(n_f * n_f + e_f * e_f + d_f * d_f)
+    bearing = math.atan2(e_f, n_f)
     vn, ve = k.velocity_ned_mps.x, k.velocity_ned_mps.y
     heading = math.atan2(ve, vn) if math.hypot(vn, ve) > 0.5 else 0.0
     az = float(wrap_pi(bearing - heading))
-    if wez.fov_half_angle_rad > 0.0 and abs(az) > wez.fov_half_angle_rad:
-        return False
-    r_max = _interp_wez_range(wez.range_max_aero, az)
+    if 0.0 < wez.fov_half_angle_rad < math.pi - 1e-6:
+        if dist > 1e-6:
+            el_rad = math.radians(seeker_el_deg)
+            ax_frd_x, ax_frd_z = math.cos(el_rad), -math.sin(el_rad)
+            q = k.attitude
+            if q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z > 1e-12:
+                ax_n, ax_e, ax_d = _frd_to_ned_vec(q, ax_frd_x, 0.0, ax_frd_z)
+            else:
+                ax_n = ax_frd_x * math.cos(heading)
+                ax_e = ax_frd_x * math.sin(heading)
+                ax_d = ax_frd_z
+            cos_ang = max(-1.0, min(1.0, (ax_n * n_f + ax_e * e_f + ax_d * d_f) / dist))
+            if math.acos(cos_ang) > wez.fov_half_angle_rad:
+                return False
+        elif abs(az) > wez.fov_half_angle_rad:
+            return False
+    r_max = _interp_wez_range(wez.range_max_guidance, az)
+    if r_max is None:
+        r_max = _interp_wez_range(wez.range_max_aero, az)
     r_min = _interp_wez_range(wez.range_minimum, az) or 0.0
     if r_max is None or r_max <= 0.0:
         return False
@@ -1552,9 +1650,11 @@ class PayloadTasker:
         self._t0_us = self._now_us()
         self._resume_us = 0
         self._held_since: int | None = None
-        self._center: tuple[float, float] | None = None    # 지금 구간이 겨냥한 표적 위치
+        self._center: tuple[float, float, float] | None = None    # 지금 구간이 겨냥한 표적 위치 (lat, lon, alt)
         self._reported = False                             # EXECUTING을 보냈다
         self._in_range_us: int | None = None               # strike: 진영을 기다리기 시작한 시각
+        self._strike_retries = 0                           # strike: 일시 거부 재시도 횟수 (IMP-AGT-075)
+        self._retry_after_us: int | None = None            # strike: 재발사 쿨다운 만료 시각
         self.launcher.launched = None
 
     def _now_us(self) -> int:
@@ -1570,29 +1670,38 @@ class PayloadTasker:
         for d in self.detections:
             tr = self.cop.ingest_detection(d, self.ctx.entity_id)
             if tr.target_id:
-                self._note(tr.target_id, tr.t_us, d.position, tr.side)
+                self._note(tr.target_id, tr.t_us, d.position, tr.side, tr.kind)
         for m in p2p_msgs:
             if isinstance(m, p2p_pb2.TrackShare):
                 tr = self.cop.ingest_track_share(m)
                 if tr.target_id:
-                    self._note(tr.target_id, tr.t_us, m.position, tr.side)
+                    self._note(tr.target_id, tr.t_us, m.position, tr.side, tr.kind)
         self.cop.prune(self._now_us(), self._p("cop_expiry_s", 30.0))
 
-    def _note(self, target_id: str, t_us: int, pos, side: int | None) -> None:
+    def _note(self, target_id: str, t_us: int, pos, side: int | None, kind: int = 0) -> None:
         prev = self.fixes.get(target_id)
         if side is None and prev is not None:
             side = prev.side
+        eff_kind = kind or (prev.kind if prev is not None else 0)
         if prev is None or t_us > prev.t_us or (t_us == prev.t_us and prev.side is None and side is not None):
-            self.fixes[target_id] = TargetFix(t_us, pos.lat_deg, pos.lon_deg, side)
-        elif side is not None and prev.side != side:
-            prev.side = side
+            self.fixes[target_id] = TargetFix(t_us, pos.lat_deg, pos.lon_deg, side, float(pos.alt_m), eff_kind)
+        else:
+            if side is not None and prev.side != side:
+                prev.side = side
+            if eff_kind and prev.kind != eff_kind:
+                prev.kind = eff_kind
 
     def _fix(self, task: c2_pb2.TaskCommand) -> TargetFix | None:
         kind = task.WhichOneof("task")
         if kind == "strike" and task.strike.HasField("aim_point"):
             a = task.strike.aim_point
             known = self.fixes.get(task.strike.target_id) if task.strike.target_id else None
-            return TargetFix(self._now_us(), a.lat_deg, a.lon_deg, known.side if known is not None else None)
+            return TargetFix(
+                self._now_us(), a.lat_deg, a.lon_deg,
+                known.side if known is not None else None,
+                float(a.alt_m),
+                known.kind if known is not None else 0,
+            )
         tid = task.track.target_id if kind == "track" else task.strike.target_id
         return self.fixes.get(tid)
 
@@ -1611,7 +1720,7 @@ class PayloadTasker:
         fix = self._fix(task)
         if fix is None:
             return [self._search_leg(nav)]
-        self._center = (fix.lat, fix.lon)
+        self._center = (fix.lat, fix.lon, fix.alt)
         return self._legs_to(kind, fix)
 
     def _search_leg(self, nav: vi_pb2.NavigationReport) -> Leg:
@@ -1620,16 +1729,19 @@ class PayloadTasker:
 
     def _legs_to(self, kind: str, fix: TargetFix) -> list[Leg]:
         speed = self.pilot.speed_mps
+        alt = fix.alt if fix.kind == entity_pb2.ENTITY_KIND_AIR_TARGET and fix.alt > 0.0 else 0.0
         if kind == "track":
-            return [Leg("orbit", fix.lat, fix.lon, 0.0, speed, radius=self._p("track_standoff_m", 1500.0))]
-        return [Leg("goto", fix.lat, fix.lon, 0.0, speed, self.pilot.acceptance_m),
-                Leg("orbit", fix.lat, fix.lon, 0.0, speed, radius=self.pilot.hold_radius_m)]
+            return [Leg("orbit", fix.lat, fix.lon, alt, speed, radius=self._p("track_standoff_m", 1500.0))]
+        return [Leg("goto", fix.lat, fix.lon, alt, speed, self.pilot.acceptance_m),
+                Leg("orbit", fix.lat, fix.lon, alt, speed, radius=self.pilot.hold_radius_m)]
 
     def _moved(self, fix: TargetFix, limit_m: float) -> bool:
         if self._center is None:
             return True
         n, e = ned_offset(self._center[0], self._center[1], fix.lat, fix.lon)
-        return math.hypot(float(n), float(e)) > limit_m
+        if math.hypot(float(n), float(e)) > limit_m:
+            return True
+        return fix.kind == entity_pb2.ENTITY_KIND_AIR_TARGET and abs(fix.alt - self._center[2]) > 50.0
 
     # ---- 매 틱 ----
 
@@ -1647,9 +1759,33 @@ class PayloadTasker:
             task = self.tracker.current
         if self._task is not None:
             if self.launcher.launched is not None:     # 링크 상실 선회 중에도 결과는 받는다
-                r = self.launcher.result(acts)
-                if r is not None:
-                    self._finish(*r)
+                raw = self.launcher.raw_result(acts)
+                if raw is not None:
+                    st_act, why_act = raw
+                    max_retries = max(0, int(self.ctx.params.get("strike_max_retries", DEFAULT_STRIKE_MAX_RETRIES)))
+                    if (
+                        st_act == ms_pb2.STRIKE_STATE_REJECTED
+                        and why_act in RETRIABLE_STRIKE_REASONS
+                        and self._strike_retries < max_retries
+                    ):
+                        # IMP-AGT-075: 일시 기하 거부 시 즉시 실패 대신 재접근·재발사
+                        self._strike_retries += 1
+                        self.launcher.launched = None
+                        cooldown_s = max(0.0, self._p("strike_retry_cooldown_s", DEFAULT_STRIKE_RETRY_COOLDOWN_S))
+                        self._retry_after_us = self._now_us() + round(cooldown_s * 1e6)
+                        self.ctx.ports.md.record("strike_retry", f"{why_act}:{self._strike_retries}")
+                        if not held and nav is not None:
+                            fix = self._fix(self._task)
+                            if fix is not None:
+                                self._center = (fix.lat, fix.lon, fix.alt)
+                                self.pilot.set_legs(self._legs_to("strike", fix), nav)
+                    elif st_act == ms_pb2.STRIKE_STATE_IMPACT:
+                        self._finish(S.COMMAND_STATE_COMPLETED, "")
+                    elif st_act == ms_pb2.STRIKE_STATE_MISSED:
+                        self._finish(S.COMMAND_STATE_FAILED, "missed")
+                    else:
+                        self._finish(S.COMMAND_STATE_FAILED,
+                                     f"strike rejected: {why_act}" if why_act else "strike rejected")
                     task = self.tracker.current
             if self._task is not None:
                 if held:
@@ -1672,6 +1808,8 @@ class PayloadTasker:
             self._t0_us += now - self._held_since
             if self._in_range_us is not None:
                 self._in_range_us += now - self._held_since
+            if self._retry_after_us is not None:
+                self._retry_after_us += now - self._held_since
             self._resume_us, self._held_since = now, None
 
     def _run(self, task: c2_pb2.TaskCommand, nav: vi_pb2.NavigationReport) -> None:
@@ -1695,17 +1833,22 @@ class PayloadTasker:
                 self._reported = True
                 self.tracker.status(task, S.COMMAND_STATE_EXECUTING)
             if self._moved(fix, max(100.0, 0.1 * self._p("track_standoff_m", 1500.0))):
-                self._center = (fix.lat, fix.lon)
+                self._center = (fix.lat, fix.lon, fix.alt)
                 self.pilot.set_legs(self._legs_to(kind, fix), nav)
             return
         # strike
         if self._moved(fix, 100.0):
-            self._center = (fix.lat, fix.lon)
+            self._center = (fix.lat, fix.lon, fix.alt)
             self.pilot.set_legs(self._legs_to(kind, fix), nav)
-        sid = strike_station(self.ctx, task.strike.weapon_type)
+        if self._retry_after_us is not None and now < self._retry_after_us:
+            return
+        sid = strike_station(self.ctx, task.strike.weapon_type, target_kind=fix.kind)
         wez = self.wez.get(sid) if sid else None
         if wez is not None:
-            if not in_wez(wez, nav, fix.lat, fix.lon):
+            wtype = weapon_type_for_station(self.ctx, sid)
+            el_deg = DEFAULT_SEEKER_EL_DEG.get(wtype, 0.0)
+            tgt_alt = fix.alt if (fix.kind != 0 or task.strike.HasField("aim_point") or fix.alt != 0.0) else None
+            if not in_wez(wez, nav, fix.lat, fix.lon, tgt_alt=tgt_alt, seeker_el_deg=el_deg):
                 return
         elif distance_m(nav, fix.lat, fix.lon) > self._p("strike_range_m", 3000.0):
             return
@@ -1720,13 +1863,14 @@ class PayloadTasker:
         if reason:
             self._finish(S.COMMAND_STATE_REJECTED, reason)
             return
-        if not self.launcher.launch(task):
+        if not self.launcher.launch(task, target_kind=fix.kind, emit_executing=not self._reported):
             self._finish(S.COMMAND_STATE_FAILED, "no store")
             return
+        self._reported = True
         self.pilot.set_legs([self._search_leg(nav)], nav)
 
     def _maybe_auto_retarget(self, task: c2_pb2.TaskCommand | None) -> None:
-        """DEC-117: auto_retarget=True이고 유휴 또는 SearchArea 중이면 COP 미할당 적 표적으로 자율 전환한다."""
+        """DEC-117 / IMP-AGT-075: auto_retarget=True이고 유휴 또는 SearchArea 중이면 COP 미할당 적 표적으로 자율 전환한다."""
         if task is not None and task.WhichOneof("task") != "search_area":
             return
         crit = self.ctx.ports.mp.engagement_criteria()
@@ -1739,8 +1883,10 @@ class PayloadTasker:
                 task_id=f"{self.ctx.entity_id}-auto-{tr.target_id}",
                 assignees=[self.ctx.entity_id],
             )
-            if mode == "strike" and strike_station(self.ctx, ""):
+            wtype = preferred_weapon_type(self.ctx, tr.kind) if mode == "strike" else ""
+            if mode == "strike" and wtype:
                 new_task.strike.target_id = tr.target_id
+                new_task.strike.weapon_type = wtype
             else:
                 new_task.track.target_id = tr.target_id
             self.tracker.handle(new_task)

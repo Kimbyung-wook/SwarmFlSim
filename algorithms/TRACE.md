@@ -54,6 +54,7 @@ flowchart LR
 | IMP-AGT-069 | `PayloadTasker` 동적 `WeaponEngagementZone`(`MA_WEZ`) 소비 및 사거리·방위각 교전 판정(`in_wez`) | `src/swarm_algorithms/common.py` | DEC-119, DEC-106 | TC-AGT-175 Pass |
 | IMP-AGT-070 | `flocking` 100대 성능 개선(`peer_broadcast_hz`, 이웃 수치 튜플·배열 더티 캐시, NumPy 벡터화로 100대 ≥ 2배속·결정성 달성) | `src/swarm_algorithms/flocking.py` | DEC-121, REQ-PRF-002 | TC-AGT-176 Pass |
 | IMP-AGT-071 | 기본 MA 운용 사건 `SystemNotification` 발행(링크 상실·복구, 작업 거부·취소, 리더 변경; 일반 명령 Ack 제외) | `src/swarm_algorithms/common.py`, `formation.py` | DEC-122, DEC-097 | TC-AGT-177 Pass |
+| IMP-AGT-075 | `PayloadTasker` 3D WEZ·재접근 재발사·고도 매칭·표적별 자동 무장 선택: `TargetFix(alt, kind)`, `in_wez()` 3D 경사거리·`range_max_guidance` 우선·`seeker_el_deg` 3D FOV 판정, `lock_failed`/`out_of_range`/`out_of_fov` 일시 거부 상한(기본 3회·쿨다운 2 s) 내 재접근·재발사, `_legs_to()` `AIR_TARGET` 고도 매칭, `weapon_type=""`·`auto_retarget` 표적 종류별(`AIR_TARGET`→`aam_short`, `GROUND_TARGET`→`agm_short`/`fpv`) 자동 무장 선택 | `src/swarm_algorithms/common.py` | DEC-013, DEC-106, DEC-119, REQ-BHV-001 | TC-AGT-183 Pass |
 
 ## TC
 
@@ -137,6 +138,7 @@ flowchart LR
 | TC-AGT-175 | `PayloadTasker` 동적 `WeaponEngagementZone`(`MA_WEZ`) 사거리·방위각 교전 판정 | `tests/test_alg_c2.py` | IMP-AGT-069 | Pass |
 | TC-AGT-176 | `flocking` 100대 `peer_broadcast_hz` + NumPy 벡터화 ≥ 2배속 및 결정성 | `tests/test_alg_c2.py` | IMP-AGT-070 | Pass |
 | TC-AGT-177 | `SystemNotification` 핵심 사건(링크 상실·복구, 작업 거부·취소) 발행 및 일반 Ack 미발행 | `tests/test_alg_c2.py` | IMP-AGT-071 | Pass |
+| TC-AGT-183 | `in_wez()` 3D 경사거리·`range_max_guidance`·`seeker_el_deg` 3D FOV, `lock_failed`/`out_of_range` 상한 내 재접근·재발사 및 초과 실패, `AIR_TARGET` 고도 매칭, `weapon_type=""`·`auto_retarget` 표적 종류별 자동 무장 선택 | `tests/test_alg_payload_tasks.py` | IMP-AGT-075 | Pass |
 
 실스택 계측(2026-12-04, QA 41차 `docs/21_qa_report.md` §50, `msvc-release`, `TC-QA-221`): 100대 `dof3` `flocking` lockstep에서 `peer_broadcast_hz` 5.0 Hz → 0.31~0.35×(21차 기준선 0.27×), 2.0 Hz → 0.61~0.69×, 1.0 Hz → **1.16~1.22×**(실시간 초과). `SWARM_AGENT_PROFILE` 분해 결과 프레임 시간의 60~73%가 `outside_agent`(Datalink $O(N^2)$ 팬아웃 및 Zenoh 기체별 800구독 배송)이며 `Flocking.on_step_batch` 자체는 병목이 아님을 확인.
 
