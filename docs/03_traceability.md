@@ -28,32 +28,32 @@
 | REQ-DYN-002 | PRP-DYN-001 | DEC-007, DEC-126, DEC-133, DEC-134, DEC-135 | WP2 | IMP-API-028, IMP-DYN-001~002, 007, 010~013, IMP-CORE-034 | TC-API-013, TC-DYN-001~003, 009, 011, 013, 016~021, TC-CORE-050~051 | 검증완료 |
 | REQ-DYN-003 | PRP-DYN-002, PRP-SIM-002 | DEC-005 | WP1, WP2 | IMP-API-006, IMP-CORE-002, 017, 020, 021, IMP-DYN-004 | TC-CORE-001~006, 009~010, 028~030, 032, 033, TC-DYN-001, 005~008 | 검증완료 |
 | REQ-DYN-004 | PRP-DYN-002 | DEC-005, DEC-126 | WP2 | IMP-API-006, IMP-CORE-008, IMP-DYN-003~004, 006, 011 | TC-CORE-013, 017, 050, TC-DYN-001, 004~008, 012, 018~020 | 검증완료 |
-| REQ-DYN-005 | PRP-DYN-003 | DEC-012, DEC-064, DEC-066, DEC-133 | WP2, WP8 | IMP-PAY-005, 008~009, 012, IMP-CORE-022 | TC-PAY-008~011, 014~019, 022, TC-QA-225~226 | 구현중 |
+| REQ-DYN-005 | PRP-DYN-003 | DEC-012, DEC-064, DEC-066, DEC-133, DEC-138 | WP2, WP8 | IMP-PAY-005, 008~009, 012~013, IMP-CORE-022, 036 | TC-PAY-008~011, 014~019, 022~023, TC-CORE-053, TC-QA-225~228 | 구현중 |
 | REQ-GNC-001 | PRP-GNC-001, PRP-BHV-001 | DEC-013, DEC-034, DEC-126, DEC-133, DEC-134, DEC-135 | WP3 | IMP-API-011, IMP-API-028, IMP-AGT-004, 006~007, 019, 073~074, IMP-DYN-013, IMP-CORE-034 | TC-API-013, TC-AGT-001~005, 019~023, 178~182, TC-DYN-021, TC-CORE-051 | 검증완료 |
-| REQ-BHV-001 | PRP-BHV-001, PRP-SIM-003 | DEC-008, DEC-013, DEC-117, DEC-120 | WP3 | IMP-AGT-002~006, 008~009, 011, 013, 062~064, 067, 075, IMP-INT-003 | TC-AGT-006~013, 015, 168~170, 173, 183, TC-INT-002~003 | 구현중 |
-| REQ-BHV-002 | PRP-BHV-001, PRP-BHV-003 | DEC-013, DEC-033, DEC-034, DEC-106, DEC-116, DEC-119 | WP3 | IMP-API-010~011, IMP-AGT-011, 013, 016~020, 060, 066, 069, 075, IMP-UI-042~044 | TC-AGT-015~023, 150~157, 172, 175, 183, TC-UI-026~027, TC-QA-225~226 | 구현중 |
+| REQ-BHV-001 | PRP-BHV-001, PRP-SIM-003 | DEC-008, DEC-013, DEC-117, DEC-120, DEC-138 | WP3 | IMP-AGT-002~006, 008~009, 011, 013, 062~064, 067, 075~077, IMP-INT-003 | TC-AGT-006~013, 015, 168~170, 173, 183~185, TC-INT-002~003, TC-QA-227~228 | 구현중 |
+| REQ-BHV-002 | PRP-BHV-001, PRP-BHV-003 | DEC-013, DEC-033, DEC-034, DEC-106, DEC-116, DEC-119, DEC-138 | WP3 | IMP-API-010~011, IMP-AGT-011, 013, 016~020, 060, 066, 069, 075, 077, IMP-UI-042~044 | TC-AGT-015~023, 150~157, 172, 175, 183, 185, TC-UI-026~027, TC-QA-225~228 | 구현중 |
 | REQ-BHV-003 | PRP-BHV-001, PRP-BHV-003 | DEC-008, DEC-115, DEC-118, DEC-121 | WP3 | IMP-AGT-014~015, 065, 068, 070 | TC-AGT-016~019, 171, 174, 176 | 구현중 |
 | REQ-BHV-004 | PRP-BHV-002, PRP-BHV-003 | DEC-001, DEC-070 | WP3 | IMP-API-005, IMP-AGT-005, 012, IMP-EXP-001~004 | TC-AGT-006, 014, TC-EXP-001~007 | 구현중 |
 | REQ-NET-001 | PRP-NET-001, PRP-NET-002, PRP-NET-003, PRP-SIM-002 | DEC-002, DEC-010, DEC-109 | WP0, WP1 | IMP-API-001, 003~004, 007, IMP-API-026, IMP-CORE-001, 007, IMP-CORE-032, IMP-GW-035, IMP-LNK-011, IMP-LOG-005, 007, IMP-UI-001, 011, 020~022, IMP-INT-001, IMP-LOG-009, IMP-API-014, IMP-CORE-014, IMP-AGT-023, IMP-LNK-015~016 | TC-API-001~005, TC-API-012, TC-CORE-012, 024~025, TC-CORE-047, TC-GW-047~051, TC-AGT-035~037, TC-LNK-016, TC-UI-002, 008, 010~016, TC-INT-001~004 | 구현중 |
 | REQ-PRF-001 | PRP-BHV-002, PRP-SIM-001 | DEC-006 | WP1, WP3, WP10 | IMP-CORE-003, 008, IMP-MON-008, IMP-SCN-005, IMP-AGT-010, IMP-INT-002 | TC-CORE-002, 007, 013, TC-MON-009, TC-SCN-001, TC-INT-001 | 구현중 |
 | REQ-PRF-002 | PRP-BHV-002 | DEC-005, DEC-006, DEC-079~084, DEC-086, DEC-087, DEC-100, DEC-108, DEC-121, DEC-136 | WP10, WP1, WP3, WP4, WP7 | IMP-AGT-010, IMP-AGT-040~045(043 Superseded by IMP-AGT-052), IMP-AGT-052, IMP-AGT-070, IMP-API-022, IMP-API-025, IMP-API-028, IMP-CORE-029~030, 035, IMP-LNK-025~026, 032, IMP-LOG-012~014 | TC-QA-114~118, TC-QA-133~154, 156, TC-AGT-118~131, TC-AGT-142, TC-AGT-176, TC-API-008~009, TC-API-011, TC-CORE-044~045, 052, TC-LNK-030~032, 040, TC-LOG-011~013 | 구현중 |
 | REQ-LNK-001 | PRP-LNK-001 | DEC-002, DEC-029, DEC-032, DEC-039, DEC-053, DEC-061, DEC-077 | WP4 | IMP-LNK-001~006, 008, 011, 014~016, 023, 029~031 | TC-LNK-001~002, 004~006, 008~009, 011, 014~015, 024~026, 037~039 | 구현중 |
-| REQ-LNK-002 | PRP-LNK-001 | DEC-009, DEC-028, DEC-030, DEC-055, DEC-107 | WP4 | IMP-CORE-011, IMP-LNK-007, 010, 012~013, IMP-LNK-028 | TC-CORE-016, TC-LNK-003, 007, 012~013, TC-LNK-036 | 구현중 |
-| REQ-LNK-003 | PRP-LNK-001 | DEC-009, DEC-078, DEC-101, DEC-105, DEC-136 | WP3, WP4 | IMP-CORE-011, IMP-LNK-010, IMP-LNK-024, 032, IMP-AGT-037~039, IMP-AGT-054~055, IMP-AGT-059 | TC-CORE-016, TC-LNK-007, TC-LNK-027~029, 040, TC-AGT-094~117, TC-QA-119~126, TC-AGT-144~145, TC-AGT-149, TC-QA-202 | 구현중 |
+| REQ-LNK-002 | PRP-LNK-001 | DEC-009, DEC-028, DEC-030, DEC-055, DEC-107, DEC-138 | WP4 | IMP-CORE-011, IMP-LNK-007, 010, 012~013, IMP-LNK-028, 033 | TC-CORE-016, TC-LNK-003, 007, 012~013, TC-LNK-036, 041 | 구현중 |
+| REQ-LNK-003 | PRP-LNK-001 | DEC-009, DEC-078, DEC-101, DEC-105, DEC-136, DEC-138 | WP3, WP4 | IMP-CORE-011, IMP-LNK-010, IMP-LNK-024, 032~033, IMP-AGT-037~039, IMP-AGT-054~055, IMP-AGT-059, 076~077 | TC-CORE-016, TC-LNK-007, TC-LNK-027~029, 040~041, TC-AGT-094~117, TC-QA-119~126, TC-AGT-144~145, TC-AGT-149, 184~185, TC-QA-202, 227 | 구현중 |
 | REQ-LNK-004 | PRP-LNK-001, PRP-LNK-002 | DEC-008 | WP4 | IMP-LNK-001, 008 | TC-LNK-001, 004~006, 008~009, 011 | 구현중 |
-| REQ-CFG-001 | PRP-CFG-001 | DEC-029, DEC-049, DEC-050, DEC-126 | WP5, WP7 | IMP-API-008~010, IMP-CORE-006~007, 025, IMP-SCN-001, 003, 006~008, 011~015 | TC-CORE-009, 011~012, 039, 050, TC-SCN-001~002, 004~010, 014~022 | 구현중 |
-| REQ-CFG-002 | PRP-CFG-001 |  | WP7 | IMP-SCN-001~004 | TC-SCN-001~007 | 구현중 |
+| REQ-CFG-001 | PRP-CFG-001 | DEC-029, DEC-049, DEC-050, DEC-126, DEC-138 | WP5, WP7 | IMP-API-008~010, 029, IMP-CORE-006~007, 025, 036, IMP-SCN-001, 003, 006~008, 011~016 | TC-API-014, TC-CORE-009, 011~012, 039, 050, 053, TC-SCN-001~002, 004~010, 014~023 | 구현중 |
+| REQ-CFG-002 | PRP-CFG-001 | DEC-138 | WP7 | IMP-SCN-001~004, 016 | TC-SCN-001~007, 023 | 구현중 |
 | REQ-CFG-003 | PRP-CFG-001 | DEC-035, DEC-036 | WP1, WP3, WP5, WP7 | IMP-API-012~013, IMP-SCN-009, IMP-CORE-013, IMP-DYN-008, IMP-AGT-021~022, IMP-UI-045~051 | TC-API-006~007, TC-SCN-011, TC-DYN-014, TC-CORE-019~023, TC-AGT-029~034, TC-UI-028~031 | 구현중 |
-| REQ-PAY-001 | PRP-PAY-001, PRP-CFG-001 | DEC-046 | WP8, WP7 | IMP-PAY-002, IMP-SCN-010, 015 | TC-PAY-013, TC-SCN-012~013, 022 | 구현중 |
+| REQ-PAY-001 | PRP-PAY-001, PRP-CFG-001 | DEC-046, DEC-138 | WP8, WP7 | IMP-API-029, IMP-PAY-002, IMP-SCN-010, 015~016 | TC-API-014, TC-PAY-013, TC-SCN-012~013, 022~023 | 구현중 |
 | REQ-PAY-002 | PRP-PAY-001 | DEC-018, DEC-047, DEC-051, DEC-056, DEC-063 | WP8, WP3 | IMP-PAY-001, 003, IMP-CORE-022, IMP-AGT-029~031 | TC-PAY-001~004, 019, TC-CORE-034, 037, TC-AGT-051~062 | 구현중 |
 | REQ-PAY-003 | PRP-PAY-001, PRP-LNK-001 | DEC-009, DEC-049, DEC-052 | WP8, WP4 | IMP-PAY-004, IMP-CORE-022, 024~025 | TC-PAY-005, TC-CORE-035, 038~039 | 구현중 |
-| REQ-PAY-004 | PRP-PAY-001, PRP-DYN-003 | DEC-012, DEC-064, DEC-066, DEC-067, DEC-119, DEC-124, DEC-133 | WP8 | IMP-PAY-005~006, 008~012, IMP-CORE-022, 033 | TC-PAY-006~011, 015~022, TC-CORE-034, 049, TC-QA-065~068, 075~077, 225~226 | 구현중 |
+| REQ-PAY-004 | PRP-PAY-001, PRP-DYN-003 | DEC-012, DEC-064, DEC-066, DEC-067, DEC-119, DEC-124, DEC-133, DEC-138 | WP8 | IMP-PAY-005~006, 008~013, IMP-CORE-022, 033, 036 | TC-PAY-006~011, 015~023, TC-CORE-034, 049, 053, TC-QA-065~068, 075~077, 225~228 | 구현중 |
 | REQ-PAY-005 | PRP-PAY-001, PRP-DYN-003 | DEC-012, DEC-019 | WP8, WP9 | IMP-PAY-002, 006, IMP-GW-040 | TC-PAY-006, 009, 013, TC-GW-070~073 | 구현중 |
 | REQ-SIM-001 | PRP-SIM-001 | DEC-017 | WP8 | IMP-CORE-010, IMP-PAY-007 | TC-CORE-015, TC-PAY-012 | 구현중 |
-| REQ-SIM-002 | PRP-SIM-002 | DEC-005, DEC-039, DEC-054, DEC-102 | WP1, WP3, WP4 | IMP-CORE-002, 007, IMP-SCN-006, IMP-LNK-022, IMP-AGT-036, IMP-LNK-027 | TC-CORE-001~006, 009~010, 012, 048, TC-SCN-008, TC-LNK-023, TC-AGT-088~093, TC-QA-106~108, 113, 162, 226, TC-LNK-033~035 | 검증완료 |
+| REQ-SIM-002 | PRP-SIM-002 | DEC-005, DEC-039, DEC-054, DEC-102, DEC-138 | WP1, WP3, WP4 | IMP-CORE-002, 007, IMP-SCN-006, IMP-LNK-022, IMP-AGT-036, IMP-LNK-027 | TC-CORE-001~006, 009~010, 012, 048, TC-SCN-008, TC-LNK-023, TC-AGT-088~093, TC-QA-106~108, 113, 162, 226, 228, TC-LNK-033~035 | 검증완료 |
 | REQ-SIM-003 | PRP-UI-001 | DEC-004, DEC-016, DEC-053, DEC-057, DEC-059, DEC-060, DEC-061 | WP5, WP2 | IMP-CORE-009, 023, 026~027, IMP-DYN-005, 009, IMP-SCN-002, 005, IMP-UI-002, 013, 069~073 | TC-CORE-014, 036~037, 040~042, TC-DYN-008, 010, 015, TC-SCN-001~003, TC-UI-009, 057~060 | 구현중 |
 | REQ-LOG-001 | PRP-LOG-001 | DEC-011, DEC-031 | WP7 | IMP-LOG-001~006, 008~014, IMP-INT-001 | TC-LOG-001~013, TC-INT-004 | 검증완료 |
-| REQ-STD-001 | PRP-STD-001, PRP-STD-002, PRP-GNC-001 | DEC-013, DEC-014, DEC-068, DEC-069, DEC-071, DEC-072, DEC-073, DEC-075, DEC-076, DEC-077, DEC-088~090, DEC-092~099, DEC-103, DEC-104, DEC-110~115, DEC-118~119, DEC-122, DEC-124~125, DEC-127~131 | WP0, WP9, WP3, WP1, WP5, WP8 | IMP-API-002, 005, 024, 027, IMP-GW-001~046, IMP-SCN-012, IMP-UI-076, 096, 098, IMP-AGT-032~035, 051, 053, 056~057, 061, 065, 068~069, 071~072, 075, IMP-CORE-028, 031, 033, IMP-PAY-010~012 | TC-API-010~011, TC-GW-001~081, TC-SCN-015~016, TC-UI-064, 088, 091, TC-QA-069~074, 078~113, TC-AGT-063~087, 139~141, 143, 146~147, 158~167, 171, 174~175, 177, 183, TC-CORE-043, 046, 049, TC-PAY-020~022, TC-QA-158~161, TC-QA-164~189, 193, 197, 225~226 | 구현중 |
+| REQ-STD-001 | PRP-STD-001, PRP-STD-002, PRP-GNC-001 | DEC-013, DEC-014, DEC-068, DEC-069, DEC-071, DEC-072, DEC-073, DEC-075, DEC-076, DEC-077, DEC-088~090, DEC-092~099, DEC-103, DEC-104, DEC-110~115, DEC-118~119, DEC-122, DEC-124~125, DEC-127~131, DEC-138, DEC-139 | WP0, WP9, WP3, WP1, WP5, WP8 | IMP-API-002, 005, 024, 027, 029, IMP-GW-001~049, IMP-SCN-012, IMP-UI-076, 096, 098, IMP-AGT-032~035, 051, 053, 056~057, 061, 065, 068~069, 071~072, 075~077, IMP-CORE-028, 031, 033, 036, IMP-PAY-010~013 | TC-API-010~011, 014, TC-GW-001~084, TC-SCN-015~016, TC-UI-064, 088, 091, TC-QA-069~074, 078~113, TC-AGT-063~087, 139~141, 143, 146~147, 158~167, 171, 174~175, 177, 183~185, TC-CORE-043, 046, 049, 053, TC-PAY-020~023, TC-QA-158~161, TC-QA-164~189, 193, 197, 225~228 | 구현중 |
 
 ## 구현·시험 항목
 
@@ -91,6 +91,7 @@
 | IMP-API-026 | 버스 조회 API: C++ `swarm::Bus::serve`·`get`(기본 구현은 `std::logic_error`), `InMemoryBus`(동기식, 키 표현 포함 관계로 응답자 선택), `ZenohBus`(queryable·`Session::get` FIFO 채널, timeout ms). Python `Bus.serve`·`get`, `InMemoryBus`, `ZenohBus`(`declare_queryable`·`get`, 정상 응답만). 응답 샘플의 키·encoding을 보존한다 | `api/cpp/include/swarm/api/bus.hpp`, `bus/src/zenoh_bus.cpp`, `api/python/src/swarm_api/bus.py` | DEC-109, OPN-090 | TC-API-012 |
 | IMP-API-027 | 계약 0.25.0 스키마 및 `gateway/` 루트 `uv` 워크스페이스 통합: `RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, `GroupAssignment` STD 승격·`GroupAssignmentStatus`, `SystemNotification`, `WeaponEngagementZone`, `StrikeActivity.time_to_impact_s` | `proto/swarm/v1/{p2p,c2,ms}.proto`, `api/python/src/swarm_api/`, `pyproject.toml`, `gateway/pyproject.toml`, `docs/10_contracts.md` | DEC-115, DEC-118, DEC-119, DEC-122, DEC-124, DEC-125, DEC-128 | TC-API-011 |
 | IMP-API-028 | 계약 0.26.0 스키마 및 C++ API 확장: `KinematicState.acceleration_ned_mps2`·`KinematicSample::acc_ned_mps2` 추가, `CONTRACT_VERSION` `0.26.0` 갱신, 1 Hz `SystemStatus`·`GcsHeartbeat` 50프레임 분산 발행 기준 명시 | `proto/swarm/v1/entity.proto`, `api/cpp/include/swarm/api/dynamics.hpp`, `api/python/src/swarm_api/__init__.py`, `api/python/pyproject.toml`, `docs/10_contracts.md` | DEC-134, DEC-136 | TC-API-013 |
+| IMP-API-029 | 계약 0.27.0 스키마 및 계약 명세 확장: `PayloadSpec.deployed_autonomy`/`deployed_link_profile`/`deployed_dynamics`/`deployed_airframe`/`deployed_payloads` 및 `EntitySpec.stowed`/`carrier_entity`/`carrier_payload_id` 추가(미설정 시 기존 fire-and-forget 하위 호환), 초기 임무 `onboard/<fpv>/MissionPlan` 규칙, `CONTRACT_VERSION` `0.27.0` 갱신 | `proto/swarm/v1/entity.proto`, `api/python/src/swarm_api/__init__.py`, `api/python/pyproject.toml`, `uv.lock`, `docs/02_registry.md`, `docs/10_contracts.md` | DEC-138, DEC-139 | TC-API-014 |
 | TC-API-001 | 키 생성, 엔티티 ID 검증, 키 표현식 일치 | `api/python/tests/test_keys.py` | IMP-API-003 |
 | TC-API-002 | InMemoryBus 발행·구독·해제 | `api/python/tests/test_bus.py` | IMP-API-004 |
 | TC-API-003 | C++ 키·버스, 생성 코드 링크 | `api/cpp/tests/test_api.cpp` | IMP-API-002~004 |
@@ -104,6 +105,7 @@
 | TC-API-011 | 선언한 발행자 송신: 키·페이로드·encoding 동일, 키 다섯 개를 섞은 300건의 송신 순서 유지, 상한을 넘는 키는 세션 put, close 뒤 발행자 정리 | `api/python/tests/test_open_bus.py` | OPN-077, DEC-043, DEC-083 |
 | TC-API-012 | 조회: memory(키·페이로드·encoding, 와일드카드 조회, 응답자 없음·해제 뒤 빈 목록), Zenoh 다른 세션·같은 세션 응답과 해제 뒤 빈 목록. C++·Python 각각 | `bus/tests/test_bus.cpp`, `api/python/tests/test_open_bus.py` | IMP-API-026 |
 | TC-API-013 | 계약 0.26.0: `CONTRACT_VERSION == "0.26.0"`, `KinematicState.acceleration_ned_mps2` 기본값·직렬화 왕복(`NavigationReport` 포함), C++ `KinematicSample::acc_ned_mps2` 기본 0 초기화 | `api/python/tests/test_contract_epoch.py`, `api/cpp/tests/test_api.cpp` | IMP-API-028, DEC-134 |
+| TC-API-014 | 계약 0.27.0: `CONTRACT_VERSION == "0.27.0"`, `PayloadSpec.deployed_*` 및 `EntitySpec.stowed`/`carrier_*` C++·Python 왕복 직렬화 및 미설정 시 하위 호환 | `api/python/tests/test_contract_epoch.py`, `api/cpp/tests/test_api.cpp` | IMP-API-029, DEC-138 |
 
 | ID | 내용 | 위치 | 근거 |
 |---|---|---|---|
@@ -345,6 +347,8 @@
 | TC-QA-220 | P1 판정 구성 6회와 같은 회차 Logger 끔 짝 | `qa/perf_p1_batch.py run --only d3_w_log,d3_w --repeat 6` | DEC-086, DEC-087 |
 | TC-QA-225 | Phase 1 무장 교전 실스택 E2E: AAM→이동 공중표적(고도 매칭·격추), AGM·FPV→이동 지상표적(명중·파괴), 조준점(`aim_point`) 타격, `require_approval` ON/OFF 승인·거부 왕복, `StoreLoadout` 잔량 감소, `StrikeActivity` 상태·`time_to_impact_s` | `qa/test_weapon_e2e.py` | DEC-012, DEC-013, DEC-106, DEC-119, DEC-124 |
 | TC-QA-226 | Phase 1 무장 교전 lockstep 결정성: 동일 시드(`weapon_engage_demo.json`) 2회 반복 실행에서 발사·탄착·파괴 프레임, `StoreLoadout`, 최종 엔티티 상태 완전 일치 | `qa/test_weapon_e2e.py` | DEC-005, DEC-012, DEC-013, DEC-119 |
+| TC-QA-227 | Phase 2 모기 발사 독립 FPV 에이전트 실스택 E2E: 발사 전 `TruthFrame` 미노출 → GCS Strike 발사(`SpawnEvent`/`LaunchEvent`) → 재밍 구역(`DROP_REASON_JAMMED`) 자율 종말 돌입 지속·격파(`ImpactEvent`/`KillEvent`/`StrikeActivity(IMPACT)`), 비행 중 C2 `TaskCommand(strike)` 표적 재지정 및 `TaskCommand(cancel=True)` 돌입 중단·배회 전환 | `qa/test_phase2_fpv_e2e.py` | DEC-013, DEC-028, DEC-078, DEC-138 |
+| TC-QA-228 | Phase 2 모기 발사 독립 FPV lockstep 결정성: 동일 시드 2회 반복 실행에서 발사·탄착·파괴 프레임, 최종 `StoreLoadout`, 최종 엔티티 생존 상태 완전 일치 | `qa/test_phase2_fpv_e2e.py` | DEC-005, DEC-013, DEC-138 |
 
 ## 시험 결과
 
@@ -369,6 +373,7 @@
 | TC-API-006 | 통과 | 2026-11-02 | Windows, uv + CPython 3.12 |
 | TC-API-007 | 통과 | 2026-11-02 | Windows, uv + CPython 3.12 |
 | TC-API-008 | 통과 | 2026-11-13 | Windows, uv + CPython 3.12 + eclipse-zenoh 1.10.2 |
+| TC-API-014 | 통과 | 2026-12-06 | Windows, MSVC(`msvc-debug`/`msvc-release`) + uv CPython 3.12 (계약 0.27.0) |
 | TC-QA-001 | 통과 | 2026-11-03 | `msvc-debug`, 계약 0.8.0 (4e3c4c3). 결과·결함은 `docs/21_qa_report.md` |
 | TC-QA-002 | 통과 | 2026-11-03 | 위와 같음 |
 | TC-QA-003 | 통과 | 2026-11-03 | 위와 같음 |
@@ -596,6 +601,8 @@
 | TC-QA-224 | 통과 | 2026-12-04 | `O-31` 0.25.0 Gateway lockstep(3,500프레임) `overruns=1`, `gap_frames=0`, C1~C6 전 항목 통과 (§50.3) |
 | TC-QA-225 | 통과 | 2026-12-06 | `msvc-release` 실스택(`swarm_core`+`swarm_datalink`+`swarm_agent`): AAM·AGM·FPV 3종 발사·궤적·격파(`air-001`·`tgt-001`·`tgt-002`), AAM 고도 매칭, `StoreLoadout` 2→1, `StrikeActivity` LAUNCHED(TTI)·IMPACT, `aim_point` 타격, `require_approval` 승인/거부 왕복 통과 |
 | TC-QA-226 | 통과 | 2026-12-06 | `msvc-release` 실스택 lockstep(`weapon_engage_demo.json`, 2,500프레임) 동일 시드 2회 반복 발사·탄착·파괴 프레임·`StoreLoadout`·최종 엔티티 상태 완전 일치 |
+| TC-QA-227 | 통과 | 2026-12-06 | `msvc-release` 실스택(`swarm_core`+`swarm_datalink`+`swarm_agent`, 계약 0.27.0): 모기 발사 독립 FPV(`fpv_terminal`) 발사 전 미노출·발사 후 재밍 구역(`DROP_REASON_JAMMED`) 자율 돌입 격파(`tgt-001`), C2 비행 중 표적 재지정(`tgt-001`→`tgt-002`) 및 `cancel=True` 돌입 중단·배회 전환 통과 |
+| TC-QA-228 | 통과 | 2026-12-06 | `msvc-release` 실스택 lockstep 동일 시드 2회 반복 발사·탄착·파괴 프레임·최종 `StoreLoadout`·최종 엔티티 생존 상태 완전 일치; 표준 적합성 C1~C6 전 항목 통과(미분류 실패 0) |
 
 ## 프로세스 결정
 
