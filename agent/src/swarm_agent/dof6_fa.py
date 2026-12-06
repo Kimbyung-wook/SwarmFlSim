@@ -125,6 +125,8 @@ def _make_params(default_control_law: str, default_guidance_law: str) -> tuple[P
         ParamDef("anti_windup", True, _C, "", description="적분기 anti-windup 활성화"),
         ParamDef("aw_tt_s", 0.0, _C, "s", 0.0, 5.0, "역계산 anti-windup 시정수 T_t (0이면 동적 클램핑)"),
         ParamDef("bumpless", True, _C, "", description="제어법칙 전환 시 bumpless transfer 활성화"),
+        ParamDef("gain_schedule", True, _C, "", description="방식 B 물리변수 게인 스케줄링 활성화 (DEC-133)"),
+        ParamDef("sched_tau_s", 0.3, _C, "s", 0.0, 2.0, "스케줄링 변수(q̄, Va) 1차 LPF 시정수"),
         ParamDef("yaw_damper_kr", 0.5, _C, "s", 0.0, 5.0, "방향축 wash-out 요 댐퍼 이득"),
         ParamDef("yaw_damper_tau_s", 0.5, _C, "s", 0.05, 10.0, "방향축 wash-out 필터 시정수"),
     )
@@ -155,11 +157,15 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
         self.anti_windup = bool(p["anti_windup"])
         self.aw_tt_s = float(p["aw_tt_s"])
         self.bumpless = bool(p["bumpless"])
+        self.gain_schedule = bool(p["gain_schedule"])
+        self.sched_tau_s = float(p["sched_tau_s"])
 
         self.pid_ctrl = CascadePidController(
             phi_max=min(self.bank_max + math.radians(10.0), math.radians(45.0)),
             aw_enable=self.anti_windup,
             aw_tt=self.aw_tt_s,
+            gain_schedule=self.gain_schedule,
+            sched_tau_s=self.sched_tau_s,
             k_r=float(p["yaw_damper_kr"]),
             tau_wo=float(p["yaw_damper_tau_s"]),
         )
@@ -168,6 +174,8 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
             phi_max=min(self.bank_max + math.radians(10.0), math.radians(45.0)),
             aw_enable=self.anti_windup,
             aw_tt=self.aw_tt_s,
+            gain_schedule=self.gain_schedule,
+            sched_tau_s=self.sched_tau_s,
         )
 
         # VI 명령 상태
@@ -233,6 +241,14 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
             self.ap3_ctrl.aw_tt = self.aw_tt_s
         if "bumpless" in changed:
             self.bumpless = bool(values["bumpless"])
+        if "gain_schedule" in changed:
+            self.gain_schedule = bool(values["gain_schedule"])
+            self.pid_ctrl.gain_schedule = self.gain_schedule
+            self.ap3_ctrl.gain_schedule = self.gain_schedule
+        if "sched_tau_s" in changed:
+            self.sched_tau_s = float(values["sched_tau_s"])
+            self.pid_ctrl.sched_tau_s = self.sched_tau_s
+            self.ap3_ctrl.sched_tau_s = self.sched_tau_s
         if "yaw_damper_kr" in changed:
             self.pid_ctrl.k_r = float(values["yaw_damper_kr"])
         if "yaw_damper_tau_s" in changed:
@@ -468,8 +484,16 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
         r_rate = k.angular_rate_frd_rps.z
         R = quat_to_rot(quat)
 
-        # 운동학적 가속도 추정 (a_ned = Δv_ned / Δt → 동체축 a_b = R^T·a_ned)
-        if self._prev_v_ned is not None and dt_s > 1e-6:
+        # 항법 관성 가속도 직접 좌표변환 (DEC-134: a_b = R^T·a_ned); 미설정 구형 입력만 Δv_ned/Δt 폴백
+        if k.HasField("acceleration_ned_mps2"):
+            ax_n = k.acceleration_ned_mps2.x
+            ay_n = k.acceleration_ned_mps2.y
+            az_n = k.acceleration_ned_mps2.z
+            a_ned = np.array([ax_n, ay_n, az_n], dtype=float)
+            a_b = R.T @ a_ned
+            self._a_body_meas = (float(a_b[0]), float(a_b[1]), float(a_b[2]))
+            self._a_lat_meas = (vn * ay_n - ve * ax_n) / max(vh, 1e-3)
+        elif self._prev_v_ned is not None and dt_s > 1e-6:
             ax_n = (vn - self._prev_v_ned[0]) / dt_s
             ay_n = (ve - self._prev_v_ned[1]) / dt_s
             az_n = (vd - self._prev_v_ned[2]) / dt_s
@@ -495,7 +519,7 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
         self._last_a_lat_cmd = a_lat_cmd
 
         if self._prev_delta is None:
-            tr = trim_for_speed(v_d)
+            tr = trim_for_speed(v_d, h_m=alt)
             self._prev_delta = (tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"])
 
         if self.control_law == "three_loop":

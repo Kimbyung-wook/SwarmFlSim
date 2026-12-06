@@ -77,6 +77,23 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
     else if (dynamic_cast<const dyn::Dof6Model*>(&m))
       u[dyn::Dof6Model::kThrottleCmd] = 0.0;
   };
+  // IMP-CORE-034 (DEC-134): 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산
+  p.compute_acc_ned = [](const dyn::DynamicsModel& m, std::span<const double> x, std::span<const double> u,
+                         const dyn::Environment& env, double acc_ned[3]) -> bool {
+    if (const auto* d6 = dynamic_cast<const dyn::Dof6Model*>(&m)) {
+      d6->compute_acc_ned(x, u, env, acc_ned);
+      return true;
+    }
+    if (const auto* d3 = dynamic_cast<const dyn::Dof3Model*>(&m)) {
+      d3->compute_acc_ned(x, u, env, acc_ned);
+      return true;
+    }
+    if (const auto* d2 = dynamic_cast<const dyn::Dof2Model*>(&m)) {
+      d2->compute_acc_ned(x, u, env, acc_ned);
+      return true;
+    }
+    return false;
+  };
 
   p.terrain = opt.terrain ? opt.terrain : std::make_shared<dyn::FlatTerrain>(opt.terrain_flat_m);
   p.env.terrain = p.terrain.get();

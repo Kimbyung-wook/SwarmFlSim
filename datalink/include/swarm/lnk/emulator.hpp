@@ -185,6 +185,7 @@ class Datalink {
   void deliver_locked(std::vector<Out>& out);
   void publish_states_locked(std::vector<Out>& out);
   void emit_state_locked(const Node& a, const Node& b, std::vector<Out>& out);
+  void emit_heartbeat_locked(HeartbeatLink& hb, std::vector<Out>& out);
   void heartbeats_locked(std::vector<Out>& out);
   void outcome_locked(const std::string& src, const std::string& dst, const v1::LinkEnvelope& env, std::size_t size,
                       v1::DropReason reason, std::uint64_t tx_us, std::uint64_t rx_us, std::vector<Out>& out);
@@ -240,7 +241,16 @@ class Datalink {
   StatePlan state_plan_;
   std::uint64_t dt_us_ = 0;  // 마지막 틱의 dt
   std::vector<HeartbeatLink> heartbeats_;  // (GCS, 기체) 순 정렬
-  std::uint64_t next_heartbeat_us_ = 0;
+  // GcsHeartbeat 분산 발행 (DEC-136, O-43). DEC-084와 같은 주기 창·슬롯 패턴으로
+  // 정렬된 heartbeats_의 i번째 대상에 예정 시각 start + floor(i * slots / N) * dt를 배정한다
+  struct HeartbeatPlan {
+    bool valid = false;
+    std::uint64_t window = 0;
+    std::uint64_t period_us = 0;
+    std::vector<std::uint64_t> due_us;  // heartbeats_와 같은 순서, 오름차순
+    std::size_t next = 0;               // 현재 창에서 아직 내지 않은 첫 인덱스
+  };
+  HeartbeatPlan heartbeat_plan_;
   std::uint32_t state_seq_ = 0;
   mutable std::map<std::string, bool, std::less<>> warned_;
   v1::LinkState state_msg_;  // emit_state_locked가 매번 모든 필드를 다시 쓴다. 할당 재사용 (IMP-LNK-026)

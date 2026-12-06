@@ -7,6 +7,8 @@
 // IMP-CORE-031: 모의 시각 기준 RunSpec.epoch_utc_us 채우기 (DEC-098)
 // IMP-CORE-032: sim/ctrl/scenario 조회 응답 (DEC-109)
 // IMP-CORE-033: onboard/<id>/WeaponEngagementZone 발행 및 StrikeActivity.time_to_impact_s 전달 (DEC-119, DEC-124)
+// IMP-CORE-034: KinematicState.acceleration_ned_mps2 채움 (DEC-134)
+// IMP-CORE-035: 1 Hz SystemStatus 50프레임 위상 분산 발행 (DEC-136, O-44)
 #include "swarm/core/sim_core.hpp"
 
 #include <algorithm>
@@ -166,6 +168,9 @@ bool SimCore::load(const Scenario& sc) {
   id_order_.resize(store_.size());
   for (std::size_t i = 0; i < id_order_.size(); ++i) id_order_[i] = i;
   std::sort(id_order_.begin(), id_order_.end(), [&](std::size_t a, std::size_t b) { return store_.id(a) < store_.id(b); });
+  onboard_order_.clear();
+  for (const std::size_t i : id_order_)
+    if (store_.has_onboard(i)) onboard_order_.push_back(i);
 
   mode_ = sc.mode == v1::RUN_MODE_UNSPECIFIED ? v1::RUN_MODE_REALTIME : sc.mode;
   frame_hz_ = sc.frame_hz;
@@ -236,9 +241,8 @@ void SimCore::reset_run_state() {
   onboard_seq_.clear();
   active_zones_.clear();
   next_zone_us_ = kZonePeriodUs;
-  sys_last_.assign(store_.size(), std::string());
+  sys_last_sig_.assign(store_.size(), 0xFF);  // 첫 발행 프레임(0)에 초기 상태를 낸다
   sys_seq_.assign(store_.size(), 0);
-  next_sys_us_ = 0;  // 첫 발행 프레임(0)에 낸다
   std::lock_guard lock(inbox_mu_);
   inbox_.control_batches.clear();
   inbox_.dones.clear();
@@ -353,6 +357,7 @@ bool SimCore::fault_active(const std::string& entity_id, v1::FaultKind kind) con
 
 void SimCore::kill(std::size_t i, const char* cause, std::uint64_t sim_time_us, std::uint64_t frame) {
   store_.set_alive(i, false);
+  store_.set_acc_ned(i, {0.0, 0.0, 0.0});
   v1::TruthEvent ev;
   auto* h = ev.mutable_header();
   h->set_sim_time_us(sim_time_us);
@@ -659,7 +664,13 @@ void SimCore::integrate_frame() {
     const dyn::EventFn* event = ground && ground(t0, store_.x(i)) > 0.0 ? &ground : nullptr;
     const auto r = integrators_[i]->step(*model, t0, dt, store_.x(i), u, provider_.env, event);
     // 교차 시점 상태에서 멈춘다. 이벤트 프레임은 엔티티가 죽은 채 처음 발행되는 프레임(N+1)이다
-    if (r.event) kill(i, "ground", static_cast<std::uint64_t>(std::llround(r.t_end * 1e6)), frame_ + 1);
+    if (r.event) {
+      kill(i, "ground", static_cast<std::uint64_t>(std::llround(r.t_end * 1e6)), frame_ + 1);
+    } else if (provider_.compute_acc_ned) {
+      double acc[3]{0.0, 0.0, 0.0};
+      if (provider_.compute_acc_ned(*model, store_.x(i), u, provider_.env, acc))
+        store_.set_acc_ned(i, {acc[0], acc[1], acc[2]});
+    }
   }
 }
 
@@ -757,19 +768,36 @@ v1::SystemStatus SimCore::system_status(std::size_t i) const {
   return st;
 }
 
-// 프레임마다 엔티티 ID 순으로, 내용이 바뀌었거나 모의 시간 1 s 경계를 지났으면 낸다.
-// 죽은 기체는 FAILED로 바뀔 때 한 번만 내고 주기 발행은 멈춘다. 모의 시간·프레임으로만 정하므로 lockstep 결정적이다
+std::uint8_t SimCore::system_status_sig(std::size_t i) const {
+  if (!store_.alive(i)) return 0x40;
+  const bool engine = fault_active(i, v1::FAULT_KIND_ENGINE), nav = fault_active(i, v1::FAULT_KIND_NAV),
+             sensor = fault_active(i, v1::FAULT_KIND_SENSOR), cut = fault_active(i, v1::FAULT_KIND_LINK_CUT),
+             gcs_cut = fault_active(i, v1::FAULT_KIND_GCS_LINK_CUT);
+  return static_cast<std::uint8_t>((engine ? 1u : 0u) | (nav ? 2u : 0u) | (sensor ? 4u : 0u) |
+                                   (cut ? 8u : gcs_cut ? 16u : 0u));
+}
+
+// IMP-CORE-028, IMP-CORE-035 (DEC-073, DEC-136, O-44):
+// - 프레임 0은 sys_last_sig_ 초기값(0xFF)으로 모든 onboard 기체의 초기 상태를 ID 순으로 발행한다.
+// - 이후 1 Hz 주기 발행은 DEC-084 패턴(slot = rank * period_frames / N)으로 period_frames(50 Hz 기준 50프레임)에
+//   고르게 분산해 단일 프레임 몰림(O-44)을 없앤다.
+// - 상태 변화(고장·해제·만료·사망)는 발생 즉시 그 프레임에 발행한다. 죽은 기체는 FAILED 1회 후 주기 발행을 멈춘다.
+// - 모의 프레임과 정렬된 기체 색인으로만 정하므로 lockstep 결정적이다.
 void SimCore::publish_system_status() {
-  const bool periodic = sim_time_us_ >= next_sys_us_;
-  if (periodic)
-    while (next_sys_us_ <= sim_time_us_) next_sys_us_ += kSystemStatusPeriodUs;
-  for (const std::size_t i : id_order_) {
-    if (!store_.has_onboard(i)) continue;
-    v1::SystemStatus st = system_status(i);
-    std::string sig = st.SerializeAsString();
-    const bool changed = sig != sys_last_[i];
+  const std::size_t n = onboard_order_.size();
+  if (n == 0) return;
+  const std::uint64_t period_frames =
+      std::max<std::uint64_t>(1, kSystemStatusPeriodUs / std::max<std::uint32_t>(1, dt_us_));
+  const std::uint64_t phase = frame_ % period_frames;
+  for (std::size_t rank = 0; rank < n; ++rank) {
+    const std::size_t i = onboard_order_[rank];
+    const std::uint64_t slot = (static_cast<std::uint64_t>(rank) * period_frames) / static_cast<std::uint64_t>(n);
+    const bool periodic = frame_ >= period_frames && phase == slot;
+    const std::uint8_t sig = system_status_sig(i);
+    const bool changed = sig != sys_last_sig_[i];
     if (!changed && (!periodic || !store_.alive(i))) continue;
-    sys_last_[i] = std::move(sig);
+    sys_last_sig_[i] = sig;
+    v1::SystemStatus st = system_status(i);
     auto* h = st.mutable_header();
     h->set_sim_time_us(sim_time_us_);
     h->set_frame(frame_);

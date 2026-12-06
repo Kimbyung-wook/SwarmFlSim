@@ -24,22 +24,22 @@
 | REQ-UI-005 | PRP-UI-002, PRP-LNK-002 | DEC-011, DEC-031, DEC-032, DEC-091 | WP6, WP4 | IMP-MON-001~030, IMP-LNK-008~009 | TC-MON-001~018, TC-LNK-001, 004~006, 008~011, TC-QA-163 | 구현중 |
 | REQ-UI-006 | PRP-UI-001, PRP-NET-002 | DEC-020 | WP5 | IMP-UI-021~022, 024, 034, 095, IMP-MON-003 | TC-UI-011~017, 019, 087, TC-MON-002 | 구현중 |
 | REQ-UI-007 | PRP-UI-001 | DEC-003 | WP5 | IMP-UI-003, 007, 014, 017, 094 | TC-UI-001, 007, 009, 086 | 구현중 |
-| REQ-DYN-001 | PRP-DYN-001 | DEC-007 | WP2 | IMP-CORE-004, 008, IMP-DYN-001~002, 006, IMP-INT-002 | TC-CORE-005, 007~008, 013, 017, TC-DYN-001~003, 009, 011~012, TC-INT-001 | 구현중 |
-| REQ-DYN-002 | PRP-DYN-001 | DEC-007, DEC-126 | WP2 | IMP-DYN-001~002, 007, 010~011 | TC-DYN-001~003, 009, 011, 013, 016~020, TC-CORE-050 | 검증완료 |
+| REQ-DYN-001 | PRP-DYN-001 | DEC-007, DEC-137 | WP2 | IMP-CORE-004, 008, IMP-DYN-001~002, 006, IMP-INT-002 | TC-CORE-005, 007~008, 013, 017, TC-DYN-001~003, 009, 011~012, TC-INT-001 | 구현중 |
+| REQ-DYN-002 | PRP-DYN-001 | DEC-007, DEC-126, DEC-133, DEC-134, DEC-135 | WP2 | IMP-API-028, IMP-DYN-001~002, 007, 010~013, IMP-CORE-034 | TC-API-013, TC-DYN-001~003, 009, 011, 013, 016~021, TC-CORE-050~051 | 검증완료 |
 | REQ-DYN-003 | PRP-DYN-002, PRP-SIM-002 | DEC-005 | WP1, WP2 | IMP-API-006, IMP-CORE-002, 017, 020, 021, IMP-DYN-004 | TC-CORE-001~006, 009~010, 028~030, 032, 033, TC-DYN-001, 005~008 | 검증완료 |
 | REQ-DYN-004 | PRP-DYN-002 | DEC-005, DEC-126 | WP2 | IMP-API-006, IMP-CORE-008, IMP-DYN-003~004, 006, 011 | TC-CORE-013, 017, 050, TC-DYN-001, 004~008, 012, 018~020 | 검증완료 |
 | REQ-DYN-005 | PRP-DYN-003 | DEC-012, DEC-064, DEC-066 | WP2, WP8 | IMP-PAY-005, 008~009, IMP-CORE-022 | TC-PAY-008~011, 014~019 | 구현중 |
-| REQ-GNC-001 | PRP-GNC-001, PRP-BHV-001 | DEC-013, DEC-034, DEC-126 | WP3 | IMP-API-011, IMP-AGT-004, 006~007, 019, 073 | TC-AGT-001~005, 019~023, 178~181 | 검증완료 |
+| REQ-GNC-001 | PRP-GNC-001, PRP-BHV-001 | DEC-013, DEC-034, DEC-126, DEC-133, DEC-134, DEC-135 | WP3 | IMP-API-011, IMP-API-028, IMP-AGT-004, 006~007, 019, 073~074, IMP-DYN-013, IMP-CORE-034 | TC-API-013, TC-AGT-001~005, 019~023, 178~182, TC-DYN-021, TC-CORE-051 | 검증완료 |
 | REQ-BHV-001 | PRP-BHV-001, PRP-SIM-003 | DEC-008, DEC-013, DEC-117, DEC-120 | WP3 | IMP-AGT-002~006, 008~009, 011, 013, 062~064, 067, IMP-INT-003 | TC-AGT-006~013, 015, 168~170, 173, TC-INT-002~003 | 구현중 |
 | REQ-BHV-002 | PRP-BHV-001, PRP-BHV-003 | DEC-013, DEC-033, DEC-034, DEC-106, DEC-116, DEC-119 | WP3 | IMP-API-010~011, IMP-AGT-011, 013, 016~020, 060, 066, 069, IMP-UI-042~044 | TC-AGT-015~023, 150~157, 172, 175, TC-UI-026~027 | 구현중 |
 | REQ-BHV-003 | PRP-BHV-001, PRP-BHV-003 | DEC-008, DEC-115, DEC-118, DEC-121 | WP3 | IMP-AGT-014~015, 065, 068, 070 | TC-AGT-016~019, 171, 174, 176 | 구현중 |
 | REQ-BHV-004 | PRP-BHV-002, PRP-BHV-003 | DEC-001, DEC-070 | WP3 | IMP-API-005, IMP-AGT-005, 012, IMP-EXP-001~004 | TC-AGT-006, 014, TC-EXP-001~007 | 구현중 |
 | REQ-NET-001 | PRP-NET-001, PRP-NET-002, PRP-NET-003, PRP-SIM-002 | DEC-002, DEC-010, DEC-109 | WP0, WP1 | IMP-API-001, 003~004, 007, IMP-API-026, IMP-CORE-001, 007, IMP-CORE-032, IMP-GW-035, IMP-LNK-011, IMP-LOG-005, 007, IMP-UI-001, 011, 020~022, IMP-INT-001, IMP-LOG-009, IMP-API-014, IMP-CORE-014, IMP-AGT-023, IMP-LNK-015~016 | TC-API-001~005, TC-API-012, TC-CORE-012, 024~025, TC-CORE-047, TC-GW-047~051, TC-AGT-035~037, TC-LNK-016, TC-UI-002, 008, 010~016, TC-INT-001~004 | 구현중 |
 | REQ-PRF-001 | PRP-BHV-002, PRP-SIM-001 | DEC-006 | WP1, WP3, WP10 | IMP-CORE-003, 008, IMP-MON-008, IMP-SCN-005, IMP-AGT-010, IMP-INT-002 | TC-CORE-002, 007, 013, TC-MON-009, TC-SCN-001, TC-INT-001 | 구현중 |
-| REQ-PRF-002 | PRP-BHV-002 | DEC-005, DEC-006, DEC-079~084, DEC-086, DEC-087, DEC-100, DEC-108, DEC-121 | WP10, WP1, WP3, WP4, WP7 | IMP-AGT-010, IMP-AGT-040~045(043 Superseded by IMP-AGT-052), IMP-AGT-052, IMP-AGT-070, IMP-API-022, IMP-API-025, IMP-CORE-029~030, IMP-LNK-025~026, IMP-LOG-012~014 | TC-QA-114~118, TC-QA-133~154, 156, TC-AGT-118~131, TC-AGT-142, TC-AGT-176, TC-API-008~009, TC-API-011, TC-CORE-044~045, TC-LNK-030~032, TC-LOG-011~013 | 구현중 |
+| REQ-PRF-002 | PRP-BHV-002 | DEC-005, DEC-006, DEC-079~084, DEC-086, DEC-087, DEC-100, DEC-108, DEC-121, DEC-136 | WP10, WP1, WP3, WP4, WP7 | IMP-AGT-010, IMP-AGT-040~045(043 Superseded by IMP-AGT-052), IMP-AGT-052, IMP-AGT-070, IMP-API-022, IMP-API-025, IMP-API-028, IMP-CORE-029~030, 035, IMP-LNK-025~026, 032, IMP-LOG-012~014 | TC-QA-114~118, TC-QA-133~154, 156, TC-AGT-118~131, TC-AGT-142, TC-AGT-176, TC-API-008~009, TC-API-011, TC-CORE-044~045, 052, TC-LNK-030~032, 040, TC-LOG-011~013 | 구현중 |
 | REQ-LNK-001 | PRP-LNK-001 | DEC-002, DEC-029, DEC-032, DEC-039, DEC-053, DEC-061, DEC-077 | WP4 | IMP-LNK-001~006, 008, 011, 014~016, 023, 029~031 | TC-LNK-001~002, 004~006, 008~009, 011, 014~015, 024~026, 037~039 | 구현중 |
 | REQ-LNK-002 | PRP-LNK-001 | DEC-009, DEC-028, DEC-030, DEC-055, DEC-107 | WP4 | IMP-CORE-011, IMP-LNK-007, 010, 012~013, IMP-LNK-028 | TC-CORE-016, TC-LNK-003, 007, 012~013, TC-LNK-036 | 구현중 |
-| REQ-LNK-003 | PRP-LNK-001 | DEC-009, DEC-078, DEC-101, DEC-105 | WP3, WP4 | IMP-CORE-011, IMP-LNK-010, IMP-LNK-024, IMP-AGT-037~039, IMP-AGT-054~055, IMP-AGT-059 | TC-CORE-016, TC-LNK-007, TC-LNK-027~029, TC-AGT-094~117, TC-QA-119~126, TC-AGT-144~145, TC-AGT-149, TC-QA-202 | 구현중 |
+| REQ-LNK-003 | PRP-LNK-001 | DEC-009, DEC-078, DEC-101, DEC-105, DEC-136 | WP3, WP4 | IMP-CORE-011, IMP-LNK-010, IMP-LNK-024, 032, IMP-AGT-037~039, IMP-AGT-054~055, IMP-AGT-059 | TC-CORE-016, TC-LNK-007, TC-LNK-027~029, 040, TC-AGT-094~117, TC-QA-119~126, TC-AGT-144~145, TC-AGT-149, TC-QA-202 | 구현중 |
 | REQ-LNK-004 | PRP-LNK-001, PRP-LNK-002 | DEC-008 | WP4 | IMP-LNK-001, 008 | TC-LNK-001, 004~006, 008~009, 011 | 구현중 |
 | REQ-CFG-001 | PRP-CFG-001 | DEC-029, DEC-049, DEC-050, DEC-126 | WP5, WP7 | IMP-API-008~010, IMP-CORE-006~007, 025, IMP-SCN-001, 003, 006~008, 011~014 | TC-CORE-009, 011~012, 039, 050, TC-SCN-001~002, 004~010, 014~021 | 구현중 |
 | REQ-CFG-002 | PRP-CFG-001 |  | WP7 | IMP-SCN-001~004 | TC-SCN-001~007 | 구현중 |
@@ -90,6 +90,7 @@
 | IMP-API-025 | Python `ZenohBus.put`이 키마다 발행자를 한 번 선언해 다시 쓴다(QoS·혼잡 정책은 세션 put과 같음, 상한 `MAX_DECLARED_PUBLISHERS` 16384 넘는 키는 세션 put, close에서 정리). 구독이 많은 발행 세션의 경로 계산 비용을 줄인다(Agent 자기 구독 705개에서 tx put 약 40 → 9 µs, ControlBatch 22 → 2 µs) | `api/python/src/swarm_api/bus.py` | OPN-077, DEC-086, DEC-100, QA O-52 |
 | IMP-API-026 | 버스 조회 API: C++ `swarm::Bus::serve`·`get`(기본 구현은 `std::logic_error`), `InMemoryBus`(동기식, 키 표현 포함 관계로 응답자 선택), `ZenohBus`(queryable·`Session::get` FIFO 채널, timeout ms). Python `Bus.serve`·`get`, `InMemoryBus`, `ZenohBus`(`declare_queryable`·`get`, 정상 응답만). 응답 샘플의 키·encoding을 보존한다 | `api/cpp/include/swarm/api/bus.hpp`, `bus/src/zenoh_bus.cpp`, `api/python/src/swarm_api/bus.py` | DEC-109, OPN-090 | TC-API-012 |
 | IMP-API-027 | 계약 0.25.0 스키마 및 `gateway/` 루트 `uv` 워크스페이스 통합: `RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, `GroupAssignment` STD 승격·`GroupAssignmentStatus`, `SystemNotification`, `WeaponEngagementZone`, `StrikeActivity.time_to_impact_s` | `proto/swarm/v1/{p2p,c2,ms}.proto`, `api/python/src/swarm_api/`, `pyproject.toml`, `gateway/pyproject.toml`, `docs/10_contracts.md` | DEC-115, DEC-118, DEC-119, DEC-122, DEC-124, DEC-125, DEC-128 | TC-API-011 |
+| IMP-API-028 | 계약 0.26.0 스키마 및 C++ API 확장: `KinematicState.acceleration_ned_mps2`·`KinematicSample::acc_ned_mps2` 추가, `CONTRACT_VERSION` `0.26.0` 갱신, 1 Hz `SystemStatus`·`GcsHeartbeat` 50프레임 분산 발행 기준 명시 | `proto/swarm/v1/entity.proto`, `api/cpp/include/swarm/api/dynamics.hpp`, `api/python/src/swarm_api/__init__.py`, `api/python/pyproject.toml`, `docs/10_contracts.md` | DEC-134, DEC-136 | TC-API-013 |
 | TC-API-001 | 키 생성, 엔티티 ID 검증, 키 표현식 일치 | `api/python/tests/test_keys.py` | IMP-API-003 |
 | TC-API-002 | InMemoryBus 발행·구독·해제 | `api/python/tests/test_bus.py` | IMP-API-004 |
 | TC-API-003 | C++ 키·버스, 생성 코드 링크 | `api/cpp/tests/test_api.cpp` | IMP-API-002~004 |
@@ -102,6 +103,7 @@
 | TC-API-010 | 계약 버전 0.20.0, `epoch_utc_us` 기본 0과 직렬화 왕복 | `api/python/tests/test_contract_epoch.py` | DEC-098 |
 | TC-API-011 | 선언한 발행자 송신: 키·페이로드·encoding 동일, 키 다섯 개를 섞은 300건의 송신 순서 유지, 상한을 넘는 키는 세션 put, close 뒤 발행자 정리 | `api/python/tests/test_open_bus.py` | OPN-077, DEC-043, DEC-083 |
 | TC-API-012 | 조회: memory(키·페이로드·encoding, 와일드카드 조회, 응답자 없음·해제 뒤 빈 목록), Zenoh 다른 세션·같은 세션 응답과 해제 뒤 빈 목록. C++·Python 각각 | `bus/tests/test_bus.cpp`, `api/python/tests/test_open_bus.py` | IMP-API-026 |
+| TC-API-013 | 계약 0.26.0: `CONTRACT_VERSION == "0.26.0"`, `KinematicState.acceleration_ned_mps2` 기본값·직렬화 왕복(`NavigationReport` 포함), C++ `KinematicSample::acc_ned_mps2` 기본 0 초기화 | `api/python/tests/test_contract_epoch.py`, `api/cpp/tests/test_api.cpp` | IMP-API-028, DEC-134 |
 
 | ID | 내용 | 위치 | 근거 |
 |---|---|---|---|

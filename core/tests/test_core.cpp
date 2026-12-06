@@ -1937,8 +1937,8 @@ void test_dem_below_start() {
   }
 }
 
-// TC-CORE-043: onboard/<id>/SystemStatus (IMP-CORE-028, DEC-073)
-// - 첫 프레임과 모의 시간 1 s마다 엔티티 ID 순으로 낸다(시나리오 순서 uav-001, uav-000과 무관). GCS(onboard 없음)는 내지 않는다
+// TC-CORE-043: onboard/<id>/SystemStatus (IMP-CORE-028, IMP-CORE-035, DEC-073, DEC-136)
+// - 첫 프레임(0)은 초기 상태 변화로 전 onboard 기체를 ID 순 발행하고, 이후 1 Hz 주기는 50프레임에 위상 분산한다(uav-000: 50/100/..., uav-001: 75/125/...). GCS(onboard 없음)는 내지 않는다
 // - 고장 주입·해제·기간 만료 때 바뀐 기체만 다음 발행 프레임에 낸다
 // - 다중 고장: engine+sensor+GCS 링크 → FAILED(engine·sensor FAILED, link DEGRADED), 전체 링크 추가 → link FAILED,
 //   engine 해제 → DEGRADED. 죽으면 FAILED 한 번, 그 뒤 주기 발행 없음
@@ -1974,7 +1974,7 @@ std::vector<std::string> run_system_status(bool check) {
   CHECK(sim.load(sc));
   CHECK(rec.msgs.empty());  // 적재만으로는 내지 않는다
   sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
-  run_frames(sim, 120);  // 프레임 0..120 → 주기 발행 0, 50, 100
+  run_frames(sim, 125);  // 프레임 0..125 → 초기(0,0) + 분산 주기 uav-000(50,100), uav-001(75,125)
 
   auto since = [&](std::size_t from) {
     return std::vector<std::pair<std::string, v1::SystemStatus>>(rec.msgs.begin() + static_cast<std::ptrdiff_t>(from),
@@ -1982,11 +1982,11 @@ std::vector<std::string> run_system_status(bool check) {
   };
   if (check) {
     CHECK(rec.msgs.size() == 6);
-    const std::uint64_t frames[] = {0, 50, 100};
+    const std::uint64_t expected_frames[] = {0, 0, 50, 75, 100, 125};
     for (std::size_t k = 0; k < rec.msgs.size() && k < 6; ++k) {
       const auto& [key, st] = rec.msgs[k];
       CHECK(key == (k % 2 == 0 ? "onboard/uav-000/SystemStatus" : "onboard/uav-001/SystemStatus"));
-      CHECK(st.header().frame() == frames[k / 2] && st.header().sim_time_us() == frames[k / 2] * 20000);
+      CHECK(st.header().frame() == expected_frames[k] && st.header().sim_time_us() == expected_frames[k] * 20000);
       CHECK(st.header().seq() == k / 2 && st.header().source() == (k % 2 == 0 ? "uav-000" : "uav-001"));
       CHECK(st.health() == v1::HEALTH_NOMINAL && st.energy_frac() == 1.0 && st.subsystems_size() == 4);
       CHECK(st.subsystems(0).name() == "engine" && st.subsystems(1).name() == "nav" &&
@@ -1994,11 +1994,11 @@ std::vector<std::string> run_system_status(bool check) {
     }
   }
 
-  // 단일 고장: NAV 0.5 s → 바로 다음 프레임에 uav-001만 DEGRADED, 주입 시각 + 0.5 s(25프레임) 프레임에 만료로 NOMINAL
+  // 단일 고장: NAV 0.4 s → 바로 다음 프레임에 uav-001만 DEGRADED, 주입 시각 + 0.4 s(20프레임) 프레임에 만료로 NOMINAL
   std::size_t mark = rec.msgs.size();
   const std::uint64_t f0 = sim.frame();
-  sim.submit(fault_cmd("uav-001", v1::FAULT_KIND_NAV, 0.5));
-  run_frames(sim, 26);
+  sim.submit(fault_cmd("uav-001", v1::FAULT_KIND_NAV, 0.4));
+  run_frames(sim, 21);
   if (check) {
     const auto got = since(mark);
     CHECK(got.size() == 2);
@@ -2006,7 +2006,7 @@ std::vector<std::string> run_system_status(bool check) {
       CHECK(got[0].first == "onboard/uav-001/SystemStatus" && got[0].second.header().frame() == f0 + 1);
       CHECK(got[0].second.health() == v1::HEALTH_DEGRADED && sub_health(got[0].second, "nav") == v1::HEALTH_FAILED);
       CHECK(sub_health(got[0].second, "engine") == v1::HEALTH_NOMINAL);
-      CHECK(got[1].first == "onboard/uav-001/SystemStatus" && got[1].second.header().frame() == f0 + 25);
+      CHECK(got[1].first == "onboard/uav-001/SystemStatus" && got[1].second.header().frame() == f0 + 20);
       CHECK(got[1].second.health() == v1::HEALTH_NOMINAL && sub_health(got[1].second, "nav") == v1::HEALTH_NOMINAL);
     }
   }
@@ -2037,7 +2037,7 @@ std::vector<std::string> run_system_status(bool check) {
     }
   }
 
-  // 다음 1 s 경계(프레임 150)에서 두 기체 모두 주기 발행. 고장 상태는 그대로 실린다
+  // 다음 1 s 창(프레임 150..199)에서 두 기체 모두 분산 주기 발행(uav-000 @ 150, uav-001 @ 175). 고장 상태는 그대로 실린다
   mark = rec.msgs.size();
   CHECK(sim.frame() < 150);
   run_frames(sim, 199 - sim.frame());
@@ -2047,7 +2047,8 @@ std::vector<std::string> run_system_status(bool check) {
     if (got.size() == 2) {
       CHECK(got[0].first == "onboard/uav-000/SystemStatus" && got[0].second.header().frame() == 150);
       CHECK(got[0].second.health() == v1::HEALTH_DEGRADED);
-      CHECK(got[1].first == "onboard/uav-001/SystemStatus" && got[1].second.health() == v1::HEALTH_NOMINAL);
+      CHECK(got[1].first == "onboard/uav-001/SystemStatus" && got[1].second.header().frame() == 175 &&
+            got[1].second.health() == v1::HEALTH_NOMINAL);
     }
   }
 
@@ -2745,6 +2746,229 @@ void test_dof6_scenario_run() {
   CHECK(spd_ef < 24.5);
 }
 
+// TC-CORE-051: 6-DoF·3-DoF NavigationBatch·TruthFrame의 acceleration_ned_mps2 채움 및 물리 정합 (IMP-CORE-034, DEC-134)
+void test_acceleration_ned() {
+  dyn::Dof6Model ref_m;
+  const double alt0 = 3000.0;  // ISA 고도 트림 정합(DEC-133)까지 함께 확인
+  const auto tr = ref_m.compute_trim(25.0, 0.0, dyn::Environment{}, alt0);
+  CHECK(tr.ok);
+
+  core::Scenario sc;
+  sc.name = "acc-ned-test";
+  sc.frame_hz = 50;
+  sc.mode = v1::RUN_MODE_FREERUN;
+  sc.rate = 0.0;
+  sc.seed = 7;
+
+  {
+    v1::EntitySpec u6;
+    u6.set_id("uav-6dof");
+    u6.set_kind(v1::ENTITY_KIND_UAV);
+    u6.set_side(v1::SIDE_BLUE);
+    u6.set_dynamics(v1::DYNAMICS_KIND_DOF6);
+    u6.set_airframe("aerosonde");
+    std::vector<double> x_tr(dyn::Dof6Model::kStateSize), u_tr(dyn::Dof6Model::kInputSize);
+    const auto tr_mk = ref_m.make_trim_state(37.5, 127.5, alt0, 25.0, 0.0, 0.0, dyn::Environment{}, x_tr, u_tr);
+    CHECK(tr_mk.ok);
+    dyn::KinematicSample ks_tr;
+    ref_m.to_kinematic(x_tr, dyn::Environment{}, ks_tr);
+    auto* k = u6.mutable_initial();
+    k->mutable_position()->set_lat_deg(ks_tr.lat_deg);
+    k->mutable_position()->set_lon_deg(ks_tr.lon_deg);
+    k->mutable_position()->set_alt_m(ks_tr.alt_m);
+    k->mutable_velocity_ned_mps()->set_x(ks_tr.vel_ned_mps[0]);
+    k->mutable_velocity_ned_mps()->set_y(ks_tr.vel_ned_mps[1]);
+    k->mutable_velocity_ned_mps()->set_z(ks_tr.vel_ned_mps[2]);
+    k->mutable_attitude()->set_w(ks_tr.quat_ned_frd[0]);
+    k->mutable_attitude()->set_x(ks_tr.quat_ned_frd[1]);
+    k->mutable_attitude()->set_y(ks_tr.quat_ned_frd[2]);
+    k->mutable_attitude()->set_z(ks_tr.quat_ned_frd[3]);
+    sc.entities.push_back(std::move(u6));
+  }
+  {
+    v1::EntitySpec u3;
+    u3.set_id("uav-3dof");
+    u3.set_kind(v1::ENTITY_KIND_UAV);
+    u3.set_side(v1::SIDE_BLUE);
+    u3.set_dynamics(v1::DYNAMICS_KIND_DOF3);
+    u3.set_airframe("skywalker_x8");
+    auto* k = u3.mutable_initial();
+    k->mutable_position()->set_lat_deg(37.5);
+    k->mutable_position()->set_lon_deg(127.6);
+    k->mutable_position()->set_alt_m(500.0);
+    k->mutable_velocity_ned_mps()->set_x(25.0);
+    sc.entities.push_back(std::move(u3));
+  }
+
+  InMemoryBus bus;
+  Recorder rec(bus);
+  core::SimCore sim(bus, core::wp2_provider(), quiet());
+  CHECK(sim.load(sc));
+  sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50, 7));
+
+  // 프레임 0 발행: 수평 트림 상태 → has_acceleration_ned_mps2() == true, |acc| ≈ 0
+  auto now = Clock::now();
+  sim.poll(now);  // frame 0 발행 후 1프레임 적분 → frame 1 발행
+  CHECK(rec.nav_batches.size() >= 2 && rec.truths.size() >= 3);
+
+  auto find_nav = [](const v1::NavigationBatch& b, const std::string& id) -> const v1::NavigationReport* {
+    for (const auto& r : b.reports())
+      if (r.header().source() == id) return &r;
+    return nullptr;
+  };
+  auto vec_norm = [](const v1::Vec3& v) { return std::sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z()); };
+
+  const auto& tf0 = rec.truths[1];  // frame 0 truth (index 0은 load 시점 truth)
+  const auto& nb0 = rec.nav_batches[0];
+  const auto& t6_0 = entity(tf0, "uav-6dof").kinematics();
+  const auto* n6_0 = find_nav(nb0, "uav-6dof");
+  CHECK(n6_0 != nullptr);
+  if (n6_0) {
+    CHECK(t6_0.has_acceleration_ned_mps2() && n6_0->kinematics().has_acceleration_ned_mps2());
+    CHECK(vec_norm(t6_0.acceleration_ned_mps2()) < 1e-4);
+    CHECK(vec_norm(n6_0->kinematics().acceleration_ned_mps2()) < 1e-4);
+  }
+  const auto* n3_0 = find_nav(nb0, "uav-3dof");
+  CHECK(n3_0 != nullptr && n3_0->kinematics().has_acceleration_ned_mps2());
+  if (n3_0) CHECK(vec_norm(n3_0->kinematics().acceleration_ned_mps2()) < 1e-9);
+
+  // 기동 명령 인가: 6-DoF 기수 올림(엘리베이터 -0.08 rad) + 추력 증가, 3-DoF 뱅크 30° + 가속
+  for (int f = 0; f < 25; ++f) {
+    v1::ControlBatch cb;
+    auto* c6 = cb.add_controls();
+    c6->mutable_header()->set_source("uav-6dof");
+    c6->mutable_actuator()->set_aileron(tr.aileron);
+    c6->mutable_actuator()->set_elevator(tr.elevator - 0.08);
+    c6->mutable_actuator()->set_rudder(tr.rudder);
+    c6->mutable_actuator()->set_throttle(std::min(1.0, tr.throttle + 0.15));
+
+    auto* c3 = cb.add_controls();
+    c3->mutable_header()->set_source("uav-3dof");
+    c3->mutable_kinematic()->set_speed_mps(30.0);
+    c3->mutable_kinematic()->set_bank_rad(30.0 * std::numbers::pi / 180.0);
+    c3->mutable_kinematic()->set_climb_rate_mps(0.0);
+    put(bus, keys::control_batch("agent-0"), cb);
+    now += 20ms;
+    sim.poll(now);
+  }
+
+  const auto& tf_end = rec.truths.back();
+  const auto& tf_prev = rec.truths[rec.truths.size() - 2];
+  const auto& nb_end = rec.nav_batches.back();
+  const auto& t6_end = entity(tf_end, "uav-6dof").kinematics();
+  const auto* n6_end = find_nav(nb_end, "uav-6dof");
+  CHECK(n6_end != nullptr && t6_end.has_acceleration_ned_mps2() && n6_end->kinematics().has_acceleration_ned_mps2());
+  if (n6_end) {
+    const auto& at = t6_end.acceleration_ned_mps2();
+    const auto& an = n6_end->kinematics().acceleration_ned_mps2();
+    CHECK(std::abs(at.x() - an.x()) < 1e-12 && std::abs(at.y() - an.y()) < 1e-12 && std::abs(at.z() - an.z()) < 1e-12);
+    CHECK(at.z() < -0.5);  // 기수 올림 → 상향 관성 가속도 (NED z < 0)
+    CHECK(at.x() > 0.2);   // 추력 증가 → 전진 관성 가속도 (NED x > 0)
+    // 직전 프레임 속도 차분(dv/dt)과 물리 정합 확인
+    const auto& vp = entity(tf_prev, "uav-6dof").kinematics().velocity_ned_mps();
+    const auto& vc = t6_end.velocity_ned_mps();
+    const double fd_az = (vc.z() - vp.z()) / 0.02;
+    CHECK(std::abs(at.z() - fd_az) < 1.5);
+  }
+
+  const auto& t3_end = entity(tf_end, "uav-3dof").kinematics();
+  const auto* n3_end = find_nav(nb_end, "uav-3dof");
+  CHECK(n3_end != nullptr && t3_end.has_acceleration_ned_mps2() && n3_end->kinematics().has_acceleration_ned_mps2());
+  if (n3_end) {
+    const auto& a3 = n3_end->kinematics().acceleration_ned_mps2();
+    CHECK(a3.y() > 2.0);  // 우측 뱅크 선회 → 동향 구심 가속도
+    CHECK(a3.x() > 0.2);  // 속도 증가 명령 → 전진 가속도
+  }
+}
+
+// TC-CORE-052: 1 Hz SystemStatus 50프레임 위상 분산 발행 (IMP-CORE-035, DEC-136, O-44)
+// - 다수 기체(100대·75대)에서 50프레임 정상 창 동안 엔티티당 정확히 1회 발행
+// - 단일 프레임 피크 발행 수 <= ceil(N / period_frames)
+// - 초기 프레임(0) 호환성 유지, GCS 제외, lockstep 결정론(2회 바이트 동일)
+void test_system_status_dispersion() {
+  auto run_swarm = [](std::size_t n_uavs, std::uint32_t hz, bool check_stats) {
+    InMemoryBus bus;
+    SysRec rec(bus);
+    core::SimCore sim(bus, core::mock::provider(), quiet());
+
+    core::Scenario sc;
+    sc.name = "sys-dispersion";
+    sc.frame_hz = hz;
+    sc.mode = v1::RUN_MODE_FREERUN;
+    sc.rate = 0.0;
+    sc.seed = 11;
+    // 역순으로 넣어 ID 정렬 독립성도 함께 검증한다
+    for (std::size_t idx = n_uavs; idx-- > 0;) {
+      v1::EntitySpec u;
+      char id_buf[16];
+      std::snprintf(id_buf, sizeof id_buf, "uav-%03zu", idx);
+      u.set_id(id_buf);
+      u.set_kind(v1::ENTITY_KIND_UAV);
+      u.set_side(v1::SIDE_BLUE);
+      u.set_dynamics(v1::DYNAMICS_KIND_DOF2);
+      auto* k = u.mutable_initial();
+      k->mutable_position()->set_lat_deg(37.0 + 0.001 * static_cast<double>(idx));
+      k->mutable_position()->set_lon_deg(127.0);
+      k->mutable_position()->set_alt_m(200.0);
+      k->mutable_velocity_ned_mps()->set_x(25.0);
+      sc.entities.push_back(std::move(u));
+    }
+    v1::EntitySpec gcs;
+    gcs.set_id("gcs-01");
+    gcs.set_kind(v1::ENTITY_KIND_GCS);
+    gcs.set_side(v1::SIDE_BLUE);
+    gcs.set_dynamics(v1::DYNAMICS_KIND_STATIC);
+    gcs.mutable_initial()->mutable_position()->set_lat_deg(36.9);
+    gcs.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+    sc.entities.push_back(std::move(gcs));
+
+    CHECK(sim.load(sc));
+    sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, hz, 11));
+    run_frames(sim, 3u * hz - 1u);  // 프레임 0 .. 3*hz - 1 (창 0, 1, 2 전체)
+
+    if (check_stats) {
+      // GCS 미발행 + 프레임 0 초기 발행(ID 순 전 기체) 확인
+      std::vector<std::string> frame0_ids;
+      for (const auto& [key, st] : rec.msgs) {
+        CHECK(st.header().source() != "gcs-01");
+        if (st.header().frame() == 0) frame0_ids.push_back(st.header().source());
+      }
+      CHECK(frame0_ids.size() == n_uavs);
+      CHECK(std::is_sorted(frame0_ids.begin(), frame0_ids.end()));
+
+      // 정상 50프레임 창 [hz, 2*hz-1] 및 [2*hz, 3*hz-1] 각각 검증
+      const std::size_t expected_peak = (n_uavs + hz - 1) / hz;  // ceil(N / period)
+      for (std::uint64_t win = 1; win <= 2; ++win) {
+        const std::uint64_t f_begin = win * hz;
+        const std::uint64_t f_end = (win + 1) * hz;
+        std::map<std::string, std::size_t> per_entity;
+        std::map<std::uint64_t, std::size_t> per_frame;
+        for (const auto& [key, st] : rec.msgs) {
+          const auto f = st.header().frame();
+          if (f >= f_begin && f < f_end) {
+            ++per_entity[st.header().source()];
+            ++per_frame[f];
+          }
+        }
+        CHECK(per_entity.size() == n_uavs);
+        for (const auto& [id, cnt] : per_entity) CHECK(cnt == 1);
+        std::size_t peak = 0;
+        for (const auto& [f, cnt] : per_frame) peak = std::max(peak, cnt);
+        CHECK(peak >= 1 && peak <= expected_peak);
+      }
+    }
+    return rec.bytes;
+  };
+
+  // 100대 @ 50 Hz: 창당 100건, 엔티티당 정확히 1회, 프레임 피크 <= ceil(100/50) = 2, 2회 바이트 동일
+  const auto run1 = run_swarm(100, 50, true);
+  const auto run2 = run_swarm(100, 50, false);
+  CHECK(!run1.empty() && run1 == run2);
+
+  // 비배수 75대 @ 50 Hz: 창당 75건, 엔티티당 정확히 1회, 프레임 피크 <= ceil(75/50) = 2
+  (void)run_swarm(75, 50, true);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -2754,6 +2978,16 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-050") == 0) {
     test_dof6_scenario_run();
     if (g_failures == 0) std::puts("TC-CORE-050: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-051") == 0) {
+    test_acceleration_ned();
+    if (g_failures == 0) std::puts("TC-CORE-051: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-052") == 0) {
+    test_system_status_dispersion();
+    if (g_failures == 0) std::puts("TC-CORE-052: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -2801,6 +3035,8 @@ int main(int argc, char** argv) {
   test_duration_stop();
   test_wez_and_strike_tti();
   test_dof6_scenario_run();
+  test_acceleration_ned();
+  test_system_status_dispersion();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

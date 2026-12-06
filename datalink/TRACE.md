@@ -70,6 +70,7 @@ flowchart LR
 | IMP-LNK-029 | `--terrain-dem <json>` CLI 옵션 및 `RawDemLoader` + `GridTerrain` 연결. `--terrain-flat`과 동시 지정 시 순서와 무관하게 DEM을 우선 적용하고 경고를 출력한다 | `src/main.cpp` | PRP-LNK-001, DEC-016, DEC-053, DEC-061 |
 | IMP-LNK-030 | `InjectFault.duration_s` 비유한(`!std::isfinite`)·음수 입력 거부: `LINK_CUT`·`GCS_LINK_CUT` 처리 전 검증해 잘못된 명령을 로그 후 무시하고 기존 고장을 유지한다. 대형 유한값은 `uint64_t` 오버플로를 방지한다 | `src/emulator.cpp` | REQ-LNK-002, DEC-038 |
 | IMP-LNK-031 | `LinkEnvelope.priority` 반영: 틱 처리 정렬 키를 `(tx_time_us, priority, src, key, seq, arrival)`로 확장해 같은 `tx_time`의 고우선순위(낮은 `priority`) 메시지가 틱 상한·토큰 버킷·동일 도착 시각에서 먼저 라우팅된다(lockstep 결정성 유지) | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | PRP-LNK-002, DEC-005, DEC-039 |
+| IMP-LNK-032 | `GcsHeartbeat` 프레임 분산(DEC-136, O-43): `DEC-084`(`StatePlan`)와 같은 주기 창·슬롯 패턴(`HeartbeatPlan`)으로 정렬된 `(GCS, 기체)` 목록의 `i`번째 대상에 예정 시각 `start + floor(i·S/N)·dt`(`S = period_us / dt`)를 배정해 50 Hz·1 Hz 기본 설정에서 50프레임에 균등 분산 발행(틱당 최대 `ceil(N/S)`건). 창 전환 시 미발행 잔여분 1회 마감, `reset_locked`에서 계획 초기화, 정렬 순서 기반으로 `std::unordered_map` 비의존·lockstep 결정론 유지 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | REQ-PRF-002, DEC-136, DEC-084, DEC-078, DEC-005 |
 
 ## 시험 (TC)
 
@@ -114,6 +115,7 @@ flowchart LR
 | TC-LNK-037 | DEM LOS: `RawDemLoader`로 임시 `swarm-dem-grid` v1 2000 m 능선 DEM을 `GridTerrain`으로 적재해 평지 500 m 통과 대비 DEM 500 m `NO_LOS`·`pair_state.los=false`, 2500 m 상승 시 전달·`pair_state.los=true` 확인 | `tests/test_datalink.cpp` | IMP-LNK-029, DEC-053 | 통과 (msvc-debug, 2026-12-03) |
 | TC-LNK-038 | `InjectFault.duration_s` 비유한(`NaN`·`±inf`)·음수 차단: `LINK_CUT`·`GCS_LINK_CUT` 모두 로그 후 무시(링크 유지), 기존 유효 고장 미훼손, 정상 해제 및 유한 양수 만료 유지 | `tests/test_datalink.cpp` | IMP-LNK-030, DEC-038 | 통과 (msvc-debug, 2026-12-03) |
 | TC-LNK-039 | `LinkEnvelope.priority` 정렬: `max_routes_per_tick=1`에서 같은 `tx_time`의 `priority=0` C2가 먼저 도착·사전순 앞선 `priority=10` P2P보다 먼저 라우팅, 토큰 버킷 혼잡 시 고우선순위 우선 수용, `0→2→5` 전달 순서 및 도착 순서 반전 시 lockstep 결정성 일치 | `tests/test_datalink.cpp` | IMP-LNK-031, DEC-005, DEC-039 | 통과 (msvc-debug, 2026-12-03) |
+| TC-LNK-040 | `GcsHeartbeat` 50프레임 분산(DEC-136, O-43): 1 Hz·50 Hz(50프레임) 100대 3초 창마다 UAV당 정확히 1회·1 s 간격·단일 프레임 피크 `<= ceil(100/50)=2`, 53대(`<=2`)·12대(`<=1`)·비정수 `dt=30 ms`(33슬롯 50대 `<=2`), 시나리오 선언 순서 반전 시 결정론 일치, 틱 건너뜀 잔여 마감. TC-LNK-027을 분산(3개 창·2번째 기체 위상 오프셋)에 맞춤 | `tests/test_datalink.cpp` | IMP-LNK-032, DEC-136, DEC-084, DEC-078 | 통과 (msvc-debug/release, 2026-12-06) |
 
 ## 제약과 다음 단계
 

@@ -28,6 +28,11 @@ dyn::KinematicSample to_sample(const v1::KinematicState& k) {
   s.rate_frd_rps[0] = k.angular_rate_frd_rps().x();
   s.rate_frd_rps[1] = k.angular_rate_frd_rps().y();
   s.rate_frd_rps[2] = k.angular_rate_frd_rps().z();
+  if (k.has_acceleration_ned_mps2()) {
+    s.acc_ned_mps2[0] = k.acceleration_ned_mps2().x();
+    s.acc_ned_mps2[1] = k.acceleration_ned_mps2().y();
+    s.acc_ned_mps2[2] = k.acceleration_ned_mps2().z();
+  }
   return s;
 }
 
@@ -49,6 +54,11 @@ void from_sample(const dyn::KinematicSample& s, v1::KinematicState& k) {
   r->set_x(s.rate_frd_rps[0]);
   r->set_y(s.rate_frd_rps[1]);
   r->set_z(s.rate_frd_rps[2]);
+  // IMP-CORE-034 (DEC-134): 관성 가속도 NED [m/s²] 복사
+  auto* a = k.mutable_acceleration_ned_mps2();
+  a->set_x(s.acc_ned_mps2[0]);
+  a->set_y(s.acc_ned_mps2[1]);
+  a->set_z(s.acc_ned_mps2[2]);
 }
 
 bool needs_onboard(const v1::EntitySpec& s) {
@@ -113,6 +123,8 @@ void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const Dynamics
   }
   x0_ = x_;
   u0_ = u_;
+  acc_ned_.assign(id_.size(), {0.0, 0.0, 0.0});
+  has_acc_ned_.assign(id_.size(), 0);
   rejected0_ = rejected_;
   param0_.clear();
   for (std::size_t i = 0; i < model_.size(); ++i) {
@@ -125,6 +137,8 @@ void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const Dynamics
 void EntityStore::reset() {
   x_ = x0_;
   u_ = u0_;
+  std::fill(acc_ned_.begin(), acc_ned_.end(), std::array<double, 3>{0.0, 0.0, 0.0});
+  std::fill(has_acc_ned_.begin(), has_acc_ned_.end(), std::uint8_t{0});
   std::fill(alive_.begin(), alive_.end(), std::uint8_t{1});
   std::fill(energy_.begin(), energy_.end(), 1.0);
   for (std::size_t i = 0; i < model_.size(); ++i) {
@@ -191,6 +205,11 @@ std::optional<std::size_t> EntityStore::find(const std::string& id) const {
   return it->second;
 }
 
+void EntityStore::set_acc_ned(std::size_t i, const std::array<double, 3>& acc) {
+  acc_ned_[i] = acc;
+  has_acc_ned_[i] = 1;
+}
+
 void EntityStore::kinematics(std::size_t i, v1::KinematicState& out) const {
   if (!model_[i]) {
     out = fixed_[i];
@@ -198,6 +217,11 @@ void EntityStore::kinematics(std::size_t i, v1::KinematicState& out) const {
   }
   dyn::KinematicSample s;
   model_[i]->to_kinematic(x(i), env_, s);
+  if (has_acc_ned_[i]) {
+    s.acc_ned_mps2[0] = acc_ned_[i][0];
+    s.acc_ned_mps2[1] = acc_ned_[i][1];
+    s.acc_ned_mps2[2] = acc_ned_[i][2];
+  }
   from_sample(s, out);
 }
 

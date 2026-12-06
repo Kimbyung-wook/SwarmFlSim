@@ -24,6 +24,10 @@ struct DynamicsProvider {
   std::function<dyn::EventFn(const dyn::DynamicsModel&)> make_ground_event;
   // IMP-CORE-011: 엔진 고장(추력 0) 중 입력. 속도 명령을 모델의 최소값으로 바꾼다. 비우면 ENGINE 고장을 처리하지 않는다
   std::function<void(const dyn::DynamicsModel&, std::span<double> u)> engine_out;
+  // IMP-CORE-034: 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산 (DEC-134). 비우면 to_kinematic의 값을 쓴다
+  std::function<bool(const dyn::DynamicsModel&, std::span<const double> x, std::span<const double> u,
+                     const dyn::Environment& env, double acc_ned[3])>
+      compute_acc_ned;
   // env.terrain이 가리키는 지형. 공급자를 복사해도 같은 객체를 가리킨다
   std::shared_ptr<const dyn::Terrain> terrain;
   dyn::Environment env{};

@@ -509,7 +509,7 @@ void Datalink::reset_locked() {
   rx_sent_.clear();
   peer_sent_.clear();
   state_plan_ = {};
-  next_heartbeat_us_ = 0;
+  heartbeat_plan_ = {};
   for (auto& hb : heartbeats_) hb.sequence = 0;
 }
 
@@ -734,38 +734,68 @@ void Datalink::deliver_locked(std::vector<Out>& out) {
   }
 }
 
-// DEC-078: GCS Heartbeat. 틱에 묶어 발생시키고(tx 시각 = T_k) 일반 메시지와 같은 route_locked로 판정한다. 이 틱의 입력을
-// 처리한 뒤 (GCS, 기체) 순으로 넣으므로 채널 난수 순서가 결정적이다. tx 키를 거치지 않아 DEC-044 장벽과 무관하고,
-// 처리량 상한·입력 큐 폭주에도 밀리지 않는다
+void Datalink::emit_heartbeat_locked(HeartbeatLink& hb, std::vector<Out>& out) {
+  static const std::string kMsg(v1::GcsHeartbeat::descriptor()->name());
+  static const std::string kSuffix = std::string(keys::to_string(keys::Iface::C2)) + "/" + kMsg;
+  static const std::string kFullName(v1::GcsHeartbeat::descriptor()->full_name());
+
+  ++hb.sequence;  // 링크 판정 전에 올린다. 끊긴 구간은 수신 측에서 번호 공백으로 보인다
+  v1::GcsHeartbeat beat;
+  auto* h = beat.mutable_header();
+  h->set_source(hb.gcs);
+  h->set_frame(frame_);
+  h->set_sim_time_us(now_us_);
+  h->set_seq(hb.sequence);
+  beat.set_sequence(hb.sequence);
+
+  v1::LinkEnvelope env;
+  *env.mutable_header() = *h;
+  env.set_publisher(cfg_.participant_id);
+  env.add_dst(hb.uav);
+  env.set_iface(v1::L1_INTERFACE_C2);
+  env.set_msg_type(kFullName);
+  env.set_payload(beat.SerializeAsString());
+  const std::size_t size = env.ByteSizeLong();
+  Pending p{now_us_, env.priority(), hb.gcs, keys::tx(hb.gcs, keys::Iface::C2, kMsg), hb.sequence, 0, kSuffix, size,
+            std::move(env)};
+  route_locked(p, hb.uav, out);
+}
+
+// DEC-078, DEC-136(O-43): GCS Heartbeat를 DEC-084와 같은 주기 창·슬롯 패턴으로 분산 발행한다.
+// 창 w = now / 주기의 첫 틱에서 정렬된 heartbeats_((GCS, 기체) 순, 크기 N)의 i번째 대상에
+// 슬롯 floor(i·S/N)(S = 주기 / dt, 예정 시각 = 창 시작 + k·dt)를 배정해 틱당 최대 ceil(N/S)건만 라우팅한다.
+// 50 Hz·1 Hz 기본 설정에서 50프레임에 균등 분산되어 1 Hz 프레임 스파이크(O-43)를 해소한다.
+// 모의 시간·dt·정렬된 대상 순서로만 정해지므로 lockstep에서 실행마다 같고, tx 키를 거치지 않아
+// DEC-044 장벽과 무관하며 처리량 상한·입력 큐 폭주에도 밀리지 않는다.
 void Datalink::heartbeats_locked(std::vector<Out>& out) {
-  if (cfg_.heartbeat_hz <= 0.0 || heartbeats_.empty() || now_us_ < next_heartbeat_us_) return;
-  const auto period_us = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(1e6 / cfg_.heartbeat_hz)));
-  next_heartbeat_us_ = (now_us_ / period_us + 1) * period_us;  // 주기 격자에 맞춰 누적 오차가 없다
-
-  const std::string msg(v1::GcsHeartbeat::descriptor()->name());
-  const std::string suffix = std::string(keys::to_string(keys::Iface::C2)) + "/" + msg;
-  for (auto& hb : heartbeats_) {
-    ++hb.sequence;  // 링크 판정 전에 올린다. 끊긴 구간은 수신 측에서 번호 공백으로 보인다
-    v1::GcsHeartbeat beat;
-    auto* h = beat.mutable_header();
-    h->set_source(hb.gcs);
-    h->set_frame(frame_);
-    h->set_sim_time_us(now_us_);
-    h->set_seq(hb.sequence);
-    beat.set_sequence(hb.sequence);
-
-    v1::LinkEnvelope env;
-    *env.mutable_header() = *h;
-    env.set_publisher(cfg_.participant_id);
-    env.add_dst(hb.uav);
-    env.set_iface(v1::L1_INTERFACE_C2);
-    env.set_msg_type(v1::GcsHeartbeat::descriptor()->full_name());
-    env.set_payload(beat.SerializeAsString());
-    const std::size_t size = env.ByteSizeLong();
-    Pending p{now_us_, env.priority(), hb.gcs, keys::tx(hb.gcs, keys::Iface::C2, msg), hb.sequence, 0, suffix, size,
-              std::move(env)};
-    route_locked(p, hb.uav, out);
+  if (cfg_.heartbeat_hz <= 0.0 || heartbeats_.empty()) {
+    heartbeat_plan_ = {};
+    return;
   }
+  const auto period_us =
+      std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(1e6 / cfg_.heartbeat_hz)));
+  const std::uint64_t window = now_us_ / period_us;
+  HeartbeatPlan& pl = heartbeat_plan_;
+  if (pl.valid && (pl.window != window || pl.period_us != period_us || pl.due_us.size() != heartbeats_.size())) {
+    if (pl.due_us.size() == heartbeats_.size()) {
+      for (; pl.next < heartbeats_.size(); ++pl.next) emit_heartbeat_locked(heartbeats_[pl.next], out);
+    }
+    pl.valid = false;
+  }
+  if (!pl.valid) {
+    pl = HeartbeatPlan{};
+    pl.valid = true;
+    pl.window = window;
+    pl.period_us = period_us;
+    const std::uint64_t start = window * period_us;
+    const std::uint64_t dt = dt_us_ > 0 && dt_us_ < period_us ? dt_us_ : period_us;
+    const std::uint64_t slots = period_us / dt;
+    const auto n = static_cast<std::uint64_t>(heartbeats_.size());
+    pl.due_us.reserve(heartbeats_.size());
+    for (std::uint64_t i = 0; i < n; ++i) pl.due_us.push_back(start + (i * slots / n) * dt);
+  }
+  for (; pl.next < heartbeats_.size() && pl.due_us[pl.next] <= now_us_; ++pl.next)
+    emit_heartbeat_locked(heartbeats_[pl.next], out);
 }
 
 // DEC-084: link/state를 주기 창 안의 틱에 나눠 낸다. 창 w = now / 주기의 첫 틱에서 그때의 쌍 목록(a < b 사전순)을 정하고,

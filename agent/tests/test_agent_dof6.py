@@ -1,5 +1,6 @@
-"""TC-AGT-178~181: Aerosonde 6-DoF 이중 유도·제어법칙(Law 1 Cascade PID, Law 2 Three-Loop Topology),
-Anti-windup, Bumpless 전환 및 AgentRuntime 연동 시험 (IMP-AGT-073, DEC-126).
+"""TC-AGT-178~182: Aerosonde 6-DoF 이중 유도·제어법칙(Law 1 Cascade PID, Law 2 Three-Loop Topology),
+Anti-windup, Bumpless 전환, 방식 B 게인 스케줄링·항법 가속도 직접 좌표변환 및 AgentRuntime 연동 시험
+(IMP-AGT-073, IMP-AGT-074, DEC-126, DEC-133, DEC-134).
 """
 
 from __future__ import annotations
@@ -11,20 +12,28 @@ import pytest
 
 from swarm.v1 import common_pb2, entity_pb2, sim_pb2, vi_pb2
 from swarm_agent.dof6_control import (
+    AEROSONDE,
     AutopilotInput,
     AutopilotParam,
     AutopilotState,
+    CascadePidController,
     PidInput,
     PidParam,
     PidState,
+    RHO_STD,
+    ThreeLoopController,
     autopilot_update,
     bank_angle_error,
     compute_trim_6dof,
     euler_to_quat,
+    forces_moments_6dof,
+    isa_rho,
     pid_update,
     quat_to_euler,
     quat_to_rot,
     rk4_step_6dof,
+    schedule_law1_gains,
+    schedule_law2_gains,
 )
 from swarm_agent.dof6_fa import Dof6PidFlightAutonomy, Dof6ThreeLoopFlightAutonomy
 from swarm_agent.fa import DefaultFlightAutonomy
@@ -78,7 +87,7 @@ class AerosondeBody:
     def euler(self) -> tuple[float, float, float]:
         return quat_to_euler(self.x[6:10])
 
-    def nav(self) -> vi_pb2.NavigationReport:
+    def nav(self, rho: float = RHO_STD) -> vi_pb2.NavigationReport:
         n = vi_pb2.NavigationReport()
         n.header.frame = self.frame
         k = n.kinematics
@@ -90,6 +99,11 @@ class AerosondeBody:
             float(self.x[6]), float(self.x[7]), float(self.x[8]), float(self.x[9]))
         k.angular_rate_frd_rps.x, k.angular_rate_frd_rps.y, k.angular_rate_frd_rps.z = (
             float(self.x[10]), float(self.x[11]), float(self.x[12]))
+        # DEC-134: 동역학 산출 항법 관성 가속도 a_ned = R · (f_b / m) 직접 제공 (속도 차분 미사용)
+        f_b, _ = forces_moments_6dof(self.x, self.act, wind=self.wind, rho=rho)
+        a_ned = quat_to_rot(self.x[6:10]) @ (f_b / AEROSONDE.mass)
+        k.acceleration_ned_mps2.x, k.acceleration_ned_mps2.y, k.acceleration_ned_mps2.z = (
+            float(a_ned[0]), float(a_ned[1]), float(a_ned[2]))
         return n
 
     def apply(self, out, dt: float) -> None:
@@ -441,3 +455,120 @@ def test_tc_agt_181_runtime_entry_points_default_fa_and_determinism():
         assert len(c1) == 150
         assert abs(alt1 - 1500.0) < 5.0
         assert math.hypot(*ned_offset(37.5, 128.0, lat1, lon1)) > 50.0
+
+
+def test_tc_agt_182_method_b_gain_scheduling_lpf_and_envelope():
+    """방식 B(동압 q̄ 1D + 1/Va 해석식) 게인 스케줄링, 스케줄링 LPF, 비행영역 경계·중간점 폐루프 검증."""
+    # 1) 물리 단조성: q̄ 증가 시 공력 이득(Ka_p, Ka_y, Kp_phi) 감소, Va 증가 시 고도 이득(Kp_h) 감소
+    g1_lo = schedule_law1_gains(210.0, 18.5, rho=isa_rho(0.0))
+    g1_hi = schedule_law1_gains(627.0, 32.0, rho=isa_rho(0.0))
+    assert g1_lo["kp_h"] > g1_hi["kp_h"] and g1_lo["kq"] > g1_hi["kq"] and g1_lo["kp_v"] > g1_hi["kp_v"]
+
+    g2_lo = schedule_law2_gains(210.0, 18.5)
+    g2_hi = schedule_law2_gains(627.0, 32.0)
+    assert g2_lo["ka_p"] > g2_hi["ka_p"] and g2_lo["ka_y"] > g2_hi["ka_y"]
+    assert g2_lo["kw_y"] < g2_hi["kw_y"] and g2_lo["kp_phi"] > g2_hi["kp_phi"]
+    # K_DC 해석식 정합: 1 + 1/(Va * K_A)
+    assert g2_hi["kdc_p"] == pytest.approx(1.0 + 1.0 / (32.0 * g2_hi["ka_p"]), rel=1e-9)
+
+    # 2) 스케줄링 변수 LPF(τ=0.3s)가 급격한 속도 스파이크/잡음을 감쇠
+    ctrl = CascadePidController(gain_schedule=True, sched_tau_s=0.3)
+    q0 = euler_to_quat(0.0, 0.05, 0.0)
+    ctrl.update(1000.0, 25.0, 0.0, 0.0, q0, 0.0, 0.0, 0.0, 1000.0, 25.0, 0.0, 0.02)
+    qbar_init = ctrl._qbar_lp
+    # 1스텝 돌풍(+6 m/s 스파이크)에도 LPF 출력 변동은 원신호 변동의 10% 미만
+    ctrl.update(1000.0, 31.0, 0.0, 0.0, q0, 0.0, 0.0, 0.0, 1000.0, 25.0, 0.0, 0.02)
+    qbar_raw_spike = 0.5 * isa_rho(1000.0) * 31.0 * 31.0
+    assert abs(ctrl._qbar_lp - qbar_init) < 0.10 * abs(qbar_raw_spike - qbar_init)
+
+    # 3) FA PARAMS(gain_schedule, sched_tau_s) 노출·런타임 on_params 반영 + DEC-134 acceleration_ned_mps2 직접 변환 & 폴백
+    for cls in (Dof6PidFlightAutonomy, Dof6ThreeLoopFlightAutonomy):
+        pdefs = {d.name: d for d in cls.PARAMS}
+        assert pdefs["gain_schedule"].default is True
+        assert pdefs["sched_tau_s"].default == pytest.approx(0.3)
+        assert (pdefs["sched_tau_s"].min, pdefs["sched_tau_s"].max) == (0.0, 2.0)
+
+    fa_direct = Dof6ThreeLoopFlightAutonomy()
+    fa_direct.on_init("uav-001", {"gain_schedule": True, "sched_tau_s": 0.3})
+    assert fa_direct.pid_ctrl.gain_schedule is True and fa_direct.ap3_ctrl.sched_tau_s == pytest.approx(0.3)
+    fa_direct.on_params({"gain_schedule": False, "sched_tau_s": 0.6}, {"gain_schedule": False, "sched_tau_s": 0.6})
+    assert fa_direct.pid_ctrl.gain_schedule is False and fa_direct.ap3_ctrl.gain_schedule is False
+    assert fa_direct.pid_ctrl.sched_tau_s == pytest.approx(0.6) and fa_direct.ap3_ctrl.sched_tau_s == pytest.approx(0.6)
+    fa_direct.on_params({"gain_schedule": True, "sched_tau_s": 0.3}, {"gain_schedule": True, "sched_tau_s": 0.3})
+
+    # 3-a) acceleration_ned_mps2 설정 시: 급격한 속도 불연속에도 Δv/Δt가 아닌 a_ned를 직접 R^T 변환
+    q_att = euler_to_quat(0.25, 0.08, 0.4)
+    R_att = quat_to_rot(q_att)
+    nav1 = vi_pb2.NavigationReport()
+    nav1.kinematics.position.lat_deg, nav1.kinematics.position.lon_deg, nav1.kinematics.position.alt_m = LAT0, LON0, 500.0
+    nav1.kinematics.velocity_ned_mps.x, nav1.kinematics.velocity_ned_mps.y, nav1.kinematics.velocity_ned_mps.z = 25.0, 0.0, 0.0
+    nav1.kinematics.attitude.w, nav1.kinematics.attitude.x, nav1.kinematics.attitude.y, nav1.kinematics.attitude.z = q_att
+    nav1.kinematics.acceleration_ned_mps2.x, nav1.kinematics.acceleration_ned_mps2.y, nav1.kinematics.acceleration_ned_mps2.z = 0.0, 0.0, 0.0
+    fa_direct.step(nav1, 0.02)
+
+    nav2 = vi_pb2.NavigationReport()
+    nav2.kinematics.position.lat_deg, nav2.kinematics.position.lon_deg, nav2.kinematics.position.alt_m = LAT0, LON0, 500.0
+    # 속도 불연속(+15, +10, -5 m/s → Δv/Δt = (+750, +500, -250) m/s²)이지만 acceleration_ned_mps2는 (1.2, 3.4, -2.1)
+    vn2, ve2, vd2 = 40.0, 10.0, -5.0
+    nav2.kinematics.velocity_ned_mps.x, nav2.kinematics.velocity_ned_mps.y, nav2.kinematics.velocity_ned_mps.z = vn2, ve2, vd2
+    nav2.kinematics.attitude.w, nav2.kinematics.attitude.x, nav2.kinematics.attitude.y, nav2.kinematics.attitude.z = q_att
+    a_ned_true = np.array([1.2, 3.4, -2.1], dtype=float)
+    nav2.kinematics.acceleration_ned_mps2.x, nav2.kinematics.acceleration_ned_mps2.y, nav2.kinematics.acceleration_ned_mps2.z = (
+        float(a_ned_true[0]), float(a_ned_true[1]), float(a_ned_true[2]))
+    fa_direct.step(nav2, 0.02)
+    exp_ab = R_att.T @ a_ned_true
+    assert np.allclose(fa_direct._a_body_meas, exp_ab, atol=1e-9)
+    assert fa_direct._a_lat_meas == pytest.approx((vn2 * a_ned_true[1] - ve2 * a_ned_true[0]) / math.hypot(vn2, ve2), abs=1e-9)
+
+    # 3-b) acceleration_ned_mps2 미설정(HasField=False) 구형 입력: Δv_ned/Δt 폴백 동작
+    fa_fb = Dof6ThreeLoopFlightAutonomy()
+    fa_fb.on_init("uav-001", {})
+    n_fb1 = vi_pb2.NavigationReport()
+    n_fb1.kinematics.position.lat_deg, n_fb1.kinematics.position.lon_deg, n_fb1.kinematics.position.alt_m = LAT0, LON0, 500.0
+    n_fb1.kinematics.velocity_ned_mps.x, n_fb1.kinematics.velocity_ned_mps.y, n_fb1.kinematics.velocity_ned_mps.z = 25.0, 0.0, 0.0
+    n_fb1.kinematics.attitude.w, n_fb1.kinematics.attitude.x, n_fb1.kinematics.attitude.y, n_fb1.kinematics.attitude.z = q_att
+    assert not n_fb1.kinematics.HasField("acceleration_ned_mps2")
+    fa_fb.step(n_fb1, 0.02)
+    assert fa_fb._a_body_meas == (0.0, 0.0, 0.0) and fa_fb._a_lat_meas == 0.0
+
+    n_fb2 = vi_pb2.NavigationReport()
+    n_fb2.kinematics.position.lat_deg, n_fb2.kinematics.position.lon_deg, n_fb2.kinematics.position.alt_m = LAT0, LON0, 500.0
+    n_fb2.kinematics.velocity_ned_mps.x, n_fb2.kinematics.velocity_ned_mps.y, n_fb2.kinematics.velocity_ned_mps.z = 25.02, 0.04, -0.02
+    n_fb2.kinematics.attitude.w, n_fb2.kinematics.attitude.x, n_fb2.kinematics.attitude.y, n_fb2.kinematics.attitude.z = q_att
+    assert not n_fb2.kinematics.HasField("acceleration_ned_mps2")
+    fa_fb.step(n_fb2, 0.02)
+    a_ned_fb = np.array([1.0, 2.0, -1.0], dtype=float)
+    assert np.allclose(fa_fb._a_body_meas, R_att.T @ a_ned_fb, atol=1e-9)
+    assert fa_fb._a_lat_meas == pytest.approx((25.02 * 2.0 - 0.04 * 1.0) / math.hypot(25.02, 0.04), abs=1e-9)
+
+    # 4) ISA 대기 비행영역 중간점(MP13: h=2625m, Va=22.5m/s) & 고동압(h=200m, Va=31m/s)에서 Law 1 & Law 2 안정 추종
+    for alt0, va0, va_tgt, alt_tgt in ((2625.0, 22.5, 24.5, 2650.0), (200.0, 31.0, 29.0, 225.0)):
+        rho = isa_rho(alt0)
+        for cls in (Dof6PidFlightAutonomy, Dof6ThreeLoopFlightAutonomy):
+            fa = cls()
+            fa.on_init("uav-001", {})
+            tr = compute_trim_6dof(va0, 0.0, rho=rho)
+            q_init = euler_to_quat(tr["phi"], tr["theta"], 0.0)
+            body = AerosondeBody(va=va0, alt=alt0, course_deg=0.0)
+            body.x[3] = va0 * math.cos(tr["alpha"])
+            body.x[5] = va0 * math.sin(tr["alpha"])
+            body.x[6:10] = q_init
+            body.act = np.array([tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"]], dtype=float)
+
+            cmd = vi_pb2.FlightCommand(command_id="env-hsa")
+            cmd.hsa.heading_deg, cmd.hsa.speed_mps, cmd.hsa.altitude_m = 45.0, va_tgt, alt_tgt
+            fa.on_command(cmd)
+            for _ in range(round(55.0 / 0.02)):
+                rho_cur = isa_rho(max(0.0, float(-body.x[2])))
+                out = fa.step(body.nav(rho=rho_cur), 0.02)
+                ac = out.actuator
+                body.x, body.act = rk4_step_6dof(
+                    body.x, body.act,
+                    np.array([ac.aileron, ac.elevator, ac.rudder, ac.throttle], dtype=float),
+                    0.02, rho=rho_cur,
+                )
+                body.frame += 1
+            assert abs(math.degrees(wrap_pi_s(body.course - math.radians(45.0)))) < 3.5
+            assert body.airspeed == pytest.approx(va_tgt, abs=0.6)
+            assert body.lat_lon_alt[2] == pytest.approx(alt_tgt, abs=2.5)
+

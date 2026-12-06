@@ -765,7 +765,8 @@ void tc019() {
       check(tr.ok, "tc019 descent trim ok");
       const RunResult rr = run(*integ, m, x, u, env, 30.0, 0.02, &ev);
       check(rr.event, "tc019 dof6 ground event fired");
-      check_near(rr.t, t_expected, 0.05, "tc019 dof6 impact time");
+      // DEC-133 ISA ρ(h): 100 m → 50 m 개루프 하강 중 대기밀도 증가(+0.48%)로 양력이 소폭 늘어 충돌 시각이 ~0.054 s 지연된다
+      check_near(rr.t, t_expected, 0.1, "tc019 dof6 impact time");
       check(x[Dof6Model::kAlt] - 50.0 <= 0.0 && x[Dof6Model::kAlt] - 50.0 > -1e-3, "tc019 dof6 stopped at ground");
     }
   }
@@ -831,12 +832,117 @@ void tc020() {
   check(e4f_pos * 10.0 < e4_pos || e4f_pos < 1e-8, "tc020 rk4 refinement reduces error (~4th order)");
 }
 
+// TC-DYN-021: ISA 대기밀도 ρ(h) 정합(h=0, h=3000 m 트림·안정성) 및 관성 가속도 acc_ned_mps2 검증 (IMP-DYN-012, IMP-DYN-013, DEC-133, DEC-134)
+void tc021() {
+  Dof6Model m;
+  const Environment env;
+
+  // 1) ISA 밀도비 σ(h) 및 고도별 대기밀도 ρ(h) 검증
+  check_near(Dof6Model::isa_density_ratio(0.0), 1.0, 1e-15, "tc021 sigma(0) == 1");
+  check_near(Dof6Model::isa_density_ratio(-50.0), 1.0, 1e-15, "tc021 sigma(<0) clamped to 1");
+  check_near(Dof6Model::air_density(env, 0.0), env.air_density_kgpm3, 1e-15, "tc021 rho(0) == env.rho0");
+  const double expected_sigma_3000 = std::pow(1.0 - 2.25577e-5 * 3000.0, 4.25588);
+  check_near(Dof6Model::isa_density_ratio(3000.0), expected_sigma_3000, 1e-12, "tc021 sigma(3000)");
+  check_near(Dof6Model::air_density(env, 3000.0), env.air_density_kgpm3 * expected_sigma_3000, 1e-12,
+             "tc021 rho(3000)");
+  check_near(Dof6Model::isa_density_ratio(15000.0), Dof6Model::isa_density_ratio(11000.0), 1e-15,
+             "tc021 sigma clamped at 11000m");
+
+  // 2) 해면(0 m) 대 고도 3000 m 트림 비교: 저밀도 고도에서는 더 큰 받음각·스로틀 필요
+  const auto tr0 = m.compute_trim(25.0, 0.0, env, 0.0);
+  const auto tr3k = m.compute_trim(25.0, 0.0, env, 3000.0);
+  check(tr0.ok && tr0.residual < 1e-9, "tc021 trim 0m converged");
+  check(tr3k.ok && tr3k.residual < 1e-9, "tc021 trim 3000m converged");
+  check(tr3k.alpha > tr0.alpha + 0.01, "tc021 higher alpha at 3000m");
+  check(tr3k.elevator < tr0.elevator - 0.05, "tc021 more negative elevator at 3000m");
+  check(tr3k.throttle > tr0.throttle + 0.005, "tc021 higher throttle at 3000m");
+
+  // 3) 고도 3000 m 수평 트림 상태 초기화 및 10 s 비행 안정성 + acc_ned ≈ 0 검증
+  std::vector<double> x(Dof6Model::kStateSize), u(Dof6Model::kInputSize);
+  const auto tr_mk = m.make_trim_state(37.5, 127.0, 3000.0, 25.0, 0.0, 0.0, env, x, u);
+  check(tr_mk.ok && tr_mk.residual < 1e-9, "tc021 make_trim_state 3000m ok");
+
+  KinematicSample ks0;
+  m.to_kinematic(x, env, ks0);
+  const double a0_norm =
+      std::sqrt(ks0.acc_ned_mps2[0] * ks0.acc_ned_mps2[0] + ks0.acc_ned_mps2[1] * ks0.acc_ned_mps2[1] +
+                ks0.acc_ned_mps2[2] * ks0.acc_ned_mps2[2]);
+  check(a0_norm < 1e-6, "tc021 level trim acc_ned ~ 0");
+
+  Rk45Integrator rk45(Rk45Integrator::Config{.rtol = 1e-8, .atol = 1e-8});
+  run(rk45, m, x, u, env, 10.0, 0.02);
+  const double va_end = std::sqrt(x[Dof6Model::kU] * x[Dof6Model::kU] + x[Dof6Model::kV] * x[Dof6Model::kV] +
+                                  x[Dof6Model::kW] * x[Dof6Model::kW]);
+  check_near(x[Dof6Model::kAlt], 3000.0, 0.05, "tc021 3000m trim altitude held 10s");
+  check_near(va_end, 25.0, 0.05, "tc021 3000m trim airspeed held 10s");
+  KinematicSample ks_trim_end;
+  m.to_kinematic(x, env, ks_trim_end);
+  const double a_trim_end =
+      std::sqrt(ks_trim_end.acc_ned_mps2[0] * ks_trim_end.acc_ned_mps2[0] +
+                ks_trim_end.acc_ned_mps2[1] * ks_trim_end.acc_ned_mps2[1] +
+                ks_trim_end.acc_ned_mps2[2] * ks_trim_end.acc_ned_mps2[2]);
+  check(a_trim_end < 1e-2, "tc021 3000m trim acc_ned stays ~ 0");
+
+  // 4) 기동 중 acc_ned_mps2가 실제 dv_ned/dt와 일치하고 물리 부호가 정합함을 검증
+  auto u_man = u;
+  u_man[Dof6Model::kElevatorCmd] -= 5.0 * geo::kDegToRad;  // 기수 올림 → 상향 가속 (acc_d < 0)
+  u_man[Dof6Model::kThrottleCmd] = std::min(1.0, u[Dof6Model::kThrottleCmd] + 0.15);
+  run(rk45, m, x, u_man, env, 0.3, 0.02);
+
+  KinematicSample ks_a, ks_b;
+  m.to_kinematic(x, env, ks_a);
+  constexpr double eps_dt = 1e-4;
+  auto x_next = x;
+  rk45.step(m, 0.0, eps_dt, x_next, u_man, env);
+  m.to_kinematic(x_next, env, ks_b);
+  for (int axis = 0; axis < 3; ++axis) {
+    const double fd_acc = (ks_b.vel_ned_mps[axis] - ks_a.vel_ned_mps[axis]) / eps_dt;
+    check_near(ks_a.acc_ned_mps2[axis], fd_acc, 5e-3, "tc021 dof6 acc_ned matches dv/dt");
+  }
+  check(ks_a.acc_ned_mps2[2] < -0.5, "tc021 pull-up produces upward NED acceleration (a_d < 0)");
+  check(ks_a.acc_ned_mps2[0] > 0.2, "tc021 throttle step produces forward NED acceleration (a_n > 0)");
+
+  // 5) 2-DoF / 3-DoF acc_ned_mps2 정합 검증 (직진 0, 선회·가속 시 dv/dt 일치)
+  {
+    Dof2Model m2;
+    std::vector<double> x2 = {37.5 * geo::kDegToRad, 127.0 * geo::kDegToRad, 200.0, 25.0, 0.0, 0.0, 0.0};
+    KinematicSample s2;
+    m2.to_kinematic(x2, env, s2);
+    check_near(s2.acc_ned_mps2[0], 0.0, 1e-12, "tc021 dof2 straight an == 0");
+    check_near(s2.acc_ned_mps2[1], 0.0, 1e-12, "tc021 dof2 straight ae == 0");
+    check_near(s2.acc_ned_mps2[2], 0.0, 1e-12, "tc021 dof2 straight ad == 0");
+    x2[Dof2Model::kHeadingRate] = 0.2;  // 북진 우선회 → 동향 구심가속도 +5 m/s^2
+    m2.to_kinematic(x2, env, s2);
+    check_near(s2.acc_ned_mps2[1], 5.0, 1e-12, "tc021 dof2 turn centripetal ae == V*rate");
+    std::vector<double> u2 = {30.0, 0.2, 2.0};
+    double a2[3]{};
+    m2.compute_acc_ned(x2, u2, env, a2);
+    check_near(a2[0], (30.0 - 25.0) / m2.params().tau_speed_s, 1e-12, "tc021 dof2 accel an");
+    check_near(a2[1], 5.0, 1e-12, "tc021 dof2 accel ae");
+    check_near(a2[2], -(2.0 - 0.0) / m2.params().tau_climb_s, 1e-12, "tc021 dof2 accel ad");
+  }
+  {
+    Dof3Model m3;
+    std::vector<double> x3 = {37.5 * geo::kDegToRad, 127.0 * geo::kDegToRad, 200.0, 25.0, 0.0, 0.0, 0.0};
+    KinematicSample s3;
+    m3.to_kinematic(x3, env, s3);
+    check_near(s3.acc_ned_mps2[0], 0.0, 1e-12, "tc021 dof3 level an == 0");
+    check_near(s3.acc_ned_mps2[1], 0.0, 1e-12, "tc021 dof3 level ae == 0");
+    check_near(s3.acc_ned_mps2[2], 0.0, 1e-12, "tc021 dof3 level ad == 0");
+    const double bank = 30.0 * geo::kDegToRad;
+    x3[Dof3Model::kBank] = bank;
+    m3.to_kinematic(x3, env, s3);
+    check_near(s3.acc_ned_mps2[1], env.gravity_mps2 * std::tan(bank), 1e-9,
+               "tc021 dof3 banked turn ae == g*tan(phi)");
+  }
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
     {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
-    {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020},
+    {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020}, {"TC-DYN-021", tc021},
 };
 
 }  // namespace

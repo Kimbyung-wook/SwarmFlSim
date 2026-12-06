@@ -1,4 +1,4 @@
-// TC-LNK-001~039: 데이터링크 시험. InMemoryBus에 Datalink를 붙이고 tick·truth·tx를 직접 발행한다.
+// TC-LNK-001~040: 데이터링크 시험. InMemoryBus에 Datalink를 붙이고 tick·truth·tx를 직접 발행한다.
 // 인자로 TC ID를 받아 해당 시험만 실행한다
 #include <algorithm>
 #include <cmath>
@@ -12,6 +12,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <mutex>
 #include <optional>
@@ -1533,10 +1534,10 @@ void tc027() {
   Rig r(ents, hb_cfg(2.0));
   std::size_t tx_seen = 0;
   r.subs.push_back(r.bus.subscribe("swarm/*/tx/**", [&](const Sample&) { ++tx_seen; }));
-  for (int k = 0; k <= 50; ++k) r.tick();  // T = 0, 500, 1000 ms
+  for (int k = 0; k < 75; ++k) r.tick();  // DEC-136: 2 Hz(500 ms) 3개 창(0~1480 ms) 동안 분산 대상까지 3회 확인
 
   const auto a = beats_of(r, "uav-001"), b = beats_of(r, "uav-002");
-  check(a.size() == 3 && b.size() == 3, "2 Hz: 3 beats per vehicle in 1 s");
+  check(a.size() == 3 && b.size() == 3, "2 Hz: 3 beats per vehicle in 3 windows");
   check(beats_of(r, "uav-003").empty(), "unknown controlling_gcs: no beat");
   check(beats_of(r, "tgt-001").empty() && beats_of(r, "gcs-01").empty(), "only vehicles receive");
   check(r.rx.size() == 6 && r.outcomes.size() == 6, "one rx and one outcome per beat");
@@ -1551,7 +1552,13 @@ void tc027() {
     check(beat.ParseFromString(a[i]->payload()), "payload parses");
     check(beat.sequence() == i + 1 && beat.header().source() == "gcs-01", "sequence from 1");
   }
-  if (b.size() == 3) check(b[0]->header().source() == "gcs-02", "controlling_gcs");
+  if (b.size() == 3) {
+    check(b[0]->header().source() == "gcs-02", "controlling_gcs");
+    for (std::size_t i = 0; i < b.size(); ++i) {
+      const std::uint64_t t = i * 500000 + 240000;  // 슬롯 floor(1 * 25 / 2) = 12 (240 ms)
+      check(b[i]->rx_time_us() == t && b[i]->header().sim_time_us() == t, "second vehicle phase offset");
+    }
+  }
   // 송신 개수 장벽은 rx 쪽만 센다 (DEC-044)
   check(!r.dones.empty() && r.dones.back().sent_count().at("uav-001") == 3, "beats counted in rx sent_count");
 
@@ -2316,6 +2323,211 @@ void tc039() {
   }
 }
 
+// ---- TC-LNK-040: 1 Hz GcsHeartbeat 50프레임 분산 발행 (DEC-136, O-43) ----
+struct HbSpreadRun {
+  std::map<std::string, std::map<std::uint64_t, int>> per_uav_window;  // uav → 창 → 건수
+  std::map<std::string, std::vector<std::uint64_t>> times;             // uav → rx_time_us 목록
+  std::map<std::string, std::vector<std::uint32_t>> seqs;              // uav → sequence 목록
+  std::map<std::uint64_t, std::size_t> per_tick;                       // 틱 시각 → 해당 틱 발행 수
+  std::vector<std::string> trace;                                      // (tick_us, key, seq, rx_us)
+  bool stamped = true;                                                 // rx_time_us == sim_time_us == 틱 시각
+};
+
+HbSpreadRun run_hb_spread(int n_uav, double hz, std::uint32_t dt_us, int ticks, bool reverse_order = false) {
+  InMemoryBus bus;
+  HbSpreadRun out;
+  std::vector<std::pair<std::string, v1::LinkEnvelope>> tick_rx;
+  auto sub = bus.subscribe("swarm/*/rx/**", [&](const Sample& s) {
+    tick_rx.emplace_back(s.key, parse<v1::LinkEnvelope>(s));
+  });
+
+  DatalinkConfig cfg;
+  cfg.state_period_s = 0.0;
+  cfg.heartbeat_hz = hz;
+  cfg.profiles["clean"] = clean_profile();
+  Datalink dl(bus, nullptr, cfg);
+
+  v1::Scenario sc;
+  sc.set_name("hb-spread");
+  sc.mutable_run()->set_seed(7);
+  {
+    auto* g = sc.add_entities();
+    g->set_id("gcs-01");
+    g->set_kind(v1::ENTITY_KIND_GCS);
+    g->set_side(v1::SIDE_BLUE);
+    g->set_link_profile("clean");
+    auto* p = g->mutable_initial()->mutable_position();
+    p->set_lat_deg(kLat0);
+    p->set_lon_deg(kLon0);
+    p->set_alt_m(50.0);
+  }
+  std::vector<int> idxs;
+  idxs.reserve(static_cast<std::size_t>(n_uav));
+  for (int i = 0; i < n_uav; ++i) idxs.push_back(i);
+  if (reverse_order) std::reverse(idxs.begin(), idxs.end());
+  for (const int i : idxs) {
+    char id[16];
+    std::snprintf(id, sizeof id, "uav-%03d", i + 1);
+    auto* e = sc.add_entities();
+    e->set_id(id);
+    e->set_kind(v1::ENTITY_KIND_UAV);
+    e->set_side(v1::SIDE_BLUE);
+    e->set_link_profile("clean");
+    auto* p = e->mutable_initial()->mutable_position();
+    p->set_lat_deg(kLat0 + (50.0 * i) / kMPerDegLat);
+    p->set_lon_deg(kLon0);
+    p->set_alt_m(1000.0);
+  }
+  dl.load(sc);
+
+  const auto period_us = std::max<std::uint64_t>(1, static_cast<std::uint64_t>(std::llround(1e6 / hz)));
+  for (int k = 0; k < ticks; ++k) {
+    const std::uint64_t t = static_cast<std::uint64_t>(k) * dt_us;
+    tick_rx.clear();
+    v1::ClockTick ct;
+    ct.set_frame(static_cast<std::uint64_t>(k));
+    ct.set_sim_time_us(t);
+    ct.set_dt_us(dt_us);
+    ct.set_mode(v1::RUN_MODE_LOCKSTEP);
+    put(bus, std::string(keys::kClockTick), ct);
+
+    std::size_t hb_in_tick = 0;
+    for (const auto& [key, env] : tick_rx) {
+      if (env.msg_type() != "swarm.v1.GcsHeartbeat") continue;
+      ++hb_in_tick;
+      const std::string_view kv(key);
+      constexpr std::string_view kPref = "swarm/";
+      const auto sl = kv.find('/', kPref.size());
+      const std::string uav(kv.substr(kPref.size(), sl - kPref.size()));
+      v1::GcsHeartbeat beat;
+      check(beat.ParseFromString(env.payload()), "GcsHeartbeat payload parses");
+      out.stamped = out.stamped && env.rx_time_us() == t && env.header().sim_time_us() == t;
+      ++out.per_uav_window[uav][t / period_us];
+      out.times[uav].push_back(env.rx_time_us());
+      out.seqs[uav].push_back(beat.sequence());
+      out.trace.push_back(std::to_string(t) + "|" + key + "|" + std::to_string(beat.sequence()) + "|" +
+                          std::to_string(env.rx_time_us()));
+    }
+    out.per_tick[t] = hb_in_tick;
+  }
+  return out;
+}
+
+void tc040() {
+  // (1) 100대, 1 Hz 기본 주기, dt=20 ms (50프레임): 3초(150틱) 동안 창마다 UAV당 정확히 1회, 피크 <= ceil(100/50)=2
+  {
+    const HbSpreadRun r = run_hb_spread(100, 1.0, 20000, 150);
+    check(r.per_uav_window.size() == 100, "100 UAVs all received GcsHeartbeat");
+    bool once_per_window = true;
+    bool periodic_1s = true;
+    bool seq_ok = true;
+    for (const auto& [uav, wins] : r.per_uav_window) {
+      once_per_window = once_per_window && wins.size() == 3;
+      for (const auto& [w, cnt] : wins) once_per_window = once_per_window && cnt == 1;
+      const auto& ts = r.times.at(uav);
+      if (ts.size() == 3) {
+        periodic_1s = periodic_1s && (ts[1] - ts[0] == 1000000) && (ts[2] - ts[1] == 1000000);
+      } else {
+        periodic_1s = false;
+      }
+      const auto& sq = r.seqs.at(uav);
+      seq_ok = seq_ok && sq.size() == 3 && sq[0] == 1 && sq[1] == 2 && sq[2] == 3;
+    }
+    check(once_per_window, "100 UAVs: exactly 1 heartbeat per UAV per 1s window");
+    check(periodic_1s, "100 UAVs: exact 1s interval per UAV");
+    check(seq_ok, "100 UAVs: sequence 1, 2, 3 per UAV");
+    check(r.stamped, "100 UAVs: rx_time_us and header sim_time_us match publishing tick");
+    std::size_t peak = 0;
+    for (const auto& [t, c] : r.per_tick) peak = std::max(peak, c);
+    check(peak <= 2 && peak > 0, "100 UAVs / 50 frames: peak per tick <= ceil(100/50) = 2");
+  }
+
+  // (2) 비배수 기체 수(53대 -> ceil(53/50)=2, 12대 -> ceil(12/50)=1) 및 비정수 틱 간격(dt=30 ms, 33슬롯, 50대 -> ceil(50/33)=2)
+  for (const auto& [n_uav, dt_us, ticks, windows, peak_lim] :
+       {std::tuple{53, 20000u, 100, std::size_t{2}, std::size_t{2}},
+        std::tuple{12, 20000u, 100, std::size_t{2}, std::size_t{1}},
+        std::tuple{50, 30000u, 100, std::size_t{3}, std::size_t{2}}}) {
+    const HbSpreadRun r = run_hb_spread(n_uav, 1.0, dt_us, ticks);
+    check(r.per_uav_window.size() == static_cast<std::size_t>(n_uav), "all UAVs received heartbeats");
+    bool once = true;
+    for (const auto& [uav, wins] : r.per_uav_window) {
+      once = once && wins.size() == windows;
+      for (const auto& [w, cnt] : wins) once = once && cnt == 1;
+    }
+    check(once, "exactly 1 heartbeat per UAV per window");
+    std::size_t peak = 0;
+    for (const auto& [t, c] : r.per_tick) peak = std::max(peak, c);
+    check(peak <= peak_lim && peak > 0, "peak per tick <= ceil(N/slots)");
+    check(r.stamped, "stamped with publishing tick");
+  }
+
+  // (3) 시나리오 엔티티 선언 순서가 반대여도 정렬된 인덱스 기준으로 결정론적 동일 발행
+  {
+    const HbSpreadRun asc = run_hb_spread(20, 1.0, 20000, 100, false);
+    const HbSpreadRun desc = run_hb_spread(20, 1.0, 20000, 100, true);
+    check(!asc.trace.empty() && asc.trace == desc.trace,
+          "deterministic heartbeat schedule independent of scenario entity order");
+  }
+
+  // (4) 틱 건너뜀: 이전 창의 미발행 Heartbeat를 1회 마감하고 새 창을 시작한다
+  {
+    InMemoryBus bus;
+    std::map<std::string, int> counts;
+    auto sub = bus.subscribe("swarm/*/rx/**", [&](const Sample& s) {
+      const auto env = parse<v1::LinkEnvelope>(s);
+      if (env.msg_type() != "swarm.v1.GcsHeartbeat") return;
+      const std::string_view kv(s.key);
+      const auto sl = kv.find('/', 6);
+      ++counts[std::string(kv.substr(6, sl - 6))];
+    });
+    DatalinkConfig cfg;
+    cfg.state_period_s = 0.0;
+    cfg.heartbeat_hz = 1.0;
+    cfg.profiles["clean"] = clean_profile();
+    Datalink dl(bus, nullptr, cfg);
+    v1::Scenario sc;
+    sc.set_name("hb-skip");
+    {
+      auto* g = sc.add_entities();
+      g->set_id("gcs-01");
+      g->set_kind(v1::ENTITY_KIND_GCS);
+      g->set_side(v1::SIDE_BLUE);
+      g->set_link_profile("clean");
+      g->mutable_initial()->mutable_position()->set_lat_deg(kLat0);
+      g->mutable_initial()->mutable_position()->set_lon_deg(kLon0);
+    }
+    for (int i = 0; i < 10; ++i) {
+      char id[16];
+      std::snprintf(id, sizeof id, "uav-%03d", i + 1);
+      auto* e = sc.add_entities();
+      e->set_id(id);
+      e->set_kind(v1::ENTITY_KIND_UAV);
+      e->set_side(v1::SIDE_BLUE);
+      e->set_link_profile("clean");
+      auto* p = e->mutable_initial()->mutable_position();
+      p->set_lat_deg(kLat0 + (100.0 * i) / kMPerDegLat);
+      p->set_lon_deg(kLon0);
+      p->set_alt_m(1000.0);
+    }
+    dl.load(sc);
+    auto tick_at = [&](std::uint64_t frame) {
+      v1::ClockTick ct;
+      ct.set_frame(frame);
+      ct.set_sim_time_us(frame * 20000);
+      ct.set_dt_us(20000);
+      ct.set_mode(v1::RUN_MODE_LOCKSTEP);
+      put(bus, std::string(keys::kClockTick), ct);
+    };
+    for (std::uint64_t f = 0; f < 10; ++f) tick_at(f);  // 0..180 ms (창 0 일부)
+    std::size_t before = 0;
+    for (const auto& [u, c] : counts) before += static_cast<std::size_t>(c);
+    tick_at(115);  // 2300 ms (창 2로 건너뜀)
+    bool ok = counts.size() == 10;
+    for (const auto& [u, c] : counts) ok = ok && (c == 1 || c == 2);
+    check(before < 10 && ok, "skipped ticks: remaining window heartbeats flushed once, new window started");
+  }
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -2332,6 +2544,7 @@ const Case kCases[] = {
     {"TC-LNK-027", tc027}, {"TC-LNK-028", tc028}, {"TC-LNK-029", tc029},
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
     {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
+    {"TC-LNK-040", tc040},
 };
 
 }  // namespace

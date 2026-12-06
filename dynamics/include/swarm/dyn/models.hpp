@@ -49,6 +49,9 @@ class Dof2Model final : public DynamicsModel, public ErrorScaleProvider {
   double get_param(std::string_view name) const override;
   bool set_param(std::string_view name, double value) override;
   void error_scale(std::span<double> abs_scale, std::span<double> rel_scale) const override;
+  // 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산 (DEC-134)
+  void compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
+                       double acc_ned[3]) const;
   const Params& params() const { return p_; }
 
  private:
@@ -89,6 +92,9 @@ class Dof3Model final : public DynamicsModel, public ErrorScaleProvider {
   double get_param(std::string_view name) const override;
   bool set_param(std::string_view name, double value) override;
   void error_scale(std::span<double> abs_scale, std::span<double> rel_scale) const override;
+  // 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산 (DEC-134)
+  void compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
+                       double acc_ned[3]) const;
   const Params& params() const { return p_; }
 
  private:
@@ -222,15 +228,23 @@ class Dof6Model final : public DynamicsModel, public ErrorScaleProvider {
   double get_param(std::string_view name) const override;
   bool set_param(std::string_view name, double value) override;
   void error_scale(std::span<double> abs_scale, std::span<double> rel_scale) const override;
+  // 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산 (DEC-134)
+  void compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
+                       double acc_ned[3]) const;
   const Params& params() const { return p_; }
 
-  // 정상 직선(또는 일정 비행경로각) 비행 트림 계산
-  TrimResult compute_trim(double va_mps, double gamma_rad = 0.0, const Environment& env = {}) const;
+  // 정상 직선(또는 일정 비행경로각) 비행 트림 계산 (alt_m의 ISA 대기밀도 반영, DEC-133)
+  TrimResult compute_trim(double va_mps, double gamma_rad = 0.0, const Environment& env = {},
+                          double alt_m = 0.0) const;
 
   // 주어진 대기속도·방위각·경로각에서 트림 상태와 트림 입력을 구성한다
   TrimResult make_trim_state(double lat_deg, double lon_deg, double alt_m, double va_mps, double yaw_rad,
                              double gamma_rad, const Environment& env, std::span<double> x,
                              std::span<double> u) const;
+
+  // 표준 ISA 대기밀도비 σ(h) 및 고도별 대기밀도 ρ(h) = ρ₀·σ(h) (DEC-133)
+  static double isa_density_ratio(double alt_m);
+  static double air_density(const Environment& env, double alt_m);
 
  private:
   Params p_;

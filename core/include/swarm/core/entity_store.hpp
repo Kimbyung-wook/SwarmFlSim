@@ -2,6 +2,7 @@
 // IMP-CORE-013: 동역학 매개변수 (DEC-035). 기본값 → airframe 표 → EntitySpec.dynamics_params → SetParams
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -53,6 +54,7 @@ class EntityStore {
   void fill_params(std::size_t i, v1::EntityParams& out) const;
 
   // 현재 상태를 KinematicState(proto)로 꺼낸다
+  void set_acc_ned(std::size_t i, const std::array<double, 3>& acc);
   void kinematics(std::size_t i, v1::KinematicState& out) const;
   void fill_state(std::size_t i, v1::EntityState& out) const;
 
@@ -68,6 +70,9 @@ class EntityStore {
   std::vector<v1::KinematicState> fixed_;  // 모델이 없는 엔티티의 고정 상태
   std::vector<std::size_t> x_off_, x_len_, u_off_, u_len_;
   std::vector<double> x_, u_, x0_, u0_;
+  // IMP-CORE-034 (DEC-134): 마지막 스텝에서 계산한 관성 가속도 NED [m/s²] (초기/리셋 시 미설정 → to_kinematic 사용)
+  std::vector<std::array<double, 3>> acc_ned_;
+  std::vector<std::uint8_t> has_acc_ned_;
   std::vector<std::vector<double>> param0_;            // 적재 시점(시나리오 적용 후) 매개변수 값. Reset이 되돌린다
   std::vector<std::vector<v1::ParamRejection>> rejected_, rejected0_;
   std::unordered_map<std::string, std::size_t> index_;

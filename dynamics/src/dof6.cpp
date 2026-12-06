@@ -1,4 +1,6 @@
 // IMP-DYN-011 (DEC-126): Aerosonde 6-DoF 강체 동역학 (Beard & McLain Ch.3-4, Table E.2, ../bumpless 정합)
+// IMP-DYN-012 (DEC-133): ISA 대기밀도 ρ(h) = ρ₀·σ(h) 정합 (동역학·트림 공통)
+// IMP-DYN-013 (DEC-134): forces_moments_6dof 기반 관성 가속도 acc_ned_mps2 = R_n_b·(f_b/m) 산출
 #include "swarm/dyn/models.hpp"
 
 #include <algorithm>
@@ -18,6 +20,9 @@ using geo::kRadToDeg;
 constexpr double kPi = std::numbers::pi;
 constexpr double kTwoPi = 2.0 * std::numbers::pi;
 constexpr double kQuatStabGain = 20.0;  // Baumgarte 쿼터니언 노름 보정 이득 (dt=20ms RK4 비강성 안정)
+constexpr double kIsaLapseRatio = 2.25577e-5;  // 표준 ISA 대류권 온도감률비 [1/m] (DEC-133)
+constexpr double kIsaDensityExp = 4.25588;     // 표준 ISA 밀도 지수 (g/(R·L) - 1) (DEC-133)
+constexpr double kIsaTropopauseM = 11000.0;    // 대류권계면 상한 고도 [m] (DEC-133)
 
 // 단위 쿼터니언 정규화. 노름이 0에 가까우면 항등 쿼터니언으로 대체
 void normalize_quat(const double in[4], double out[4]) {
@@ -76,6 +81,85 @@ void motor_thrust_torque(const Dof6Model::Params& p, double rho, double va, doub
   const double n2 = n * n;
   thrust = rho * n2 * d4 * ct;
   torque = rho * n2 * d5 * cq;
+}
+
+// 6-DoF 동체 힘·모멘트 (중력 + 공력 + 추진) 및 FRD→NED 회전행렬 계산 (IMP-DYN-012, IMP-DYN-013)
+struct ForcesMoments6Dof {
+  double q_unit[4];
+  double R[9];
+  double f_b[3];
+  double m_b[3];
+};
+
+ForcesMoments6Dof forces_moments_6dof(const Dof6Model::Params& p, std::span<const double> x, double da, double de,
+                                      double dr, double dt, const Environment& env) {
+  ForcesMoments6Dof out{};
+  const double ur = x[Dof6Model::kU], vr = x[Dof6Model::kV], wr = x[Dof6Model::kW];
+  const double p_rate = x[Dof6Model::kP], q_rate = x[Dof6Model::kQ], r_rate = x[Dof6Model::kR];
+
+  const double q_raw[4] = {x[Dof6Model::kQw], x[Dof6Model::kQx], x[Dof6Model::kQy], x[Dof6Model::kQz]};
+  normalize_quat(q_raw, out.q_unit);
+  quat_to_rot(out.q_unit, out.R);
+
+  // 대기속도·받음각·옆미끄럼각
+  const double va = std::sqrt(ur * ur + vr * vr + wr * wr);
+  const double alpha = (va > 1e-6) ? std::atan2(wr, ur) : 0.0;
+  const double beta = (va > 1e-6) ? std::asin(std::clamp(vr / va, -1.0, 1.0)) : 0.0;
+  const double va_s = std::max(va, 1e-3);
+
+  // 표준 ISA 대기밀도 ρ(h) = ρ₀·σ(h) (IMP-DYN-012, DEC-133)
+  const double rho = Dof6Model::air_density(env, x[Dof6Model::kAlt]);
+  const double qbar = 0.5 * rho * va * va;
+  const double qS = qbar * p.wing_area_m2;
+  const double ar = (p.wing_span_m * p.wing_span_m) / p.wing_area_m2;
+
+  // 실속 블렌딩 (Beard & McLain 식 4.10~4.11)
+  const double z1 = std::clamp(-p.stall_m * (alpha - p.alpha0_rad), -100.0, 100.0);
+  const double z2 = std::clamp(p.stall_m * (alpha + p.alpha0_rad), -100.0, 100.0);
+  const double ex1 = std::exp(z1), ex2 = std::exp(z2);
+  const double sigma = (1.0 + ex1 + ex2) / ((1.0 + ex1) * (1.0 + ex2));
+  const double cl_lin = p.c_l_0 + p.c_l_alpha * alpha;
+  const double sgn_a = (alpha > 0.0) ? 1.0 : ((alpha < 0.0) ? -1.0 : 0.0);
+  const double ca = std::cos(alpha), sa = std::sin(alpha);
+  const double cl_a = (1.0 - sigma) * cl_lin + sigma * 2.0 * sgn_a * sa * sa * ca;
+  const double cd_a = p.c_d_p + (cl_lin * cl_lin) / (kPi * p.oswald_e * ar);
+
+  const double c_over_2va = p.chord_m / (2.0 * va_s);
+  const double b_over_2va = p.wing_span_m / (2.0 * va_s);
+
+  const double cl = cl_a + p.c_l_q * c_over_2va * q_rate + p.c_l_de * de;
+  const double cd = cd_a + p.c_d_q * c_over_2va * q_rate + p.c_d_de * de;
+  const double f_lift = qS * cl;
+  const double f_drag = qS * cd;
+
+  const double fx_a = -ca * f_drag + sa * f_lift;
+  const double fz_a = -sa * f_drag - ca * f_lift;
+  const double fy_a = qS * (p.c_y_0 + p.c_y_beta * beta + p.c_y_p * b_over_2va * p_rate +
+                            p.c_y_r * b_over_2va * r_rate + p.c_y_da * da + p.c_y_dr * dr);
+
+  const double l_a = qS * p.wing_span_m *
+                     (p.c_ell_0 + p.c_ell_beta * beta + p.c_ell_p * b_over_2va * p_rate +
+                      p.c_ell_r * b_over_2va * r_rate + p.c_ell_da * da + p.c_ell_dr * dr);
+  const double m_a = qS * p.chord_m *
+                     (p.c_m_0 + p.c_m_alpha * alpha + p.c_m_q * c_over_2va * q_rate + p.c_m_de * de);
+  const double n_a = qS * p.wing_span_m *
+                     (p.c_n_0 + p.c_n_beta * beta + p.c_n_p * b_over_2va * p_rate +
+                      p.c_n_r * b_over_2va * r_rate + p.c_n_da * da + p.c_n_dr * dr);
+
+  // 추진 (추력 + 프로펠러 반토크)
+  double thrust = 0.0, prop_torque = 0.0;
+  motor_thrust_torque(p, rho, va, dt, thrust, prop_torque);
+
+  // 중력 (동체축: R^T · [0, 0, mg])
+  const double mg = p.mass_kg * env.gravity_mps2;
+  out.f_b[0] = mg * out.R[6] + fx_a + thrust;
+  out.f_b[1] = mg * out.R[7] + fy_a;
+  out.f_b[2] = mg * out.R[8] + fz_a;
+
+  out.m_b[0] = l_a - prop_torque;
+  out.m_b[1] = m_a;
+  out.m_b[2] = n_a;
+  return out;
 }
 
 // 7x7 선형 방정식 A*x = b 풀이 (부분 피벗 가우스 소거)
@@ -162,23 +246,20 @@ bool Dof6Model::set_param(std::string_view name, double value) {
   return false;
 }
 
+double Dof6Model::isa_density_ratio(double alt_m) {
+  const double h = std::clamp(alt_m, 0.0, kIsaTropopauseM);
+  return std::pow(1.0 - kIsaLapseRatio * h, kIsaDensityExp);
+}
+
+double Dof6Model::air_density(const Environment& env, double alt_m) {
+  const double rho0 = (env.air_density_kgpm3 > 0.0) ? env.air_density_kgpm3 : 1.225;
+  return rho0 * isa_density_ratio(alt_m);
+}
+
 void Dof6Model::derivatives(double, std::span<const double> x, std::span<const double> u, const Environment& env,
                             std::span<double> dxdt) const {
   const double ur = x[kU], vr = x[kV], wr = x[kW];
   const double p_rate = x[kP], q_rate = x[kQ], r_rate = x[kR];
-
-  // 쿼터니언 (회전·중력에는 단위 쿼터니언 사용, 미분은 Baumgarte 안정화 포함)
-  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
-  double q_unit[4];
-  normalize_quat(q_raw, q_unit);
-  double R[9];
-  quat_to_rot(q_unit, R);
-
-  // 위치 변화율: 대지속도 = R·v_r + wind_ned (DEC-023)
-  const double vn = R[0] * ur + R[1] * vr + R[2] * wr + env.wind_ned_mps[0];
-  const double ve = R[3] * ur + R[4] * vr + R[5] * wr + env.wind_ned_mps[1];
-  const double vd = R[6] * ur + R[7] * vr + R[8] * wr + env.wind_ned_mps[2];
-  geo::geodetic_rates(x[kLat], x[kAlt], vn, ve, vd, dxdt[kLat], dxdt[kLon], dxdt[kAlt]);
 
   // 조종면 구동기·엔진 1차 지연 상태
   const double lim = p_.max_deflection_rad;
@@ -205,71 +286,22 @@ void Dof6Model::derivatives(double, std::span<const double> x, std::span<const d
     dxdt[kThrottle] = 0.0;
   }
 
-  // 대기속도·받음각·옆미끄럼각
-  const double va = std::sqrt(ur * ur + vr * vr + wr * wr);
-  const double alpha = (va > 1e-6) ? std::atan2(wr, ur) : 0.0;
-  const double beta = (va > 1e-6) ? std::asin(std::clamp(vr / va, -1.0, 1.0)) : 0.0;
-  const double va_s = std::max(va, 1e-3);
+  const ForcesMoments6Dof fm = forces_moments_6dof(p_, x, da, de, dr, dt, env);
+  const double* R = fm.R;
 
-  const double rho = (env.air_density_kgpm3 > 0.0) ? env.air_density_kgpm3 : 1.225;
-  const double qbar = 0.5 * rho * va * va;
-  const double qS = qbar * p_.wing_area_m2;
-  const double ar = (p_.wing_span_m * p_.wing_span_m) / p_.wing_area_m2;
-
-  // 실속 블렌딩 (Beard & McLain 식 4.10~4.11)
-  const double z1 = std::clamp(-p_.stall_m * (alpha - p_.alpha0_rad), -100.0, 100.0);
-  const double z2 = std::clamp(p_.stall_m * (alpha + p_.alpha0_rad), -100.0, 100.0);
-  const double ex1 = std::exp(z1), ex2 = std::exp(z2);
-  const double sigma = (1.0 + ex1 + ex2) / ((1.0 + ex1) * (1.0 + ex2));
-  const double cl_lin = p_.c_l_0 + p_.c_l_alpha * alpha;
-  const double sgn_a = (alpha > 0.0) ? 1.0 : ((alpha < 0.0) ? -1.0 : 0.0);
-  const double ca = std::cos(alpha), sa = std::sin(alpha);
-  const double cl_a = (1.0 - sigma) * cl_lin + sigma * 2.0 * sgn_a * sa * sa * ca;
-  const double cd_a = p_.c_d_p + (cl_lin * cl_lin) / (kPi * p_.oswald_e * ar);
-
-  const double c_over_2va = p_.chord_m / (2.0 * va_s);
-  const double b_over_2va = p_.wing_span_m / (2.0 * va_s);
-
-  const double cl = cl_a + p_.c_l_q * c_over_2va * q_rate + p_.c_l_de * de;
-  const double cd = cd_a + p_.c_d_q * c_over_2va * q_rate + p_.c_d_de * de;
-  const double f_lift = qS * cl;
-  const double f_drag = qS * cd;
-
-  const double fx_a = -ca * f_drag + sa * f_lift;
-  const double fz_a = -sa * f_drag - ca * f_lift;
-  const double fy_a = qS * (p_.c_y_0 + p_.c_y_beta * beta + p_.c_y_p * b_over_2va * p_rate +
-                            p_.c_y_r * b_over_2va * r_rate + p_.c_y_da * da + p_.c_y_dr * dr);
-
-  const double l_a = qS * p_.wing_span_m *
-                     (p_.c_ell_0 + p_.c_ell_beta * beta + p_.c_ell_p * b_over_2va * p_rate +
-                      p_.c_ell_r * b_over_2va * r_rate + p_.c_ell_da * da + p_.c_ell_dr * dr);
-  const double m_a = qS * p_.chord_m *
-                     (p_.c_m_0 + p_.c_m_alpha * alpha + p_.c_m_q * c_over_2va * q_rate + p_.c_m_de * de);
-  const double n_a = qS * p_.wing_span_m *
-                     (p_.c_n_0 + p_.c_n_beta * beta + p_.c_n_p * b_over_2va * p_rate +
-                      p_.c_n_r * b_over_2va * r_rate + p_.c_n_da * da + p_.c_n_dr * dr);
-
-  // 추진 (추력 + 프로펠러 반토크)
-  double thrust = 0.0, prop_torque = 0.0;
-  motor_thrust_torque(p_, rho, va, dt, thrust, prop_torque);
-
-  // 중력 (동체축: R^T · [0, 0, mg])
-  const double mg = p_.mass_kg * env.gravity_mps2;
-  const double fx = mg * R[6] + fx_a + thrust;
-  const double fy = mg * R[7] + fy_a;
-  const double fz = mg * R[8] + fz_a;
-
-  const double ell = l_a - prop_torque;
-  const double mm = m_a;
-  const double nn = n_a;
+  // 위치 변화율: 대지속도 = R·v_r + wind_ned (DEC-023)
+  const double vn = R[0] * ur + R[1] * vr + R[2] * wr + env.wind_ned_mps[0];
+  const double ve = R[3] * ur + R[4] * vr + R[5] * wr + env.wind_ned_mps[1];
+  const double vd = R[6] * ur + R[7] * vr + R[8] * wr + env.wind_ned_mps[2];
+  geo::geodetic_rates(x[kLat], x[kAlt], vn, ve, vd, dxdt[kLat], dxdt[kLon], dxdt[kAlt]);
 
   // 병진 동역학 (식 3.15; 정상풍에서 v̇_r = f/m − ω×v_r)
-  dxdt[kU] = r_rate * vr - q_rate * wr + fx / p_.mass_kg;
-  dxdt[kV] = p_rate * wr - r_rate * ur + fy / p_.mass_kg;
-  dxdt[kW] = q_rate * ur - p_rate * vr + fz / p_.mass_kg;
+  dxdt[kU] = r_rate * vr - q_rate * wr + fm.f_b[0] / p_.mass_kg;
+  dxdt[kV] = p_rate * wr - r_rate * ur + fm.f_b[1] / p_.mass_kg;
+  dxdt[kW] = q_rate * ur - p_rate * vr + fm.f_b[2] / p_.mass_kg;
 
   // 자세 쿼터니언 운동학 + Baumgarte 노름 안정화
-  const double e0 = q_raw[0], e1 = q_raw[1], e2 = q_raw[2], e3 = q_raw[3];
+  const double e0 = x[kQw], e1 = x[kQx], e2 = x[kQy], e3 = x[kQz];
   const double norm_err = 1.0 - (e0 * e0 + e1 * e1 + e2 * e2 + e3 * e3);
   dxdt[kQw] = 0.5 * (kQuatStabGain * norm_err * e0 - p_rate * e1 - q_rate * e2 - r_rate * e3);
   dxdt[kQx] = 0.5 * (p_rate * e0 + kQuatStabGain * norm_err * e1 + r_rate * e2 - q_rate * e3);
@@ -288,6 +320,7 @@ void Dof6Model::derivatives(double, std::span<const double> x, std::span<const d
   const double g7 = ((jx - jy) * jx + jxz * jxz) / gamma;
   const double g8 = jx / gamma;
 
+  const double ell = fm.m_b[0], mm = fm.m_b[1], nn = fm.m_b[2];
   dxdt[kP] = g1 * p_rate * q_rate - g2 * q_rate * r_rate + g3 * ell + g4 * nn;
   dxdt[kQ] = g5 * p_rate * r_rate - g6 * (p_rate * p_rate - r_rate * r_rate) + mm / jy;
   dxdt[kR] = g7 * p_rate * q_rate - g1 * q_rate * r_rate + g4 * ell + g8 * nn;
@@ -307,20 +340,52 @@ void Dof6Model::to_kinematic(std::span<const double> x, const Environment& env, 
   out.lat_deg = x[kLat] * kRadToDeg;
   out.lon_deg = x[kLon] * kRadToDeg;
   out.alt_m = x[kAlt];
-  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
-  double q_unit[4];
-  normalize_quat(q_raw, q_unit);
-  double R[9];
-  quat_to_rot(q_unit, R);
+
+  const double lim = p_.max_deflection_rad;
+  const double da = std::clamp(x[kAileron], -lim, lim);
+  const double de = std::clamp(x[kElevator], -lim, lim);
+  const double dr = std::clamp(x[kRudder], -lim, lim);
+  const double dt = std::clamp(x[kThrottle], 0.0, 1.0);
+  const ForcesMoments6Dof fm = forces_moments_6dof(p_, x, da, de, dr, dt, env);
+  const double* R = fm.R;
 
   const double ur = x[kU], vr = x[kV], wr = x[kW];
   out.vel_ned_mps[0] = R[0] * ur + R[1] * vr + R[2] * wr + env.wind_ned_mps[0];
   out.vel_ned_mps[1] = R[3] * ur + R[4] * vr + R[5] * wr + env.wind_ned_mps[1];
   out.vel_ned_mps[2] = R[6] * ur + R[7] * vr + R[8] * wr + env.wind_ned_mps[2];
-  for (int i = 0; i < 4; ++i) out.quat_ned_frd[i] = q_unit[i];
+  for (int i = 0; i < 4; ++i) out.quat_ned_frd[i] = fm.q_unit[i];
   out.rate_frd_rps[0] = x[kP];
   out.rate_frd_rps[1] = x[kQ];
   out.rate_frd_rps[2] = x[kR];
+
+  // 관성 가속도 NED: a_n = R_n_b · (f_b / m) (IMP-DYN-013, DEC-134)
+  const double ax_b = fm.f_b[0] / p_.mass_kg;
+  const double ay_b = fm.f_b[1] / p_.mass_kg;
+  const double az_b = fm.f_b[2] / p_.mass_kg;
+  out.acc_ned_mps2[0] = R[0] * ax_b + R[1] * ay_b + R[2] * az_b;
+  out.acc_ned_mps2[1] = R[3] * ax_b + R[4] * ay_b + R[5] * az_b;
+  out.acc_ned_mps2[2] = R[6] * ax_b + R[7] * ay_b + R[8] * az_b;
+}
+
+void Dof6Model::compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
+                                double acc_ned[3]) const {
+  const double lim = p_.max_deflection_rad;
+  const double da = (p_.act_bw_rps > 0.0 || u.size() < kInputSize) ? std::clamp(x[kAileron], -lim, lim)
+                                                                   : std::clamp(u[kAileronCmd], -lim, lim);
+  const double de = (p_.act_bw_rps > 0.0 || u.size() < kInputSize) ? std::clamp(x[kElevator], -lim, lim)
+                                                                   : std::clamp(u[kElevatorCmd], -lim, lim);
+  const double dr = (p_.act_bw_rps > 0.0 || u.size() < kInputSize) ? std::clamp(x[kRudder], -lim, lim)
+                                                                   : std::clamp(u[kRudderCmd], -lim, lim);
+  const double dt = (p_.engine_tau_s > 0.0 || u.size() < kInputSize) ? std::clamp(x[kThrottle], 0.0, 1.0)
+                                                                     : std::clamp(u[kThrottleCmd], 0.0, 1.0);
+  const ForcesMoments6Dof fm = forces_moments_6dof(p_, x, da, de, dr, dt, env);
+  const double* R = fm.R;
+  const double ax_b = fm.f_b[0] / p_.mass_kg;
+  const double ay_b = fm.f_b[1] / p_.mass_kg;
+  const double az_b = fm.f_b[2] / p_.mass_kg;
+  acc_ned[0] = R[0] * ax_b + R[1] * ay_b + R[2] * az_b;
+  acc_ned[1] = R[3] * ax_b + R[4] * ay_b + R[5] * az_b;
+  acc_ned[2] = R[6] * ax_b + R[7] * ay_b + R[8] * az_b;
 }
 
 void Dof6Model::from_kinematic(const KinematicSample& in, std::span<double> x) const {
@@ -356,9 +421,9 @@ void Dof6Model::from_kinematic(const KinematicSample& in, std::span<double> x) c
   x[kQ] = in.rate_frd_rps[1];
   x[kR] = in.rate_frd_rps[2];
 
-  // 구동기·엔진 초기 상태를 현재 속도(비행영역 내 클램프)의 트림으로 맞춘다
+  // 구동기·엔진 초기 상태를 현재 속도·고도(ISA ρ(alt0))의 트림으로 맞춘다 (DEC-133)
   const double va_trim = std::clamp(va > 1.0 ? va : 25.0, p_.min_speed_mps, p_.max_speed_mps);
-  const TrimResult tr = compute_trim(va_trim, 0.0, Environment{});
+  const TrimResult tr = compute_trim(va_trim, 0.0, Environment{}, in.alt_m);
   x[kAileron] = tr.aileron;
   x[kElevator] = tr.elevator;
   x[kRudder] = tr.rudder;
@@ -372,7 +437,8 @@ void Dof6Model::error_scale(std::span<double> abs_scale, std::span<double> rel_s
   rel_scale[kLat] = rel_scale[kLon] = 0.0;
 }
 
-Dof6Model::TrimResult Dof6Model::compute_trim(double va_mps, double gamma_rad, const Environment& env) const {
+Dof6Model::TrimResult Dof6Model::compute_trim(double va_mps, double gamma_rad, const Environment& env,
+                                              double alt_m) const {
   Environment env_still = env;
   env_still.wind_ned_mps[0] = env_still.wind_ned_mps[1] = env_still.wind_ned_mps[2] = 0.0;
 
@@ -387,7 +453,7 @@ Dof6Model::TrimResult Dof6Model::compute_trim(double va_mps, double gamma_rad, c
     std::array<double, kStateSize> d{};
     const double alpha = zv[0], theta = zv[1], phi = zv[2];
     const double da = zv[3], de = zv[4], dr = zv[5], dt = zv[6];
-    x[kAlt] = 100.0;
+    x[kAlt] = alt_m;
     x[kU] = va_mps * std::cos(alpha);
     x[kV] = 0.0;
     x[kW] = va_mps * std::sin(alpha);
@@ -484,7 +550,7 @@ Dof6Model::TrimResult Dof6Model::compute_trim(double va_mps, double gamma_rad, c
 Dof6Model::TrimResult Dof6Model::make_trim_state(double lat_deg, double lon_deg, double alt_m, double va_mps,
                                                  double yaw_rad, double gamma_rad, const Environment& env,
                                                  std::span<double> x, std::span<double> u) const {
-  const TrimResult tr = compute_trim(va_mps, gamma_rad, env);
+  const TrimResult tr = compute_trim(va_mps, gamma_rad, env, alt_m);
   std::fill(x.begin(), x.end(), 0.0);
   x[kLat] = lat_deg * kDegToRad;
   x[kLon] = lon_deg * kDegToRad;

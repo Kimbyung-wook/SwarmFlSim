@@ -149,13 +149,31 @@ void Dof2Model::to_kinematic(std::span<const double> x, const Environment& env, 
   set_position(x, kLat, kLon, kAlt, out);
   const double v = x[kSpeed], psi = x[kHeading], hdot = x[kClimbRate], rate = x[kHeadingRate];
   const double* w = env.wind_ned_mps;
-  out.vel_ned_mps[0] = v * std::cos(psi) + w[0];
-  out.vel_ned_mps[1] = v * std::sin(psi) + w[1];
+  const double cpsi = std::cos(psi), spsi = std::sin(psi);
+  out.vel_ned_mps[0] = v * cpsi + w[0];
+  out.vel_ned_mps[1] = v * spsi + w[1];
   out.vel_ned_mps[2] = -hdot + w[2];
   const double pitch = std::atan2(hdot, std::max(v, 1e-9));
   const double roll = std::atan(v * rate / env.gravity_mps2);
   geo::euler_to_quat(psi, pitch, roll, out.quat_ned_frd);
   geo::yaw_rate_to_body_rates(rate, pitch, roll, out.rate_frd_rps);
+  // 정상 선회 구심 가속도 (직진·정지 시 0; IMP-DYN-013, DEC-134)
+  out.acc_ned_mps2[0] = -v * rate * spsi;
+  out.acc_ned_mps2[1] = v * rate * cpsi;
+  out.acc_ned_mps2[2] = 0.0;
+}
+
+void Dof2Model::compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment&,
+                                double acc_ned[3]) const {
+  const double v = x[kSpeed], psi = x[kHeading], hdot = x[kClimbRate], rate = x[kHeadingRate];
+  const double v_c = std::clamp(u[kSpeedCmd], p_.min_speed_mps, p_.max_speed_mps);
+  const double h_c = std::clamp(u[kClimbRateCmd], -p_.max_climb_rate_mps, p_.max_climb_rate_mps);
+  const double v_dot = (v_c - v) / p_.tau_speed_s;
+  const double h_ddot = (h_c - hdot) / p_.tau_climb_s;
+  const double cpsi = std::cos(psi), spsi = std::sin(psi);
+  acc_ned[0] = v_dot * cpsi - v * rate * spsi;
+  acc_ned[1] = v_dot * spsi + v * rate * cpsi;
+  acc_ned[2] = -h_ddot;
 }
 
 void Dof2Model::from_kinematic(const KinematicSample& in, std::span<double> x) const {
@@ -217,12 +235,37 @@ void Dof3Model::to_kinematic(std::span<const double> x, const Environment& env, 
   const double v = x[kSpeed], psi = x[kHeading], gamma = x[kGamma], phi = x[kBank];
   const double vh = v * std::cos(gamma);
   const double* w = env.wind_ned_mps;
-  out.vel_ned_mps[0] = vh * std::cos(psi) + w[0];
-  out.vel_ned_mps[1] = vh * std::sin(psi) + w[1];
+  const double cpsi = std::cos(psi), spsi = std::sin(psi);
+  out.vel_ned_mps[0] = vh * cpsi + w[0];
+  out.vel_ned_mps[1] = vh * spsi + w[1];
   out.vel_ned_mps[2] = -v * std::sin(gamma) + w[2];
   geo::euler_to_quat(psi, gamma, phi, out.quat_ned_frd);
   const double rate = env.gravity_mps2 * std::tan(phi) / std::max(vh, p_.min_speed_mps);
   geo::yaw_rate_to_body_rates(rate, gamma, phi, out.rate_frd_rps);
+  // 정상 협조선회 구심 가속도 (수평 직진·정지 시 0; IMP-DYN-013, DEC-134)
+  out.acc_ned_mps2[0] = -vh * rate * spsi;
+  out.acc_ned_mps2[1] = vh * rate * cpsi;
+  out.acc_ned_mps2[2] = 0.0;
+}
+
+void Dof3Model::compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
+                                double acc_ned[3]) const {
+  const double v = x[kSpeed], psi = x[kHeading], gamma = x[kGamma], phi = x[kBank];
+  const double cg = std::cos(gamma), sg = std::sin(gamma);
+  const double cpsi = std::cos(psi), spsi = std::sin(psi);
+  const double vh = v * cg;
+  const double v_c = std::clamp(u[kSpeedCmd], p_.min_speed_mps, p_.max_speed_mps);
+  const double h_c = std::clamp(u[kClimbRateCmd], -p_.max_climb_rate_mps, p_.max_climb_rate_mps);
+  const double v_den = std::max(v, p_.min_speed_mps);
+  const double gamma_c = std::clamp(std::asin(std::clamp(h_c / v_den, -1.0, 1.0)), -p_.max_gamma_rad, p_.max_gamma_rad);
+
+  const double v_dot = (v_c - v) / p_.tau_speed_s;
+  const double gamma_dot = (gamma_c - gamma) / p_.tau_gamma_s;
+  const double psi_dot = env.gravity_mps2 * std::tan(phi) / std::max(vh, p_.min_speed_mps);
+
+  acc_ned[0] = v_dot * cg * cpsi - v * gamma_dot * sg * cpsi - vh * psi_dot * spsi;
+  acc_ned[1] = v_dot * cg * spsi - v * gamma_dot * sg * spsi + vh * psi_dot * cpsi;
+  acc_ned[2] = -v_dot * sg - v * gamma_dot * cg;
 }
 
 void Dof3Model::from_kinematic(const KinematicSample& in, std::span<double> x) const {
