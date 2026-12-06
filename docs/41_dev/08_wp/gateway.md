@@ -73,13 +73,13 @@ InMemoryBus와 프로세스 안의 CAL Server로 돈다. 루트 `uv sync`와 `uv
 | CR-GW-004 | 루트 워크스페이스에 편입 | 해소(DEC-125) |
 | CR-GW-005 | 같은 GCS 키의 발행자 구분 | 해소(DEC-077) |
 | CR-GW-006 | 등록부 §5 갱신 | 해소(계약 0.25.0 기준 정합) |
-| CR-GW-007 | `MA_MissionPlan`의 `TaskPlanID` 내용, 경로가 아닌 위치 작업 | 미결 |
+| CR-GW-007 | `MA_MissionPlan`의 `TaskPlanID` 내용, 경로가 아닌 위치 작업 | 해소(DEC-139, IMP-GW-047~049). `MA_Task`/`MA_TaskPlan` 캐싱 및 `MA_TaskCommand(strike)`·`TaskPlanID` 해석 |
 | CR-GW-008 | 실행 중 받은 `MissionPlan`을 내장 MA가 반영 | 해소(IMP-AGT-034) |
 | CR-GW-009 | 계획 대상 `PackageID`·`ALL`을 엔티티로 펴는 규칙 | 해소(DEC-128, IMP-GW-046) |
 
 ## 알려진 제약
 
-- 외부 `MA_TaskCommand`는 `hold`, `return_to_base`, 취소만 받는다. 위치가 필요한 작업은 임무 계획 경로로 받는다(DEC-076). 지원 범위는 [gateway/README.md](../../../gateway/README.md#임무-계획-수신-dec-076).
+- 외부 C2 작업 수신은 계약 0.27.0(DEC-139, IMP-GW-047~049)부터 UCI 정식 3단 흐름(`MA_Task`·`MA_TaskPlan` 캐싱 → `MA_TaskCommand` 또는 `MA_MissionPlan.TaskPlanID` 참조 해석)을 지원한다. `strike`(표적 ID·조준점·무장 종류), `move_to`, `hold`, `return_to_base`, 취소를 내부 `TaskCommand`/`MissionPlan`으로 변환하며, 기존 임시 `DescriptiveLabel` 규칙(DEC-076) 및 `MA_RoutePlan` 경로와 하위 호환한다. 지원 범위는 [gateway/README.md](../../../gateway/README.md#임무-계획-수신-dec-076).
 - 외부 명령 구독은 접속 직후 건다. 준비 전 받은 것은 최대 256건 쌓았다가 처리한다(IMP-GW-034). 잃는 것은 Gateway 프로세스가 없거나 기동·접속 중인 구간(재기동 측정 약 1.1 s)뿐이고, 이 구간은 외부 재송신 책임이다(O-13).
 - 실행 중 합류한 Gateway의 시나리오 복구는 `sim/ctrl/scenario` 조회(DEC-109)로 처리한다. 합류 전 시작된 작업 상태·미결 승인 요청은 운용상 Gateway를 Core보다 먼저 띄워 회피한다(DEC-124, O-54).
 - 재기동하면 보관한 마지막 값과 끝난 명령 ID 기억이 비어, 같은 끝 상태가 ID당 최대 한 번 더 나갈 수 있다(DEC-097).

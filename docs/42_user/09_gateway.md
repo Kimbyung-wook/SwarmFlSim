@@ -12,7 +12,7 @@ flowchart LR
     GW -- "swarm/gcs-01/tx/c2/* · tx/mp/*" --> SIM
 ```
 
-교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 유도 객체 비행(`StrikeActivity.MunitionInFlight`, DEC-129)을 내보내고 `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다.
+교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 유도 객체 비행(`StrikeActivity.MunitionInFlight`, DEC-129)을 내보내고 `MA_Task`, `MA_TaskPlan`, `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다(DEC-139).
 
 ## 9.1 준비
 
@@ -99,18 +99,15 @@ Gateway는 CAL Server에 접속하자마자 외부 명령 구독을 건다. 그 
 
 - Gateway를 재기동하면 앞 Gateway가 끝난 뒤 새 구독이 걸리기까지(측정 약 1.1 s) 외부가 보낸 명령은 사라진다. CAL Server는 `+OK`로 답하지만 보관하지 않는다. 재기동 측정에서 회당 2~3건이었다(고치기 전 10~11건). 이 구간은 Gateway가 받을 수 없으므로, 외부 C2는 명령마다 `MA_TaskStatus`를 기다리고 오지 않으면 다시 보낸다(O-13).
 
-## 9.4 외부 `MA_TaskCommand` 규칙
+## 9.4 외부 `MA_Task` / `MA_TaskPlan` / `MA_TaskCommand` 규칙
 
-이 규칙은 위치가 필요 없는 작업과 취소에만 쓴다(DEC-076).
+계약 0.27.0(DEC-139, CR-GW-007 해소, IMP-GW-047~049)부터 UCI 정식 3단 작업 흐름(`MA_Task` / `MA_TaskPlan` → `MA_TaskCommand` → `MA_TaskStatus`)을 지원한다.
 
-- `Command` 항목 하나가 수행 기체 하나다.
-- `CapabilityID.DescriptiveLabel` = `<엔티티 ID>/<작업 종류>`.
-- 작업 종류는 `hold`(현재 위치 선회 대기)와 `return_to_base`만 받는다.
-- `TaskID.DescriptiveLabel`이 내부 작업 ID가 된다.
-- `CommandState`가 `CANCEL`이면 취소다.
-- 모든 항목의 `TaskID`와 `CommandState`가 같아야 한다.
-
-이동 목적지처럼 위치 정보가 필요한 작업은 [9.6](#96-임무-계획-수신)의 임무 계획으로 받는다.
+1. 외부 C2가 `MA_Task`(위치·영역·표적·무장 종류 포함 `strike`·`move_to`·`hold`·`return_to_base` 등) 또는 `MA_TaskPlan`을 먼저 보내면 Gateway가 `TaskID` / `TaskPlanID`별로 캐싱한다.
+2. 이어서 `MA_TaskCommand`가 해당 `TaskID`를 참조해 들어오면 Gateway가 캐시된 작업 정의를 해석해 내부 `TaskCommand`(`strike` 포함)로 변환해 기체에 보내고, 기체의 응답을 `MA_TaskStatus`로 반환한다.
+3. 기존 임시 `DescriptiveLabel` 규칙(DEC-076)도 하위 호환으로 유지된다:
+   - `Command` 항목 하나가 수행 기체 하나이고 `CapabilityID.DescriptiveLabel` = `<엔티티 ID>/<작업 종류>`(`hold`, `return_to_base`).
+   - `TaskID.DescriptiveLabel`이 내부 작업 ID가 되며 `CommandState`가 `CANCEL`이면 취소다. 모든 항목의 `TaskID`와 `CommandState`가 같아야 한다.
 
 `hold`를 보내면 `MA_TaskStatus`로 `EXECUTION_PENDING` → `EXECUTING`이 온다. 기체가 맡고 있던 이전 작업은 `CANCELED`가 된다.
 
@@ -129,7 +126,7 @@ Gateway는 CAL Server에 접속하자마자 외부 명령 구독을 건다. 그 
 - `MA_RoutePlan`을 먼저 보낸 뒤 그 경로를 참조하는 `MA_MissionPlan`을 보낸다. 받은 경로는 Gateway 메모리에만 있어(최근 1024건) 재기동 뒤에는 다시 보낸다.
 - `MA_MissionPlan`은 참조한 경로마다 작업 하나가 된다. 항로점 하나면 `move_to`, 둘 이상이면 `route`이고 `task_id`는 경로 ID다.
 - 대상 `ApplicableToIDs`는 4분기(`SystemID`, `ALL`, `PackageID`, `NON`)를 모두 지원한다(DEC-128, CR-GW-009 해소). `ALL`은 알려진 아군 UAV 전체로 확장하고, `PackageID`는 `GroupAssignment`로 추적 중인 그룹 멤버로 확장(미등록 패키지는 거부), `NON`은 버스로 전송하지 않고 무동작 수락한다.
-- 영역 탐색처럼 경로로 표현되지 않는 작업은 받지 못한다(CR-GW-007).
+- `MA_MissionPlan`이 참조하는 `TaskPlanID`는 미리 캐싱된 `MA_TaskPlan`/`MA_Task`를 해석해 내부 `MissionPlan` 작업(`strike`·`move_to` 등)으로 변환한다(DEC-139, CR-GW-007 해소).
 
 내장 MA는 실행 중 받은 계획을 다음과 같이 반영한다.
 

@@ -173,9 +173,10 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | `formation` | 리더-추종 편대 (리더 상실 시 경량 Raft 자동 재선출 DEC-115, `GroupAssignment` 반영 DEC-118) | 편대 지정과 리더의 작업 수행(`waypoint`와 같은 작업. 추종기는 리더를 따른다) |
 | `bt_mission` | 경량 행동 트리·계층형 계획기 기반 임무 수행(DEC-120) | `waypoint`와 같은 작업 일체(`move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike`) |
 | `flocking`, `flocking_basic` | Reynolds 군집과 목표점 이동 (`peer_broadcast_hz` 주기 제어 DEC-121, `GroupAssignment` 반영 DEC-118) | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam`, `strike`는 `REJECTED` |
+| `fpv_terminal` | 모기 발사 독립 FPV 종말 돌입 MA(DEC-138). 표적 우선순위: 자체 탐지 → `TrackShare` → `aim_point`. 기본 `lost_link_policy="continue"`로 재밍 중 자율 돌입 유지 | `strike`, `move_to`, `hold`, 취소(`cancel`). 미확보·취소 시 배회 |
 | `approval_demo` | 승인 흐름 시험·데모 전용. 기본 MA가 아니다(DEC-103) | `strike`만. 승인이 필요하면 승인 응답을 받은 뒤에만 유도 객체를 보낸다 |
 
-- FA는 `default`만 있다. 생략하면 `default`를 쓴다.
+- FA는 `default`(6-DoF 기체는 `dof6_pid` 자동 위임), `dof6_pid`(Cascade PID), `dof6_3loop`(Three-Loop Topology L1/PN/PNG)가 있다(DEC-126). 생략하면 `default`를 쓴다.
 - 지원하지 않는 작업은 `TaskStatus` REJECTED로 돌아온다. `track`, `jam`, `strike`는 `waypoint`와 `formation` 리더가 수행한다(DEC-106). 동작은 [3.7](#37-임무-계획-mission_plan) 아래 "장비 작업"에 있다.
 - 매개변수는 `ma_params`, `fa_params`에 쓴다. 이름과 범위는 실행 중 UI의 매개변수 패널에서 볼 수 있다. 없는 이름이나 범위 밖 값은 적용되지 않고 거부 사유가 남는다.
 
@@ -203,6 +204,10 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | waypoint, bt_mission, formation | `search_swath_m` | 600 | `search_area` 론모어 탐색 트랙 간격(m, DEC-116) |
 | waypoint, bt_mission, formation | `auto_retarget` | `false` | 표적 소실 시 COP 융합 표적 중 다음 우선 표적으로 자동 재지정 여부(DEC-117) |
 | flocking | `peer_broadcast_hz` | 5 | `PeerStatus` P2P 방송 주기(Hz, DEC-121) |
+| fpv_terminal | `cruise_speed_mps` | 28 | 종말 돌입 기본 순항 속력(m/s, DEC-138) |
+| fpv_terminal | `loiter_radius_m` | 200 | 표적 미확보·취소·대기 시 배회 반경(m) |
+| fpv_terminal | `lost_link_policy` | `continue` | GCS 링크 상실 시 행동(기본 `continue`: 재밍 구역에서도 자율 돌입 지속) |
+| dof6_pid, dof6_3loop | `gain_schedule` | `true` | 방식 B 물리변수 게인 스케줄링 사용 여부(DEC-133) |
 | waypoint, formation(리더), flocking | `approval_tasks` | 빈 값 | 시작 전에 GCS 승인을 받을 작업 종류, 쉼표 구분(예: `move_to,hold`). 빈 값이면 승인 없이 바로 수행 |
 | waypoint, formation(리더), flocking | `approval_timeout_s` | 0 | 승인 응답을 기다리는 모의 시간(s). 넘으면 `REJECTED`. 0이면 무한 |
 | 내장 MA 전부 | `track_share_hz` | 0 | 자기 탐지를 피어와 GCS에 방송하는 주기(Hz). 0이면 끔 |
@@ -270,7 +275,26 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 
 - 엔티티당 재머는 1개다. 2개 이상이면 적재를 거부한다(DEC-049).
 
-시뮬레이션 이벤트를 내는 그 밖의 장비는 `type`이 `aam_short`, `agm_short`, `fpv`이고 `count`가 필수다. 프로파일 이름은 `payload/profiles/<type>.json`의 키에서 고르고, 같은 방식으로 `overrides`로 재정의한다. 값은 프로파일 파일을 본다. 예제는 `scenario/examples/p5_payload_demo_5.json`이다.
+시뮬레이션 이벤트를 내는 그 밖의 장비는 `type`이 `aam_short`, `agm_short`, `fpv`이고 `count`가 필수다. 프로파일 이름은 `payload/profiles/<type>.json`의 키에서 고르고, 같은 방식으로 `overrides`로 재정의한다. 값은 프로파일 파일을 본다. 예제는 [scenario/examples/p5_payload_demo_5.json](../../scenario/examples/p5_payload_demo_5.json)과 3종 무장(AAM·AGM·FPV) 실스택 교전 예제인 [scenario/examples/weapon_engage_demo.json](../../scenario/examples/weapon_engage_demo.json)이다.
+
+**모기 발사 독립 FPV 에이전트 (`deployed_autonomy`, 계약 0.27.0, DEC-138):** `type: "fpv"` 탑재 장비에 `deployed_autonomy`를 지정하면 발사 후 단순 fire-and-forget 유도 객체가 아니라 자체 동역학·데이터링크·MA(`fpv_terminal` 등)를 가진 독립 엔티티(`wpn-<모기ID>-01..NN`)로 운용된다.
+
+```json
+{
+  "id": "sta1",
+  "type": "fpv",
+  "profile": "fpv_generic",
+  "count": 2,
+  "deployed_autonomy": { "ma_plugin": "fpv_terminal", "ma_params": { "cruise_speed_mps": 28.0 } },
+  "deployed_link_profile": "fpv_default",
+  "deployed_dynamics": "dof3",
+  "deployed_airframe": "skywalker_x8",
+  "deployed_payloads": [{ "id": "cam0", "type": "camera", "profile": "eo_wide" }]
+}
+```
+
+- `deployed_dynamics`(기본 `dof3`), `deployed_airframe`(기본 `skywalker_x8`), `deployed_link_profile`(기본 `fpv_default`), `deployed_payloads`(카메라 등 탑재 가능, 중첩 `deployed_*` 금지)는 생략할 수 있다.
+- 시나리오 변환기(`swarm-scenario`)가 `count`만큼 `stowed: true` 예약 슬롯을 자동 생성하므로 시나리오에 `wpn-*` 엔티티를 직접 적을 필요는 없다. 발사 전에는 비활성 대기하고, 모기 발사 시 모기의 위치·속도·자세를 상속해 활성화된다. `deployed_autonomy`를 생략하면 기존 fire-and-forget 방식으로 동작한다.
 
 `engagement_criteria`의 형식은 스키마를 본다.
 
@@ -283,7 +307,7 @@ uv run swarm-scenario export my_first.json --out my_first.pb
 | 참조 | `controlling_gcs`, `assignees`, `target_id`, `members`, `leader`가 있는 엔티티 | validate |
 | `task_id` | 중복 금지 | validate |
 | 재머 수 | 엔티티당 1개 | Core 적재 |
-| DoF | `dof2`, `dof3`, `scripted`, `static`만 실행 가능 | validate |
+| DoF | `dof2`, `dof3`, `dof6`, `scripted`, `static`만 실행 가능(`dof5` 보류/제외, DEC-137) | validate |
 | 값 | NaN·무한대·범위 밖 거부 | Core 적재 |
 
 Core가 거부하면 프로세스는 종료하지 않고 `scenario rejected`를 로그에 남긴 뒤 다음 시나리오를 기다린다.

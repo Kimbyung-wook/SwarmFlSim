@@ -47,7 +47,7 @@ cd ui && npm test
 ## 알려진 제약
 
 - 시나리오 시작값 편집은 없다.
-- 짐벌 카메라 연동(`SensorActivity` 방위·고각 반영), 관찰자 모드 제어 숨김, UTC 시각 표기 및 `SystemStatus` 상태 배지가 구현되어 있다.
+- 짐벌 카메라 연동(`SensorActivity` 방위·고각 반영), 관찰자 모드 제어 숨김, UTC 시각 표기 및 `SystemStatus` 상태 배지, 공중/지상 타격 메뉴(`aam_short` 자동 선택·조준점 차단·`StoreLoadout` 잔량 합계), 비행 중 미사일 선택·추적/1인칭 시점(`REQ-UI-007`), 발사체 `TTI` 라벨 및 `WEZ` 부채꼴 오버레이 토글(IMP-UI-097~098, DEC-119)이 구현되어 있다.
 - 목 소스는 임무 비행(`mockGuidance.ts`)과 승인·고장 주입·탑재 잔량·리더·트랙 공유(`mockOps.ts`)를 간략히 흉내 낸다(IMP-UI-041, IMP-UI-093). 실제 동역학·데이터링크 모의는 `bus` 소스에서 확인한다.
 
 추적: [ui/TRACE.md](../../../ui/TRACE.md).

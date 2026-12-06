@@ -8,7 +8,7 @@
 
 | 경로 | 내용 |
 |---|---|
-| `include/swarm/dyn/models.hpp`, `src/models.cpp` | `Dof2Model`, `Dof3Model` |
+| `include/swarm/dyn/models.hpp`, `src/models.cpp` | `Dof2Model`, `Dof3Model`, `Dof6Model`(Aerosonde 6-DoF 강체·ISA 표준 대기·`acc_ned_mps2`, DEC-126·133·134) |
 | `include/swarm/dyn/integrators.hpp`, `src/integrators.cpp` | `Rk4Integrator`, `Rk45Integrator` |
 | `include/swarm/dyn/factory.hpp`, `src/factory.cpp` | 이름으로 모델·적분기 생성 |
 | `include/swarm/dyn/terrain.hpp`, `src/terrain.cpp` | `FlatTerrain`, `GridTerrain`, `RawDemLoader` |
@@ -25,13 +25,13 @@
 ctest --preset msvc-debug -R "^dyn\."
 ```
 
-TC-DYN-001~015는 해석해 비교, 적분 차수, 이벤트 시점, 지면 교차, 팩토리, 바람, 매개변수, DEM 적재를 본다.
+TC-DYN-001~021은 해석해 비교, 적분 차수, 이벤트 시점, 지면 교차, 팩토리, 바람, 매개변수, DEM 적재, 6-DoF Aerosonde 강체·ISA 밀도·관성 가속도를 본다.
 
 ## 알려진 제약
 
-- 2·3-DoF만 구현했다. `dof5`, `dof6`는 이름만 예약돼 있다.
+- `dof2`, `dof3`, `dof6`(Aerosonde 강체, DEC-126)을 구현했다. `dof5`는 보류/제외(DEC-137)되어 미구현이다.
 - 적분기 인스턴스는 작업 버퍼를 가진다. 스레드마다 따로 쓴다.
-- 2·3-DoF는 `ControlOutput.kinematic`만 받는다.
+- `dof2`·`dof3`는 `ControlOutput.kinematic`을, `dof6`는 `ControlOutput.actuator`를 받는다. `KinematicSample::acc_ned_mps2`는 계약 0.26.0(DEC-134)부터 채워진다.
 
 추적: [dynamics/TRACE.md](../../../dynamics/TRACE.md).
 

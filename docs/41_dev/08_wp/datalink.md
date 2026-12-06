@@ -6,6 +6,8 @@
 
 - 링크별 순서(DEC-102, IMP-LNK-027): 같은 (송신, 수신, 인터페이스) 링크 안에서는 송신 순서대로 전달한다. 도착 시각 = max(출발 + 지연 표본, 같은 링크 직전 도착)이다. 브로드캐스트(수신자별), 대역폭 대기, 틱 처리량 상한 이월에도 같다. 다른 링크끼리는 서로 막지 않는다. lockstep·realtime 모두 적용하고 DEC-054(rx 시각 ≥ 틱 시각)는 그대로다.
 - 자기 재밍 면제(DEC-107, IMP-LNK-028): 수신 엔티티가 덮인 재밍 구역 중 `JamZoneEvent.owner`가 자기 자신인 구역은 손실 사유가 아니다. 다른 엔티티 소유 구역은 진영과 관계없이 JAMMED다(DEC-028). 수신 판정과 `link/state` jammed가 같은 함수를 쓴다.
+- 1 Hz `GcsHeartbeat` 50프레임 분산(DEC-136, IMP-LNK-032): `link/state`(DEC-084)와 마찬가지로 기체별 `GcsHeartbeat` 발행을 50프레임에 분산해 100대 규모 1 Hz 스파이크를 해소한다.
+- 모기 발사 독립 FPV 예약 슬롯(`stowed=true`, DEC-138, IMP-LNK-033): 미발사 중에는 `alive=false`로 `GcsHeartbeat`·`link/state`·수신 대상에서 제외하고, `truth/event/spawn` 수신 시 즉시 활성화해 `GcsHeartbeat`와 링크 모델(예: `fpv_default` 재밍 판정)을 적용한다. `Reset` 시 `stowed=true` 상태로 복원한다.
 
 ## 구조
 
@@ -38,7 +40,7 @@
 
 | 방향 | 키 |
 |---|---|
-| 구독 | `swarm/*/tx/**`, `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `truth/state`, `truth/event/jam_zone`, `truth/event/kill` |
+| 구독 | `swarm/*/tx/**`, `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `truth/state`, `truth/event/jam_zone`, `truth/event/kill`, `truth/event/spawn` |
 | 발행 | `swarm/<dst>/rx/**`(자체 발생 `swarm/<uav>/rx/c2/GcsHeartbeat` 포함), `link/outcome/<src>/<dst>`, `link/state/<a>/<b>`, `sim/clock/done/<p>` |
 
 ## 시험
