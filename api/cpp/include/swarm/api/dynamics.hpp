@@ -32,6 +32,7 @@ struct KinematicSample {
   double vel_ned_mps[3] = {0.0, 0.0, 0.0};
   double quat_ned_frd[4] = {1.0, 0.0, 0.0, 0.0};  // w, x, y, z
   double rate_frd_rps[3] = {0.0, 0.0, 0.0};
+  double acc_ned_mps2[3] = {0.0, 0.0, 0.0};  // 관성 가속도 NED [m/s²] (DEC-134)
 };
 
 // 매개변수 선언 (DEC-035). layer 값은 proto ParamLayer와 같다

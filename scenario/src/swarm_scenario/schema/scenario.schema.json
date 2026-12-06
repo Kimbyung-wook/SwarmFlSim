@@ -159,7 +159,8 @@
         "position": { "$ref": "#/$defs/Geodetic" },
         "velocity_ned_mps": { "$ref": "#/$defs/Vec3" },
         "attitude": { "$ref": "#/$defs/Quaternion" },
-        "angular_rate_frd_rps": { "$ref": "#/$defs/Vec3" }
+        "angular_rate_frd_rps": { "$ref": "#/$defs/Vec3" },
+        "acceleration_ned_mps2": { "$ref": "#/$defs/Vec3" }
       }
     },
     "PayloadSpec": {

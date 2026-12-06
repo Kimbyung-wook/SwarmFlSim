@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.25.0
+- 계약 버전: 0.26.0
+  - 0.26.0: `KinematicState.acceleration_ned_mps2`(항법 관성 가속도 NED [m/s²])·C++ `KinematicSample::acc_ned_mps2` 추가(DEC-134), 1 Hz `SystemStatus`(Core)·`GcsHeartbeat`(Datalink) 50프레임 분산 발행 기준(DEC-136)
   - 0.25.0: P2P 경량 Raft STD(`RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, DEC-115), `GroupAssignment` STD 승격(`MA_PackageManagementCommand`)·`GroupAssignmentStatus`(DEC-118), `WeaponEngagementZone`(`MA_WEZ`, DEC-119), `SystemNotification`(`MA_SystemNotification`, DEC-122), `StrikeActivity.time_to_impact_s`(DEC-124), `gateway/` 루트 `uv` 워크스페이스 통합(DEC-125), Gateway `ApplicableToIDs` 4분기 일반화(DEC-128)
   - 0.24.0: 버스 조회 API `serve`·`get`, Core가 `sim/ctrl/scenario` 조회에 응답, Gateway 시작 시 조회 (DEC-109)
   - 0.23.0: 기본 MA 복구 확정에 Heartbeat 간격 조건 `lost_link_recover_gap_s` 추가 (DEC-105)
@@ -46,6 +47,7 @@
 - 속도: NED(m/s)
 - 자세: NED → 기체 FRD 회전 쿼터니언 (w, x, y, z)
 - 각속도: 기체 FRD(rad/s)
+- 가속도: 관성 가속도 NED(m/s²) (`KinematicState.acceleration_ned_mps2`, `KinematicSample::acc_ned_mps2`, DEC-134)
 - 시간: 시뮬레이션 시각 `sim_time_us`(uint64, µs), 프레임 번호 `frame`
   - UTC = `Scenario.run.epoch_utc_us` + `sim_time_us` (DEC-098). 모든 참여자가 같은 기준을 쓴다. 일시정지·배속에서도 이 대응은 바뀌지 않는다.
   - 시나리오 JSON은 `run.epoch_utc`(ISO 8601, 시간대 필수, 예 `2026-01-01T00:00:00Z`)로 적고 변환기가 µs로 바꾼다. 적지 않아도 된다.
@@ -152,11 +154,11 @@ flowchart LR
 - 기체 VI 상태 보고 (DEC-071)
   - Agent 런타임은 자기 기체의 VI 상태를 GCS에 `swarm/<id>/tx/vi/<Msg>`로 보낸다. MA 플러그인 구현과 무관하다.
   - `NavigationReport`는 모의 시간 기준 주기로 보낸다. 기본 1 Hz이고 Agent 런타임 CLI `--vi-report-hz`로 바꾼다(0이면 끈다).
-  - `SystemStatus`(Core가 `onboard/<id>/SystemStatus`로 바뀔 때와 1 Hz로 발행, DEC-073)·`FlightCommandStatus`는 값이 바뀔 때 보내고, `FlightCapability`는 시작할 때 한 번 보낸다. 변화 보고의 최대 빈도는 `--activity-max-hz`를 따른다(DEC-056).
+  - `SystemStatus`(Core가 `onboard/<id>/SystemStatus`로 바뀔 때와 1 Hz로 발행하되 1 Hz 주기 발행은 50프레임에 분산, DEC-073, DEC-136)·`FlightCommandStatus`는 값이 바뀔 때 보내고, `FlightCapability`는 시작할 때 한 번 보낸다. 변화 보고의 최대 빈도는 `--activity-max-hz`를 따른다(DEC-056).
   - Datalink를 거치므로 GCS 링크 상태가 반영된다. UI·Gateway는 `swarm/<gcs>/rx/vi/<Msg>`만 읽는다.
   - 링크 복구 재보고 (DEC-089, DEC-101): GCS 링크 상실 판정 뒤 복구로 판정하면 변화 보고 상태(`SystemStatus`, `StoreLoadout`, `*Activity`, `FlightCapability`)와 현재 `FlightCommandStatus`, 진행 중인 작업의 `TaskStatus`를 한 번 다시 보낸다.
-- GCS Heartbeat와 링크 상실 행동 (DEC-078)
-  - Datalink가 GCS마다 자기가 통제하는 기체(`controlling_gcs`, 비면 ID순 첫 GCS)로 `GcsHeartbeat`를 모의 시간 기준 주기로 발생시킨다. 기본 1 Hz이고 CLI `--heartbeat-hz`로 바꾼다(0이면 끈다).
+- GCS Heartbeat와 링크 상실 행동 (DEC-078, DEC-136)
+  - Datalink가 GCS마다 자기가 통제하는 기체(`controlling_gcs`, 비면 ID순 첫 GCS)로 `GcsHeartbeat`를 모의 시간 기준 주기로 발생시킨다. 기본 1 Hz이고 CLI `--heartbeat-hz`로 바꾼다(0이면 끈다). 1 Hz 주기 발행은 기체별로 50프레임에 분산해 한 프레임에 몰지 않는다(DEC-136, DEC-084 패턴).
   - Heartbeat는 일반 tx와 같은 링크 판정(생존·고장·재밍·거리·가시선·손실·지연)을 거쳐 `swarm/<uav>/rx/c2/GcsHeartbeat`로 전달되고 `link/outcome`을 남긴다. `swarm/<gcs>/tx/**`에는 발행하지 않으므로 lockstep 송신 개수 장벽(DEC-044)의 대상이 아니다.
   - MA는 C2 포트로 받은 Heartbeat로만 링크 상실을 판단한다 (DEC-013). 첫 Heartbeat를 받은 뒤부터 감시하고, 마지막 수신 후 MA 변수 `lost_link_timeout_s`(기본 5 s, 모의 시간)가 지나면 상실로 판단한다.
   - 정책은 `TaskCommand.lost_link_policy`로 작업마다 정하고, `UNSPECIFIED`면 MA 변수 `lost_link_policy`(기본 `hold_until_command`)를 따른다. 사용자 MA 플러그인은 자기 행동을 정의할 수 있다.
@@ -205,7 +207,7 @@ flowchart LR
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
 | C → S | `{"op":"hello","client":"ui-01","role":"control","gcs":"gcs-01"}` | 첫 메시지. `role`: `control`(발행 가능) / `observer`(구독만). `gcs`: 이 UI가 맡은 GCS 엔티티 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.25.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
+| S → C | `{"op":"welcome","protocol":1,"contract":"0.26.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
 | S → C | `{"op":"error","code":"forbidden","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` |
@@ -236,7 +238,7 @@ flowchart LR
 | 파일 | 내용 | 매핑 |
 |---|---|---|
 | `common.proto` | Header, 좌표, 영역, CommandState | - |
-| `entity.proto` | EntityKind, Side, DynamicsKind, EntityState, EntitySpec(`dynamics_params`), ParamLayer, ParamSpec | - |
+| `entity.proto` | EntityKind, Side, DynamicsKind, KinematicState(`acceleration_ned_mps2`, DEC-134), EntityState, EntitySpec(`dynamics_params`), ParamLayer, ParamSpec | - |
 | `vi.proto` | FlightCommand(HSA/Waypoint/Curve), FlightCommandStatus, FlightCapability, NavigationReport, SystemStatus (STD) / NavigationBatch (SIM) | STD/SIM |
 | `c2.proto` | TaskCommand, TaskStatus, GroupAssignment(`MA_PackageManagementCommand`), GroupAssignmentStatus(DEC-118), SystemNotification(DEC-122), ApprovalRequest, ApprovalResponse (STD, DEC-075) / FormationCommand, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
 | `p2p.proto` | PeerStatus, LeaderUpdate, RaftVoteRequest, RaftVoteResponse, RaftAppendEntries(DEC-115), TrackShare (STD) / PeerAlgorithmMessage (EXT) | STD/EXT |
@@ -285,7 +287,7 @@ flowchart TB
 ## 6. Core ⇄ 동역학 (`dynamics.hpp`)
 
 - `DynamicsModel`: `derivatives(t, x, u, env, dxdt)`, `map_control(ControlOutput, u)`, `to_kinematic(x, env, out)` / `from_kinematic(in, x)`
-  - 상태의 속도는 대기 속도다. `to_kinematic`은 바람(`env.wind_ned_mps`)을 더한 대지 속도를 내고, 중력은 `env.gravity_mps2`를 쓴다 (DEC-023).
+  - 상태의 속도는 대기 속도다. `to_kinematic`은 바람(`env.wind_ned_mps`)을 더한 대지 속도(`vel_ned_mps`)와 관성 가속도(`acc_ned_mps2`, DEC-134)를 내고, 중력은 `env.gravity_mps2`를 쓴다 (DEC-023).
   - `from_kinematic`은 입력 속도를 대기 속도로 해석한다(초기 상태 설정용).
 - `Integrator::step(model, t0, dt, x, u, env, event)`: 프레임 한 칸을 적분한다. RK45는 프레임 안에서 가변 스텝을 쓴다.
 - `EventFn`: 영점 교차 함수(예: 고도 − DEM 고도). 적분기는 교차 시점을 이분법으로 찾아 그 시점에서 멈춘다 (DEC-005).

@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "swarm/api/bus.hpp"
+#include "swarm/api/dynamics.hpp"
 #include "swarm/api/keys.hpp"
 #include "swarm/api/plugin.hpp"
+#include "swarm/v1/entity.pb.h"
 #include "swarm/v1/link.pb.h"
 
 namespace {
@@ -49,6 +51,20 @@ int main() {
   }
   bus.put(keys::rx("uav-002", keys::Iface::P2P, "PeerStatus"), {}, "");
   check(got.size() == 1, "bus delivers to matching subscriber only, and not after unsubscribe");
+
+  // TC-API-013: 계약 0.26.0 KinematicSample::acc_ned_mps2 및 KinematicState::acceleration_ned_mps2 (DEC-134)
+  dyn::KinematicSample ks;
+  check(ks.acc_ned_mps2[0] == 0.0 && ks.acc_ned_mps2[1] == 0.0 && ks.acc_ned_mps2[2] == 0.0,
+        "KinematicSample acc_ned_mps2 default zero");
+  v1::KinematicState kproto;
+  kproto.mutable_acceleration_ned_mps2()->set_x(1.5);
+  kproto.mutable_acceleration_ned_mps2()->set_y(-2.25);
+  kproto.mutable_acceleration_ned_mps2()->set_z(0.75);
+  v1::KinematicState kback;
+  check(kback.ParseFromString(kproto.SerializeAsString()), "KinematicState roundtrip parse");
+  check(kback.acceleration_ned_mps2().x() == 1.5 && kback.acceleration_ned_mps2().y() == -2.25 &&
+            kback.acceleration_ned_mps2().z() == 0.75,
+        "KinematicState acceleration_ned_mps2 roundtrip values");
 
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

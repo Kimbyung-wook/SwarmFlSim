@@ -40,6 +40,7 @@ message KinematicState {
   Vec3 velocity_ned_mps = 2;
   Quaternion attitude = 3;          // 2/3-DoF는 속도·뱅크각에서 만든 값
   Vec3 angular_rate_frd_rps = 4;
+  Vec3 acceleration_ned_mps2 = 5;   // 항법 관성 가속도 NED [m/s²], Three-Loop 등 제어기 직접 좌표변환용 (DEC-134)
 }
 
 message EntityState {

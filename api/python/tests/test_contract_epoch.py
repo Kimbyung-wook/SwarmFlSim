@@ -1,10 +1,10 @@
-"""TC-API-010/011: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0 스키마 검증"""
+"""TC-API-010/011/013: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0/0.26.0 스키마 검증"""
 import swarm_api
-from swarm.v1 import c2_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2
+from swarm.v1 import c2_pb2, entity_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.25.0"
+    assert swarm_api.CONTRACT_VERSION == "0.26.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -33,3 +33,19 @@ def test_contract_025_std_messages_and_options():
     sa = ms_pb2.StrikeActivity(payload_id="wpn-1", weapon_entity="wpn-uav-001-01", time_to_impact_s=12.5)
     assert sa.HasField("time_to_impact_s")
     assert sa.time_to_impact_s == 12.5
+
+
+def test_contract_026_kinematic_acceleration():
+    ks = entity_pb2.KinematicState()
+    assert not ks.HasField("acceleration_ned_mps2")
+    assert (ks.acceleration_ned_mps2.x, ks.acceleration_ned_mps2.y, ks.acceleration_ned_mps2.z) == (0.0, 0.0, 0.0)
+
+    nav = vi_pb2.NavigationReport()
+    nav.kinematics.acceleration_ned_mps2.x = 1.25
+    nav.kinematics.acceleration_ned_mps2.y = -3.5
+    nav.kinematics.acceleration_ned_mps2.z = 0.5
+    back = vi_pb2.NavigationReport.FromString(nav.SerializeToString())
+    assert back.kinematics.HasField("acceleration_ned_mps2")
+    assert back.kinematics.acceleration_ned_mps2.x == 1.25
+    assert back.kinematics.acceleration_ned_mps2.y == -3.5
+    assert back.kinematics.acceleration_ned_mps2.z == 0.5
