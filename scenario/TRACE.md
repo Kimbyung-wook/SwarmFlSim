@@ -18,6 +18,7 @@
 | IMP-SCN-012 | `run.epoch_utc`(ISO 8601, 시간대 필수) ⇄ `RunSpec.epoch_utc_us`. 스키마 pattern + 의미 검증(`parse_epoch_utc`), 변환기 양방향(역변환은 UTC `Z`로 적음), 비우면 0(Core가 채움). `1970-01-01T00:00:00Z`는 0과 구분되지 않아 거부 | `src/swarm_scenario/schema/scenario.schema.json`, `validate.py`, `convert.py` | REQ-CFG-001, DEC-098 |
 | IMP-SCN-013 | 사전 검증과 Core 적재 규칙 일치화: 엔티티 ID 25자 상한(`EntityId` maxLength 25, `ParticipantId` 32자 분리, DEC-050), 엔티티당 재머(`type=='jammer'`) 1개 제한(DEC-049), `entity.link_profile` 참조 무결성(내장 5종 + `scenario.link_profiles`) 및 `link_profiles[].name` 중복 검사(DEC-029), `run.rate <= 1000.0` 상한(DEC-038, `core::kMaxRate`) | `src/swarm_scenario/schema/scenario.schema.json`, `src/swarm_scenario/validate.py` | REQ-CFG-002, DEC-029, DEC-038, DEC-049, DEC-050 |
 | IMP-SCN-014 | `dof6` 동역학 허용: `IMPLEMENTED_DYNAMICS`에 `"dof6"` 추가(Aerosonde 6-DoF 구현 완료, `dof5`만 미구현 유지) | `src/swarm_scenario/validate.py` | REQ-DYN-001, REQ-CFG-002, DEC-126 |
+| IMP-SCN-015 | Phase 1 무장 교전 시연 시나리오 `weapon_engage_demo.json`: 고정익 UAV 3기(`uav-aam` `aam_short`, `uav-agm` `agm_short`, `uav-fpv` `fpv`, 각 카메라 탑재) + 이동 공중 표적(`air-001`, 고도 차 설정) + 이동 지상 표적 2(`tgt-001`, `tgt-002`) + GCS 1기 | `examples/weapon_engage_demo.json` | REQ-CFG-001, DEC-012, DEC-019 |
 
 ## 시험
 
@@ -46,6 +47,7 @@
 | TC-SCN-019 | `entity.link_profile` 참조 무결성(내장 5종·사용자 정의·내장 1회 재정의·생략 통과, 미지 프로파일 `/entities/3/link_profile` 거부) 및 `link_profiles[].name` 중복(`/link_profiles/2/name` 거부) | `tests/test_validate.py` | IMP-SCN-013, DEC-029 | Pass |
 | TC-SCN-020 | `run.rate <= 1000.0` 상한: lockstep·freerun 1000.0 통과, 1000.1·2000.0·`inf` `/run/rate` 거부 | `tests/test_validate.py` | IMP-SCN-013, DEC-038 | Pass |
 | TC-SCN-021 | Aerosonde `dof6` 시나리오(`fa_plugin` = `dof6_pid`/`dof6_3loop`, `dynamics_params` 포함)가 `validate()` 및 CLI `swarm-scenario validate`를 통과 | `tests/test_validate.py` | IMP-SCN-014, DEC-126 | Pass |
+| TC-SCN-022 | `weapon_engage_demo.json` 스키마·의미 검증(`validate`/`check`) 및 AAM·AGM·FPV 3기·이동 공중/지상 표적·`payload/profiles` 프로파일 정합 확인 | `tests/test_validate.py` | IMP-SCN-015, DEC-012, DEC-019 | Pass |
 
 시험 결과(2026-11-05): 78 passed (TC-SCN-012~013 추가, 예제 검증 파라미터화 1건 포함)
 

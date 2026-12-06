@@ -1,0 +1,278 @@
+{
+  "schema_version": "0.1",
+  "name": "weapon-engage-demo",
+  "description": "Phase 1 무장 교전 시연: 고정익 UAV 3기(AAM·AGM·FPV + 카메라) + 이동 공중 표적 1(고도 차) + 이동 지상 표적 2 + GCS 1. 강원 일대",
+  "map": {
+    "origin": {
+      "lat_deg": 37.50,
+      "lon_deg": 128.45,
+      "alt_m": 0.0
+    },
+    "extent": {
+      "south_deg": 37.20,
+      "north_deg": 37.80,
+      "west_deg": 128.10,
+      "east_deg": 128.80
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261206,
+    "rate": 10.0,
+    "duration_s": 300.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.50,
+          "lon_deg": 128.45,
+          "alt_m": 100.0
+        }
+      },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "uav-aam",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.50,
+          "lon_deg": 128.40,
+          "alt_m": 1200.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_narrow",
+          "overrides": {
+            "max_range_m": 10000.0
+          }
+        },
+        {
+          "id": "sta1",
+          "type": "aam_short",
+          "profile": "aam_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint"
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-agm",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.50,
+          "lon_deg": 128.45,
+          "alt_m": 1000.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "agm_short",
+          "profile": "agm_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint"
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-fpv",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof2",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": {
+          "lat_deg": 37.50,
+          "lon_deg": 128.50,
+          "alt_m": 500.0
+        },
+        "velocity_ned_mps": {
+          "x": 22.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "fpv",
+          "profile": "fpv_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint"
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "air-001",
+      "kind": "air_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.577,
+          "lon_deg": 128.40,
+          "alt_m": 1800.0
+        },
+        "velocity_ned_mps": {
+          "x": -25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.577,
+          "lon_deg": 128.40,
+          "alt_m": 1800.0
+        },
+        {
+          "lat_deg": 37.450,
+          "lon_deg": 128.40,
+          "alt_m": 1800.0
+        }
+      ]
+    },
+    {
+      "id": "tgt-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.520,
+          "lon_deg": 128.45,
+          "alt_m": 0.0
+        },
+        "velocity_ned_mps": {
+          "x": 0.0,
+          "y": 8.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.520,
+          "lon_deg": 128.45,
+          "alt_m": 0.0
+        },
+        {
+          "lat_deg": 37.520,
+          "lon_deg": 128.50,
+          "alt_m": 0.0
+        }
+      ]
+    },
+    {
+      "id": "tgt-002",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.508,
+          "lon_deg": 128.50,
+          "alt_m": 0.0
+        },
+        "velocity_ned_mps": {
+          "x": 0.0,
+          "y": 6.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.508,
+          "lon_deg": 128.50,
+          "alt_m": 0.0
+        },
+        {
+          "lat_deg": 37.508,
+          "lon_deg": 128.54,
+          "alt_m": 0.0
+        }
+      ]
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-weapon-engage",
+    "tasks": [
+      {
+        "task_id": "task-aam",
+        "assignees": ["uav-aam"],
+        "strike": {
+          "target_id": "air-001",
+          "weapon_type": "aam_short"
+        }
+      },
+      {
+        "task_id": "task-agm",
+        "assignees": ["uav-agm"],
+        "strike": {
+          "target_id": "tgt-001",
+          "weapon_type": "agm_short"
+        }
+      },
+      {
+        "task_id": "task-fpv",
+        "assignees": ["uav-fpv"],
+        "strike": {
+          "target_id": "tgt-002",
+          "weapon_type": "fpv"
+        }
+      }
+    ]
+  },
+  "engagement_criteria": {
+    "hostile_sides": ["red"],
+    "require_approval": false
+  }
+}

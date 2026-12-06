@@ -283,3 +283,39 @@ def test_run_rate_exceeds_limit_rejected(doc, mode, rate):
     assert any(i.path == "/run/rate" for i in issues), issues
     with pytest.raises(ScenarioError):
         check(doc)
+
+
+# TC-SCN-022: weapon_engage_demo.json 스키마·프로파일·의미 검증 통과 (IMP-SCN-015)
+def test_tc_scn_022_weapon_engage_demo():
+    from pathlib import Path
+    import json
+
+    repo = Path(__file__).resolve().parents[2]
+    demo_path = repo / "scenario" / "examples" / "weapon_engage_demo.json"
+    assert demo_path.is_file(), f"missing {demo_path}"
+    demo = json.loads(demo_path.read_text(encoding="utf-8"))
+    assert validate(demo) == []
+    check(demo)
+
+    by_id = {e["id"]: e for e in demo["entities"]}
+    assert {"gcs-01", "uav-aam", "uav-agm", "uav-fpv", "air-001", "tgt-001", "tgt-002"} <= set(by_id)
+    assert by_id["air-001"]["kind"] == "air_target" and by_id["air-001"]["dynamics"] == "scripted"
+    assert by_id["air-001"]["initial"]["position"]["alt_m"] > by_id["uav-aam"]["initial"]["position"]["alt_m"]
+    assert by_id["tgt-001"]["kind"] == "ground_target" and by_id["tgt-001"]["dynamics"] == "scripted"
+    assert by_id["tgt-002"]["kind"] == "ground_target" and by_id["tgt-002"]["dynamics"] == "scripted"
+
+    # 모든 페이로드 프로파일이 payload/profiles/*.json에 존재해야 한다
+    prof_dir = repo / "payload" / "profiles"
+    known: dict[str, set[str]] = {}
+    for p in prof_dir.glob("*.json"):
+        data = json.loads(p.read_text(encoding="utf-8"))
+        known[data["type"]] = set(data["profiles"].keys())
+    weapon_types = set()
+    for uid in ("uav-aam", "uav-agm", "uav-fpv"):
+        pays = by_id[uid]["payloads"]
+        assert any(pl["type"] == "camera" for pl in pays)
+        for pl in pays:
+            assert pl["type"] in known and pl["profile"] in known[pl["type"]], pl
+            if pl["type"] in ("aam_short", "agm_short", "fpv"):
+                weapon_types.add(pl["type"])
+    assert weapon_types == {"aam_short", "agm_short", "fpv"}
