@@ -1,6 +1,6 @@
 # 3. Writing scenarios
 
-> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) (contract 0.25.0).
+> Source: [docs/42_user/03_scenario.md](../../42_user/03_scenario.md) (contract 0.27.0).
 
 A scenario is one JSON file. The schema is `scenario/src/swarm_scenario/schema/scenario.schema.json`.
 
@@ -175,9 +175,10 @@ Write registered names in `ma_plugin` and `fa_plugin`. List the names with `uv r
 | `formation` | Leader-follower formation (lightweight Raft automatic leader re-election DEC-115, `GroupAssignment` support DEC-118) | Formation assignment and the leader's tasks (the same tasks as `waypoint`; followers follow the leader) |
 | `bt_mission` | Lightweight behavior tree & hierarchical planner mission MA (DEC-120) | Full `waypoint` task set (`move_to`, `hold`, `return_to_base`, `search_area`, `route`, `track`, `jam`, `strike`) |
 | `flocking`, `flocking_basic` | Reynolds swarming and movement to a goal point (`peer_broadcast_hz` rate control DEC-121, `GroupAssignment` support DEC-118) | `move_to`, `hold`, `return_to_base`, `search_area`. `route`, `track`, `jam` and `strike` are `REJECTED` |
+| `fpv_terminal` | Carrier-launched independent FPV terminal attack MA (DEC-138). Target priority: own detection → `TrackShare` → `aim_point`. Default `lost_link_policy="continue"` maintains autonomous dive under jamming | `strike`, `move_to`, `hold`, `cancel`. Loiters when no target is acquired or on cancel |
 | `approval_demo` | For approval-flow tests and demos only. Not a baseline MA (DEC-103) | `strike` only. When approval is needed it sends the guided object only after an approval response |
 
-- The only FA is `default`. It is used if omitted.
+- Available FAs are `default` (auto-delegates to `dof6_pid` for 6-DoF vehicles), `dof6_pid` (Cascade PID), and `dof6_3loop` (Three-Loop Topology L1/PN/PNG) (DEC-126). `default` is used if omitted.
 - Unsupported tasks return `TaskStatus` REJECTED. `track`, `jam` and `strike` are carried out by `waypoint` and the `formation` leader (DEC-106). The behavior is under "Payload tasks" below [3.7](#37-mission-plan-mission_plan).
 - Write parameters in `ma_params` and `fa_params`. Names and ranges can be seen in the UI parameter panel during a run. Unknown names and out-of-range values are not applied, and a rejection reason is recorded.
 
@@ -205,6 +206,10 @@ Common parameters:
 | waypoint, bt_mission, formation | `search_swath_m` | 600 | Lawnmower track spacing (m) for `search_area` (DEC-116) |
 | waypoint, bt_mission, formation | `auto_retarget` | `false` | Automatically retarget to next COP target on target loss (DEC-117) |
 | flocking | `peer_broadcast_hz` | 5 | `PeerStatus` P2P broadcast rate (Hz, DEC-121) |
+| fpv_terminal | `cruise_speed_mps` | 28 | Default cruise speed for terminal attack (m/s, DEC-138) |
+| fpv_terminal | `loiter_radius_m` | 200 | Loiter radius when target is not acquired, cancelled or holding (m) |
+| fpv_terminal | `lost_link_policy` | `continue` | Action on GCS link loss (default `continue`: keeps autonomous attack inside jamming zones) |
+| dof6_pid, dof6_3loop | `gain_schedule` | `true` | Enables Method B physical-variable gain scheduling (DEC-133) |
 | waypoint, formation (leader), flocking | `approval_tasks` | empty | Task kinds that need GCS approval before they start, comma-separated (for example `move_to,hold`). Empty means run at once without approval |
 | waypoint, formation (leader), flocking | `approval_timeout_s` | 0 | Simulation time (s) to wait for an approval response. `REJECTED` when exceeded. 0 means no limit |
 | all baseline MAs | `track_share_hz` | 0 | Rate (Hz) at which the vehicle broadcasts its own detections to peers and the GCS. 0 turns it off |
@@ -272,7 +277,26 @@ Jammers: receivers inside the zone do not receive messages ([chapter 7](07_link.
 
 - One jammer per entity. Two or more are refused at load (DEC-049).
 
-Other equipment that produces simulation events has `type` of `aam_short`, `agm_short` or `fpv`, and `count` is required. Choose the profile name from the keys of `payload/profiles/<type>.json` and override it with `overrides` in the same way. See the profile files for values. The example is `scenario/examples/p5_payload_demo_5.json`.
+Other equipment that produces simulation events has `type` of `aam_short`, `agm_short` or `fpv`, and `count` is required. Choose the profile name from the keys of `payload/profiles/<type>.json` and override it with `overrides` in the same way. See the profile files for values. Examples are [scenario/examples/p5_payload_demo_5.json](../../../scenario/examples/p5_payload_demo_5.json) and the full-stack 3-weapon (AAM/AGM/FPV) engagement example [scenario/examples/weapon_engage_demo.json](../../../scenario/examples/weapon_engage_demo.json).
+
+**Carrier-launched independent FPV agents (`deployed_autonomy`, contract 0.27.0, DEC-138):** Setting `deployed_autonomy` on a `type: "fpv"` payload turns launched units into independent entities (`wpn-<carrier>-01..NN`) with their own dynamics, datalink and MA (`fpv_terminal`, etc.) instead of simple fire-and-forget guided objects.
+
+```json
+{
+  "id": "sta1",
+  "type": "fpv",
+  "profile": "fpv_generic",
+  "count": 2,
+  "deployed_autonomy": { "ma_plugin": "fpv_terminal", "ma_params": { "cruise_speed_mps": 28.0 } },
+  "deployed_link_profile": "fpv_default",
+  "deployed_dynamics": "dof3",
+  "deployed_airframe": "skywalker_x8",
+  "deployed_payloads": [{ "id": "cam0", "type": "camera", "profile": "eo_wide" }]
+}
+```
+
+- `deployed_dynamics` (default `dof3`), `deployed_airframe` (default `skywalker_x8`), `deployed_link_profile` (default `fpv_default`), and `deployed_payloads` (cameras, etc.; nested `deployed_*` is forbidden) are optional.
+- `swarm-scenario` automatically generates `count` reserved `stowed: true` slots, so you do not need to list `wpn-*` entities manually in the scenario. They stay inactive before launch and inherit the carrier's position, velocity and attitude when launched. Omitting `deployed_autonomy` preserves the existing fire-and-forget behavior.
 
 See the schema for the format of `engagement_criteria`.
 
@@ -285,7 +309,7 @@ See the schema for the format of `engagement_criteria`.
 | References | `controlling_gcs`, `assignees`, `target_id`, `members`, `leader` are existing entities | validate |
 | `task_id` | No duplicates | validate |
 | Jammer count | One per entity | Core load |
-| DoF | Only `dof2`, `dof3`, `scripted`, `static` can run | validate |
+| DoF | Only `dof2`, `dof3`, `dof6`, `scripted`, `static` can run (`dof5` deferred/excluded, DEC-137) | validate |
 | Values | NaN, infinity and out-of-range values are refused | Core load |
 
 If Core refuses, the process does not exit. It logs `scenario rejected` and waits for the next scenario.

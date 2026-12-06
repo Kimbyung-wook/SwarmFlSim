@@ -1,6 +1,6 @@
 # 8. WP4 Datalink (`datalink/`)
 
-> Source: [docs/41_dev/08_wp/datalink.md](../../../41_dev/08_wp/datalink.md) (contract 0.25.0).
+> Source: [docs/41_dev/08_wp/datalink.md](../../../41_dev/08_wp/datalink.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -8,6 +8,8 @@ Applies the link model to vehicle-to-vehicle and ground-to-vehicle messages and 
 
 - Per-link order (DEC-102, IMP-LNK-027): within one (sender, receiver, interface) link, messages are delivered in send order. Arrival time = max(departure + latency sample, previous arrival on the same link). This also holds for broadcasts (per receiver), bandwidth waits and carry-over past the per-tick throughput limit. Different links do not block each other. It applies in both lockstep and realtime, and DEC-054 (rx time ≥ tick time) is unchanged.
 - Own-jamming exemption (DEC-107, IMP-LNK-028): among the jamming zones covering the receiving entity, a zone whose `JamZoneEvent.owner` is that entity itself is not a loss reason. Zones owned by other entities are JAMMED regardless of side (DEC-028). Reception checks and `link/state` jammed use the same function.
+- 1 Hz `GcsHeartbeat` staggered over 50 frames (DEC-136, IMP-LNK-032): just like `link/state` (DEC-084), per-vehicle `GcsHeartbeat` publishing is spread across 50 frames to eliminate 1 Hz spikes at 100-vehicle scale.
+- Carrier-launched independent FPV reserved slots (`stowed=true`, DEC-138, IMP-LNK-033): while stowed, the entity remains `alive=false` and is excluded from `GcsHeartbeat`, `link/state`, and reception; upon receiving `truth/event/spawn`, it activates immediately with `GcsHeartbeat` and its link profile (e.g. `fpv_default` jamming checks). On `Reset`, it reverts to `stowed=true`.
 
 ## Structure
 
@@ -40,7 +42,7 @@ Only when `sim_time_us == 0` and `publisher` is set is the time treated as absen
 
 | Direction | Keys |
 |---|---|
-| Subscribe | `swarm/*/tx/**`, `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `truth/state`, `truth/event/jam_zone`, `truth/event/kill` |
+| Subscribe | `swarm/*/tx/**`, `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `truth/state`, `truth/event/jam_zone`, `truth/event/kill`, `truth/event/spawn` |
 | Publish | `swarm/<dst>/rx/**` (including its own `swarm/<uav>/rx/c2/GcsHeartbeat`), `link/outcome/<src>/<dst>`, `link/state/<a>/<b>`, `sim/clock/done/<p>` |
 
 ## Tests

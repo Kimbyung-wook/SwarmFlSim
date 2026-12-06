@@ -1,6 +1,6 @@
 # 8. WP8 Payload (`payload/`)
 
-> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) (contract 0.25.0).
+> Source: [docs/41_dev/08_wp/payload.md](../../../41_dev/08_wp/payload.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -12,8 +12,8 @@ A library that computes sensor detection, jammer zones, guided object flight and
 |---|---|
 | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | `PayloadSystem::step(FrameInput)` → `FrameOutput` |
 | `include/swarm/payload/geometry.hpp`, `src/geometry.cpp` | FOV, range and line-of-sight geometry |
-| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | Guided object flight and `time_to_impact_s` computation (DEC-129) |
-| `include/swarm/payload/wez.hpp`, `src/wez.cpp` | Dynamic engagement zone `compute_wez` (6-range/5-azimuth `WeaponEngagementZone` published at 1 Hz, DEC-119) |
+| `include/swarm/payload/weapon.hpp`, `src/weapon.cpp` | Guided object flight (ISA air-density-ratio drag, DEC-133) and `time_to_impact_s` computation (DEC-129) |
+| `include/swarm/payload/wez.hpp`, `src/wez.cpp` | Dynamic engagement zone `compute_wez` (6-range/5-azimuth profile, `range_max_guidance <= min(max_range_m, lock_range_m)` lock-range cap alignment, `WeaponEngagementZone` published at 1 Hz, DEC-119, IMP-PAY-012) |
 | `include/swarm/payload/profiles.hpp`, `src/profiles.cpp` | Reading profiles and overrides |
 | [`profiles/`](../../../../payload/profiles/) | Equipment profile JSON |
 
@@ -38,7 +38,8 @@ ctest --preset msvc-debug -R "^pay\."
 - IMPACT in `StrikeActivity` means only the arrival of the guided object. Judge the effect from `truth/event/kill` (DEC-067).
 - Only one jammer per entity is accepted (DEC-049), and only circular zones are generated (frequency bands are not supported).
 - If DEM line of sight is lost in flight, guidance switches to coordinate guidance toward the last known position and reacquires when conditions are met (DEC-064). By contrast, if it leaves the seeker FOV, guidance stops and is not reacquired.
-- Among the baseline MAs, `waypoint` and `formation` leaders issue equipment commands (`SensorCommand`, `JammerCommand`, `StrikeCommand`) through `PayloadTasker` (DEC-106). `flocking` and `hold` do not issue equipment commands.
+- Among the baseline MAs, `waypoint`, `bt_mission`, and `formation` leaders issue equipment commands (`SensorCommand`, `JammerCommand`, `StrikeCommand`) through `PayloadTasker` (DEC-106). `flocking` and `hold` do not issue equipment commands.
+- Carrier-launched independent FPV reserved slots (`stowed=true`, DEC-138, IMP-PAY-013): when launching an `fpv` station with `deployed_autonomy` set, Payload activates a reserved slot as `DeployedEntity` (`owns=false`) instead of spawning an internal guided object, and evaluates only proximity fuze (after `arm_time_s`), ground impact, flight-time expiry, and 1 Hz `time_to_impact_s` via `step_external_warheads`. If `deployed_autonomy` is omitted, it falls back to the existing fire-and-forget guided object.
 
 Traceability: [payload/TRACE.md](../../../../payload/TRACE.md).
 

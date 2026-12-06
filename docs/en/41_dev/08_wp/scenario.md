@@ -1,6 +1,6 @@
 # 8. WP7 Scenarios (`scenario/`)
 
-> Source: [docs/41_dev/08_wp/scenario.md](../../../41_dev/08_wp/scenario.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/scenario.md](../../../41_dev/08_wp/scenario.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -40,6 +40,8 @@ uv run pytest scenario/tests
 - `validate` refuses `dof5` as not implemented. `dof6` (Aerosonde 6-DoF, DEC-126) is included in `IMPLEMENTED_DYNAMICS` and supported.
 - `run.rate` must be greater than 0. Maximum speed is given with Core's `--rate 0`.
 - `run.epoch_utc` (ISO 8601, time zone required) converts to `RunSpec.epoch_utc_us` (Unix epoch µs). The reverse conversion writes UTC `Z`. Empty means 0, and Core fills it in. `1970-01-01T00:00:00Z` cannot be told apart from 0 and is rejected (IMP-SCN-012, DEC-098).
+- Carrier-launched independent FPV reserved slot expansion (DEC-138, IMP-SCN-016): when a `PayloadSpec(type="fpv")` has `deployed_autonomy`, `swarm-scenario` deterministically materializes `count` reserved entities `wpn-<carrier>-01..NN` (`kind=fpv`, `stowed=true`, `carrier_entity`, `carrier_payload_id`, defaults `dof3`/`skywalker_x8`/`fpv_default`). Nested `deployed_*` and `deployed_*` on non-FPV payloads are rejected.
+- `scenario/examples/weapon_engage_demo.json` is provided as a full-stack weapon engagement example covering AAM, AGM and FPV (IMP-SCN-015).
 
 Traceability: [scenario/TRACE.md](../../../../scenario/TRACE.md).
 

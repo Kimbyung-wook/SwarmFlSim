@@ -1,6 +1,6 @@
 # 8. WP9 A-GRA Gateway (`gateway/`)
 
-> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) (contract 0.25.0).
+> Source: [docs/41_dev/08_wp/gateway.md](../../../41_dev/08_wp/gateway.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -75,13 +75,13 @@ Runs with InMemoryBus and an in-process CAL Server. Included in the root `uv syn
 | CR-GW-004 | Join the root workspace | Resolved (DEC-125) |
 | CR-GW-005 | Publisher identification on the same GCS key | Resolved (DEC-077) |
 | CR-GW-006 | Update registry §5 | Resolved (aligned to contract 0.25.0) |
-| CR-GW-007 | `TaskPlanID` content of `MA_MissionPlan`, position tasks that are not routes | Open |
+| CR-GW-007 | `TaskPlanID` content of `MA_MissionPlan`, position tasks that are not routes | Resolved (DEC-139, IMP-GW-047~049). `MA_Task`/`MA_TaskPlan` caching and `MA_TaskCommand(strike)` / `TaskPlanID` resolution |
 | CR-GW-008 | Baseline MAs reflect a `MissionPlan` received during a run | Resolved (IMP-AGT-034) |
 | CR-GW-009 | Rules to expand plan targets `PackageID` and `ALL` to entities | Resolved (DEC-128, IMP-GW-046) |
 
 ## Known limitations
 
-- External `MA_TaskCommand` is accepted only for `hold`, `return_to_base` and cancel. Tasks that need a position are received through mission plan routes (DEC-076). The supported scope is in [gateway/README.md](../../../../gateway/README.md#임무-계획-수신-dec-076).
+- Starting with contract 0.27.0 (DEC-139, IMP-GW-047~049), external C2 task reception supports the standard UCI 3-step flow (`MA_Task` / `MA_TaskPlan` caching → `MA_TaskCommand` or `MA_MissionPlan.TaskPlanID` reference resolution). It converts `strike` (target ID, aim point, weapon type), `move_to`, `hold`, `return_to_base` and cancel into internal `TaskCommand`/`MissionPlan` messages, while remaining backward-compatible with the legacy `DescriptiveLabel` convention (DEC-076) and `MA_RoutePlan` path. The supported scope is in [gateway/README.md](../../../../gateway/README.md#임무-계획-수신-dec-076).
 - The external command subscription is made right after connecting. Messages received before ready are queued, up to 256, and processed afterwards (IMP-GW-034). Only the window where the Gateway process is absent or starting and connecting (about 1.1 s in the restart measurement) loses messages, and resending in that window is the external side's responsibility (O-13).
 - A Gateway joining during a run recovers the scenario via `sim/ctrl/scenario` query (DEC-109). Pre-join task states and pending approvals are avoided operationally by starting the Gateway before Core (DEC-124, O-54).
 - After a restart the kept last values and the memory of finished command IDs are empty, so the same end state can go out at most once more per ID (DEC-097).

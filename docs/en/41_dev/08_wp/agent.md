@@ -1,6 +1,6 @@
 # 8. WP3 Agent runtime (`agent/`)
 
-> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) (contract 0.25.0).
+> Source: [docs/41_dev/08_wp/agent.md](../../../41_dev/08_wp/agent.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -14,7 +14,8 @@ One process hosts many vehicles and runs an MA and FA for each. Handles the port
 | `src/swarm_agent/runtime.py` | `AgentRuntime`, frame processing order |
 | `src/swarm_agent/vehicle.py` | State of one vehicle |
 | `src/swarm_agent/ports.py` | Implementation of the 6 ports |
-| `src/swarm_agent/fa.py` | Default FA. Racetrack geometry is `swarm_api.racetrack` (DEC-104). `racetrack.py` and `geo.py` are compatibility aliases |
+| `src/swarm_agent/fa.py` | Default FA (`default`, auto-delegates 6-DoF). Racetrack geometry is `swarm_api.racetrack` (DEC-104). `racetrack.py` and `geo.py` are compatibility aliases |
+| `src/swarm_agent/dof6_control.py`, `dof6_fa.py` | Aerosonde 6-DoF dual guidance/control laws (`dof6_pid` Cascade PID, `dof6_3loop` Three-Loop Topology L1/PN/PNG), Method B gain scheduling, navigation acceleration (`acceleration_ned_mps2`), anti-windup & bumpless transfer (DEC-126, 133, 134, IMP-AGT-073~074) |
 | `src/swarm_agent/plugins.py` | Entry point loading |
 | `src/swarm_agent/params.py` | Per-vehicle parameters |
 | `src/swarm_agent/reporting.py` | GCS status reporting (DEC-056, DEC-071) |
@@ -47,12 +48,18 @@ For the frame processing order, see the header comment of `runtime.py` and `_ste
 
 | Direction | Keys |
 |---|---|
-| Subscribe | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`, `swarm/<id>/rx/**` |
+| Subscribe | `sim/clock/tick`, `sim/ctrl/cmd`, `sim/ctrl/scenario`, `onboard_batch/NavigationBatch`, `onboard/<id>/Detection`, `*Activity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`, `MissionPlan`, `swarm/<id>/rx/**` |
 | Publish | `swarm/<id>/tx/**`, `onboard_batch/ControlBatch/<p>` (one per tick, before `FrameDone`), `onboard/<id>/*Command`, `sim/param/<id>/fa`, `sim/param/<id>/ma`, `sim/clock/done/<p>` |
 
 `truth/**` and `link/**` are not subscribed. All subscriptions are opened with `ordered=True` (DEC-083, [3.2](../03_architecture.md#32-opening-the-bus)).
 
-Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (7 inbound onboard messages: `Detection`, `SensorActivity`, `JammerActivity`, `StrikeActivity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contracts 0.21.0 and 0.25.0, IMP-AGT-052). One Agent hosting 100 vehicles has 800 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost; this was mitigated by per-key declared-publisher caching in the Python bus (DEC-108, IMP-API-025). The latest performance judgment is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs; 10.94× for the 4 runs before background load; margin to 10× about 5%, [10.5](../10_qa.md#105-performance-measurement)).
+Vehicle-side subscriptions are opened separately for each hosted vehicle: `onboard/<id>/<message>` (8 inbound onboard messages: `Detection`, `SensorActivity`, `JammerActivity`, `StrikeActivity`, `SystemStatus`, `StoreLoadout`, `WeaponEngagementZone`, `MissionPlan`) and `swarm/<id>/rx/**`. No wildcard is used in the entity position (DEC-100, contracts 0.21.0, 0.25.0 and 0.27.0, IMP-AGT-052, 076). One Agent hosting 100 vehicles has 900 subscriptions. The earlier grouping into `onboard/*/<message>` and `swarm/*/rx/**` when hosting every vehicle (IMP-AGT-043) was removed, so that each vehicle receives only what is addressed to it, as a real vehicle does. Zenoh matches each put against every subscription in the session, so the subscription count affects the put cost; this was mitigated by per-key declared-publisher caching in the Python bus (DEC-108, IMP-API-025). The latest performance judgment is the QA round 39 judging setup at 10.57× (1.892 ms, median of 6 runs; 10.94× for the 4 runs before background load; margin to 10× about 5%, [10.5](../10_qa.md#105-performance-measurement)).
+
+Carrier-launched independent FPV reserved slots (`stowed=true`, DEC-138, IMP-AGT-076):
+
+- At `load()`, `stowed=true` vehicles open their `onboard/<id>/*` and `swarm/<id>/rx/**` subscriptions up front (preserving DEC-100/044 lockstep barrier consistency), but start with `Vehicle.dormant=True` and `ma_initialized=False`.
+- While `dormant=True`, `MA.on_init()` is deferred, and `MA.on_step()`, `FA.step()` in `_step()`, and all GCS reporting in `_report_activity()` are skipped (`tx_count`/`sent_count` remain 0).
+- On the first frame where Core launch makes `v.nav_fresh` become `True`, the runtime immediately transitions `v.dormant=False`, invokes the deferred `MA.on_init()` once, and delivers Core's `onboard/<fpv>/MissionPlan` (`ONBOARD_LAG_FRAMES["MissionPlan"]=0`) to `ctx.ports.mp` on the same frame to begin normal flight and reporting. If the run ends without launch, `on_shutdown()` is not called.
 
 Additions to change reports (DEC-088, DEC-089, DEC-119, DEC-122):
 

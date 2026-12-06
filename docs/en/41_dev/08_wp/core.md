@@ -1,6 +1,6 @@
 # 8. WP1 Sim Core (`core/`)
 
-> Source: [docs/41_dev/08_wp/core.md](../../../41_dev/08_wp/core.md) at commit `989697a`.
+> Source: [docs/41_dev/08_wp/core.md](../../../41_dev/08_wp/core.md) (contract 0.27.0).
 
 ## Responsibilities
 
@@ -40,7 +40,7 @@ Start reading at the public functions of `sim_core.hpp` and the frame processing
 |---|---|
 | Subscribe | `sim/ctrl/cmd`, `sim/clock/done/<p>`, `onboard_batch/ControlBatch/*`, `onboard/<id>/*Command` |
 | Query response | `sim/ctrl/scenario` (one copy of the current scenario while one is loaded; no answer before loading. DEC-109) |
-| Publish | `sim/clock/tick`, `sim/ctrl/status`, `sim/ctrl/scenario`, `sim/param/<id>/dynamics`, `truth/state`, `truth/event/<kind>`, `onboard_batch/NavigationBatch` (one per frame, in vehicle ID order), `onboard/<id>/SystemStatus`, `Detection`, `*Activity` |
+| Publish | `sim/clock/tick`, `sim/ctrl/status`, `sim/ctrl/scenario`, `sim/param/<id>/dynamics`, `truth/state`, `truth/event/<kind>`, `onboard_batch/NavigationBatch` (one per frame, in vehicle ID order, includes `acceleration_ned_mps2` DEC-134), `onboard/<id>/SystemStatus` (1 Hz staggered over 50 frames DEC-136), `Detection`, `*Activity`, `WeaponEngagementZone`, `StoreLoadout`, `MissionPlan` (initial mission for carrier-launched FPV DEC-138) |
 
 ## Tests
 
@@ -53,7 +53,9 @@ ctest --preset msvc-debug -R "^core\.|swarm_core"
 ## Known limitations
 
 - Outside the DEM grid (outside latitude 33–43°N, longitude 124–131°E) the elevation is 0 m.
-- `dof5` and `dof6` are refused at load.
+- `dof5` is refused at load (DEC-137). `dof6` (Aerosonde 6-DoF, DEC-126) is supported.
+- `stowed=true` reserved slots (DEC-138, IMP-CORE-036) wait inactive with `alive=false` at load and are excluded from `TruthFrame`, `NavigationBatch`, and `SystemStatus`. On carrier launch, they inherit the carrier's position, velocity and attitude according to Payload's `DeployedEntity` output (`LaunchEvent` & `SpawnEvent`), and publish `onboard/<fpv>/MissionPlan` when an initial target or aim point is present.
+- 1 Hz periodic `SystemStatus` publishing is phase-staggered across 50 frames (DEC-136, IMP-CORE-035) to eliminate 1 Hz frame spikes at 100-vehicle scale.
 - Scripted motion is ground-referenced and does not add wind.
 - Lockstep participants are fixed statically by the scenario and `--participant`. New participants are not accepted after start (DEC-037).
 - `SetParams` takes effect at the frame boundary when Core receives the command. Tests that need reproducibility put the values in the scenario.

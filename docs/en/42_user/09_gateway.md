@@ -1,6 +1,6 @@
 # 9. A-GRA Gateway
 
-> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) (contract 0.25.0).
+> Source: [docs/42_user/09_gateway.md](../../42_user/09_gateway.md) (contract 0.27.0).
 
 Exchanges the simulator's GCS-side messages with external A-GRA systems. The Gateway communicates with external C2 through the CAL Server (DEC-068, DEC-069).
 
@@ -14,7 +14,7 @@ flowchart LR
     GW -- "swarm/gcs-01/tx/c2/* · tx/mp/*" --> SIM
 ```
 
-The full table of exchanged messages is in [gateway/README.md](../../../gateway/README.md#교환-메시지). It exports vehicle position (`MA_NavigationReport`, `MA_PositionReport`), task status (`MA_TaskStatus`), flight command status (`MA_FlightCommandStatus`), approval requests (`MA_ApprovalRequest`), leader changes (`MA_LeaderUpdateRequest`), Raft voting/logs (`MA_Raft*`, DEC-115), shared detections (`MA_Entity`), store loadout (`StoreLoadoutConfiguration`), engagement zones (`MA_WEZ`, DEC-119), operational notifications (`MA_SystemNotification`, DEC-122), package status (`MA_PackageManagementCommandStatus`, DEC-118), and guided-object flight (`StrikeActivity.MunitionInFlight`, DEC-129), and receives `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan` and `MA_MissionPlan`.
+The full table of exchanged messages is in [gateway/README.md](../../../gateway/README.md#교환-메시지). It exports vehicle position (`MA_NavigationReport`, `MA_PositionReport`), task status (`MA_TaskStatus`), flight command status (`MA_FlightCommandStatus`), approval requests (`MA_ApprovalRequest`), leader changes (`MA_LeaderUpdateRequest`), Raft voting/logs (`MA_Raft*`, DEC-115), shared detections (`MA_Entity`), store loadout (`StoreLoadoutConfiguration`), engagement zones (`MA_WEZ`, DEC-119), operational notifications (`MA_SystemNotification`, DEC-122), package status (`MA_PackageManagementCommandStatus`, DEC-118), and guided-object flight (`StrikeActivity.MunitionInFlight`, DEC-129), and receives `MA_Task`, `MA_TaskPlan`, `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan` and `MA_MissionPlan` (DEC-139).
 
 ## 9.1 Preparation
 
@@ -101,18 +101,15 @@ The Gateway subscribes to external commands as soon as it connects to the CAL Se
 
 - When the Gateway restarts, commands sent externally between the old Gateway ending and the new subscription (about 1.1 s measured) are lost. The CAL Server answers `+OK` but does not keep them. In the restart measurement this was 2 to 3 per restart (10 to 11 before the fix). The Gateway cannot receive in this window, so external C2 waits for `MA_TaskStatus` for each command and resends if none comes (O-13).
 
-## 9.4 External `MA_TaskCommand` rules
+## 9.4 External `MA_Task` / `MA_TaskPlan` / `MA_TaskCommand` rules
 
-These rules are used only for tasks that need no position, and for cancel (DEC-076).
+Starting with contract 0.27.0 (DEC-139, CR-GW-007 resolved, IMP-GW-047~049), the Gateway supports the standard UCI 3-step task flow (`MA_Task` / `MA_TaskPlan` → `MA_TaskCommand` → `MA_TaskStatus`).
 
-- One `Command` item is one executing vehicle.
-- `CapabilityID.DescriptiveLabel` = `<entity ID>/<task kind>`.
-- Only `hold` (loiter at the current position) and `return_to_base` are accepted as task kinds.
-- `TaskID.DescriptiveLabel` becomes the internal task ID.
-- `CommandState` of `CANCEL` means cancel.
-- `TaskID` and `CommandState` must be the same in all items.
-
-Tasks that need position information, such as a move destination, are received as mission plans in [9.6](#96-mission-plan-reception).
+1. External C2 first sends `MA_Task` (including position, area, target and weapon type for `strike`, `move_to`, `hold`, `return_to_base`, etc.) or `MA_TaskPlan`, which the Gateway caches by `TaskID` / `TaskPlanID`.
+2. When `MA_TaskCommand` arrives referencing that `TaskID`, the Gateway resolves the cached task definition into an internal `TaskCommand` (including `strike`), sends it to the vehicles, and returns the vehicle response as `MA_TaskStatus`.
+3. The legacy `DescriptiveLabel` convention (DEC-076) remains supported for backward compatibility:
+   - One `Command` item is one executing vehicle with `CapabilityID.DescriptiveLabel` = `<entity ID>/<task kind>` (`hold`, `return_to_base`).
+   - `TaskID.DescriptiveLabel` becomes the internal task ID, and `CommandState` of `CANCEL` means cancel. `TaskID` and `CommandState` must match across all items.
 
 Sending `hold` yields `EXECUTION_PENDING` → `EXECUTING` in `MA_TaskStatus`. The vehicle's previous task becomes `CANCELED`.
 
@@ -131,7 +128,7 @@ Sending `hold` yields `EXECUTION_PENDING` → `EXECUTING` in `MA_TaskStatus`. Th
 - Send `MA_RoutePlan` first, then the `MA_MissionPlan` that references that route. Received routes exist only in Gateway memory (latest 1024), so send them again after a restart.
 - `MA_MissionPlan` becomes one task per referenced route. One route point gives `move_to`, two or more give `route`, and `task_id` is the route ID.
 - `ApplicableToIDs` supports all 4 branches (`SystemID`, `ALL`, `PackageID`, `NON`, DEC-128, resolving CR-GW-009): `ALL` expands to all known friendly UAVs, `PackageID` expands to members tracked via `GroupAssignment` (unknown package rejected), and `NON` is accepted as a no-op without publishing to the bus.
-- Tasks that cannot be expressed as a route, such as area search, cannot be received (CR-GW-007).
+- `TaskPlanID` references in `MA_MissionPlan` are resolved from cached `MA_TaskPlan`/`MA_Task` definitions into internal `MissionPlan` tasks (`strike`, `move_to`, etc., DEC-139, CR-GW-007 resolved).
 
 Baseline MAs reflect plans received during a run as follows.
 
