@@ -1450,6 +1450,127 @@ void tc_022() {
   }
 }
 
+// TC-PAY-023: 모기 발사 독립 FPV 예약 슬롯 deploy, 외부 탄두 근접신관·지면충돌·만료·reset 검증 (IMP-PAY-013, DEC-138)
+void tc_023() {
+  v1::PayloadSpec bay = pay("bay1", "fpv", 2, {
+                                                  {"arm_time_s", 0.1},
+                                                  {"proximity_m", 3.0},
+                                                  {"lethal_radius_m", 10.0},
+                                                  {"max_flight_time_s", 0.5},
+                                              });
+  bay.mutable_deployed_autonomy()->set_ma_plugin("waypoint");
+
+  auto make_slot = [](const char* id) {
+    v1::EntitySpec s;
+    s.set_id(id);
+    s.set_kind(v1::ENTITY_KIND_FPV);
+    s.set_side(v1::SIDE_BLUE);
+    s.set_stowed(true);
+    s.set_carrier_entity("uav-001");
+    s.set_carrier_payload_id("bay1");
+    return s;
+  };
+  const std::vector<v1::EntitySpec> specs = {
+      spec("uav-001", v1::ENTITY_KIND_UAV, {bay}),
+      // 역순으로 넣어 ID 순 정렬 결정론을 함께 확인한다
+      make_slot("wpn-uav-001-02"),
+      make_slot("wpn-uav-001-01"),
+      spec("tgt-001", v1::ENTITY_KIND_GROUND_TARGET),
+      spec("tgt-002", v1::ENTITY_KIND_GROUND_TARGET),
+  };
+
+  PayloadSystem ps(ProfileLibrary::builtin(), specs, nullptr, nullptr);
+  const Geo tgt1_pos = at(kOrigin, 0.0, 300.0, -1000.0);  // alt 0 m
+  const Geo tgt2_pos = at(tgt1_pos, 90.0, 5.0);           // 5 m 옆 (lethal_radius 10 m 안)
+  Ent uav{"uav-001", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, kOrigin, {25.0, 0.0, 0.0}, 0.0};
+  Ent tgt1{"tgt-001", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, tgt1_pos};
+  Ent tgt2{"tgt-002", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, tgt2_pos};
+
+  // 1) 1번 예약 슬롯 발사: deployed 반환, owns=false, is_armed_external=true, Launch+Spawn+StrikeActivity(LAUNCHED)
+  FrameInput in0 = frame_in(0, {uav, tgt1, tgt2});
+  in0.strike_cmds.push_back(strike_target("uav-001", "bay1", "tgt-001"));
+  const auto o0 = ps.step(in0);
+  check(o0.deployed.size() == 1 && o0.deployed[0].entity_id == "wpn-uav-001-01", "first reserved slot deployed");
+  check(o0.deployed[0].target_id == "tgt-001" && !o0.deployed[0].aim_point.has_value(), "deploy carries target_id");
+  check(o0.weapons.empty() && o0.spawned.empty(), "external FPV not in internal weapons/spawned");
+  check(!ps.owns("wpn-uav-001-01") && ps.is_armed_external("wpn-uav-001-01"), "owns=false, armed_external=true");
+  check(events_of(o0, "launch").size() == 1 && events_of(o0, "spawn").size() == 1, "launch and spawn events emitted");
+  const auto s0 = strikes(o0, "uav-001");
+  check(!s0.empty() && s0.back()->state() == v1::STRIKE_STATE_LAUNCHED && s0.back()->has_time_to_impact_s(),
+        "LAUNCHED with initial TTI");
+  check(ps.loadout("uav-001")[0].count() == 1, "store count decremented to 1");
+
+  // 2) arm_time_s(0.1 s) 전에는 표적 1 m 이내 통과해도 폭파하지 않는다
+  Ent fpv1{"wpn-uav-001-01", v1::ENTITY_KIND_FPV, v1::SIDE_BLUE, at(tgt1_pos, 0.0, 1.0), {25.0, 0.0, 0.0}};
+  auto ext_early = ps.step_external_warheads({to_input(uav), to_input(fpv1), to_input(tgt1), to_input(tgt2)}, {},
+                                             20000, 0, 0.02);
+  check(ext_early.events.empty() && ext_early.killed.empty() && ps.is_armed_external("wpn-uav-001-01"),
+        "no proximity detonation before arm_time_s");
+
+  // 3) arm_time_s 경과 후 근접신관(<= 3 m) 폭파 → ImpactEvent + KillEvent 2건 + StrikeActivity(IMPACT, proximity)
+  for (int k = 1; k <= 4; ++k) {
+    Ent away = fpv1;
+    away.pos = at(tgt1_pos, 180.0, 50.0);
+    auto ek = ps.step_external_warheads({to_input(uav), to_input(away), to_input(tgt1), to_input(tgt2)}, {},
+                                        static_cast<std::uint64_t>((k + 1) * 20000), static_cast<std::uint64_t>(k), 0.02);
+    check(ek.killed.empty(), "still flying away from target");
+  }
+  fpv1.pos = at(tgt1_pos, 0.0, 1.5);
+  auto ext_hit = ps.step_external_warheads({to_input(uav), to_input(fpv1), to_input(tgt1), to_input(tgt2)}, {},
+                                           120000, 5, 0.02);
+  check(!ps.is_armed_external("wpn-uav-001-01"), "disarmed after proximity impact");
+  check(events_of(ext_hit, "impact").size() == 1 && events_of(ext_hit, "kill").size() == 2,
+        "impact + 2 kill events for lethal radius targets");
+  const auto sh = strikes(ext_hit, "uav-001");
+  check(!sh.empty() && sh.back()->state() == v1::STRIKE_STATE_IMPACT && sh.back()->reason() == "proximity",
+        "StrikeActivity IMPACT proximity");
+  check(std::find(ext_hit.killed.begin(), ext_hit.killed.end(), "wpn-uav-001-01") != ext_hit.killed.end() &&
+            std::find(ext_hit.killed.begin(), ext_hit.killed.end(), "tgt-001") != ext_hit.killed.end() &&
+            std::find(ext_hit.killed.begin(), ext_hit.killed.end(), "tgt-002") != ext_hit.killed.end(),
+        "killed includes FPV self + targets in lethal radius");
+
+  // 4) 2번 예약 슬롯 aim_point 발사 후 비행시간(0.5 s) 초과 만료 → StrikeActivity(MISSED, expired) + FPV self killed
+  FrameInput in1 = frame_in(6, {uav});
+  in1.strike_cmds.push_back(strike_point("uav-001", "bay1", tgt1_pos));
+  const auto o1 = ps.step(in1);
+  check(o1.deployed.size() == 1 && o1.deployed[0].entity_id == "wpn-uav-001-02" && o1.deployed[0].aim_point.has_value(),
+        "second reserved slot deployed with aim_point");
+  Ent fpv2{"wpn-uav-001-02", v1::ENTITY_KIND_FPV, v1::SIDE_BLUE, at(kOrigin, 90.0, 100.0), {20.0, 0.0, 0.0}};
+  bool expired = false;
+  for (int k = 0; k < 30; ++k) {
+    auto eo = ps.step_external_warheads({to_input(uav), to_input(fpv2)}, {},
+                                        static_cast<std::uint64_t>((7 + k) * 20000), static_cast<std::uint64_t>(6 + k), 0.02);
+    if (!eo.killed.empty()) {
+      const auto se = strikes(eo, "uav-001");
+      expired = !se.empty() && se.back()->state() == v1::STRIKE_STATE_MISSED && se.back()->reason() == "expired" &&
+                eo.killed == std::vector<std::string>{"wpn-uav-001-02"};
+      break;
+    }
+  }
+  check(expired && !ps.is_armed_external("wpn-uav-001-02"), "external FPV expires with MISSED(expired)");
+
+  // 5) reset() 복원 + arm_time_s 후 지면 충돌 폭파(ground_impacts)
+  ps.reset();
+  check(ps.loadout("uav-001")[0].count() == 2, "reset restores store count");
+  FrameInput in2 = frame_in(0, {uav, tgt1, tgt2});
+  in2.strike_cmds.push_back(strike_point("uav-001", "bay1", tgt1_pos));
+  const auto o2 = ps.step(in2);
+  check(o2.deployed.size() == 1 && o2.deployed[0].entity_id == "wpn-uav-001-01", "reset restores reserved slot queue");
+  Ent fpv_g{"wpn-uav-001-01", v1::ENTITY_KIND_FPV, v1::SIDE_BLUE, at(tgt1_pos, 180.0, 50.0, 50.0), {20.0, 0.0, 5.0}};
+  for (int k = 0; k < 5; ++k) {
+    (void)ps.step_external_warheads({to_input(uav), to_input(fpv_g), to_input(tgt1)}, {},
+                                    static_cast<std::uint64_t>((k + 1) * 20000), static_cast<std::uint64_t>(k), 0.02);
+  }
+  fpv_g.pos = tgt1_pos;
+  auto ext_g = ps.step_external_warheads({to_input(uav), to_input(fpv_g), to_input(tgt1)},
+                                         {GroundImpact{"wpn-uav-001-01", tgt1_pos, 115000}}, 120000, 5, 0.02);
+  const auto sg = strikes(ext_g, "uav-001");
+  check(!sg.empty() && sg.back()->state() == v1::STRIKE_STATE_IMPACT && sg.back()->reason() == "ground",
+        "ground impact after arm_time_s emits IMPACT(ground)");
+  check(events_of(ext_g, "impact").size() == 1 && events_of(ext_g, "kill").size() == 1,
+        "ground impact emits ImpactEvent + KillEvent");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1465,7 +1586,7 @@ int main(int argc, char** argv) {
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
                         {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021},
-                        {"TC-PAY-022", tc_022}};
+                        {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

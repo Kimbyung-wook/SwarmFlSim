@@ -187,6 +187,7 @@ void Datalink::on_truth(const Sample& s) {
     Node& n = node_locked(e.id());
     if (e.kind() != v1::ENTITY_KIND_UNSPECIFIED) n.kind = e.kind();
     if (e.side() != v1::SIDE_UNSPECIFIED) n.side = e.side();
+    if (e.alive()) n.stowed = false;  // IMP-LNK-033 (DEC-138): deploy된 예약 슬롯 활성화
     if (e.has_kinematics() && e.kinematics().has_position()) {
       n.pos = to_geo(e.kinematics().position());
       n.has_pos = true;
@@ -207,6 +208,20 @@ void Datalink::on_event(const Sample& s) {
       jam_zones_.erase(jz.owner());
   } else if (ev.has_kill()) {
     if (auto it = nodes_.find(ev.kill().entity_id()); it != nodes_.end()) it->second.alive = false;
+  } else if (ev.has_spawn()) {
+    // IMP-LNK-033 (DEC-138): SpawnEvent 수신 시 예약 슬롯 즉시 활성화
+    const auto& e = ev.spawn().entity();
+    if (keys::is_valid_entity_id(e.id())) {
+      Node& n = node_locked(e.id());
+      if (e.kind() != v1::ENTITY_KIND_UNSPECIFIED) n.kind = e.kind();
+      if (e.side() != v1::SIDE_UNSPECIFIED) n.side = e.side();
+      n.stowed = false;
+      n.alive = e.alive();
+      if (e.has_kinematics() && e.kinematics().has_position()) {
+        n.pos = to_geo(e.kinematics().position());
+        n.has_pos = true;
+      }
+    }
   }
 }
 
@@ -243,7 +258,11 @@ void Datalink::on_cmd(const Sample& s) {
       reset_locked();
       faults_.clear();
       jam_zones_.clear();
-      for (auto& [id, n] : nodes_) n.alive = true;
+      for (auto& [id, n] : nodes_) {
+        n.stowed = n.initial_stowed;
+        n.alive = !n.stowed;
+        if (n.stowed) n.has_pos = false;
+      }
       break;
     }
     case v1::SimCommand::kShutdown:
@@ -460,7 +479,11 @@ void Datalink::load_locked(const v1::Scenario& sc) {
     n.kind = e.kind();
     n.side = e.side();
     n.profile_name = e.link_profile();
-    if (e.has_initial() && e.initial().has_position()) {
+    n.stowed = n.initial_stowed = e.stowed();
+    if (n.stowed) {
+      n.alive = false;
+      n.has_pos = false;
+    } else if (e.has_initial() && e.initial().has_position()) {
       n.pos = to_geo(e.initial().position());
       n.has_pos = true;
     }
@@ -542,6 +565,7 @@ Datalink::Channel& Datalink::channel_locked(const std::string& src, const std::s
 }
 
 bool Datalink::comm_node(const Node& n) const {
+  if (n.stowed) return false;  // IMP-LNK-033 (DEC-138): 미발사 예약 슬롯은 브로드캐스트·link/state에서 제외
   // 무전기가 있는 엔티티: UAV·GCS·FPV, 또는 시나리오에 링크 프로파일을 지정한 엔티티
   return n.kind == v1::ENTITY_KIND_UAV || n.kind == v1::ENTITY_KIND_GCS || n.kind == v1::ENTITY_KIND_FPV ||
          !n.profile_name.empty();
@@ -735,6 +759,7 @@ void Datalink::deliver_locked(std::vector<Out>& out) {
 }
 
 void Datalink::emit_heartbeat_locked(HeartbeatLink& hb, std::vector<Out>& out) {
+  if (const auto it = nodes_.find(hb.uav); it == nodes_.end() || it->second.stowed) return;  // IMP-LNK-033 (DEC-138)
   static const std::string kMsg(v1::GcsHeartbeat::descriptor()->name());
   static const std::string kSuffix = std::string(keys::to_string(keys::Iface::C2)) + "/" + kMsg;
   static const std::string kFullName(v1::GcsHeartbeat::descriptor()->full_name());

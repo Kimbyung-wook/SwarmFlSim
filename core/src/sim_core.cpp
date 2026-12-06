@@ -21,6 +21,7 @@
 
 #include "swarm/api/keys.hpp"
 #include "swarm/dyn/terrain.hpp"
+#include "swarm/v1/mp.pb.h"
 #include "swarm/v1/truth.pb.h"
 
 namespace swarm::core {
@@ -203,6 +204,7 @@ void SimCore::find_below_terrain_starts() {
   const auto* terrain = provider_.terrain.get();
   if (!terrain || dynamic_cast<const dyn::FlatTerrain*>(terrain)) return;
   for (std::size_t i = 0; i < store_.size(); ++i) {
+    if (store_.stowed(i)) continue;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯 제외
     const auto* model = store_.model(i);
     if (!model || !airborne(store_.kind(i))) continue;
     dyn::KinematicSample k;
@@ -630,7 +632,7 @@ void SimCore::integrate_frame() {
     for (const auto& batch : batches)
       for (const auto& c : batch.controls()) {
         const auto idx = store_.find(c.header().source());
-        if (idx && store_.model(*idx)) latest[*idx] = &c;
+        if (idx && store_.model(*idx) && !store_.stowed(*idx)) latest[*idx] = &c;
       }
   for (std::size_t i = 0; i < latest.size(); ++i) {
     // 형식이 맞지 않는 입력은 버리고 이전 입력을 유지한다
@@ -648,9 +650,10 @@ void SimCore::integrate_frame() {
       step_payload(std::move(sensor_cmds), std::move(jammer_cmds), std::move(strike_cmds));
   for (const auto& id : killed)
     if (const auto idx = store_.find(id)) store_.set_alive(*idx, false);  // KillEvent는 payload가 냈다
+  std::vector<payload::GroundImpact> ground_impacts;
   for (std::size_t i = 0; i < store_.size(); ++i) {
     const auto* model = store_.model(i);
-    if (!model || !store_.alive(i)) continue;
+    if (!model || store_.stowed(i) || !store_.alive(i)) continue;
     std::span<const double> u = store_.u(i);
     if (fault_active(i, v1::FAULT_KIND_ENGINE)) {
       // 명령은 그대로 두고 적분 입력만 바꾼다. 고장이 풀리면 마지막 명령으로 돌아간다
@@ -665,11 +668,67 @@ void SimCore::integrate_frame() {
     const auto r = integrators_[i]->step(*model, t0, dt, store_.x(i), u, provider_.env, event);
     // 교차 시점 상태에서 멈춘다. 이벤트 프레임은 엔티티가 죽은 채 처음 발행되는 프레임(N+1)이다
     if (r.event) {
-      kill(i, "ground", static_cast<std::uint64_t>(std::llround(r.t_end * 1e6)), frame_ + 1);
+      const std::uint64_t at_us = static_cast<std::uint64_t>(std::llround(r.t_end * 1e6));
+      if (payload_ && payload_->is_armed_external(store_.id(i))) {
+        // IMP-CORE-036 (DEC-138): 무장 비행 중인 독립 FPV의 지면 교차는 외부 탄두 판정으로 넘긴다
+        v1::KinematicState ks;
+        store_.kinematics(i, ks);
+        const auto& gp = ks.position();
+        ground_impacts.push_back(payload::GroundImpact{store_.id(i), {gp.lat_deg(), gp.lon_deg(), gp.alt_m()}, at_us});
+      } else {
+        kill(i, "ground", at_us, frame_ + 1);
+      }
     } else if (provider_.compute_acc_ned) {
       double acc[3]{0.0, 0.0, 0.0};
       if (provider_.compute_acc_ned(*model, store_.x(i), u, provider_.env, acc))
         store_.set_acc_ned(i, {acc[0], acc[1], acc[2]});
+    }
+  }
+  // IMP-CORE-036 (DEC-138): 적분 직후 독립 FPV 외부 탄두 근접신관·지면충돌·만료·1 Hz TTI 판정
+  if (payload_) {
+    std::vector<payload::EntityInput> post_entities;
+    post_entities.reserve(store_.size());
+    for (std::size_t i = 0; i < store_.size(); ++i) {
+      if (store_.stowed(i)) continue;
+      auto& ei = post_entities.emplace_back();
+      store_.fill_state(i, ei.state);
+      ei.sensor_fault = fault_active(i, v1::FAULT_KIND_SENSOR);
+    }
+    auto ext = payload_->step_external_warheads(post_entities, ground_impacts, sim_time_us_ + dt_us_, frame_, dt);
+    emit_payload_output(ext);
+    for (const auto& id : ext.killed) {
+      if (const auto idx = store_.find(id)) {
+        store_.set_alive(*idx, false);
+        store_.set_acc_ned(*idx, {0.0, 0.0, 0.0});
+      }
+    }
+  }
+}
+
+void SimCore::emit_payload_output(payload::FrameOutput& out, std::set<std::string>* zone_sent) {
+  auto put_onboard = [&](const std::string& entity, const char* msg, auto& m) {
+    const std::string key = keys::onboard(entity, msg);
+    m.mutable_header()->set_seq(onboard_seq_[key]++);
+    publish(key, m);
+  };
+  for (auto& ob : out.onboard) {
+    for (auto& m : ob.detections) put_onboard(ob.entity, "Detection", m);
+    for (auto& m : ob.sensor_activity) put_onboard(ob.entity, "SensorActivity", m);
+    for (auto& m : ob.jammer_activity) put_onboard(ob.entity, "JammerActivity", m);
+    for (auto& m : ob.strike_activity) put_onboard(ob.entity, "StrikeActivity", m);
+    for (auto& m : ob.wez) put_onboard(ob.entity, "WeaponEngagementZone", m);
+    if (ob.loadout) put_onboard(ob.entity, "StoreLoadout", *ob.loadout);
+  }
+  for (auto& ev : out.events) {
+    ev.mutable_header()->set_seq(seq_event_++);
+    publish(keys::truth_event(payload::event_kind(ev)), ev);
+    if (ev.has_jam_zone()) {
+      const auto& owner = ev.jam_zone().owner();
+      if (zone_sent) zone_sent->insert(owner);
+      if (ev.jam_zone().active())
+        active_zones_[owner] = ev;
+      else
+        active_zones_.erase(owner);
     }
   }
 }
@@ -688,40 +747,62 @@ std::vector<std::string> SimCore::step_payload(std::vector<payload::Addressed<v1
   in.frame = frame_;
   in.t_us = sim_time_us_;
   in.dt_s = dt_us_ * 1e-6;
-  in.entities.resize(store_.size());
+  in.entities.reserve(store_.size());
   for (std::size_t i = 0; i < store_.size(); ++i) {
-    store_.fill_state(i, in.entities[i].state);
-    in.entities[i].sensor_fault = fault_active(i, v1::FAULT_KIND_SENSOR);
+    if (store_.stowed(i)) continue;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯은 탐지·피격·페이로드에서 제외
+    auto& ei = in.entities.emplace_back();
+    store_.fill_state(i, ei.state);
+    ei.sensor_fault = fault_active(i, v1::FAULT_KIND_SENSOR);
   }
   in.sensor_cmds = std::move(sensor);
   in.jammer_cmds = std::move(jammer);
   in.strike_cmds = std::move(strike);
   auto out = payload_->step(in);
 
-  auto put_onboard = [&](const std::string& entity, const char* msg, auto& m) {
-    const std::string key = keys::onboard(entity, msg);
-    m.mutable_header()->set_seq(onboard_seq_[key]++);
-    publish(key, m);
-  };
-  for (auto& ob : out.onboard) {
-    for (auto& m : ob.detections) put_onboard(ob.entity, "Detection", m);
-    for (auto& m : ob.sensor_activity) put_onboard(ob.entity, "SensorActivity", m);
-    for (auto& m : ob.jammer_activity) put_onboard(ob.entity, "JammerActivity", m);
-    for (auto& m : ob.strike_activity) put_onboard(ob.entity, "StrikeActivity", m);
-    for (auto& m : ob.wez) put_onboard(ob.entity, "WeaponEngagementZone", m);
-    if (ob.loadout) put_onboard(ob.entity, "StoreLoadout", *ob.loadout);
-  }
   std::set<std::string> zone_sent;  // 이번 프레임에 변화로 이미 낸 owner
-  for (auto& ev : out.events) {
-    ev.mutable_header()->set_seq(seq_event_++);
-    publish(keys::truth_event(payload::event_kind(ev)), ev);
-    if (ev.has_jam_zone()) {
-      const auto& owner = ev.jam_zone().owner();
-      zone_sent.insert(owner);
-      if (ev.jam_zone().active())
-        active_zones_[owner] = ev;
-      else
-        active_zones_.erase(owner);
+  emit_payload_output(out, &zone_sent);
+
+  // IMP-CORE-036 (DEC-138): 모기 발사로 활성화된 독립 FPV 예약 슬롯 deploy 및 onboard/<fpv>/MissionPlan 발행
+  for (const auto& dep : out.deployed) {
+    const auto idx = store_.find(dep.entity_id);
+    if (!idx) continue;
+    const auto& k = dep.initial_state.kinematics();
+    dyn::KinematicSample sample;
+    sample.lat_deg = k.position().lat_deg();
+    sample.lon_deg = k.position().lon_deg();
+    sample.alt_m = k.position().alt_m();
+    sample.vel_ned_mps[0] = k.velocity_ned_mps().x();
+    sample.vel_ned_mps[1] = k.velocity_ned_mps().y();
+    sample.vel_ned_mps[2] = k.velocity_ned_mps().z();
+    if (k.has_attitude()) {
+      sample.quat_ned_frd[0] = k.attitude().w();
+      sample.quat_ned_frd[1] = k.attitude().x();
+      sample.quat_ned_frd[2] = k.attitude().y();
+      sample.quat_ned_frd[3] = k.attitude().z();
+    }
+    store_.deploy(*idx, sample);
+    sys_last_sig_[*idx] = 0xFF;  // 다음 프레임에 초기 SystemStatus(NOMINAL) 발행
+    if (!dep.target_id.empty() || dep.aim_point.has_value()) {
+      v1::MissionPlan mp;
+      const std::string key = keys::onboard(dep.entity_id, "MissionPlan");
+      auto* h = mp.mutable_header();
+      h->set_sim_time_us(sim_time_us_);
+      h->set_frame(frame_);
+      h->set_source(dep.shooter);
+      h->set_seq(onboard_seq_[key]++);
+      mp.set_plan_id("deploy-" + dep.entity_id);
+      auto* task = mp.add_tasks();
+      auto* th = task->mutable_header();
+      th->set_sim_time_us(sim_time_us_);
+      th->set_frame(frame_);
+      th->set_source(dep.shooter);
+      task->set_task_id("deploy-" + dep.entity_id);
+      task->add_assignees(dep.entity_id);
+      auto* st = task->mutable_strike();
+      if (!dep.target_id.empty()) st->set_target_id(dep.target_id);
+      if (dep.aim_point.has_value()) *st->mutable_aim_point() = *dep.aim_point;
+      st->set_weapon_type("fpv");
+      publish(key, mp);
     }
   }
   // IMP-CORE-024: 모의 시간 1 s 경계를 지난 프레임에서 활성 구역을 owner 순으로 다시 낸다.
@@ -791,6 +872,7 @@ void SimCore::publish_system_status() {
   const std::uint64_t phase = frame_ % period_frames;
   for (std::size_t rank = 0; rank < n; ++rank) {
     const std::size_t i = onboard_order_[rank];
+    if (store_.stowed(i)) continue;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯 제외
     const std::uint64_t slot = (static_cast<std::uint64_t>(rank) * period_frames) / static_cast<std::uint64_t>(n);
     const bool periodic = frame_ >= period_frames && phase == slot;
     const std::uint8_t sig = system_status_sig(i);
@@ -814,7 +896,10 @@ void SimCore::publish_truth() {
   h->set_frame(frame_);
   h->set_source(cfg_.participant_id);
   h->set_seq(seq_truth_++);
-  for (std::size_t i = 0; i < store_.size(); ++i) store_.fill_state(i, *tf.add_entities());
+  for (std::size_t i = 0; i < store_.size(); ++i) {
+    if (store_.stowed(i)) continue;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯 제외
+    store_.fill_state(i, *tf.add_entities());
+  }
   for (const auto& w : weapons_) *tf.add_entities() = w;  // 무장 엔티티는 시나리오 엔티티 뒤에 ID 순 (IMP-CORE-022)
   publish(std::string(keys::kTruthState), tf);
 }
@@ -831,7 +916,7 @@ void SimCore::publish_frame() {
   bh->set_source(cfg_.participant_id);
   bh->set_seq(nav_batch_seq_++);
   for (const std::size_t i : id_order_) {
-    if (!store_.has_onboard(i) || !store_.alive(i) || fault_active(i, v1::FAULT_KIND_NAV)) continue;
+    if (!store_.has_onboard(i) || store_.stowed(i) || !store_.alive(i) || fault_active(i, v1::FAULT_KIND_NAV)) continue;
     auto& nav = *batch.add_reports();
     auto* h = nav.mutable_header();
     h->set_sim_time_us(sim_time_us_);

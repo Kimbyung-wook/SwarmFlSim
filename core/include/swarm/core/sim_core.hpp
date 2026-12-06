@@ -122,6 +122,7 @@ class SimCore {
   bool barrier_ok() const;
   bool paced() const;
   void integrate_frame();
+  void emit_payload_output(payload::FrameOutput& out, std::set<std::string>* zone_sent = nullptr);
   std::vector<std::string> step_payload(std::vector<payload::Addressed<v1::SensorCommand>> sensor,
                                         std::vector<payload::Addressed<v1::JammerCommand>> jammer,
                                         std::vector<payload::Addressed<v1::StrikeCommand>> strike);

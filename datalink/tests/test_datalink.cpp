@@ -2528,6 +2528,176 @@ void tc040() {
   }
 }
 
+// ---- TC-LNK-041: 모기 발사 독립 FPV 예약 슬롯(stowed) 숨김·deploy 활성화·fpv_default 재밍·Reset 복원 (IMP-LNK-033, DEC-138) ----
+void tc041() {
+  InMemoryBus bus;
+  std::vector<v1::LinkOutcome> outcomes;
+  std::vector<std::pair<std::string, v1::LinkEnvelope>> rx;
+  std::vector<v1::LinkState> states;
+  auto sub_o = bus.subscribe("link/outcome/**", [&](const Sample& s) { outcomes.push_back(parse<v1::LinkOutcome>(s)); });
+  auto sub_r = bus.subscribe("swarm/*/rx/**", [&](const Sample& s) { rx.emplace_back(s.key, parse<v1::LinkEnvelope>(s)); });
+  auto sub_s = bus.subscribe("link/state/**", [&](const Sample& s) { states.push_back(parse<v1::LinkState>(s)); });
+
+  DatalinkConfig cfg;
+  cfg.state_period_s = 0.5;
+  cfg.heartbeat_hz = 1.0;
+  LinkProfile fpv_clean = *find_builtin_profile("fpv_default");
+  fpv_clean.ge = {0.0, 1.0, 0.0, 0.0};
+  fpv_clean.jitter_ms = 0.0;
+  fpv_clean.latency_ms = 0.0;
+  cfg.profiles["fpv_default"] = fpv_clean;
+  cfg.profiles["clean"] = clean_profile();
+  Datalink dl(bus, nullptr, cfg);
+
+  v1::Scenario sc;
+  sc.set_name("stowed-fpv");
+  sc.mutable_run()->set_mode(v1::RUN_MODE_LOCKSTEP);
+  sc.mutable_run()->set_seed(9);
+  {
+    auto* g = sc.add_entities();
+    g->set_id("gcs-01");
+    g->set_kind(v1::ENTITY_KIND_GCS);
+    g->set_side(v1::SIDE_BLUE);
+    g->set_link_profile("clean");
+    g->mutable_initial()->mutable_position()->set_lat_deg(kLat0);
+    g->mutable_initial()->mutable_position()->set_lon_deg(kLon0);
+    g->mutable_initial()->mutable_position()->set_alt_m(0.0);
+  }
+  {
+    auto* u = sc.add_entities();
+    u->set_id("uav-001");
+    u->set_kind(v1::ENTITY_KIND_UAV);
+    u->set_side(v1::SIDE_BLUE);
+    u->set_link_profile("clean");
+    u->set_controlling_gcs("gcs-01");
+    u->mutable_initial()->mutable_position()->set_lat_deg(kLat0 + 500.0 / kMPerDegLat);
+    u->mutable_initial()->mutable_position()->set_lon_deg(kLon0);
+    u->mutable_initial()->mutable_position()->set_alt_m(500.0);
+  }
+  {
+    auto* f = sc.add_entities();
+    f->set_id("wpn-uav-001-01");
+    f->set_kind(v1::ENTITY_KIND_FPV);
+    f->set_side(v1::SIDE_BLUE);
+    f->set_link_profile("fpv_default");
+    f->set_controlling_gcs("gcs-01");
+    f->set_stowed(true);
+    f->set_carrier_entity("uav-001");
+    f->set_carrier_payload_id("bay1");
+    f->mutable_initial()->mutable_position()->set_lat_deg(kLat0 + 500.0 / kMPerDegLat);
+    f->mutable_initial()->mutable_position()->set_lon_deg(kLon0);
+    f->mutable_initial()->mutable_position()->set_alt_m(500.0);
+  }
+  dl.load(sc);
+
+  std::uint64_t frame = 0;
+  auto tick = [&] {
+    v1::ClockTick ct;
+    ct.set_frame(frame);
+    ct.set_sim_time_us(frame * 20000);
+    ct.set_dt_us(20000);
+    ct.set_mode(v1::RUN_MODE_LOCKSTEP);
+    put(bus, std::string(keys::kClockTick), ct);
+    ++frame;
+  };
+  auto send_bcast = [&](std::uint32_t seq) {
+    v1::LinkEnvelope env;
+    env.mutable_header()->set_source("uav-001");
+    env.mutable_header()->set_sim_time_us(frame > 0 ? (frame - 1) * 20000 : 0);
+    env.mutable_header()->set_seq(seq);
+    env.set_iface(v1::L1_INTERFACE_P2P);
+    env.set_msg_type("swarm.v1.PeerStatus");
+    env.set_payload("ping");
+    put(bus, keys::tx("uav-001", keys::Iface::P2P, "PeerStatus"), env);
+  };
+
+  // 1) stowed 중 1.2 s(60틱) + 브로드캐스트: FPV 앞 Heartbeat·LinkOutcome·link/state 모두 0건
+  for (int i = 0; i < 60; ++i) {
+    if (i == 5) send_bcast(1);
+    tick();
+  }
+  bool any_fpv_rx = false, any_fpv_out = false, any_fpv_state = false;
+  for (const auto& [k, env] : rx)
+    if (k.find("wpn-uav-001-01") != std::string::npos) any_fpv_rx = true;
+  for (const auto& o : outcomes)
+    if (o.src() == "wpn-uav-001-01" || o.dst() == "wpn-uav-001-01") any_fpv_out = true;
+  for (const auto& s : states)
+    if (s.a() == "wpn-uav-001-01" || s.b() == "wpn-uav-001-01") any_fpv_state = true;
+  check(!any_fpv_rx && !any_fpv_out && !any_fpv_state, "stowed FPV produces zero rx/outcome/link_state");
+
+  // 2) SpawnEvent로 deploy 활성화 → Heartbeat(sequence 1부터)·link/state(UP)·브로드캐스트 수신
+  rx.clear();
+  outcomes.clear();
+  states.clear();
+  {
+    v1::TruthEvent ev;
+    auto* e = ev.mutable_spawn()->mutable_entity();
+    e->set_id("wpn-uav-001-01");
+    e->set_kind(v1::ENTITY_KIND_FPV);
+    e->set_side(v1::SIDE_BLUE);
+    e->set_alive(true);
+    e->mutable_kinematics()->mutable_position()->set_lat_deg(kLat0 + 600.0 / kMPerDegLat);
+    e->mutable_kinematics()->mutable_position()->set_lon_deg(kLon0);
+    e->mutable_kinematics()->mutable_position()->set_alt_m(500.0);
+    put(bus, keys::truth_event("spawn"), ev);
+  }
+  for (int i = 0; i < 60; ++i) {
+    if (i == 5) send_bcast(2);
+    tick();
+  }
+  std::uint32_t first_hb_seq = 0;
+  bool got_bcast = false, got_state_up = false;
+  for (const auto& [k, env] : rx) {
+    if (k == keys::rx("wpn-uav-001-01", keys::Iface::C2, "GcsHeartbeat")) {
+      v1::GcsHeartbeat hb;
+      check(hb.ParseFromString(env.payload()), "heartbeat parses");
+      if (first_hb_seq == 0) first_hb_seq = hb.sequence();
+    }
+    if (k == keys::rx("wpn-uav-001-01", keys::Iface::P2P, "PeerStatus")) got_bcast = true;
+  }
+  for (const auto& s : states)
+    if ((s.a() == "gcs-01" && s.b() == "wpn-uav-001-01") && s.state() == v1::LINK_STATE_KIND_UP) got_state_up = true;
+  check(first_hb_seq == 1, "deployed FPV receives GcsHeartbeat starting from sequence 1");
+  check(got_bcast && got_state_up, "deployed FPV joins broadcast and link/state UP");
+
+  // 3) FPV 위치에 재밍 구역 활성화 → fpv_default 링크도 JAMMED 적용
+  outcomes.clear();
+  {
+    v1::TruthEvent jv;
+    auto* jz = jv.mutable_jam_zone();
+    jz->set_owner("jam-01");
+    jz->set_active(true);
+    auto* ar = jz->mutable_area();
+    ar->mutable_circle()->mutable_center()->set_lat_deg(kLat0 + 600.0 / kMPerDegLat);
+    ar->mutable_circle()->mutable_center()->set_lon_deg(kLon0);
+    ar->mutable_circle()->set_radius_m(500.0);
+    put(bus, keys::truth_event("jam_zone"), jv);
+  }
+  for (int i = 0; i < 60; ++i) tick();
+  bool got_jammed = false;
+  for (const auto& o : outcomes)
+    if (o.dst() == "wpn-uav-001-01" && o.reason() == v1::DROP_REASON_JAMMED) got_jammed = true;
+  check(got_jammed, "deployed FPV experiences JAMMED inside jam zone");
+
+  // 4) Reset 명령 후 stowed=true 복원 → 다시 Heartbeat·link/state 0건
+  {
+    v1::SimCommand cmd;
+    cmd.mutable_reset();
+    put(bus, std::string(keys::kSimCtrlCmd), cmd);
+  }
+  rx.clear();
+  outcomes.clear();
+  states.clear();
+  frame = 0;
+  for (int i = 0; i < 60; ++i) tick();
+  bool post_reset_fpv = false;
+  for (const auto& [k, env] : rx)
+    if (k.find("wpn-uav-001-01") != std::string::npos) post_reset_fpv = true;
+  for (const auto& s : states)
+    if (s.a() == "wpn-uav-001-01" || s.b() == "wpn-uav-001-01") post_reset_fpv = true;
+  check(!post_reset_fpv, "reset restores stowed state (zero rx/link_state for stowed FPV)");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -2544,7 +2714,7 @@ const Case kCases[] = {
     {"TC-LNK-027", tc027}, {"TC-LNK-028", tc028}, {"TC-LNK-029", tc029},
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
     {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
-    {"TC-LNK-040", tc040},
+    {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041},
 };
 
 }  // namespace

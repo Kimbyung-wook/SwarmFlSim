@@ -71,6 +71,7 @@ bool needs_onboard(const v1::EntitySpec& s) {
 void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const DynamicsProvider& provider) {
   *this = EntityStore{};
   env_ = provider.env;
+  init_input_ = provider.init_input;
   for (const auto& spec : specs) {
     if (!keys::is_valid_entity_id(spec.id())) throw std::invalid_argument("invalid entity id: " + spec.id());
     if (!index_.emplace(spec.id(), id_.size()).second) throw std::invalid_argument("duplicate entity id: " + spec.id());
@@ -89,7 +90,10 @@ void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const Dynamics
     id_.push_back(spec.id());
     kind_.push_back(spec.kind());
     side_.push_back(spec.side());
-    alive_.push_back(1);
+    const std::uint8_t stw = spec.stowed() ? 1 : 0;
+    stowed_.push_back(stw);
+    stowed0_.push_back(stw);
+    alive_.push_back(stw ? 0 : 1);
     onboard_.push_back(needs_onboard(spec) ? 1 : 0);
     energy_.push_back(1.0);
     fixed_.push_back(spec.initial());
@@ -139,7 +143,8 @@ void EntityStore::reset() {
   u_ = u0_;
   std::fill(acc_ned_.begin(), acc_ned_.end(), std::array<double, 3>{0.0, 0.0, 0.0});
   std::fill(has_acc_ned_.begin(), has_acc_ned_.end(), std::uint8_t{0});
-  std::fill(alive_.begin(), alive_.end(), std::uint8_t{1});
+  stowed_ = stowed0_;
+  for (std::size_t i = 0; i < alive_.size(); ++i) alive_[i] = stowed0_[i] ? 0 : 1;
   std::fill(energy_.begin(), energy_.end(), 1.0);
   for (std::size_t i = 0; i < model_.size(); ++i) {
     if (!model_[i]) continue;
@@ -147,6 +152,21 @@ void EntityStore::reset() {
     for (std::size_t k = 0; k < descs.size(); ++k) model_[i]->set_param(descs[k].name, param0_[i][k]);
   }
   rejected_ = rejected0_;
+}
+
+// IMP-CORE-036 (DEC-138): 모기 발사 시 예약 슬롯을 발사 시점 운동 상태로 활성화한다
+void EntityStore::deploy(std::size_t i, const dyn::KinematicSample& sample) {
+  stowed_[i] = 0;
+  alive_[i] = 1;
+  energy_[i] = 1.0;
+  acc_ned_[i] = {0.0, 0.0, 0.0};
+  has_acc_ned_[i] = 0;
+  if (model_[i]) {
+    model_[i]->from_kinematic(sample, x(i));
+    if (init_input_) init_input_(*model_[i], x(i), u(i));
+  } else {
+    from_sample(sample, fixed_[i]);
+  }
 }
 
 const std::vector<v1::ParamRejection>& EntityStore::apply_params(std::size_t i, const google::protobuf::Struct& values,

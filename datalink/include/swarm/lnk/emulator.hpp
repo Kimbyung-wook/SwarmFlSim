@@ -90,6 +90,8 @@ class Datalink {
     GeoPoint pos;
     bool has_pos = false;
     bool alive = true;
+    bool stowed = false;          // IMP-LNK-033 (DEC-138): 모기 탑재 예약 슬롯(미발사·비활성)
+    bool initial_stowed = false;  // IMP-LNK-033 (DEC-138): Reset 복원용 초기 stowed 플래그
   };
 
   struct Channel {

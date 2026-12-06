@@ -55,6 +55,9 @@ struct Station {
   bool zone_active = false;  // 마지막으로 낸 JamZone 상태
   Geo zone_center;
   double zone_radius = 0.0;
+  // IMP-PAY-013 (DEC-138): 모기 발사 독립 FPV 예약 슬롯 목록(ID 순) 및 다음 발사 인덱스
+  std::vector<std::string> reserved_slots;
+  std::size_t next_reserved = 0;
 };
 
 struct Carrier {
@@ -75,6 +78,18 @@ struct Weapon {
   bool los_lost = false;  // DEC-064: 탐색기-표적 가시선 상실로 락을 푼 상태
   GuidanceTarget last;    // 마지막으로 본 표적. 표적 소실·가시선 상실이면 이 위치로 좌표 유도
   std::uint64_t next_tti_us = 0;  // DEC-124: 다음 1 Hz 도달 예상 시각 보고 시점(모의 µs)
+};
+
+// IMP-PAY-013 (DEC-138): Core가 동역학을 적분하는 독립 FPV 외부 탄두 추적 상태
+struct ArmedExternal {
+  std::string id, shooter, station, target;
+  std::optional<Geo> aim_point;
+  WeaponParams p;
+  v1::Side side = v1::SIDE_UNSPECIFIED;
+  double t_flight_s = 0.0;
+  Geo prev_pos;
+  GuidanceTarget last;
+  std::uint64_t next_tti_us = 0;
 };
 
 struct Body {
@@ -123,16 +138,17 @@ double angle_deg(Vec3 a, Vec3 b) {
 
 // IMP-PAY-011 (DEC-124): 비행 중 유도 객체의 도달 예상 시각(time_to_impact_s) 추정
 // 잔여 거리 / 접근 속력(유효하지 않으면 유도 객체 속력, 하한 1 m/s)으로 산출하고 남은 비행 시간으로 상한
-double estimate_tti_s(const Weapon& w, const GuidanceTarget& tgt, double dt_extrap) {
-  const double rem_flight = std::max(0.0, w.p.max_flight_time_s - w.s.t_flight_s);
+double estimate_tti_s(const Geo& w_pos, const Vec3& w_vel, double t_flight_s, double max_flight_time_s,
+                      const GuidanceTarget& tgt, double dt_extrap) {
+  const double rem_flight = std::max(0.0, max_flight_time_s - t_flight_s);
   if (!tgt.valid) return std::isfinite(rem_flight) ? rem_flight : 0.0;
   const Geo tpos = dt_extrap > 0.0 ? offset(tgt.pos, dt_extrap * tgt.vel_ned) : tgt.pos;
-  const Vec3 r = ned_between(w.s.pos, tpos);
+  const Vec3 r = ned_between(w_pos, tpos);
   const double dist = norm(r);
   if (!std::isfinite(dist) || dist <= 0.0) return 0.0;
   const Vec3 u = unit(r);
-  const double v_closing = dot(w.s.vel_ned - tgt.vel_ned, u);
-  const double v_weapon = norm(w.s.vel_ned);
+  const double v_closing = dot(w_vel - tgt.vel_ned, u);
+  const double v_weapon = norm(w_vel);
   double v_eff = (std::isfinite(v_closing) && v_closing > 1.0)
                      ? v_closing
                      : (std::isfinite(v_weapon) ? std::max(v_weapon, 1.0) : 1.0);
@@ -140,6 +156,21 @@ double estimate_tti_s(const Weapon& w, const GuidanceTarget& tgt, double dt_extr
   double tti = dist / v_eff;
   if (rem_flight > 0.0) tti = std::min(tti, rem_flight);
   return std::isfinite(tti) ? std::max(0.0, tti) : 0.0;
+}
+
+double estimate_tti_s(const Weapon& w, const GuidanceTarget& tgt, double dt_extrap) {
+  return estimate_tti_s(w.s.pos, w.s.vel_ned, w.s.t_flight_s, w.p.max_flight_time_s, tgt, dt_extrap);
+}
+
+// 선분 [a, b] 위에서 점 p와 가장 가까운 지점과 거리를 구한다 (외부 탄두 근접신관 터널링 방지)
+std::pair<double, Geo> segment_closest_to(const Geo& a, const Geo& b, const Geo& p) {
+  const Vec3 ab = ned_between(a, b);
+  const Vec3 ap = ned_between(a, p);
+  const double len2 = dot(ab, ab);
+  if (len2 < 1e-12) return {norm(ap), a};
+  const double u = std::clamp(dot(ap, ab) / len2, 0.0, 1.0);
+  const Vec3 closest_ned = u * ab;
+  return {norm(ap - closest_ned), offset(a, closest_ned)};
 }
 
 }  // namespace
@@ -152,6 +183,7 @@ struct PayloadSystem::Impl {
   std::set<std::string> scenario_ids;
   std::set<std::string> spawned_ids;  // owns() 판정. reset까지 유지
   std::map<std::string, Weapon> weapons;
+  std::map<std::string, ArmedExternal> armed_external;  // IMP-PAY-013 (DEC-138)
   std::set<std::string> killed;
   std::uint64_t step_count = 0;
   std::uint64_t next_wez_us = 0;  // DEC-119: 다음 1 Hz WEZ 발행 시각(모의 µs)
@@ -329,6 +361,67 @@ struct PayloadSystem::Impl {
     Carrier& car = carriers.at(c.entity);
     --s->count;
     car.loadout_dirty = true;
+    const Vec3 launch_vel = sh.vel + p.launch_speed_mps * frd_to_ned(sh.quat, {1.0, 0.0, 0.0});
+
+    // IMP-PAY-013 (DEC-138): 스테이션에 미사용 예약 슬롯이 있으면 독립 FPV 에이전트(외부 탄두)로 활성화
+    if (s->next_reserved < s->reserved_slots.size()) {
+      const std::string wid = s->reserved_slots[s->next_reserved++];
+      v1::EntityState init_st;
+      init_st.set_id(wid);
+      init_st.set_kind(v1::ENTITY_KIND_FPV);
+      init_st.set_side(sh.side);
+      init_st.set_alive(true);
+      init_st.set_energy_frac(1.0);
+      auto* k = init_st.mutable_kinematics();
+      put_geo(sh.pos, k->mutable_position());
+      put_vec(launch_vel, k->mutable_velocity_ned_mps());
+      double q[4] = {sh.quat[0], sh.quat[1], sh.quat[2], sh.quat[3]};
+      if (norm(launch_vel) > 1e-3) {
+        const double yaw = std::atan2(launch_vel.y, launch_vel.x);
+        const double pitch = std::atan2(-launch_vel.z, std::hypot(launch_vel.x, launch_vel.y));
+        geo::euler_to_quat(yaw, pitch, 0.0, q);
+      }
+      auto* qa = k->mutable_attitude();
+      qa->set_w(q[0]);
+      qa->set_x(q[1]);
+      qa->set_y(q[2]);
+      qa->set_z(q[3]);
+      k->mutable_angular_rate_frd_rps();
+
+      ArmedExternal ew;
+      ew.id = wid;
+      ew.shooter = c.entity;
+      ew.station = pid;
+      ew.target = c.msg.target_id();
+      if (c.msg.has_aim_point()) ew.aim_point = to_geo(c.msg.aim_point());
+      ew.p = p;
+      ew.side = sh.side;
+      ew.t_flight_s = 0.0;
+      ew.prev_pos = sh.pos;
+      ew.last = tgt;
+      ew.next_tti_us = opt.tti_period_us > 0 ? t_us + opt.tti_period_us : std::numeric_limits<std::uint64_t>::max();
+
+      const double init_tti = estimate_tti_s(sh.pos, launch_vel, 0.0, p.max_flight_time_s, tgt, 0.0);
+      strike_activity(c.entity, pid, wid, v1::STRIKE_STATE_LAUNCHED, "", t_us, corr, init_tti);
+      auto& le = *event(t_us, c.entity).mutable_launch();
+      le.set_shooter(c.entity);
+      le.set_weapon_entity(wid);
+      le.set_target_id(ew.target);
+      auto& sp = *event(t_us, c.entity).mutable_spawn();
+      *sp.mutable_entity() = init_st;
+
+      DeployedEntity dep;
+      dep.entity_id = wid;
+      dep.shooter = c.entity;
+      dep.payload_id = pid;
+      dep.target_id = ew.target;
+      if (c.msg.has_aim_point()) dep.aim_point = c.msg.aim_point();
+      dep.initial_state = std::move(init_st);
+      out->deployed.push_back(std::move(dep));
+      armed_external.emplace(wid, std::move(ew));
+      return;
+    }
+
     Weapon w;
     w.id = next_weapon_id(car);
     w.shooter = c.entity;
@@ -338,7 +431,7 @@ struct PayloadSystem::Impl {
     w.p = p;
     w.side = sh.side;
     w.s.pos = sh.pos;
-    w.s.vel_ned = sh.vel + p.launch_speed_mps * frd_to_ned(sh.quat, {1.0, 0.0, 0.0});
+    w.s.vel_ned = launch_vel;
     w.s.coordinate_mode = coordinate;
     w.last = tgt;
     w.next_tti_us = opt.tti_period_us > 0 ? t_us + opt.tti_period_us : std::numeric_limits<std::uint64_t>::max();
@@ -568,6 +661,14 @@ PayloadSystem::PayloadSystem(const ProfileLibrary& lib, const std::vector<v1::En
   impl_->terrain = terrain;
   impl_->opt = opt;
   if (impl_->opt.activity_period_frames == 0) impl_->opt.activity_period_frames = 1;
+  // IMP-PAY-013 (DEC-138): stowed=true 예약 슬롯을 (carrier_entity, carrier_payload_id)별로 ID 순 매핑
+  std::map<std::pair<std::string, std::string>, std::vector<std::string>> reserved_map;
+  for (const auto& e : specs) {
+    if (e.stowed() && !e.carrier_entity().empty() && !e.carrier_payload_id().empty())
+      reserved_map[{e.carrier_entity(), e.carrier_payload_id()}].push_back(e.id());
+  }
+  for (auto& [k, ids] : reserved_map) std::sort(ids.begin(), ids.end());
+
   for (const auto& e : specs) {
     impl_->scenario_ids.insert(e.id());
     std::vector<v1::PayloadSpec> pays(e.payloads().begin(), e.payloads().end());
@@ -605,6 +706,8 @@ PayloadSystem::PayloadSystem(const ProfileLibrary& lib, const std::vector<v1::En
         for (const char* k : {"min_alt_m", "max_alt_m", "update_distance_m"}) need(s.params, k);
       } else {
         s.wp = WeaponParams::from(s.wtype, s.params);
+        if (auto rit = reserved_map.find({e.id(), p.id()}); rit != reserved_map.end())
+          s.reserved_slots = rit->second;
       }
       c.st.push_back(std::move(s));
     }
@@ -624,6 +727,7 @@ PayloadSystem::~PayloadSystem() = default;
 void PayloadSystem::reset() {
   impl_->carriers = impl_->carriers0;
   impl_->weapons.clear();
+  impl_->armed_external.clear();
   impl_->spawned_ids.clear();
   impl_->killed.clear();
   impl_->step_count = 0;
@@ -631,6 +735,178 @@ void PayloadSystem::reset() {
 }
 
 bool PayloadSystem::owns(const std::string& id) const { return impl_->spawned_ids.count(id) != 0; }
+
+bool PayloadSystem::is_armed_external(const std::string& id) const {
+  return impl_->armed_external.count(id) != 0;
+}
+
+FrameOutput PayloadSystem::step_external_warheads(const std::vector<EntityInput>& entities,
+                                                  const std::vector<GroundImpact>& ground_impacts,
+                                                  std::uint64_t sim_time_us, std::uint64_t frame, double dt_s) {
+  Impl& m = *impl_;
+  FrameOutput out;
+  if (m.armed_external.empty()) return out;
+
+  m.out = &out;
+  m.t_us = sim_time_us;
+  m.frame = frame;
+  m.ob.clear();
+  m.bodies.clear();
+  m.ev_seq = 0;
+  m.ev_order.clear();
+
+  for (const auto& e : entities) {
+    const auto& st = e.state;
+    if (m.spawned_ids.count(st.id())) continue;
+    Body b;
+    b.id = st.id();
+    b.kind = st.kind();
+    b.side = st.side();
+    b.pos = to_geo(st.kinematics().position());
+    const auto& v = st.kinematics().velocity_ned_mps();
+    b.vel = {v.x(), v.y(), v.z()};
+    b.alive = st.alive() && !m.killed.count(b.id);
+    b.sensor_fault = e.sensor_fault;
+    m.bodies[b.id] = std::move(b);
+  }
+  for (const auto& [id, w] : m.weapons) {
+    if (!w.alive) continue;
+    Body b;
+    b.id = id;
+    b.kind = w.type == WeaponType::kFpv ? v1::ENTITY_KIND_FPV : v1::ENTITY_KIND_MISSILE;
+    b.side = w.side;
+    b.pos = w.s.pos;
+    b.vel = w.s.vel_ned;
+    b.alive = true;
+    b.weapon = true;
+    m.bodies[id] = std::move(b);
+  }
+
+  std::map<std::string, GroundImpact> gi_map;
+  for (const auto& gi : ground_impacts) gi_map[gi.entity_id] = gi;
+
+  for (auto it = m.armed_external.begin(); it != m.armed_external.end();) {
+    const std::string wid = it->first;
+    ArmedExternal& ew = it->second;
+    const auto gi_it = gi_map.find(wid);
+    const auto bit = m.bodies.find(wid);
+
+    if (gi_it == gi_map.end() && (bit == m.bodies.end() || !bit->second.alive)) {
+      m.strike_activity(ew.shooter, ew.station, wid, v1::STRIKE_STATE_MISSED, "destroyed", sim_time_us);
+      it = m.armed_external.erase(it);
+      continue;
+    }
+
+    ew.t_flight_s += dt_s;
+    const Geo cur_pos = (gi_it != gi_map.end()) ? gi_it->second.pos : bit->second.pos;
+    const Vec3 cur_vel = (bit != m.bodies.end()) ? bit->second.vel : Vec3{};
+
+    auto detonate = [&](const Geo& det_pos, std::uint64_t at_us, const char* reason) {
+      std::vector<std::string> killed_now;
+      m.kill_at(det_pos, ew.p.lethal_radius_m, 0.0, wid, killed_now);
+      auto& im = *m.event(at_us, wid).mutable_impact();
+      im.set_weapon_entity(wid);
+      put_geo(det_pos, im.mutable_position());
+      im.set_lethal_radius_m(ew.p.lethal_radius_m);
+      for (const auto& k : killed_now) im.add_killed(k);
+      m.strike_activity(ew.shooter, ew.station, wid, v1::STRIKE_STATE_IMPACT, reason, at_us);
+      for (const auto& k : killed_now) {
+        auto& ke = *m.event(at_us, wid).mutable_kill();
+        ke.set_entity_id(k);
+        ke.set_cause("impact");
+        Body& kb = m.bodies.at(k);
+        kb.alive = false;
+        if (kb.weapon) {
+          Weapon& o = m.weapons.at(k);
+          if (o.alive) m.strike_activity(o.shooter, o.station, k, v1::STRIKE_STATE_MISSED, "destroyed", at_us);
+          o.alive = false;
+        } else {
+          m.killed.insert(k);
+          out.killed.push_back(k);
+        }
+      }
+      if (bit != m.bodies.end()) bit->second.alive = false;
+      m.killed.insert(wid);
+      out.killed.push_back(wid);
+    };
+
+    if (gi_it != gi_map.end()) {
+      if (ew.t_flight_s >= ew.p.arm_time_s) {
+        detonate(gi_it->second.pos, gi_it->second.at_us, "ground");
+      } else {
+        auto& ke = *m.event(gi_it->second.at_us, wid).mutable_kill();
+        ke.set_entity_id(wid);
+        ke.set_cause("ground");
+        m.strike_activity(ew.shooter, ew.station, wid, v1::STRIKE_STATE_MISSED, "unarmed", gi_it->second.at_us);
+        if (bit != m.bodies.end()) bit->second.alive = false;
+        m.killed.insert(wid);
+        out.killed.push_back(wid);
+      }
+      it = m.armed_external.erase(it);
+      continue;
+    }
+
+    if (ew.t_flight_s >= ew.p.arm_time_s) {
+      double best_d = std::numeric_limits<double>::infinity();
+      Geo best_det = cur_pos;
+      for (const auto& [tid, b] : m.bodies) {
+        if (!b.alive || tid == wid || tid == ew.shooter) continue;
+        const bool is_designated = !ew.target.empty() && tid == ew.target;
+        const bool is_hostile =
+            ew.side != v1::SIDE_UNSPECIFIED && b.side != v1::SIDE_UNSPECIFIED && b.side != ew.side;
+        if (!is_designated && !is_hostile) continue;
+        const auto [d, det] = segment_closest_to(ew.prev_pos, cur_pos, b.pos);
+        if (d < best_d) {
+          best_d = d;
+          best_det = det;
+        }
+      }
+      if (best_d <= ew.p.proximity_m) {
+        detonate(best_det, sim_time_us, "proximity");
+        it = m.armed_external.erase(it);
+        continue;
+      }
+    }
+
+    if (ew.t_flight_s >= ew.p.max_flight_time_s) {
+      m.strike_activity(ew.shooter, ew.station, wid, v1::STRIKE_STATE_MISSED, "expired", sim_time_us);
+      if (bit != m.bodies.end()) bit->second.alive = false;
+      m.killed.insert(wid);
+      out.killed.push_back(wid);
+      it = m.armed_external.erase(it);
+      continue;
+    }
+
+    ew.prev_pos = cur_pos;
+    if (!ew.target.empty() && m.body_alive(ew.target)) {
+      const Body& tb = m.bodies.at(ew.target);
+      ew.last = {true, tb.pos, tb.vel};
+    } else if (ew.aim_point) {
+      ew.last = {true, *ew.aim_point, {}};
+    }
+    if (m.opt.tti_period_us > 0 && sim_time_us >= ew.next_tti_us) {
+      while (ew.next_tti_us <= sim_time_us) ew.next_tti_us += m.opt.tti_period_us;
+      const double tti_s = estimate_tti_s(cur_pos, cur_vel, ew.t_flight_s, ew.p.max_flight_time_s, ew.last, 0.0);
+      m.strike_activity(ew.shooter, ew.station, wid, v1::STRIKE_STATE_LAUNCHED, "", sim_time_us, {}, tti_s);
+    }
+    ++it;
+  }
+
+  for (auto& [id, o] : m.ob) out.onboard.push_back(std::move(o));
+  std::sort(out.killed.begin(), out.killed.end());
+  out.killed.erase(std::unique(out.killed.begin(), out.killed.end()), out.killed.end());
+  {
+    std::vector<std::size_t> idx(out.events.size());
+    for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+    std::stable_sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) { return m.ev_order[a] < m.ev_order[b]; });
+    std::vector<v1::TruthEvent> sorted;
+    sorted.reserve(idx.size());
+    for (auto i : idx) sorted.push_back(std::move(out.events[i]));
+    out.events = std::move(sorted);
+  }
+  m.out = nullptr;
+  return out;
+}
 
 std::vector<v1::PayloadSpec> PayloadSystem::loadout(const std::string& id) const {
   std::vector<v1::PayloadSpec> out;
@@ -805,6 +1081,8 @@ FrameOutput PayloadSystem::step(const FrameInput& in) {
 
   // 8. 출력 조립
   for (auto& [id, o] : m.ob) out.onboard.push_back(std::move(o));
+  std::sort(out.deployed.begin(), out.deployed.end(),
+            [](const DeployedEntity& a, const DeployedEntity& b) { return a.entity_id < b.entity_id; });
   for (auto it = m.weapons.begin(); it != m.weapons.end();) {
     m.fill_weapon_state(it->second, out.weapons.emplace_back());
     it = it->second.alive ? std::next(it) : m.weapons.erase(it);

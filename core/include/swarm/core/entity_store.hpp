@@ -33,6 +33,9 @@ class EntityStore {
   v1::Side side(std::size_t i) const { return side_[i]; }
   bool alive(std::size_t i) const { return alive_[i] != 0; }
   void set_alive(std::size_t i, bool a) { alive_[i] = a ? 1 : 0; }
+  // IMP-CORE-036 (DEC-138): 모기 탑재 예약 슬롯 여부(미발사) 및 발사 시점 활성화
+  bool stowed(std::size_t i) const { return stowed_[i] != 0; }
+  void deploy(std::size_t i, const dyn::KinematicSample& sample);
   double energy(std::size_t i) const { return energy_[i]; }
   bool has_onboard(std::size_t i) const { return onboard_[i] != 0; }
   // 모델이 없으면(STATIC 등) nullptr. 위치는 초기 상태에 고정된다
@@ -63,10 +66,12 @@ class EntityStore {
   std::vector<v1::EntityKind> kind_;
   std::vector<v1::Side> side_;
   std::vector<std::uint8_t> alive_;
+  std::vector<std::uint8_t> stowed_, stowed0_;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯 플래그
   std::vector<std::uint8_t> onboard_;  // 기체 런타임이 붙는 엔티티: NavigationReport 발행 대상
   std::vector<double> energy_;
   std::vector<std::unique_ptr<dyn::DynamicsModel>> model_;
   dyn::Environment env_{};  // to_kinematic의 바람·중력 (DEC-023)
+  std::function<void(const dyn::DynamicsModel&, std::span<const double>, std::span<double>)> init_input_;
   std::vector<v1::KinematicState> fixed_;  // 모델이 없는 엔티티의 고정 상태
   std::vector<std::size_t> x_off_, x_len_, u_off_, u_len_;
   std::vector<double> x_, u_, x0_, u0_;

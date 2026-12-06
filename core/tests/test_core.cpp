@@ -33,6 +33,7 @@
 #include "swarm/core/wp2_dynamics.hpp"
 #include "swarm/dyn/models.hpp"
 #include "swarm/dyn/terrain.hpp"
+#include "swarm/v1/mp.pb.h"
 #include "swarm/v1/truth.pb.h"
 
 namespace {
@@ -2400,11 +2401,11 @@ void test_scenario_query() {
     std::atomic<bool> stop{false};
     std::atomic<int> ok{0}, bad{0};
     std::thread q([&] {
-      while (!stop) {
+      do {
         const auto rr = query();
         if (rr.size() == 1 && same(rr[0], expect)) ++ok;
         else ++bad;
-      }
+      } while (!stop);
     });
     run_frames(sim, 300);
     stop = true;
@@ -2969,6 +2970,193 @@ void test_system_status_dispersion() {
   (void)run_swarm(75, 50, true);
 }
 
+// TC-CORE-053: 모기 발사 독립 FPV 예약 슬롯(stowed) 숨김 → StrikeCommand deploy + onboard/MissionPlan → 외부 탄두 폭파 → reset 복원 (IMP-CORE-036, DEC-138)
+void test_deployed_fpv_reserved_slot() {
+  core::Scenario sc;
+  sc.name = "deployed-fpv";
+  sc.mode = v1::RUN_MODE_FREERUN;
+  sc.frame_hz = 50;
+  sc.rate = 0.0;
+  sc.seed = 17;
+
+  // 1) 25자 모기 ID + 32자 stowed 예약 슬롯이 validate_scenario를 통과하는지 확인 (DEC-050, DEC-138)
+  {
+    core::Scenario len_sc = sc;
+    const std::string cid = "uav-" + std::string(21, 'a');
+    v1::EntitySpec m;
+    m.set_id(cid);
+    m.set_kind(v1::ENTITY_KIND_UAV);
+    m.set_side(v1::SIDE_BLUE);
+    m.set_dynamics(v1::DYNAMICS_KIND_STATIC);
+    m.mutable_initial()->mutable_position()->set_lat_deg(37.0);
+    m.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+    m.mutable_initial()->mutable_position()->set_alt_m(500.0);
+    v1::EntitySpec s;
+    s.set_id("wpn-" + cid + "-01");
+    s.set_kind(v1::ENTITY_KIND_FPV);
+    s.set_side(v1::SIDE_BLUE);
+    s.set_dynamics(v1::DYNAMICS_KIND_DOF3);
+    s.set_airframe("skywalker_x8");
+    s.set_stowed(true);
+    s.set_carrier_entity(cid);
+    s.set_carrier_payload_id("bay1");
+    s.mutable_initial()->CopyFrom(m.initial());
+    len_sc.entities = {m, s};
+    CHECK(s.id().size() == 32);
+    core::validate_scenario(len_sc);
+  }
+
+  v1::EntitySpec gcs;
+  gcs.set_id("gcs-01");
+  gcs.set_kind(v1::ENTITY_KIND_GCS);
+  gcs.set_side(v1::SIDE_BLUE);
+  gcs.set_dynamics(v1::DYNAMICS_KIND_STATIC);
+  gcs.mutable_initial()->mutable_position()->set_lat_deg(37.0);
+  gcs.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+  gcs.mutable_initial()->mutable_position()->set_alt_m(0.0);
+  sc.entities.push_back(gcs);
+
+  v1::EntitySpec mother;
+  mother.set_id("uav-001");
+  mother.set_kind(v1::ENTITY_KIND_UAV);
+  mother.set_side(v1::SIDE_BLUE);
+  mother.set_dynamics(v1::DYNAMICS_KIND_DOF3);
+  mother.set_airframe("skywalker_x8");
+  mother.set_controlling_gcs("gcs-01");
+  mother.mutable_initial()->mutable_position()->set_lat_deg(37.0);
+  mother.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+  mother.mutable_initial()->mutable_position()->set_alt_m(40.0);
+  mother.mutable_initial()->mutable_velocity_ned_mps()->set_x(25.0);
+  auto* bay = mother.add_payloads();
+  bay->set_id("bay1");
+  bay->set_type("fpv");
+  bay->set_profile("fpv_generic");
+  bay->set_count(1);
+  auto* ov = bay->mutable_overrides()->mutable_fields();
+  (*ov)["arm_time_s"].set_number_value(0.2);
+  (*ov)["proximity_m"].set_number_value(8.0);
+  (*ov)["lethal_radius_m"].set_number_value(20.0);
+  bay->mutable_deployed_autonomy()->set_ma_plugin("waypoint");
+  sc.entities.push_back(mother);
+
+  v1::EntitySpec slot;
+  slot.set_id("wpn-uav-001-01");
+  slot.set_kind(v1::ENTITY_KIND_FPV);
+  slot.set_side(v1::SIDE_BLUE);
+  slot.set_dynamics(v1::DYNAMICS_KIND_DOF3);
+  slot.set_airframe("skywalker_x8");
+  slot.set_controlling_gcs("gcs-01");
+  slot.set_stowed(true);
+  slot.set_carrier_entity("uav-001");
+  slot.set_carrier_payload_id("bay1");
+  slot.mutable_initial()->CopyFrom(mother.initial());
+  slot.mutable_autonomy()->set_ma_plugin("waypoint");
+  sc.entities.push_back(slot);
+
+  // 북쪽 250 m 지점에 지상 표적 (고도 0 m; skywalker_x8 하강률 한계 내 10 s 내외 도달)
+  v1::EntitySpec tgt;
+  tgt.set_id("tgt-001");
+  tgt.set_kind(v1::ENTITY_KIND_GROUND_TARGET);
+  tgt.set_side(v1::SIDE_RED);
+  tgt.set_dynamics(v1::DYNAMICS_KIND_STATIC);
+  tgt.mutable_initial()->mutable_position()->set_lat_deg(37.0 + 250.0 / 110996.0);
+  tgt.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+  tgt.mutable_initial()->mutable_position()->set_alt_m(0.0);
+  sc.entities.push_back(tgt);
+
+  InMemoryBus bus;
+  Recorder rec(bus);
+  std::vector<v1::SystemStatus> fpv_sys;
+  std::vector<v1::MissionPlan> fpv_plans;
+  std::vector<v1::StrikeActivity> strikes;
+  std::vector<v1::TruthEvent> events;
+  auto sub_sys = bus.subscribe(keys::onboard("wpn-uav-001-01", "SystemStatus"),
+                               [&](const Sample& s) { fpv_sys.push_back(decode<v1::SystemStatus>(s)); });
+  auto sub_mp = bus.subscribe(keys::onboard("wpn-uav-001-01", "MissionPlan"),
+                              [&](const Sample& s) { fpv_plans.push_back(decode<v1::MissionPlan>(s)); });
+  auto sub_st = bus.subscribe(keys::onboard("uav-001", "StrikeActivity"),
+                              [&](const Sample& s) { strikes.push_back(decode<v1::StrikeActivity>(s)); });
+  auto sub_ev = bus.subscribe("truth/event/*",
+                              [&](const Sample& s) { events.push_back(decode<v1::TruthEvent>(s)); });
+
+  core::Wp2DynamicsOptions opt;
+  opt.terrain = std::make_shared<dyn::FlatTerrain>(0.0);
+  core::SimCore sim(bus, core::wp2_provider(opt), quiet());
+  CHECK(sim.load(sc));
+  const auto fpv_idx = sim.entities().find("wpn-uav-001-01");
+  CHECK(fpv_idx.has_value() && sim.entities().stowed(*fpv_idx) && !sim.entities().alive(*fpv_idx));
+
+  sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+  const auto t0 = Clock::now();
+  // 발사 전 5프레임: TruthFrame·NavigationBatch·SystemStatus에 stowed FPV가 나타나지 않아야 한다
+  for (int f = 0; f < 5; ++f) sim.poll(t0);
+  auto has_entity_in_truth = [](const v1::TruthFrame& tf, const std::string& id) {
+    for (const auto& e : tf.entities())
+      if (e.id() == id) return true;
+    return false;
+  };
+  for (const auto& tf : rec.truths) CHECK(!has_entity_in_truth(tf, "wpn-uav-001-01"));
+  for (const auto& n : rec.navs) CHECK(n.header().source() != "wpn-uav-001-01");
+  CHECK(fpv_sys.empty() && fpv_plans.empty());
+
+  // StrikeCommand로 독립 FPV 발사
+  v1::StrikeCommand scmd;
+  scmd.set_payload_id("bay1");
+  scmd.set_target_id("tgt-001");
+  put(bus, keys::onboard("uav-001", "StrikeCommand"), scmd);
+  sim.poll(t0);
+
+  // 발사 직후: stowed 해제·생존·MissionPlan 1회 발행·Truth/Nav/SystemStatus 출현
+  CHECK(!sim.entities().stowed(*fpv_idx) && sim.entities().alive(*fpv_idx));
+  CHECK(fpv_plans.size() == 1);
+  if (fpv_plans.size() == 1) {
+    CHECK(fpv_plans[0].tasks_size() == 1 && fpv_plans[0].tasks(0).has_strike());
+    CHECK(fpv_plans[0].tasks(0).strike().target_id() == "tgt-001");
+    CHECK(fpv_plans[0].tasks(0).strike().weapon_type() == "fpv");
+    CHECK(fpv_plans[0].tasks(0).assignees_size() == 1 && fpv_plans[0].tasks(0).assignees(0) == "wpn-uav-001-01");
+  }
+  CHECK(has_entity_in_truth(rec.truths.back(), "wpn-uav-001-01"));
+  bool saw_fpv_nav = false;
+  for (const auto& n : rec.navs)
+    if (n.header().source() == "wpn-uav-001-01") saw_fpv_nav = true;
+  CHECK(saw_fpv_nav);
+  CHECK(fpv_sys.size() == 1 && fpv_sys[0].health() == v1::HEALTH_NOMINAL);
+
+  // FPV를 북쪽 25 m/s + 하강으로 조종해 표적(tgt-001)에 돌입·폭파시킨다 (arm_time_s 0.2 s 이후)
+  for (int f = 0; f < 600 && sim.entities().alive(*fpv_idx); ++f) {
+    v1::ControlOutput co;
+    auto* kc = co.mutable_kinematic();
+    kc->set_speed_mps(25.0);
+    kc->set_bank_rad(0.0);
+    v1::KinematicState fk;
+    sim.entities().kinematics(*fpv_idx, fk);
+    const double dx_m = std::max(1.0, (tgt.initial().position().lat_deg() - fk.position().lat_deg()) * 110996.0);
+    const double dh_m = std::max(0.0, fk.position().alt_m());
+    const double t_rem = std::max(0.2, dx_m / 25.0);
+    kc->set_climb_rate_mps(-std::clamp(dh_m / t_rem, 0.5, 5.0));
+    put_control(bus, "wpn-uav-001-01", co);
+    sim.poll(t0);
+  }
+  const auto tgt_idx = sim.entities().find("tgt-001");
+  CHECK(tgt_idx.has_value());
+  CHECK(!sim.entities().alive(*fpv_idx));
+  CHECK(!sim.entities().alive(*tgt_idx));
+  bool saw_impact = false, saw_tgt_kill = false, saw_strike_impact = false;
+  for (const auto& ev : events) {
+    if (ev.has_impact() && ev.impact().weapon_entity() == "wpn-uav-001-01") saw_impact = true;
+    if (ev.has_kill() && ev.kill().entity_id() == "tgt-001" && ev.kill().cause() == "impact") saw_tgt_kill = true;
+  }
+  for (const auto& sa : strikes)
+    if (sa.weapon_entity() == "wpn-uav-001-01" && sa.state() == v1::STRIKE_STATE_IMPACT) saw_strike_impact = true;
+  CHECK(saw_impact && saw_tgt_kill && saw_strike_impact);
+
+  // Reset 시 stowed=true, alive=false 복원 및 TruthFrame 제외 확인
+  sim.submit(simple([](auto& c) { c.mutable_reset(); }));
+  sim.poll(t0);
+  CHECK(sim.entities().stowed(*fpv_idx) && !sim.entities().alive(*fpv_idx));
+  CHECK(!has_entity_in_truth(rec.truths.back(), "wpn-uav-001-01"));
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -2988,6 +3176,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-052") == 0) {
     test_system_status_dispersion();
     if (g_failures == 0) std::puts("TC-CORE-052: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-053") == 0) {
+    test_deployed_fpv_reserved_slot();
+    if (g_failures == 0) std::puts("TC-CORE-053: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -3037,6 +3230,7 @@ int main(int argc, char** argv) {
   test_dof6_scenario_run();
   test_acceleration_ned();
   test_system_status_dispersion();
+  test_deployed_fpv_reserved_slot();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

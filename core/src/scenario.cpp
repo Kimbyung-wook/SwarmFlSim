@@ -87,8 +87,8 @@ void validate_scenario(const Scenario& sc) {
 
   if (sc.source) check_finite(*sc.source, "scenario");
   for (const auto& e : sc.entities) {
-    // IMP-CORE-025: 무장 ID wpn-<id>-NN이 엔티티 ID 상한 32자 안에 들게 한다 (DEC-050)
-    if (e.id().size() > kMaxScenarioEntityId)
+    // IMP-CORE-025, DEC-138: 일반 시나리오 엔티티는 25자 이하, stowed 예약 슬롯은 wpn-<carrier>-NN(32자 상한은 check_entity_id가 검증)
+    if (!e.stowed() && e.id().size() > kMaxScenarioEntityId)
       throw std::invalid_argument("entity id longer than " + std::to_string(kMaxScenarioEntityId) +
                                   " chars: " + e.id());
     keys::check_entity_id(e.id());

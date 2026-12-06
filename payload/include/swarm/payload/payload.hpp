@@ -64,12 +64,30 @@ struct OnboardOutput {
   std::optional<v1::StoreLoadout> loadout;  // 처음 프레임과 잔량이 바뀐 프레임에만
 };
 
+// IMP-PAY-013 (DEC-138): 모기 발사 독립 FPV 예약 슬롯 활성화 정보. Core가 EntityStore::deploy()에 넘긴다
+struct DeployedEntity {
+  std::string entity_id;             // 예약 슬롯 ID (wpn-<carrier>-NN)
+  std::string shooter;               // 발사 모기 ID
+  std::string payload_id;            // 발사 스테이션 ID
+  std::string target_id;             // 초기 지정 표적 (비면 aim_point)
+  std::optional<v1::Geodetic> aim_point;
+  v1::EntityState initial_state;     // 발사 시점 위치·속도·자세
+};
+
+// IMP-PAY-013 (DEC-138): 적분 중 지면과 교차한 외부 탄두(독립 FPV) 보고
+struct GroundImpact {
+  std::string entity_id;
+  Geo pos;
+  std::uint64_t at_us = 0;
+};
+
 struct FrameOutput {
   std::vector<OnboardOutput> onboard;     // 출력이 있는 살아 있는 기체만, ID 순
-  std::vector<v1::EntityState> spawned;   // 이번 프레임에 만든 무장의 발사 시점 상태 (SpawnEvent와 같다)
+  std::vector<v1::EntityState> spawned;   // 이번 프레임에 만든 내부 무장의 발사 시점 상태 (SpawnEvent와 같다)
+  std::vector<DeployedEntity> deployed;   // DEC-138: 이번 프레임에 활성화된 독립 FPV 예약 슬롯, ID 순
   std::vector<v1::EntityState> weapons;   // 무장의 t_us + dt 상태, ID 순. 이번 프레임에 끝난 무장은 alive=false로 한 번 더 나온다
   std::vector<v1::TruthEvent> events;     // truth/event/<kind>. sim_time_us 순(같으면 생성 순)
-  std::vector<std::string> killed;        // 살상반경으로 이번 프레임에 파괴한 엔티티(무장 제외), ID 순. Core가 alive=false로 만든다
+  std::vector<std::string> killed;        // 살상반경으로 이번 프레임에 파괴한 엔티티(외부 탄두 종료 시 자신 포함), ID 순
 };
 
 // 비행 중 무장의 유도 상태 (DEC-064). 버스로 보고하지 않는다(계약에 필드가 없다)
@@ -101,6 +119,12 @@ class PayloadSystem {
 
   // 이 라이브러리가 만든 무장 엔티티인지 (Core는 이 엔티티를 적분하지 않는다)
   bool owns(const std::string& entity_id) const;
+  // IMP-PAY-013 (DEC-138): 발사된 독립 FPV 예약 슬롯(외부 탄두)이 현재 비행 중인지
+  bool is_armed_external(const std::string& entity_id) const;
+  // IMP-PAY-013 (DEC-138): 적분 직후 독립 FPV 외부 탄두의 근접신관·지면충돌·만료·1 Hz TTI 판정
+  FrameOutput step_external_warheads(const std::vector<EntityInput>& entities,
+                                     const std::vector<GroundImpact>& ground_impacts,
+                                     std::uint64_t sim_time_us, std::uint64_t frame, double dt_s);
   // 현재 잔량 포함 탑재 구성. 모르는 엔티티면 빈 목록
   std::vector<v1::PayloadSpec> loadout(const std::string& entity_id) const;
   // 해석된 장비 매개변수 (프로파일 + 재정의). 없으면 nullptr
