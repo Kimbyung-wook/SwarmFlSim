@@ -118,6 +118,57 @@ def _parse_abs_point(choice: dict, where: str) -> tuple[float, float, float]:
     return lat_deg, lon_deg, alt_m
 
 
+def _parse_zone_target(zt: dict, area: common_pb2.Area, where: str) -> None:
+    """ZoneExternalType(Ellipse | Polygon) → 내부 Area 변환 (IMP-GW-048, IMP-GW-050)."""
+    _only(zt, {"Shape", "MinAltitude", "MaxAltitude", "AltitudeReference"}, where)
+    if "AltitudeReference" in zt and zt["AltitudeReference"] != "MSL":
+        raise ConversionError(f"{where}: AltitudeReference must be MSL, got {zt['AltitudeReference']}")
+    shape = zt.get("Shape") or {}
+    if "Ellipse" in shape:
+        el = shape["Ellipse"]
+        _only(el, {"SemiMajorAxisLength", "SemiMinorAxisLength", "Orientation", "CenterPointChoice"},
+              f"{where}.Shape.Ellipse")
+        lat_deg, lon_deg, alt_m = _parse_abs_point(el.get("CenterPointChoice"), f"{where}.Shape.Ellipse.CenterPointChoice")
+        radius_m = float(max(el["SemiMajorAxisLength"], el["SemiMinorAxisLength"]))
+        finite(radius_m)
+        if radius_m <= 0:
+            raise ConversionError(f"{where}.Shape.Ellipse radius must be > 0, got {radius_m}")
+        area.circle.center.lat_deg = lat_deg
+        area.circle.center.lon_deg = lon_deg
+        area.circle.center.alt_m = alt_m
+        area.circle.radius_m = radius_m
+    elif "Polygon" in shape:
+        poly = shape["Polygon"]
+        _only(poly, {"LineProjection", "BoundingPolygon"}, f"{where}.Shape.Polygon")
+        bp = poly.get("BoundingPolygon") or {}
+        _only(bp, {"Point2D"}, f"{where}.Shape.Polygon.BoundingPolygon")
+        pts = bp.get("Point2D") or []
+        if len(pts) < 3:
+            raise ConversionError(f"{where}.Shape.Polygon: expected >= 3 Point2D vertices, got {len(pts)}")
+        for p in pts:
+            _only(p, _POINT_ALLOWED, f"{where}.Shape.Polygon.Point2D")
+            if "AltitudeReference" in p and p["AltitudeReference"] != "MSL":
+                raise ConversionError(f"{where}.Shape.Polygon.Point2D: AltitudeReference must be MSL, got {p['AltitudeReference']}")
+            lat_deg = math.degrees(p["Latitude"])
+            lon_deg = math.degrees(p["Longitude"])
+            alt_m = float(p.get("Altitude", 0.0))
+            finite(lat_deg, lon_deg, alt_m)
+            v = area.polygon.vertices.add()
+            v.lat_deg = lat_deg
+            v.lon_deg = lon_deg
+            v.alt_m = alt_m
+    else:
+        raise ConversionError(f"{where}.Shape: unsupported shape {sorted(shape)} (only Ellipse or Polygon)")
+    if "MinAltitude" in zt:
+        v_min = float(zt["MinAltitude"])
+        finite(v_min)
+        area.min_alt_m = v_min
+    if "MaxAltitude" in zt:
+        v_max = float(zt["MaxAltitude"])
+        finite(v_max)
+        area.max_alt_m = v_max
+
+
 def _resolve_weapon_type(store_info: dict, ctx: ConvContext) -> str:
     _only(store_info, {"StoreType", "StoreCategory", "StoreTypeVariant", "StoreQuantity"}, "StoreInformation")
     store_type = int(store_info["StoreType"])
@@ -206,30 +257,31 @@ def task_from_uci(task_data: dict, task_id: str, assignees: list[str], ctx: Conv
         if cap in ("SEARCH", "AREA_IMAGE"):
             if "ZoneTarget" not in t0:
                 raise ConversionError(f"PO Search: unsupported Target choice {sorted(t0)} (only ZoneTarget)")
-            zt = t0["ZoneTarget"]
-            _only(zt, {"Shape", "MinAltitude", "MaxAltitude", "AltitudeReference"}, "ZoneTarget")
-            if "AltitudeReference" in zt and zt["AltitudeReference"] != "MSL":
-                raise ConversionError(f"ZoneTarget: AltitudeReference must be MSL, got {zt['AltitudeReference']}")
-            shape = zt.get("Shape") or {}
-            if "Ellipse" not in shape:
-                raise ConversionError(f"PO Search ZoneTarget.Shape: unsupported shape {sorted(shape)} (only Ellipse)")
-            el = shape["Ellipse"]
-            _only(el, {"SemiMajorAxisLength", "SemiMinorAxisLength", "Orientation", "CenterPointChoice"}, "Ellipse")
-            lat_deg, lon_deg, alt_m = _parse_abs_point(el.get("CenterPointChoice"), "Ellipse.CenterPointChoice")
-            radius_m = float(max(el["SemiMajorAxisLength"], el["SemiMinorAxisLength"]))
-            finite(radius_m)
-            if radius_m <= 0:
-                raise ConversionError(f"Ellipse radius must be > 0, got {radius_m}")
-            msg.search_area.area.circle.center.lat_deg = lat_deg
-            msg.search_area.area.circle.center.lon_deg = lon_deg
-            msg.search_area.area.circle.center.alt_m = alt_m
-            msg.search_area.area.circle.radius_m = radius_m
-            if "MinAltitude" in zt:
-                msg.search_area.area.min_alt_m = float(zt["MinAltitude"])
-            if "MaxAltitude" in zt:
-                msg.search_area.area.max_alt_m = float(zt["MaxAltitude"])
+            _parse_zone_target(t0["ZoneTarget"], msg.search_area.area, "ZoneTarget")
             return msg
         raise ConversionError(f"PO.Capability {cap!r} is not supported")
+
+    if "EA" in tt:
+        # IMP-GW-050, DEC-139: EA_TaskType(ZoneConstraints.ZoneTarget) → 내부 JamTask
+        ea = tt["EA"]
+        _only(ea, {"RouteRequirements", "ProtectedAssets", "Threats"}, "MA_Task.TaskType.EA")
+        if "RouteRequirements" not in ea:
+            raise ConversionError("MA_Task.TaskType.EA: RouteRequirements.ZoneConstraints.ZoneTarget is required")
+        rr = ea["RouteRequirements"]
+        _only(rr, {"ZoneConstraints"}, "EA.RouteRequirements")
+        zc = rr.get("ZoneConstraints") or {}
+        _only(zc, {"ZoneTarget"}, "EA.RouteRequirements.ZoneConstraints")
+        if "ZoneTarget" not in zc:
+            raise ConversionError("EA.RouteRequirements.ZoneConstraints: missing ZoneTarget")
+        pa = ea.get("ProtectedAssets") or {}
+        _only(pa, {"ProtectAll", "SelfProtect"}, "EA.ProtectedAssets")
+        th = ea.get("Threats") or {}
+        _only(th, {"SuppressAll"}, "EA.Threats")
+        if th.get("SuppressAll") is not True:
+            raise ConversionError("EA.Threats: only SuppressAll=true is supported")
+        _parse_zone_target(zc["ZoneTarget"], msg.jam.area, "EA.ZoneTarget")
+        msg.jam.duration_s = 0.0
+        return msg
 
     raise ConversionError(f"MA_Task.TaskType: unsupported choice {sorted(tt)}")
 

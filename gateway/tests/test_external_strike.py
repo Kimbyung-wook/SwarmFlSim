@@ -433,3 +433,158 @@ def test_code_table_resolve_store_and_fpv_known_entities():
         and not getattr(e, "stowed", False)
     )
     assert ids == {"uav-001", "fpv-free"}
+
+
+# ---------------------------------------------------------------- TC-GW-085
+def _ea_task_data(
+    gateway: Gateway,
+    *,
+    task_id: str = "ea-jam-1",
+    zone_target: dict | None = None,
+    route_requirements: dict | None = None,
+    protected_assets: dict | None = None,
+    threats: dict | None = None,
+) -> dict:
+    if zone_target is None:
+        zone_target = {
+            "Shape": {
+                "Ellipse": {
+                    "SemiMajorAxisLength": 1500.0,
+                    "SemiMinorAxisLength": 1000.0,
+                    "Orientation": 0.0,
+                    "CenterPointChoice": {
+                        "AbsolutePoint": {
+                            "Latitude": math.radians(37.6),
+                            "Longitude": math.radians(127.3),
+                            "Altitude": 600.0,
+                            "AltitudeReference": "MSL",
+                        }
+                    },
+                }
+            },
+            "MinAltitude": 200.0,
+            "MaxAltitude": 1200.0,
+            "AltitudeReference": "MSL",
+        }
+    ea: dict = {
+        "RouteRequirements": route_requirements if route_requirements is not None else {
+            "ZoneConstraints": {"ZoneTarget": zone_target}
+        },
+        "ProtectedAssets": protected_assets if protected_assets is not None else {
+            "ProtectAll": True,
+            "SelfProtect": False,
+        },
+        "Threats": threats if threats is not None else {"SuppressAll": True},
+    }
+    return {
+        "TaskID": gateway.ids.ref("task", task_id),
+        "TaskType": {"EA": ea},
+        "TaskPlurality": "SINGLE_ENTITY",
+    }
+
+
+def test_ea_task_ellipse_and_polygon_to_jam_task(gateway, bus, xsd):
+    """TC-GW-085: MA_Task(EA Ellipse/Polygon) → MA_TaskCommand → TaskCommand(jam) 및 6.0a XSD 실검증"""
+    got = capture(bus)
+
+    # 1) Ellipse ZoneTarget → JamTask.area.circle
+    ea_el = gateway.envelope("MA_Task", _ea_task_data(gateway, task_id="ea-el-1"))
+    assert xsd.validate(etree.fromstring(gateway.to_xml(ea_el))), xsd.error_log
+    assert gateway.handle_external("MA_Task", ea_el).status == "cached"
+    out_el = gateway.handle_external(
+        "MA_TaskCommand",
+        gateway.envelope("MA_TaskCommand", _task_cmd_data(gateway, "ea-el-1", kind_label="jam")),
+    )
+    assert out_el.status == "published", out_el.reason
+    tc_el = c2_pb2.TaskCommand.FromString(envelope_of(got[0]).payload)
+    assert tc_el.task_id == "ea-el-1"
+    assert tc_el.WhichOneof("task") == "jam"
+    assert tc_el.jam.duration_s == pytest.approx(0.0)
+    assert tc_el.jam.area.WhichOneof("shape") == "circle"
+    assert tc_el.jam.area.circle.center.lat_deg == pytest.approx(37.6)
+    assert tc_el.jam.area.circle.center.lon_deg == pytest.approx(127.3)
+    assert tc_el.jam.area.circle.center.alt_m == pytest.approx(600.0)
+    assert tc_el.jam.area.circle.radius_m == pytest.approx(1500.0)
+    assert tc_el.jam.area.min_alt_m == pytest.approx(200.0)
+    assert tc_el.jam.area.max_alt_m == pytest.approx(1200.0)
+
+    # 2) Polygon ZoneTarget → JamTask.area.polygon
+    got.clear()
+    poly_zt = {
+        "Shape": {
+            "Polygon": {
+                "LineProjection": "GREAT_CIRCLE",
+                "BoundingPolygon": {
+                    "Point2D": [
+                        {"Latitude": math.radians(37.50), "Longitude": math.radians(127.00), "Altitude": 400.0, "AltitudeReference": "MSL"},
+                        {"Latitude": math.radians(37.55), "Longitude": math.radians(127.10), "Altitude": 400.0, "AltitudeReference": "MSL"},
+                        {"Latitude": math.radians(37.48), "Longitude": math.radians(127.12), "Altitude": 400.0, "AltitudeReference": "MSL"},
+                    ]
+                },
+            }
+        },
+        "MinAltitude": 100.0,
+        "MaxAltitude": 900.0,
+    }
+    ea_poly = gateway.envelope("MA_Task", _ea_task_data(gateway, task_id="ea-poly-1", zone_target=poly_zt))
+    assert xsd.validate(etree.fromstring(gateway.to_xml(ea_poly))), xsd.error_log
+    assert gateway.handle_external("MA_Task", ea_poly).status == "cached"
+    out_poly = gateway.handle_external(
+        "MA_TaskCommand",
+        gateway.envelope("MA_TaskCommand", _task_cmd_data(gateway, "ea-poly-1", kind_label="jam")),
+    )
+    assert out_poly.status == "published", out_poly.reason
+    tc_poly = c2_pb2.TaskCommand.FromString(envelope_of(got[0]).payload)
+    assert tc_poly.WhichOneof("task") == "jam"
+    assert tc_poly.jam.area.WhichOneof("shape") == "polygon"
+    assert len(tc_poly.jam.area.polygon.vertices) == 3
+    assert tc_poly.jam.area.polygon.vertices[1].lat_deg == pytest.approx(37.55)
+    assert tc_poly.jam.area.polygon.vertices[1].lon_deg == pytest.approx(127.10)
+    assert tc_poly.jam.area.min_alt_m == pytest.approx(100.0)
+    assert tc_poly.jam.area.max_alt_m == pytest.approx(900.0)
+
+
+def test_ea_task_unsupported_fields_rejected(gateway, bus, xsd):
+    """TC-GW-085: EA_TaskType 미지원 제약(ProtectedAsset, SuppressAll=False, Loiter 등) 엄격 거부"""
+    got = capture(bus)
+
+    # 1) SuppressAll=False 거부
+    bad_sup = gateway.envelope("MA_Task", _ea_task_data(gateway, task_id="ea-bad-sup", threats={"SuppressAll": False}))
+    assert xsd.validate(etree.fromstring(gateway.to_xml(bad_sup))), xsd.error_log
+    assert gateway.handle_external("MA_Task", bad_sup).status == "cached"
+    out1 = gateway.handle_external("MA_TaskCommand", gateway.envelope("MA_TaskCommand", _task_cmd_data(gateway, "ea-bad-sup", kind_label="jam")))
+    assert out1.status == "rejected" and "SuppressAll=true" in out1.reason
+
+    # 2) ProtectedAsset 상세 목록 거부
+    bad_pa = gateway.envelope(
+        "MA_Task",
+        _ea_task_data(
+            gateway,
+            task_id="ea-bad-pa",
+            protected_assets={
+                "ProtectAll": False,
+                "SelfProtect": True,
+                "ProtectedAsset": [{"Priority": 1, "Asset": {"EntityID": gateway.ids.ref("entity", "uav-001")}}],
+            },
+        ),
+    )
+    assert xsd.validate(etree.fromstring(gateway.to_xml(bad_pa))), xsd.error_log
+    assert gateway.handle_external("MA_Task", bad_pa).status == "cached"
+    out2 = gateway.handle_external("MA_TaskCommand", gateway.envelope("MA_TaskCommand", _task_cmd_data(gateway, "ea-bad-pa", kind_label="jam")))
+    assert out2.status == "rejected" and "ProtectedAsset" in out2.reason
+
+    # 3) OpZoneID(미지원 ZoneConstraints 선택지) 거부
+    bad_zone = gateway.envelope(
+        "MA_Task",
+        _ea_task_data(
+            gateway,
+            task_id="ea-bad-zone",
+            route_requirements={"ZoneConstraints": {"OpZoneID": gateway.ids.ref("opzone", "oz-1")}},
+        ),
+    )
+    assert xsd.validate(etree.fromstring(gateway.to_xml(bad_zone))), xsd.error_log
+    assert gateway.handle_external("MA_Task", bad_zone).status == "cached"
+    out3 = gateway.handle_external("MA_TaskCommand", gateway.envelope("MA_TaskCommand", _task_cmd_data(gateway, "ea-bad-zone", kind_label="jam")))
+    assert out3.status == "rejected" and "OpZoneID" in out3.reason
+
+    assert got == []

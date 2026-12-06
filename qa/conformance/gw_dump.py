@@ -35,7 +35,7 @@ def proto_options() -> list[dict]:
 def main() -> None:
     from swarm_gateway.converters import load_also_converters, load_converters
     from swarm_gateway.converters import c2 as c2conv
-    from swarm_gateway.gateway import Gateway, GatewayConfig
+    from swarm_gateway.gateway import TASK_CACHE_UCIS, Gateway, GatewayConfig
     convs = load_converters()
     also = load_also_converters()
     gw = Gateway(None, GatewayConfig(gcs="gcs-01"))  # type: ignore[arg-type]  버스는 쓰지 않는다
@@ -48,6 +48,7 @@ def main() -> None:
         "effective_export": sorted({f"{e.full_name}->{u}" for e, u in gw.export_targets()}),
         "effective_import": gw.import_names(),
         "importable_tasks": list(c2conv.IMPORTABLE_TASKS),
+        "task_cache_ucis": list(TASK_CACHE_UCIS),
     }
     with open(sys.argv[1], "w", encoding="utf-8") as f:
         json.dump(d, f, ensure_ascii=False, indent=1)

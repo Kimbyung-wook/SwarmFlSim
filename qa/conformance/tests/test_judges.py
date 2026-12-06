@@ -92,6 +92,39 @@ def test_c1_xsd_and_registry_readers():
     assert reg and all({"l1", "interaction", "candidates", "cls"} <= set(r) for r in reg)
 
 
+def test_c1_task_cache_ucis_tracked_separately_and_xsd_checked():
+    """DEC-139: MA_Task·MA_TaskPlan 캐시 수신은 proto STD 수와 혼동 없이 별도 집계·XSD 검증"""
+    proto = [_proto("NavigationReport", "MA_NavigationReport"),
+             _proto("TaskCommand", "MA_TaskCommand", l1="C2")]
+    tr = {
+        "NavigationReport": {"imp": ["IMP-GW-001"], "tc": ["TC-GW-001"]},
+        "MA_Task": {"imp": ["IMP-GW-047"], "tc": ["TC-GW-082"]},
+        "MA_TaskPlan": {"imp": ["IMP-GW-047"], "tc": ["TC-GW-083"]},
+    }
+    xsd = XSD | {"MA_Task", "MA_TaskPlan"}
+    r = J.judge_c1(
+        proto, xsd, [_conv("NavigationReport"), _conv("TaskCommand", False, True)], [], REG, tr,
+        ["MA_TaskCommand"], observed={"MA_NavigationReport", "MA_Task"},
+        task_cache_ucis=["MA_Task", "MA_TaskPlan"],
+    )
+    assert r["verdict"] == PASS, r["fail"]
+    # 기존 proto STD / mapped_uci 카운트는 변하지 않는다
+    assert r["summary"]["std"] == 2
+    assert r["summary"]["mapped_uci"] == 2
+    assert r["summary"]["task_cache_uci"] == ["MA_Task", "MA_TaskPlan"]
+    assert r["summary"]["task_cache_observed"] == ["MA_Task"]
+    by_uci = {row["uci"]: row for row in r["rows"]}
+    assert by_uci["MA_Task"]["dir"] == "수신(캐시)" and by_uci["MA_Task"]["status"] == "구현·시험됨"
+    assert by_uci["MA_TaskPlan"]["dir"] == "수신(캐시)" and by_uci["MA_TaskPlan"]["status"] == "부분"
+
+    # XSD에 없는 캐시 UCI는 C1 실패
+    r_bad = J.judge_c1(
+        proto, XSD, [_conv("NavigationReport"), _conv("TaskCommand", False, True)], [], REG, tr,
+        ["MA_TaskCommand"], task_cache_ucis=["MA_NoSuchCacheUci"],
+    )
+    assert r_bad["verdict"] == FAIL and any("캐시 수신 MA_NoSuchCacheUci" in t for t in r_bad["fail"])
+
+
 # ------------------------------------------------------------------------------------------- TC-QA-165 C2
 
 def test_c2_clean_passes():

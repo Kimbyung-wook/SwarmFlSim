@@ -28,7 +28,7 @@ INSIDE = "Gateway 범위 밖(기체 내부)"
 
 def judge_c1(proto: list[dict], xsd: set[str], converters: list[dict], also: list[dict], registry: list[dict],
              trace: dict[str, dict], effective_import: list[str], observed: set[str] | None = None,
-             scope: dict[str, dict] | None = None) -> dict:
+             scope: dict[str, dict] | None = None, task_cache_ucis: list[str] | None = None) -> dict:
     """적용 범위 표와 실패 조건(STD의 uci_name·uci_also가 XSD에 없음, GCS 경계 STD인데 변환기 없음, 변환기는 있는데 STD 아님).
 
     scope: static.contract_scope 결과(DEC-094). 계약상 swarm 밖 키로만 오가고 Gateway 변환기도 없는 STD는 기체 내부로 보고
@@ -72,6 +72,10 @@ def judge_c1(proto: list[dict], xsd: set[str], converters: list[dict], also: lis
     for a in also:
         if a["uci"] not in used_also:
             fails.append(f"추가 변환기 {a['cls']}({a['uci']}): 어느 STD 메시지의 uci_also에도 없다")
+    cache_ucis = sorted(set(task_cache_ucis or ()))
+    for u in cache_ucis:
+        if u not in xsd:
+            fails.append(f"캐시 수신 {u}: XSD 최상위 요소에 없다")
 
     rows: list[dict] = []
     seen: set[tuple[str, str]] = set()
@@ -80,6 +84,15 @@ def judge_c1(proto: list[dict], xsd: set[str], converters: list[dict], also: lis
 
     def row_for(l1: str, inter: str, uci: str, p: dict | None, src: str) -> dict:
         if p is None:
+            if uci in cache_ucis:
+                tr_u = trace.get(uci, {})
+                imps = sorted(set(tr_u.get("imp", [])))
+                tcs = sorted(set(tr_u.get("tc", [])))
+                st = "구현·시험됨" if (uci in observed and imps and tcs) else "부분"
+                return {"l1": l1, "interaction": inter, "uci": uci, "dir": "수신(캐시)", "cls": "STD",
+                        "internal": "(내부 캐시)", "converter": "캐시", "imp": ", ".join(imps),
+                        "tc": ", ".join(tcs), "status": st, "source": src, "observed": uci in observed,
+                        "scope": "GCS 경계", "scope_why": "DEC-139 외부 C2/MP 캐시 수신"}
             return {"l1": l1, "interaction": inter, "uci": uci, "dir": "—", "cls": "STD", "internal": "—",
                     "converter": "없음", "imp": "", "tc": "", "status": "미구현", "source": src}
         c = conv.get(p["full_name"])
@@ -137,6 +150,10 @@ def judge_c1(proto: list[dict], xsd: set[str], converters: list[dict], also: lis
             rows.append({"l1": p["l1"], "interaction": "(proto EXT)", "uci": "—", "dir": "—", "cls": "EXT",
                          "internal": p["short"], "converter": "있음" if p["full_name"] in conv else "없음",
                          "imp": "", "tc": "", "status": "확장(외부 비공개)", "source": "proto"})
+    seen_uci = {r["uci"] for r in rows}
+    for u in cache_ucis:
+        if u not in seen_uci:
+            rows.append(row_for("MP", "작업/계획 캐시(DEC-139)", u, None, "DEC-139"))
     ucis = {u for u in by_uci}
     summary = {
         "xsd_top": len(xsd), "xsd_ma": sum(1 for x in xsd if x.startswith("MA_")),
@@ -147,6 +164,8 @@ def judge_c1(proto: list[dict], xsd: set[str], converters: list[dict], also: lis
         "sim": sum(1 for p in proto if p["mapping"] == "SIM"),
         "status": dict(Counter(r["status"] for r in rows)),
         "inside": sorted(k for k, v in inside.items() if v),
+        "task_cache_uci": cache_ucis,
+        "task_cache_observed": [u for u in cache_ucis if u in observed],
     }
     return {"verdict": verdict(fails), "fail": fails, "info": info, "rows": rows, "summary": summary,
             "scope": {k: {**scope.get(k, {}), "inside_eff": v} for k, v in inside.items()}}

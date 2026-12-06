@@ -379,6 +379,9 @@ def c6_inputs(r: Run) -> tuple[dict, dict, Counter, Counter, dict]:
             inbound["QueryDataRequest(→QueryDataRequestStatus)"] = sum(
                 1 for x in r.ext.get("rx", []) if x[1] == "QueryDataRequestStatus")
             continue
+        if uci in ("MA_Task", "MA_TaskPlan"):   # DEC-139: 버스로 바로 넘기지 않고 Gateway가 내부 캐시에 저장 → 캐시 건수
+            inbound[f"{uci}(→내부 캐시)"] = int((r.gw.get("counters") or {}).get("ext_cached", 0))
+            continue
         busmsg = EXT_TO_BUS.get(uci)
         inbound[uci] = sum(1 for t in r.obs.get("tx", []) if t.get("msg") == busmsg
                            and not str(t.get("id", "")).startswith("neg-"))
@@ -396,7 +399,8 @@ def c6_negative_flows(r: Run) -> set[str]:
 def static_inputs(work: Path) -> dict:
     gwd = static.gateway_dump(work / "gateway_dump.json")
     reg = static.registry_rows((ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
-    names = sorted({p["short"] for p in gwd["proto"]} | {p["uci_name"] for p in gwd["proto"] if p["uci_name"]})
+    names = sorted({p["short"] for p in gwd["proto"]} | {p["uci_name"] for p in gwd["proto"] if p["uci_name"]}
+                   | set(gwd.get("task_cache_ucis", [])))
     trace = static.trace_ids((ROOT / "gateway" / "TRACE.md").read_text(encoding="utf-8"), names)
     return {"gwd": gwd, "xsd": static.xsd_top_elements(), "registry": reg, "trace": trace}
 

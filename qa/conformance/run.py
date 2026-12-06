@@ -47,7 +47,8 @@ def judge_run(rd: Path, st: dict) -> tuple[dict, dict]:
     c5["joined_mid"] = list(getattr(r, "c5_joined_mid", []))
     d, fl, tap, ext_rx, inbound = A.c6_inputs(r)
     c6 = J.judge_c6(d, fl, tap, ext_rx, inbound, negative_flows=A.c6_negative_flows(r))
-    observed = {x[1] for x in r.ext.get("rx", [])} | {k for k, n in inbound.items() if n > 0}
+    observed = ({x[1] for x in r.ext.get("rx", [])}
+                | {k.split("(", 1)[0] for k, n in inbound.items() if n > 0})
     extra = {"observed": observed, "c5_commands": commands, "run": r}
     return {"C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6}, extra
 
@@ -131,7 +132,8 @@ def main() -> int:  # noqa: PLR0915
     std_shorts = [p["short"] for p in gwd["proto"] if p["mapping"] == "STD"]
     scope = static.contract_scope(static.CONTRACT_DOC.read_text(encoding="utf-8"), std_shorts, static.proto_fields())
     res["C1"] = J.judge_c1(gwd["proto"], st["xsd"], gwd["converters"], gwd["also_converters"], st["registry"],
-                           st["trace"], gwd["effective_import"], extra["observed"], scope)
+                           st["trace"], gwd["effective_import"], extra["observed"], scope,
+                           task_cache_ucis=gwd.get("task_cache_ucis"))
     direct, entries = static.bus_open_scan()
     loadout = [f"{x['uci']} ({x['internal']}, {x['dir']}, {x['status']})" for x in res["C1"]["rows"]
                if x["l1"] == "MS" and x["uci"] in ("StoreLoadoutConfiguration", "StrikeActivity")]

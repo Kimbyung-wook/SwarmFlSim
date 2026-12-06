@@ -155,9 +155,13 @@ def build(R: dict) -> str:  # noqa: C901, PLR0912, PLR0915
     s = r1["summary"]
     L.append("## 4. C1 적용 범위 표")
     L.append("")
+    cache_note = ""
+    if s.get("task_cache_uci"):
+        cache_note = (f" 캐시 수신 UCI(DEC-139, proto STD 별도) {len(s['task_cache_uci'])}개"
+                      f"({', '.join(s['task_cache_uci'])}, 관측 {len(s.get('task_cache_observed', []))}개).")
     L.append(f"판정: **{r1['verdict']}**. 공개 XSD 최상위 요소 {s['xsd_top']}개, 그중 `MA_` {s['xsd_ma']}개. proto가 대응한 UCI 메시지 "
              f"{s['mapped_uci']}개(`MA_` {s['mapped_uci_ma']}), 송신 {s['send']}·수신 {s['recv']}. proto 구분 STD {s['std']}, "
-             f"EXT {s['ext']}, SIM {s['sim']}. 상태별 행 수 {s['status']}.")
+             f"EXT {s['ext']}, SIM {s['sim']}. 상태별 행 수 {s['status']}.{cache_note}")
     L.append("")
     L.append("구현·시험됨 = 변환기가 있고 이번 실행에서 외부와 실제로 오갔고 gateway/TRACE.md에 IMP·TC가 있다. 부분 = 변환기는 있으나 "
              "셋 중 하나가 없다. 미구현은 실패가 아니다(범위 표시). "

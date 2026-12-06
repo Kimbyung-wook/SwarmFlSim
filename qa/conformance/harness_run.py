@@ -154,6 +154,55 @@ def query_cmd() -> dict:
                      "QueryMessage": {"MessageType": ["MA_TASK_STATUS"]}}}
 
 
+def strike_task_cmd(task_id: str = "x-strike-c1", target_id: str = "tgt-001", weapon_type: str = "agm_short") -> dict:
+    """DEC-139: 외부 C2 3단계 타격 흐름 1단계 — MA_Task(Strike) 캐시 등록"""
+    return {
+        "raw": "MA_Task",
+        "topic": "swarm.mp",
+        "tag": f"task {task_id}",
+        "data": {
+            "TaskID": {"UUID": gp.u(f"task/{task_id}"), "DescriptiveLabel": task_id},
+            "TaskType": {
+                "Strike": {
+                    "Target": {"EntityID": {"UUID": gp.u(f"entity/{target_id}"), "DescriptiveLabel": target_id}},
+                    "WeaponList": {
+                        "Weapon": [{
+                            "StoreInformation": {
+                                "StoreType": 1,
+                                "StoreCategory": "GROUND",
+                                "StoreTypeVariant": {"Key": weapon_type, "SystemName": "swarm"},
+                                "StoreQuantity": 1,
+                            },
+                            "RequiredWeapon": True,
+                        }]
+                    },
+                }
+            },
+            "TaskPlurality": "SINGLE_ENTITY",
+        },
+    }
+
+
+def strike_task_command_cmd(task_id: str = "x-strike-c1", entity: str = "uav-010") -> dict:
+    """DEC-139: 외부 C2 3단계 타격 흐름 2단계 — 캐시된 MA_Task와 동일 TaskID UUID로 MA_TaskCommand 송신"""
+    return {
+        "raw": "MA_TaskCommand",
+        "topic": "swarm.c2",
+        "tag": f"{task_id} strike",
+        "data": {
+            "Command": [{
+                "Capability": {
+                    "CommandID": {"UUID": gp.u(f"cmd/{task_id}/{entity}"), "DescriptiveLabel": f"{task_id}/{entity}"},
+                    "CommandState": "NEW",
+                    "CapabilityID": {"UUID": gp.u(f"cap/{entity}/strike"), "DescriptiveLabel": f"{entity}/strike"},
+                    "Ranking": {"Rank": {"Priority": 0, "PrecedenceWithinPriority": 0}},
+                    "TaskID": {"UUID": gp.u(f"task/{task_id}"), "DescriptiveLabel": task_id},
+                }
+            }]
+        },
+    }
+
+
 def negatives() -> list[dict]:
     """부정 입력. 모두 neg- 식별자. 'cmd'는 외부 클라이언트의 TaskCommand 작성기, 'raw'는 MessageData를 그대로 싣는다"""
     pts = route_pts()
@@ -245,6 +294,9 @@ class ConfObserver(gp.PlanObserver):
         if row["msg"] == "RoutePlan":
             m = self.mp.RoutePlan.FromString(env.payload)
             row["wps"] = [(w.position.lat_deg, w.position.lon_deg, w.position.alt_m) for w in m.waypoints]
+        elif row["msg"] == "TaskCommand":
+            m = self.c2.TaskCommand.FromString(env.payload)
+            row["task_kind"] = m.WhichOneof("task") or ""
         return row
 
     def _rx(self, s) -> None:  # noqa: ANN001
@@ -359,6 +411,20 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
     def gw_ignored() -> int:
         """39차: 주소 밖 봉투는 거부가 아니라 무시한다(envelope_not_addressed)"""
         return int(((read_json(out / "gw1.json", default={}) or {}).get("counters", {})).get("envelope_not_addressed", 0))
+
+    def gw_cached() -> int:
+        """DEC-139: MA_Task·MA_TaskPlan 내부 캐시 저장 건수(ext_cached)"""
+        return int(((read_json(out / "gw1.json", default={}) or {}).get("counters", {})).get("ext_cached", 0))
+
+    def send_cached_task(c: dict, timeout: float = 8.0) -> None:
+        """DEC-139: MA_Task 송신 후 Gateway가 ext_cached를 올릴 때까지 기다린다"""
+        c0 = gw_cached()
+        f = put_cmd(c)
+        rec = wait_sent(f) or {}
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and gw_cached() <= c0:
+            time.sleep(0.15)
+        ev(f"cache {c['tag']}", pub=rec.get("pub"), xsd_ok=rec.get("xsd_ok"), gw_cached_delta=gw_cached() - c0)
 
     def tx_after(n0: int, pred) -> list[dict]:  # noqa: ANN001
         with ob.lock:
@@ -486,6 +552,11 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
         send_valid([("mission plan-c1 uav-011", {"raw": "MA_MissionPlan", "topic": "swarm.mp", "tag": "mission plan-c1",
                                                   "data": gp.mission_data("plan-c1", "uav-011", ["r-c1"])},
                      lambda r: r["msg"] == "MissionPlan" and r.get("id") == "plan-c1")])
+        # DEC-139: 외부 C2 3단계 타격 흐름 (MA_Task(Strike) 캐시 → MA_TaskCommand → TaskCommand(strike))
+        send_cached_task(strike_task_cmd("x-strike-c1", "tgt-001", "agm_short"))
+        send_valid([("x-strike-c1 strike uav-010",
+                     strike_task_command_cmd("x-strike-c1", "uav-010"),
+                     lambda r: r["msg"] == "TaskCommand" and r.get("id") == "x-strike-c1" and r.get("task_kind") == "strike")])
         goto(T_CANCEL)
         send_query()
         send_valid([("cancel x-hold uav-009", {"task_id": "x-hold", "entities": ["uav-009"], "kind": "hold",
