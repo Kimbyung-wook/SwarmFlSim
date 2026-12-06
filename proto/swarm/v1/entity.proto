@@ -52,13 +52,18 @@ message EntityState {
   double energy_frac = 6;  // 연료·배터리 잔량 0..1
 }
 
-// 임무장비·무장 구성 (REQ-PAY-001, DEC-019)
+// 임무장비·무장 구성 (REQ-PAY-001, DEC-019, DEC-138)
 message PayloadSpec {
   string id = 1;                       // 기체 안에서 고유 (예: cam0, jam0, sta1)
   string type = 2;                     // camera | jammer | aam_short | agm_short | fpv
   string profile = 3;                  // 공개 일반값 프로파일명
   google.protobuf.Struct overrides = 4;  // 시나리오 JSON의 재정의 값
   uint32 count = 5;                    // 무장 수량. 센서는 0
+  optional AutonomySpec deployed_autonomy = 6;   // DEC-138: 설정 시 발사 후 독립 FPV 에이전트로 운용 (미설정이면 fire-and-forget)
+  string deployed_link_profile = 7;              // DEC-138: 독립 FPV 링크 프로파일 (비면 fpv_default)
+  DynamicsKind deployed_dynamics = 8;            // DEC-138: 독립 FPV 동역학 (UNSPECIFIED면 DOF3)
+  string deployed_airframe = 9;                  // DEC-138: 독립 FPV 기체 (비면 skywalker_x8)
+  repeated PayloadSpec deployed_payloads = 10;   // DEC-138: 독립 FPV 탑재 장비(카메라 등, 중첩 deployed_* 금지)
 }
 
 // 매개변수 계층 (DEC-035). UI가 계층별로 묶어 보여준다
@@ -105,4 +110,7 @@ message EntitySpec {
   string controlling_gcs = 10;  // 통제 GCS 엔티티 ID
   repeated Geodetic script_path = 11;  // DYNAMICS_KIND_SCRIPTED 경로
   google.protobuf.Struct dynamics_params = 12;  // 동역학·제어 매개변수 재정의. airframe 값 위에 덮어쓴다 (DEC-035)
+  bool stowed = 13;                 // DEC-138: true이면 시작 시 모기 탑재 예약 슬롯(미발사·비활성)
+  string carrier_entity = 14;       // DEC-138: stowed=true일 때 탑재 모기 엔티티 ID
+  string carrier_payload_id = 15;   // DEC-138: stowed=true일 때 모기 페이로드 스테이션 ID
 }

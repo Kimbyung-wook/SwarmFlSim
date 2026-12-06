@@ -15,10 +15,18 @@ KOREA_BOUNDS = {"south_deg": 33.0, "north_deg": 43.1, "west_deg": 124.0, "east_d
 
 # IMP-SCN-013: Core 적재 검증(core/include/swarm/core/scenario.hpp, core/src/scenario.cpp)과 일치
 MAX_ENTITY_ID_LEN = 25      # DEC-050: 무장 ID wpn-<id>-NN이 32자 안에 들게 한다
+MAX_RESERVED_ID_LEN = 32    # DEC-050, DEC-138: 예약 FPV ID 상한
 MAX_JAMMERS_PER_ENTITY = 1  # DEC-049: JamZoneEvent.owner는 엔티티 ID다
 MAX_RATE = 1000.0           # DEC-038: core::kMaxRate
 # datalink/src/profile.cpp 내장 링크 프로파일 목록 (DEC-029)
 BUILTIN_LINK_PROFILES = frozenset({"default", "uav_default", "gcs_default", "fpv_default", "ideal"})
+_DEPLOYED_FIELDS = (
+    "deployed_autonomy",
+    "deployed_link_profile",
+    "deployed_dynamics",
+    "deployed_airframe",
+    "deployed_payloads",
+)
 
 
 # IMP-SCN-011, IMP-SCN-014 (DEC-126): Core가 받는 동역학 종류. dof6(Aerosonde 6-DoF) 구현 완료, dof5만 미구현
@@ -138,17 +146,63 @@ def _semantic(doc: dict[str, Any]) -> list[Issue]:
             seen.add(pl["id"])
             if pl["type"] == "jammer":
                 jammers += 1
+            # IMP-SCN-016 (DEC-138): 모기 발사 독립 FPV deployed_* 의미 검증
+            if any(k in pl for k in _DEPLOYED_FIELDS) and pl["type"] != "fpv":
+                issues.append(Issue(f"{base}/payloads/{j}",
+                                    "deployed_* 필드는 type='fpv' 무장에만 지정할 수 있다 (DEC-138)"))
+            dlp = pl.get("deployed_link_profile")
+            if dlp and dlp not in valid_profiles:
+                issues.append(Issue(f"{base}/payloads/{j}/deployed_link_profile",
+                                    f"없는 링크 프로파일 {dlp!r} (DEC-029, DEC-138)"))
+            ddyn = pl.get("deployed_dynamics")
+            if ddyn and ddyn not in IMPLEMENTED_DYNAMICS:
+                issues.append(Issue(f"{base}/payloads/{j}/deployed_dynamics",
+                                    f"{ddyn!r}는 미구현(로드맵 P3)이다. "
+                                    f"사용 가능: {', '.join(sorted(IMPLEMENTED_DYNAMICS))}"))
+            dep_seen: set[str] = set()
+            dep_jammers = 0
+            for k, sub in enumerate(pl.get("deployed_payloads", [])):
+                if sub["id"] in dep_seen:
+                    issues.append(Issue(f"{base}/payloads/{j}/deployed_payloads/{k}/id",
+                                        f"독립 FPV 안에서 중복 {sub['id']!r}"))
+                dep_seen.add(sub["id"])
+                if sub["type"] == "jammer":
+                    dep_jammers += 1
+                if any(f in sub for f in _DEPLOYED_FIELDS):
+                    issues.append(Issue(f"{base}/payloads/{j}/deployed_payloads/{k}",
+                                        "deployed_payloads 안에는 deployed_* 필드를 중첩할 수 없다 (DEC-138)"))
+            if dep_jammers > MAX_JAMMERS_PER_ENTITY:
+                issues.append(Issue(f"{base}/payloads/{j}/deployed_payloads",
+                                    f"재머(type='jammer')는 엔티티당 {MAX_JAMMERS_PER_ENTITY}개까지다 (DEC-049)"))
         if jammers > MAX_JAMMERS_PER_ENTITY:
             issues.append(Issue(f"{base}/payloads",
                                 f"재머(type='jammer')는 엔티티당 {MAX_JAMMERS_PER_ENTITY}개까지다 (DEC-049)"))
 
+    reserved_ids: set[str] = set()
     for i, ent in enumerate(doc["entities"]):
         gcs = ent.get("controlling_gcs")
         if gcs is not None and kinds.get(gcs) != "gcs":
             issues.append(Issue(f"/entities/{i}/controlling_gcs", f"GCS 엔티티 {gcs!r}가 없다"))
+        carrier = ent.get("carrier_entity")
+        if carrier is not None and carrier not in kinds:
+            issues.append(Issue(f"/entities/{i}/carrier_entity", f"모기 엔티티 {carrier!r}가 없다 (DEC-138)"))
+        seq = 0
+        for j, pl in sorted(enumerate(ent.get("payloads", [])), key=lambda pair: pair[1]["id"]):
+            if pl["type"] != "fpv" or "deployed_autonomy" not in pl:
+                continue
+            for _ in range(pl["count"]):
+                seq += 1
+                rid = f"wpn-{ent['id']}-{seq:02d}"
+                if len(rid) > MAX_RESERVED_ID_LEN:
+                    issues.append(Issue(f"/entities/{i}/payloads/{j}",
+                                        f"예약 FPV ID {rid!r} 길이가 {MAX_RESERVED_ID_LEN}자를 넘는다 (DEC-050, DEC-138)"))
+                elif rid in kinds or rid in reserved_ids:
+                    issues.append(Issue(f"/entities/{i}/payloads/{j}",
+                                        f"예약 FPV ID {rid!r}가 기존 엔티티 ID와 충돌한다 (DEC-138)"))
+                reserved_ids.add(rid)
 
     def check_ref(path: str, eid: str) -> None:
-        if eid not in kinds:
+        if eid not in kinds and eid not in reserved_ids:
             issues.append(Issue(path, f"없는 엔티티 {eid!r}"))
 
     plan = doc.get("mission_plan", {})

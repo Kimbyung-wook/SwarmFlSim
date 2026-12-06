@@ -255,3 +255,116 @@ def test_epoch_utc_microseconds_and_omitted(doc):
     sc = from_dict(doc)
     assert sc.epoch_utc_us == 0 and to_proto(sc).run.epoch_utc_us == 0
     assert "epoch_utc" not in to_dict(sc)["run"]
+
+
+# TC-SCN-023: 모기 발사 독립 FPV 예약 슬롯 구체화·하위호환·왕복 멱등 (IMP-SCN-016, DEC-138)
+def test_deployed_fpv_reserved_slot_materialization_and_round_trip(doc):
+    gcs = next(e for e in doc["entities"] if e["kind"] == "gcs")
+    uav = next(e for e in doc["entities"] if e["kind"] == "uav")
+    carrier = dict(
+        uav,
+        id="uav-mother",
+        controlling_gcs=gcs["id"],
+        payloads=[
+            # 의도적으로 역순 배치해 payload.id 정렬 결정성을 확인한다
+            {
+                "id": "bay2",
+                "type": "fpv",
+                "profile": "generic",
+                "count": 1,
+                "deployed_autonomy": {"ma_plugin": "waypoint", "ma_params": {"strike_range_m": 1500.0}},
+                "deployed_dynamics": "dof2",
+                "deployed_airframe": "aerosonde",
+                "deployed_link_profile": "uav_default",
+                "deployed_payloads": [{"id": "cam0", "type": "camera", "profile": "eo_wide"}],
+            },
+            {
+                "id": "bay1",
+                "type": "fpv",
+                "profile": "generic",
+                "count": 2,
+                "deployed_autonomy": {"ma_plugin": "hold"},
+            },
+            # deployed_autonomy 미설정 fire-and-forget FPV (슬롯 미생성, 100% 하위 호환)
+            {
+                "id": "ff0",
+                "type": "fpv",
+                "profile": "generic",
+                "count": 2,
+            },
+        ],
+    )
+    d = dict(doc, entities=[gcs, carrier], mission_plan={
+        "plan_id": "p-fpv",
+        "tasks": [{"task_id": "t-fpv-1", "assignees": ["wpn-uav-mother-01"], "hold": {"radius_m": 200.0}}],
+    })
+    sc = from_dict(d)
+    stowed = [e for e in sc.entities if e.stowed]
+    assert [e.id for e in stowed] == ["wpn-uav-mother-01", "wpn-uav-mother-02", "wpn-uav-mother-03"]
+
+    # bay1(id 정렬 우선) → 01, 02: 기본값 dof3 / skywalker_x8 / fpv_default 적용
+    s1, s2, s3 = stowed
+    assert (s1.carrier_entity, s1.carrier_payload_id, s1.kind) == ("uav-mother", "bay1", entity_pb2.ENTITY_KIND_FPV)
+    assert (s1.dynamics, s1.airframe, s1.link_profile) == (
+        entity_pb2.DYNAMICS_KIND_DOF3, "skywalker_x8", "fpv_default"
+    )
+    assert s1.controlling_gcs == "gcs-01"
+    assert s1.autonomy.ma_plugin == "hold"
+    assert s1.initial.position.lat_deg == sc.entity("uav-mother").initial.position.lat_deg
+    assert s2.carrier_payload_id == "bay1"
+
+    # bay2 → 03: 명시 재정의 및 deployed_payloads 복사 확인
+    assert (s3.carrier_entity, s3.carrier_payload_id) == ("uav-mother", "bay2")
+    assert (s3.dynamics, s3.airframe, s3.link_profile) == (
+        entity_pb2.DYNAMICS_KIND_DOF2, "aerosonde", "uav_default"
+    )
+    assert s3.autonomy.ma_plugin == "waypoint"
+    assert s3.autonomy.ma_params["strike_range_m"] == 1500.0
+    assert len(s3.payloads) == 1 and s3.payloads[0].id == "cam0"
+
+    # proto 왕복: stowed 슬롯이 그대로 실린다
+    msg = sim_pb2.Scenario.FromString(to_proto(sc).SerializeToString())
+    assert [e.id for e in msg.entities if e.stowed] == ["wpn-uav-mother-01", "wpn-uav-mother-02", "wpn-uav-mother-03"]
+
+    # JSON 역변환 왕복: 자동 구체화 슬롯을 중복 기록하지 않고 재적재 시 동일하게 복원
+    back_dict = to_dict(from_proto(msg))
+    assert not any(e.get("stowed") for e in back_dict["entities"])
+    reloaded = from_dict(back_dict)
+    assert [e.id for e in reloaded.entities] == [e.id for e in sc.entities]
+
+
+def test_deployed_fpv_25char_carrier_round_trip(doc):
+    """TC-SCN-023: 25자 모기 ID의 예약 슬롯(32자) 구체화 및 to_dict 왕복이 EntityId 25자 제약을 깨지 않는다"""
+    cid = "uav-" + "a" * 21
+    assert len(cid) == 25
+    gcs = next(e for e in doc["entities"] if e["kind"] == "gcs")
+    uav = next(e for e in doc["entities"] if e["kind"] == "uav")
+    carrier = dict(
+        uav,
+        id=cid,
+        controlling_gcs=gcs["id"],
+        payloads=[{
+            "id": "bay1",
+            "type": "fpv",
+            "profile": "generic",
+            "count": 1,
+            "deployed_autonomy": {"ma_plugin": "hold"},
+        }],
+    )
+    sc = from_dict(dict(doc, entities=[gcs, carrier], mission_plan={"plan_id": "p", "tasks": []}))
+    slot = sc.entity(f"wpn-{cid}-01")
+    assert len(slot.id) == 32 and slot.stowed is True
+    assert to_dict(sc)["entities"][1]["id"] == cid
+
+
+def test_fire_and_forget_fpv_no_materialization(doc):
+    """TC-SCN-023: deployed_autonomy 미설정 FPV는 예약 슬롯을 만들지 않는다(하위 호환)"""
+    gcs = next(e for e in doc["entities"] if e["kind"] == "gcs")
+    uav = next(e for e in doc["entities"] if e["kind"] == "uav")
+    carrier = dict(
+        uav,
+        payloads=[{"id": "fpv0", "type": "fpv", "profile": "generic", "count": 3}],
+    )
+    sc = from_dict(dict(doc, entities=[gcs, carrier], mission_plan={"plan_id": "p", "tasks": []}))
+    assert len(sc.entities) == 2
+    assert not any(e.stowed for e in sc.entities)

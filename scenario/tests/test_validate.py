@@ -319,3 +319,80 @@ def test_tc_scn_022_weapon_engage_demo():
             if pl["type"] in ("aam_short", "agm_short", "fpv"):
                 weapon_types.add(pl["type"])
     assert weapon_types == {"aam_short", "agm_short", "fpv"}
+
+
+# TC-SCN-023: 모기 발사 독립 FPV deployed_* 의미 검증 및 위반 거부 (IMP-SCN-016, DEC-138)
+def test_deployed_fpv_validation_errors(doc):
+    def base_doc():
+        d = json.loads(json.dumps(doc))
+        d["mission_plan"] = {"plan_id": "p", "tasks": []}
+        uav = next(e for e in d["entities"] if e["kind"] == "uav")
+        gcs = next(e for e in d["entities"] if e["kind"] == "gcs")
+        uav["id"] = "uav-001"
+        uav["controlling_gcs"] = gcs["id"]
+        d["entities"] = [uav, gcs]
+        return d
+
+    # 1) non-FPV에 deployed_* 지정 거부
+    d = base_doc()
+    d["entities"][0]["payloads"] = [{
+        "id": "aam0", "type": "aam_short", "profile": "generic", "count": 1,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+    }]
+    assert any(i.path == "/entities/0/payloads/0" for i in validate(d))
+
+    # 2) 없는 deployed_link_profile 거부
+    d = base_doc()
+    d["entities"][0]["payloads"] = [{
+        "id": "bay1", "type": "fpv", "profile": "generic", "count": 1,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+        "deployed_link_profile": "no_such_link",
+    }]
+    assert any(i.path == "/entities/0/payloads/0/deployed_link_profile" for i in validate(d))
+
+    # 3) 미구현 deployed_dynamics (dof5) 거부
+    d = base_doc()
+    d["entities"][0]["payloads"] = [{
+        "id": "bay1", "type": "fpv", "profile": "generic", "count": 1,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+        "deployed_dynamics": "dof5",
+    }]
+    assert any(i.path == "/entities/0/payloads/0/deployed_dynamics" for i in validate(d))
+
+    # 4) deployed_payloads 안 중첩 deployed_* / 중복 id / 재머 2개 거부
+    d = base_doc()
+    d["entities"][0]["payloads"] = [{
+        "id": "bay1", "type": "fpv", "profile": "generic", "count": 1,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+        "deployed_payloads": [
+            {"id": "sub1", "type": "fpv", "profile": "generic", "count": 1,
+             "deployed_autonomy": {"ma_plugin": "hold"}},
+            {"id": "j1", "type": "jammer", "profile": "pod_generic"},
+            {"id": "j1", "type": "jammer", "profile": "pod_generic"},
+        ],
+    }]
+    paths = {i.path for i in validate(d)}
+    assert "/entities/0/payloads/0/deployed_payloads/0" in paths
+    assert "/entities/0/payloads/0/deployed_payloads/2/id" in paths
+    assert "/entities/0/payloads/0/deployed_payloads" in paths
+
+    # 5) 예약 ID가 기존 엔티티 ID와 충돌 거부
+    d = base_doc()
+    d["entities"][0]["payloads"] = [{
+        "id": "bay1", "type": "fpv", "profile": "generic", "count": 1,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+    }]
+    colliding = json.loads(json.dumps(d["entities"][0]))
+    colliding["id"] = "wpn-uav-001-01"
+    colliding["payloads"] = []
+    d["entities"].append(colliding)
+    assert any(i.path == "/entities/0/payloads/0" and "충돌" in i.message for i in validate(d))
+
+    # 6) 예약 ID 32자 초과 거부 (25자 모기 ID + 100발 → wpn-<25>-100 = 33자)
+    d = base_doc()
+    d["entities"][0]["id"] = "uav-" + "x" * 21
+    d["entities"][0]["payloads"] = [{
+        "id": "bay1", "type": "fpv", "profile": "generic", "count": 100,
+        "deployed_autonomy": {"ma_plugin": "waypoint"},
+    }]
+    assert any(i.path == "/entities/0/payloads/0" and "32자" in i.message for i in validate(d))

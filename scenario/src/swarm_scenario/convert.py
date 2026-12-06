@@ -59,6 +59,44 @@ def _dump(msg: Message) -> dict[str, Any]:
 
 
 _RUN_MODE = sim_pb2.RunMode.DESCRIPTOR
+_DEFAULT_DEPLOYED_DYNAMICS = entity_pb2.DYNAMICS_KIND_DOF3
+_DEFAULT_DEPLOYED_AIRFRAME = "skywalker_x8"
+_DEFAULT_DEPLOYED_LINK_PROFILE = "fpv_default"
+
+
+def _materialize_deployed_fpv(entities: list[entity_pb2.EntitySpec]) -> list[entity_pb2.EntitySpec]:
+    """IMP-SCN-016 (DEC-138): deployed_autonomy가 있는 FPV 수량만큼 예약 슬롯 EntitySpec을 결정론적으로 구체화한다."""
+    existing_ids = {e.id for e in entities}
+    out = list(entities)
+    for carrier in entities:
+        seq = 0
+        for p in sorted(carrier.payloads, key=lambda spec: spec.id):
+            if p.type != "fpv" or not p.HasField("deployed_autonomy"):
+                continue
+            for _ in range(p.count):
+                seq += 1
+                rid = f"wpn-{carrier.id}-{seq:02d}"
+                if rid in existing_ids:
+                    continue
+                slot = entity_pb2.EntitySpec(
+                    id=rid,
+                    kind=entity_pb2.ENTITY_KIND_FPV,
+                    side=carrier.side,
+                    dynamics=p.deployed_dynamics or _DEFAULT_DEPLOYED_DYNAMICS,
+                    airframe=p.deployed_airframe or _DEFAULT_DEPLOYED_AIRFRAME,
+                    link_profile=p.deployed_link_profile or _DEFAULT_DEPLOYED_LINK_PROFILE,
+                    controlling_gcs=carrier.controlling_gcs,
+                    stowed=True,
+                    carrier_entity=carrier.id,
+                    carrier_payload_id=p.id,
+                )
+                slot.initial.CopyFrom(carrier.initial)
+                slot.autonomy.CopyFrom(p.deployed_autonomy)
+                for sub in p.deployed_payloads:
+                    slot.payloads.add().CopyFrom(sub)
+                out.append(slot)
+                existing_ids.add(rid)
+    return out
 
 
 def from_dict(doc: dict[str, Any]) -> Scenario:
@@ -71,6 +109,7 @@ def from_dict(doc: dict[str, Any]) -> Scenario:
         frame_hz=run["frame_hz"],
         seed=run["seed"],
     )
+    authored_entities = [_parse(e, entity_pb2.EntitySpec()) for e in doc["entities"]]
     return Scenario(
         name=doc["name"],
         description=doc.get("description", ""),
@@ -80,7 +119,7 @@ def from_dict(doc: dict[str, Any]) -> Scenario:
         duration_s=run.get("duration_s"),
         participants=list(run.get("participants", [])),
         epoch_utc_us=parse_epoch_utc(run["epoch_utc"]) if "epoch_utc" in run else 0,
-        entities=[_parse(e, entity_pb2.EntitySpec()) for e in doc["entities"]],
+        entities=_materialize_deployed_fpv(authored_entities),
         mission_plan=_parse(doc["mission_plan"], mp_pb2.MissionPlan()) if "mission_plan" in doc else None,
         engagement_criteria=(_parse(doc["engagement_criteria"], mp_pb2.EngagementCriteria())
                              if "engagement_criteria" in doc else None),
@@ -107,7 +146,17 @@ def to_dict(sc: Scenario) -> dict[str, Any]:
         doc["description"] = sc.description
     doc["map"] = {"origin": _dump(sc.origin), "extent": vars(sc.extent).copy()}
     doc["run"] = run
-    doc["entities"] = [_dump(e) for e in sc.entities]
+    deployed_stations = {
+        (e.id, p.id)
+        for e in sc.entities
+        for p in e.payloads
+        if p.type == "fpv" and p.HasField("deployed_autonomy")
+    }
+    authored_entities = [
+        e for e in sc.entities
+        if not (e.stowed and (e.carrier_entity, e.carrier_payload_id) in deployed_stations)
+    ]
+    doc["entities"] = [_dump(e) for e in authored_entities]
     if sc.mission_plan is not None:
         doc["mission_plan"] = _dump(sc.mission_plan)
     if sc.engagement_criteria is not None:

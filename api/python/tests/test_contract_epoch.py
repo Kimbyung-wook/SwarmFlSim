@@ -1,10 +1,10 @@
-"""TC-API-010/011/013: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0/0.26.0 스키마 검증"""
+"""TC-API-010/011/013/014: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.27.0 스키마 검증"""
 import swarm_api
 from swarm.v1 import c2_pb2, entity_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.26.0"
+    assert swarm_api.CONTRACT_VERSION == "0.27.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -49,3 +49,55 @@ def test_contract_026_kinematic_acceleration():
     assert back.kinematics.acceleration_ned_mps2.x == 1.25
     assert back.kinematics.acceleration_ned_mps2.y == -3.5
     assert back.kinematics.acceleration_ned_mps2.z == 0.5
+
+
+def test_contract_027_deployed_fpv_and_stowed():
+    """TC-API-014: 계약 0.27.0 PayloadSpec.deployed_* 및 EntitySpec.stowed/carrier_* 직렬화·하위호환 (DEC-138)"""
+    # 미설정 시 기존 fire-and-forget 및 일반 엔티티 100% 하위 호환
+    legacy_pay = entity_pb2.PayloadSpec(id="fpv0", type="fpv", profile="generic", count=2)
+    assert not legacy_pay.HasField("deployed_autonomy")
+    assert legacy_pay.deployed_link_profile == ""
+    assert legacy_pay.deployed_dynamics == entity_pb2.DYNAMICS_KIND_UNSPECIFIED
+    assert legacy_pay.deployed_airframe == ""
+    assert len(legacy_pay.deployed_payloads) == 0
+
+    legacy_ent = entity_pb2.EntitySpec(id="uav-001", kind=entity_pb2.ENTITY_KIND_UAV)
+    assert legacy_ent.stowed is False
+    assert legacy_ent.carrier_entity == ""
+    assert legacy_ent.carrier_payload_id == ""
+
+    # deployed_* 설정 및 stowed 예약 슬롯 왕복 직렬화
+    pay = entity_pb2.PayloadSpec(
+        id="bay1",
+        type="fpv",
+        profile="generic",
+        count=2,
+        deployed_autonomy=entity_pb2.AutonomySpec(ma_plugin="waypoint", fa_plugin="default"),
+        deployed_link_profile="fpv_default",
+        deployed_dynamics=entity_pb2.DYNAMICS_KIND_DOF3,
+        deployed_airframe="skywalker_x8",
+        deployed_payloads=[entity_pb2.PayloadSpec(id="cam0", type="camera", profile="eo_wide")],
+    )
+    pay_back = entity_pb2.PayloadSpec.FromString(pay.SerializeToString())
+    assert pay_back.HasField("deployed_autonomy")
+    assert pay_back.deployed_autonomy.ma_plugin == "waypoint"
+    assert pay_back.deployed_link_profile == "fpv_default"
+    assert pay_back.deployed_dynamics == entity_pb2.DYNAMICS_KIND_DOF3
+    assert pay_back.deployed_airframe == "skywalker_x8"
+    assert len(pay_back.deployed_payloads) == 1
+    assert pay_back.deployed_payloads[0].id == "cam0"
+
+    slot = entity_pb2.EntitySpec(
+        id="wpn-uav-001-01",
+        kind=entity_pb2.ENTITY_KIND_FPV,
+        side=entity_pb2.SIDE_BLUE,
+        dynamics=entity_pb2.DYNAMICS_KIND_DOF3,
+        airframe="skywalker_x8",
+        stowed=True,
+        carrier_entity="uav-001",
+        carrier_payload_id="bay1",
+    )
+    slot_back = entity_pb2.EntitySpec.FromString(slot.SerializeToString())
+    assert slot_back.stowed is True
+    assert slot_back.carrier_entity == "uav-001"
+    assert slot_back.carrier_payload_id == "bay1"

@@ -66,6 +66,48 @@ int main() {
             kback.acceleration_ned_mps2().z() == 0.75,
         "KinematicState acceleration_ned_mps2 roundtrip values");
 
+  // TC-API-014: 계약 0.27.0 PayloadSpec.deployed_* 및 EntitySpec.stowed/carrier_* (DEC-138)
+  v1::PayloadSpec legacy_pay;
+  legacy_pay.set_id("fpv0");
+  legacy_pay.set_type("fpv");
+  legacy_pay.set_count(2);
+  check(!legacy_pay.has_deployed_autonomy(), "legacy PayloadSpec has no deployed_autonomy");
+  check(legacy_pay.deployed_dynamics() == v1::DYNAMICS_KIND_UNSPECIFIED, "legacy deployed_dynamics default");
+
+  v1::PayloadSpec deployed_pay;
+  deployed_pay.set_id("bay1");
+  deployed_pay.set_type("fpv");
+  deployed_pay.set_profile("generic");
+  deployed_pay.set_count(2);
+  deployed_pay.mutable_deployed_autonomy()->set_ma_plugin("waypoint");
+  deployed_pay.set_deployed_link_profile("fpv_default");
+  deployed_pay.set_deployed_dynamics(v1::DYNAMICS_KIND_DOF3);
+  deployed_pay.set_deployed_airframe("skywalker_x8");
+  auto* sub = deployed_pay.add_deployed_payloads();
+  sub->set_id("cam0");
+  sub->set_type("camera");
+  sub->set_profile("eo_wide");
+  v1::PayloadSpec pay_back;
+  check(pay_back.ParseFromString(deployed_pay.SerializeAsString()), "PayloadSpec deployed_* roundtrip parse");
+  check(pay_back.has_deployed_autonomy() && pay_back.deployed_autonomy().ma_plugin() == "waypoint",
+        "PayloadSpec deployed_autonomy roundtrip");
+  check(pay_back.deployed_link_profile() == "fpv_default" &&
+            pay_back.deployed_dynamics() == v1::DYNAMICS_KIND_DOF3 &&
+            pay_back.deployed_airframe() == "skywalker_x8" && pay_back.deployed_payloads_size() == 1 &&
+            pay_back.deployed_payloads(0).id() == "cam0",
+        "PayloadSpec deployed_* fields roundtrip");
+
+  v1::EntitySpec stowed_slot;
+  stowed_slot.set_id("wpn-uav-001-01");
+  stowed_slot.set_kind(v1::ENTITY_KIND_FPV);
+  stowed_slot.set_stowed(true);
+  stowed_slot.set_carrier_entity("uav-001");
+  stowed_slot.set_carrier_payload_id("bay1");
+  v1::EntitySpec slot_back;
+  check(slot_back.ParseFromString(stowed_slot.SerializeAsString()), "EntitySpec stowed roundtrip parse");
+  check(slot_back.stowed() && slot_back.carrier_entity() == "uav-001" && slot_back.carrier_payload_id() == "bay1",
+        "EntitySpec stowed/carrier_* roundtrip");
+
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.26.0
+- 계약 버전: 0.27.0
+  - 0.27.0: 모기 발사 독립 FPV 에이전트 예약 슬롯 계약(`PayloadSpec.deployed_autonomy`/`deployed_link_profile`/`deployed_dynamics`/`deployed_airframe`/`deployed_payloads`, `EntitySpec.stowed`/`carrier_entity`/`carrier_payload_id`, 초기 임무 `onboard/<fpv>/MissionPlan`, DEC-138) 및 WP9 Gateway 정식 3단 작업 흐름(`MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)` → `MA_TaskStatus`, DEC-139)
   - 0.26.0: `KinematicState.acceleration_ned_mps2`(항법 관성 가속도 NED [m/s²])·C++ `KinematicSample::acc_ned_mps2` 추가(DEC-134), 1 Hz `SystemStatus`(Core)·`GcsHeartbeat`(Datalink) 50프레임 분산 발행 기준(DEC-136)
   - 0.25.0: P2P 경량 Raft STD(`RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, DEC-115), `GroupAssignment` STD 승격(`MA_PackageManagementCommand`)·`GroupAssignmentStatus`(DEC-118), `WeaponEngagementZone`(`MA_WEZ`, DEC-119), `SystemNotification`(`MA_SystemNotification`, DEC-122), `StrikeActivity.time_to_impact_s`(DEC-124), `gateway/` 루트 `uv` 워크스페이스 통합(DEC-125), Gateway `ApplicableToIDs` 4분기 일반화(DEC-128)
   - 0.24.0: 버스 조회 API `serve`·`get`, Core가 `sim/ctrl/scenario` 조회에 응답, Gateway 시작 시 조회 (DEC-109)
@@ -98,7 +99,7 @@ flowchart LR
 | `sim/param/<entity>/<owner>` | `EntityParams` (`owner`: `dynamics`, `fa`, `ma`) | Core(`dynamics`), Agent 런타임(`fa`, `ma`) | UI, Monitor, Logger |
 | `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임, UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
 | `swarm/<dst>/rx/<iface>/<msg>` | `LinkEnvelope` | Datalink | 수신 엔티티의 Agent 런타임(맡은 기체마다 `swarm/<dst>/rx/**`로 따로 구독, 엔티티 자리 와일드카드 금지 DEC-100, DEC-044 개수 확인 단위), UI(GCS), Gateway(GCS 쪽) |
-| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
+| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `MissionPlan`(독립 FPV 초기 임무 전달, DEC-138), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
 | `onboard_batch/ControlBatch/<participant>` | `ControlBatch` (DEC-081) | Agent 런타임 | Core, Logger |
 | `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink | Monitor, Logger |
@@ -171,6 +172,10 @@ flowchart LR
   - 재밍: 수신 엔티티가 재밍 영역(`JamZoneEvent.area`) 안이면 그 메시지는 JAMMED로 손실된다. 단, 그 영역의 `JamZoneEvent.owner`가 수신 엔티티 자신이면 면제한다(DEC-107). 송신자 위치는 보지 않는다(DEC-055). `link/state`도 같은 면제 규칙으로 양쪽 중 하나라도 영역 안이면 jammed다 (DEC-028, DEC-030, DEC-107).
   - 브로드캐스트(`dst` 비움): 같은 편 무전기 엔티티 전원이 수신 대상이다. 닿지 않는 수신자마다 사유를 담은 `LinkOutcome`을 낸다 (DEC-032).
   - 링크 프로파일: `EntitySpec.link_profile`이 내장 프로파일 또는 시나리오 `link_profiles`의 이름을 참조한다. 시나리오 항목은 `base`(비우면 같은 이름의 내장, 없으면 `default`)를 복사한 뒤 값이 있는 필드만 덮어쓴다 (DEC-029).
+- 모기 발사 독립 FPV 예약 슬롯 (DEC-138)
+  - 모기의 `PayloadSpec(type="fpv")`에 `deployed_autonomy`가 설정되면 시나리오 변환기(WP7)가 `count`만큼 예약 슬롯 `EntitySpec`(`id = "wpn-<carrier>-01..NN"`, `kind = ENTITY_KIND_FPV`, `stowed = true`, `carrier_entity`, `carrier_payload_id`)을 `Scenario.entities`에 결정론적으로 구체화한다. `deployed_autonomy`가 비어 있으면 기존 fire-and-forget 유도 무장(WP8)으로 동작한다.
+  - `deployed_dynamics` 생략 시 `DYNAMICS_KIND_DOF3`, `deployed_airframe` 생략 시 `"skywalker_x8"`, `deployed_link_profile` 생략 시 `"fpv_default"`를 기본값으로 적용한다. `deployed_*` 필드는 `type == "fpv"`에만 허용되며 중첩 `deployed_payloads` 안에는 다시 `deployed_*`를 둘 수 없다. 예약 ID 길이는 32자 이하이며 기존 엔티티 ID와 충돌하지 않아야 한다(DEC-050).
+  - 시작 시 `stowed=true` 슬롯은 Core·Datalink·Agent 모두 비활성(`alive=false`) 대기 상태로 시작해 기체별 구독(DEC-100)과 lockstep 장벽(DEC-037·DEC-044)을 사전 고정한다. 발사 시 Core가 모기의 위치·속도·자세를 상속해 슬롯을 활성화(`LaunchEvent`·`SpawnEvent`)하고, 발사 명령의 표적·조준점이 있으면 `onboard/<fpv>/MissionPlan`으로 초기 임무를 전달한다(DEC-013 준수).
 
 ### 3.4 버스 열기 (DEC-026)
 
@@ -207,7 +212,7 @@ flowchart LR
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
 | C → S | `{"op":"hello","client":"ui-01","role":"control","gcs":"gcs-01"}` | 첫 메시지. `role`: `control`(발행 가능) / `observer`(구독만). `gcs`: 이 UI가 맡은 GCS 엔티티 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.26.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
+| S → C | `{"op":"welcome","protocol":1,"contract":"0.27.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
 | S → C | `{"op":"error","code":"forbidden","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` |

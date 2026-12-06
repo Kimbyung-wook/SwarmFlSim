@@ -172,7 +172,12 @@
         "type": { "enum": ["camera", "jammer", "aam_short", "agm_short", "fpv"] },
         "profile": { "type": "string" },
         "overrides": { "type": "object", "description": "DEC-019 공개 일반값 재정의" },
-        "count": { "type": "integer", "minimum": 0 }
+        "count": { "type": "integer", "minimum": 0 },
+        "deployed_autonomy": { "$ref": "#/$defs/AutonomySpec", "description": "DEC-138: 설정 시 발사 후 독립 FPV 에이전트로 운용" },
+        "deployed_link_profile": { "type": "string", "description": "DEC-138: 독립 FPV 링크 프로파일(기본 fpv_default)" },
+        "deployed_dynamics": { "$ref": "#/$defs/DynamicsKind", "description": "DEC-138: 독립 FPV 동역학(기본 dof3)" },
+        "deployed_airframe": { "type": "string", "description": "DEC-138: 독립 FPV 기체(기본 skywalker_x8)" },
+        "deployed_payloads": { "type": "array", "items": { "$ref": "#/$defs/PayloadSpec" }, "description": "DEC-138: 독립 FPV 탑재 임무장비" }
       },
       "if": { "properties": { "type": { "enum": ["aam_short", "agm_short", "fpv"] } } },
       "then": { "required": ["count"], "properties": { "count": { "minimum": 1 } } }
@@ -203,7 +208,10 @@
         "link_profile": { "type": "string" },
         "controlling_gcs": { "$ref": "#/$defs/EntityId" },
         "script_path": { "type": "array", "items": { "$ref": "#/$defs/Geodetic" } },
-        "dynamics_params": { "type": "object", "description": "DEC-035 동역학·제어 매개변수 재정의" }
+        "dynamics_params": { "type": "object", "description": "DEC-035 동역학·제어 매개변수 재정의" },
+        "stowed": { "type": "boolean", "description": "DEC-138: true이면 시작 시 모기 탑재 예약 슬롯" },
+        "carrier_entity": { "$ref": "#/$defs/EntityId", "description": "DEC-138: stowed=true일 때 탑재 모기 ID" },
+        "carrier_payload_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 16, "description": "DEC-138: stowed=true일 때 모기 페이로드 스테이션 ID" }
       },
       "if": { "properties": { "dynamics": { "const": "scripted" } } },
       "then": { "required": ["script_path"], "properties": { "script_path": { "minItems": 2 } } }
