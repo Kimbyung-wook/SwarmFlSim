@@ -5,6 +5,7 @@
 // IMP-UI-068: 첫 엔티티 수신과 시나리오 교체 때 한 번씩 맞춤 뷰 (REQ-UI-001)
 // IMP-UI-037: 우클릭 → 임무 메뉴, Ctrl+우클릭 → 항로점 추가, 항로점 손잡이 왼쪽 끌기 → 위치 변경 (DEC-033)
 // IMP-UI-083: 기체별 현재 행동(ActivityLayer)을 렌더 루프에서 갱신한다. 도형은 4 Hz 안에서만 다시 맞추고 대시선 시작점은 매 프레임
+// IMP-UI-098: GcsPicture의 StrikeActivity TTI 라벨 및 WeaponEngagementZone 부채꼴을 이벤트 레이어에 연결
 import { useEffect, useRef, useState } from "react";
 import type { Viewer } from "cesium";
 import { Cartesian2, Cartographic, Math as CesiumMath, SceneMode } from "cesium";
@@ -22,6 +23,7 @@ import { MissionLayer } from "../cesium/missionLayer";
 import type { MapDataStatus } from "../cesium/viewer";
 import { createViewer } from "../cesium/viewer";
 import type { CameraMode } from "../model/camera";
+import type { GcsPicture } from "../model/gcsPicture";
 import type { LiveState } from "../model/liveState";
 import type { MapPoint, RightClick } from "../model/mapInput";
 import { classifyRightClick, pickHandle } from "../model/mapInput";
@@ -55,6 +57,10 @@ interface Props {
   /** 기체별 현재 행동 (IMP-UI-080) */
   activity: ActivityStore;
   activityMode: ActivityMode;
+  /** GCS 수신 상황 정보 (StrikeActivity TTI, WEZ 전시용, IMP-UI-098) */
+  picture?: GcsPicture;
+  /** WEZ 부채꼴 표시 여부 */
+  showWez?: boolean;
 }
 
 /** 행동 도형을 다시 맞추는 최소 간격(ms). 대시선 시작점은 이와 무관하게 매 프레임 움직인다 */
@@ -129,14 +135,19 @@ export function MapView(props: Props) {
             gate.rearm();
           }
         }
-        const ev = `${live.version}/${live.events.version}/${live.sensors.version}`;
+        const { activityMode, selection: sel, picture: pic, showWez: wezOn } = propsRef.current;
+        const ev = `${live.version}/${live.events.version}/${live.sensors.version}/${pic?.version ?? 0}/${wezOn ? 1 : 0}/${wezOn ? sel.join(",") : ""}`;
         if (ev !== seenEv) {
           seenEv = ev;
+          const wezTargets = sel.length > 0 ? new Set(sel) : undefined;
           events.update(
-            eventOverlay(live.events, live.sensors.active(), (id) => live.get(id), events.groundAlt),
+            eventOverlay(live.events, live.sensors.active(), (id) => live.get(id), events.groundAlt, {
+              ttiOf: pic ? (id) => pic.timeToImpact(id) : undefined,
+              wezs: pic && wezOn ? pic.wezList(wezTargets) : undefined,
+              platformHeading: (id) => live.get(id)?.heading,
+            }),
           );
         }
-        const { activityMode, selection: sel } = propsRef.current;
         const actKey = `${activity.version}/${activityMode}/${sel.join(",")}`;
         const now = Date.now();
         if (actKey !== actSeen && now - actAt >= ACTIVITY_SYNC_MS) {

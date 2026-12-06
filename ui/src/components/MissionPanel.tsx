@@ -4,8 +4,11 @@
 // IMP-UI-085: 재밍(영역·시간)·추적(적 위 우클릭 → target_id) 탭 (DEC-106)
 // IMP-UI-088: 작업별 링크 상실 정책 선택 (임무 창·항로 편집, TaskCommand.lost_link_policy)
 // IMP-UI-089: 정찰·재밍 영역을 원 또는 다각형으로. 다각형은 메뉴 지점이 첫 꼭짓점이고 이후 우클릭마다 꼭짓점을 더한다
+// IMP-UI-097: 공중 표적 우클릭 시 aam_short 기본 선택, aam_short 조준점 타격 차단, 선택 기체 무장 잔량 합계 표시
 import { useEffect, useState } from "react";
 import { LostLinkPolicy } from "../gen/swarm/v1/c2_pb";
+import type { PayloadSpec } from "../gen/swarm/v1/entity_pb";
+import { EntityKind } from "../gen/swarm/v1/entity_pb";
 import { TurnDirection } from "../gen/swarm/v1/vi_pb";
 import type { GeoPoint, MissionSpec, WaypointAction, WeaponType } from "../model/commands";
 import { AREA_MAX_VERTICES, LOST_LINK_LABEL, WEAPON_TYPES } from "../model/commands";
@@ -19,6 +22,40 @@ export interface MenuState {
   point: MapPoint;
   /** 커서 아래 적 엔티티 (타격 표적) */
   targetId: string | null;
+  /** 커서 아래 적 엔티티 종류 (공중 표적이면 aam_short 기본 선택) */
+  targetKind?: EntityKind | null;
+}
+
+/** 표적 종류에 따른 기본 유도 객체 종류 (IMP-UI-097) */
+export function defaultWeaponFor(targetKind?: EntityKind | null): WeaponType {
+  return targetKind === EntityKind.AIR_TARGET ? "aam_short" : "agm_short";
+}
+
+/** 타격 지정 무장·표적 조합 검증 사유. 유효하면 null (IMP-UI-097) */
+export function strikeInvalidReason(weapon: WeaponType, targetId: string | null): string | null {
+  if (weapon === "aam_short" && !targetId) return "단거리 공대공(aam_short)은 공중 표적(target_id) 지정이 필요하다";
+  return null;
+}
+
+/** 선택 기체들의 StoreLoadout 무장 잔량 합계. 수신된 잔량이 하나도 없으면 null (IMP-UI-097) */
+export function sumWeaponLoadout(
+  targetIds: readonly string[] | undefined,
+  loadoutOf: ((id: string) => PayloadSpec[] | undefined) | undefined,
+): Record<WeaponType, number> | null {
+  if (!targetIds || targetIds.length === 0 || !loadoutOf) return null;
+  const totals: Record<WeaponType, number> = { aam_short: 0, agm_short: 0, fpv: 0 };
+  let hasAny = false;
+  for (const id of targetIds) {
+    const stores = loadoutOf(id);
+    if (!stores) continue;
+    hasAny = true;
+    for (const s of stores) {
+      if (s.type === "aam_short" || s.type === "agm_short" || s.type === "fpv") {
+        totals[s.type] += s.count;
+      }
+    }
+  }
+  return hasAny ? totals : null;
 }
 
 const KINDS: [MenuKind, string][] = [
@@ -102,6 +139,13 @@ interface MenuProps {
   /** 다각형 그리기 시작(첫 꼭짓점 = 메뉴 지점)·고침·끝(null). 없으면 원 영역만 */
   onPolygon?(v: MapPoint[] | null): void;
   targetCount: number;
+  /** 선택 기체 ID 목록 (무장 잔량 합계 계산용) */
+  targetIds?: readonly string[];
+  /** 기체별 탑재물 잔량 조회 (GcsPicture.loadout) */
+  loadoutOf?: (id: string) => PayloadSpec[] | undefined;
+  /** 초기 임무·무장 오버라이드 (시험용) */
+  initialKind?: MenuKind;
+  initialWeapon?: WeaponType;
   disabledReason: string | null;
   /** 기본 고도: 대상 기체 평균 */
   defaultAltM: number;
@@ -114,21 +158,22 @@ interface MenuProps {
 export function MissionMenu(p: MenuProps) {
   const [jamS, setJamS] = useState(0);
   const [policy, setPolicy] = useState(LostLinkPolicy.UNSPECIFIED);
-  const [kind, setKind] = useState<MenuKind>(p.menu.targetId ? "strike" : "moveTo");
+  const [kind, setKind] = useState<MenuKind>(p.initialKind ?? (p.menu.targetId ? "strike" : "moveTo"));
   const [altM, setAlt] = useState(Math.round(p.defaultAltM));
   const [speed, setSpeed] = useState(0);
   const [radius, setRadius] = useState(DEFAULT_LOITER_RADIUS_M);
   const [duration, setDuration] = useState(0);
   const [dir, setDir] = useState(TurnDirection.UNSPECIFIED);
-  const [weapon, setWeapon] = useState<WeaponType>("agm_short");
+  const [weapon, setWeapon] = useState<WeaponType>(p.initialWeapon ?? defaultWeaponFor(p.menu.targetKind));
   const [searchR, setSearchR] = useState(1500);
   const [legM, setLegM] = useState(4000);
   const [axisDeg, setAxisDeg] = useState(90);
   const pt = p.menu.point;
 
-  // 새 지점을 우클릭하면 표적 유무에 맞춰 기본 임무를 바꾼다. 표적 임무(추적)는 표적이 있으면 그대로 둔다
+  // 새 지점을 우클릭하면 표적 유무·종류에 맞춰 기본 임무와 무장을 바꾼다. 표적 임무(추적)는 표적이 있으면 그대로 둔다
   useEffect(() => {
     setKind((k) => (p.menu.targetId ? (TARGET_KINDS.has(k) ? k : "strike") : k === "strike" || TARGET_KINDS.has(k) ? "moveTo" : k));
+    setWeapon(defaultWeaponFor(p.menu.targetKind));
   }, [p.menu]);
 
   // 영역 임무가 아니면 다각형 그리기를 끝낸다
@@ -170,12 +215,15 @@ export function MissionMenu(p: MenuProps) {
   useEffect(() => () => p.onPreview(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const nPoly = p.polygon?.length ?? 0;
+  const weaponTotals = sumWeaponLoadout(p.targetIds, p.loadoutOf);
   const invalid =
     TARGET_KINDS.has(kind) && !p.menu.targetId
       ? "적 위를 우클릭해 표적을 정한다"
-      : AREA_KINDS.has(kind) && p.polygon && nPoly < 3
-        ? "다각형은 꼭짓점이 3개 이상이어야 한다"
-        : null;
+      : kind === "strike"
+        ? strikeInvalidReason(weapon, p.menu.targetId)
+        : AREA_KINDS.has(kind) && p.polygon && nPoly < 3
+          ? "다각형은 꼭짓점이 3개 이상이어야 한다"
+          : null;
   const off = p.disabledReason !== null || p.targetCount === 0 || invalid !== null;
   return (
     <section className="mission">
@@ -243,10 +291,17 @@ export function MissionMenu(p: MenuProps) {
               <span>유도 객체 종류</span>
               <select value={weapon} onChange={(e) => setWeapon(e.target.value as WeaponType)}>
                 {WEAPON_TYPES.map((w) => (
-                  <option key={w} value={w}>{WEAPON_LABEL[w]} ({w})</option>
+                  <option key={w} value={w}>
+                    {WEAPON_LABEL[w]} ({w}){weaponTotals ? ` · 잔량 ${weaponTotals[w]}` : ""}
+                  </option>
                 ))}
               </select>
             </div>
+            {weaponTotals && (
+              <div className="row muted">
+                잔량 합계: {WEAPON_TYPES.map((w) => `${w} ${weaponTotals[w]}`).join(" · ")}
+              </div>
+            )}
             <div className="row muted">
               {p.menu.targetId ? `표적 ${p.menu.targetId} (target_id)` : "조준점: 이 지점 (aim_point). 적 위를 우클릭하면 표적 지정"}
             </div>

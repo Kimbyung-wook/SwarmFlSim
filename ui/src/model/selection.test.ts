@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import type { ScreenEntity } from "./selection";
 import {
-  applySelection, isDrag, modeFromModifiers, normalizeRect, pickAt, pickInRect, pruneSelection,
+  applySelection, cameraModesFor, isControllable, isDrag, modeFromModifiers, normalizeRect, pickAt, pickInRect, pruneSelection,
 } from "./selection";
 
 const s = (id: string, x: number, y: number, kind = EntityKind.UAV, side = Side.BLUE, alive = true): ScreenEntity =>
@@ -58,5 +58,24 @@ describe("selection", () => {
     const sel = ["a-1", "b-1"];
     expect(pruneSelection(sel, new Set(["a-1", "b-1", "c-1"]))).toBe(sel);
     expect(pruneSelection(sel, new Set(["b-1"]))).toEqual(["b-1"]);
+  });
+
+  it("TC-UI-090 미사일 클릭 선택·추적/1인칭 시점 허용(짐벌 제외), C2 통제 대상 제외 유지 (IMP-UI-097)", () => {
+    const m = s("wpn-uav-001-01", 50, 50, EntityKind.MISSILE, Side.BLUE, true);
+    const deadM = s("wpn-uav-001-02", 52, 52, EntityKind.MISSILE, Side.BLUE, false);
+    const list = [...ents, m, deadM];
+    // 비행 중 미사일은 클릭 선택 가능
+    expect(pickAt(list, 51, 51)).toBe("wpn-uav-001-01");
+    // C2 명령 통제 대상(isControllable)에서는 계속 제외
+    expect(isControllable(m)).toBe(false);
+    expect(isControllable({ kind: EntityKind.MISSILE, side: Side.RED })).toBe(false);
+    // 박스 안에 UAV와 미사일이 함께 있으면 통제 가능한 UAV만 우선 선택
+    expect(pickInRect([s("uav-001", 48, 48), m], { x0: 40, y0: 40, x1: 60, y1: 60 })).toEqual(["uav-001"]);
+    // 박스 안에 미사일만 있으면 선택 가능
+    expect(pickInRect([m], { x0: 40, y0: 40, x1: 60, y1: 60 })).toEqual(["wpn-uav-001-01"]);
+    // 미사일은 chase·fpv만 허용, gimbal 제외
+    expect(cameraModesFor(EntityKind.MISSILE)).toEqual(["chase", "fpv"]);
+    expect(cameraModesFor(EntityKind.UAV)).toEqual(["chase", "fpv", "gimbal"]);
+    expect(cameraModesFor(EntityKind.GROUND_TARGET)).toEqual([]);
   });
 });

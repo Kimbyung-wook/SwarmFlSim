@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import { TruthEventSchema } from "../gen/swarm/v1/truth_pb";
 import type { EntityView, FrameView } from "./entityView";
-import { ENDED_COLOR, eventOverlay, FOV_COLOR, IMPACT_COLOR, sensorDraws, trackDraws, ZONE_OPEN_TOP_M, zoneDraws } from "./eventOverlay";
+import { ENDED_COLOR, eventOverlay, FOV_COLOR, IMPACT_COLOR, sensorDraws, trackDraws, WEZ_COLOR, wezDraws, ZONE_OPEN_TOP_M, zoneDraws } from "./eventOverlay";
+import type { WezView } from "./gcsPicture";
 import type { SensorView } from "./sensorFov";
 import { sideColor } from "./symbology";
 import { TruthEventStore } from "./truthEvents";
@@ -87,5 +88,65 @@ describe("eventOverlay", () => {
     const calls: number[] = [];
     sensorDraws([sv({})], pos, (p) => (calls.push(p.alt), 900));
     expect(calls).toEqual([1000]);
+  });
+
+  it("TC-UI-091 비행 중 발사체 TTI 라벨 및 종료 후 제거 (IMP-UI-098, DEC-124)", () => {
+    const s = new TruthEventStore({ trailIntervalUs: 0n });
+    const m = "wpn-uav-001-01";
+    s.onFrame(frame(1, [ent("uav-001")]));
+    s.onEvent(ev(1, { case: "launch", value: { shooter: "uav-001", weaponEntity: m, targetId: "air-001" } }));
+    s.onFrame(frame(2, [ent("uav-001"), ent(m, { kind: EntityKind.MISSILE, lat: 37.02, lon: 127.01, alt: 1200 })]));
+
+    const flying = eventOverlay(s, [], () => undefined, undefined, { ttiOf: (id) => (id === m ? 4.2 : undefined) });
+    const ttiPt = flying.points.find((p) => p.label?.includes("TTI 4.2s"));
+    expect(ttiPt).toBeDefined();
+    expect(ttiPt!.pos).toEqual({ lat: 37.02, lon: 127.01, alt: 1200 });
+
+    // 명중 종료 후에는 TTI 라벨이 더 이상 붙지 않는다
+    s.onEvent(ev(3, { case: "impact", value: { weaponEntity: m, position: { latDeg: 37.03, lonDeg: 127.02, altM: 1200 }, lethalRadiusM: 15, killed: ["air-001"] } }));
+    const ended = eventOverlay(s, [], () => undefined, undefined, { ttiOf: (id) => (id === m ? 4.2 : undefined) });
+    expect(ended.points.some((p) => p.label?.includes("TTI"))).toBe(false);
+  });
+
+  it("TC-UI-091 wezDraws: range_max_guidance 외곽선·range_minimum 내곽선·좌우 FOV 반경선 부채꼴 생성 (IMP-UI-098, DEC-119)", () => {
+    const wez: WezView = {
+      platform: "uav-001",
+      wezId: "wez-1",
+      payloadId: "aam0",
+      targetId: "air-001",
+      rangeMinimum: [
+        { azimuthRad: -Math.PI / 6, rangeM: 500 },
+        { azimuthRad: 0, rangeM: 500 },
+        { azimuthRad: Math.PI / 6, rangeM: 500 },
+      ],
+      rangeMaxGuidance: [
+        { azimuthRad: -Math.PI / 6, rangeM: 8000 },
+        { azimuthRad: 0, rangeM: 8000 },
+        { azimuthRad: Math.PI / 6, rangeM: 8000 },
+      ],
+      fovHalfAngleRad: Math.PI / 6,
+      timeToReleaseS: 1.5,
+      simTimeUs: 10n * S,
+    };
+    const pos = (id: string) => (id === "uav-001" ? { lat: 37, lon: 127, alt: 1000 } : undefined);
+    const lines = wezDraws([wez, { ...wez, platform: "uav-404" }], pos, () => 0);
+    // 외곽선 + 내곽선 + 좌/우 FOV 반경선 = 4개
+    expect(lines).toHaveLength(4);
+    expect(lines.every((l) => l.color === WEZ_COLOR)).toBe(true);
+    expect(lines[0].positions).toHaveLength(3); // range_max_guidance
+    expect(lines[1].positions).toHaveLength(3); // range_minimum
+    expect(lines[2].positions).toEqual([{ lat: 37, lon: 127, alt: 1000 }, lines[0].positions[0]]); // 좌 FOV 반경선
+    expect(lines[3].positions).toEqual([{ lat: 37, lon: 127, alt: 1000 }, lines[0].positions[2]]); // 우 FOV 반경선
+    // 북쪽(heading=0) 중앙 점은 위도가 증가한다
+    expect(lines[0].positions[1].lat).toBeGreaterThan(37);
+    expect(lines[0].positions[1].lat).toBeGreaterThan(lines[1].positions[1].lat);
+
+    // 단일 샘플 WEZ는 ±fovHalfAngleRad 부채꼴로 확장된다
+    const singleWez: WezView = { ...wez, rangeMinimum: [], rangeMaxGuidance: [{ azimuthRad: 0, rangeM: 6000 }] };
+    const singleLines = wezDraws([singleWez], pos, () => Math.PI / 2);
+    expect(singleLines).toHaveLength(3); // 외곽선 + 좌/우 반경선 (내곽선 없음)
+    expect(singleLines[0].positions.length).toBeGreaterThan(2);
+    // 동쪽(heading=π/2) 방향이므로 경도가 증가한다
+    expect(singleLines[0].positions[Math.floor(singleLines[0].positions.length / 2)].lon).toBeGreaterThan(127);
   });
 });

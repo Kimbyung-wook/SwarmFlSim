@@ -2,6 +2,7 @@
 // IMP-UI-030: 시작·스텝·리셋, 데이터 소스 선택(목/버스), 브리지 연결 상태
 // IMP-UI-095: 관찰자 모드(?gcs= 미지정, DEC-020) 시뮬레이션 통제 비활성화·사유 표시
 // IMP-UI-096: DEC-098 시나리오 기준 UTC 시각(HH:MM:SSZ) 표시
+// IMP-UI-098: 무장 교전 범위(WEZ) 표시 토글 버튼 추가 (DEC-119)
 import type { SimStatus } from "../gen/swarm/v1/sim_pb";
 import { RunMode, SimRunState } from "../gen/swarm/v1/sim_pb";
 import type { MapDataStatus } from "../cesium/viewer";
@@ -40,6 +41,9 @@ interface Props {
   /** 기체 행동 표시 범위 (IMP-UI-083) */
   activityMode?: ActivityMode;
   onActivityMode?(m: ActivityMode): void;
+  /** 무장 교전 범위(WEZ) 부채꼴 표시 토글 (IMP-UI-098, DEC-119) */
+  showWez?: boolean;
+  onToggleWez?(): void;
   onStart(): void;
   onPause(): void;
   onResume(): void;
@@ -118,6 +122,15 @@ export function Toolbar(p: Props) {
               </option>
             ))}
           </select>
+        )}
+        {p.onToggleWez && (
+          <button
+            className={p.showWez ? "on" : undefined}
+            onClick={p.onToggleWez}
+            title="무장 교전 범위(WEZ) 부채꼴 표시 전환"
+          >
+            WEZ
+          </button>
         )}
       </div>
       <div className="group">

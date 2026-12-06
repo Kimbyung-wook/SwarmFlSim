@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { MockParams } from "../data/mockParams";
 import { RunMode, SimRunState, SimStatusSchema, ParamOwner, FaultKind, ScenarioSchema } from "../gen/swarm/v1/sim_pb";
 import { toBinary } from "@bufbuild/protobuf";
-import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
+import { PayloadSpecSchema, EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import { LinkEnvelopeSchema } from "../gen/swarm/v1/link_pb";
 import { TaskStatusSchema } from "../gen/swarm/v1/c2_pb";
 import { CommandState } from "../gen/swarm/v1/common_pb";
@@ -20,7 +20,7 @@ import { FaultPanel } from "./FaultPanel";
 import { ParamStore, flockingEntities } from "../model/params";
 import { EntityParamsSchema } from "../gen/swarm/v1/sim_pb";
 import { LiveState, STALL_MS, isStalled } from "../model/liveState";
-import { MissionMenu, RouteEditor } from "./MissionPanel";
+import { MissionMenu, RouteEditor, defaultWeaponFor, strikeInvalidReason, sumWeaponLoadout } from "./MissionPanel";
 import { addWaypoint, emptyRoute } from "../model/routeDraft";
 import { ParamPanel } from "./ParamPanel";
 import { SelectionPanel } from "./SelectionPanel";
@@ -434,5 +434,119 @@ describe("TC-UI-086~088 짐벌 시점·관찰자 모드·UTC 시각·SystemStatu
     expect(html).toContain("health-failed");
     expect(html).toContain("상태 정상");
     expect(html).toContain("health-nominal");
+  });
+});
+
+describe("TC-UI-089~091 미사일·FPV Phase 1 UI (IMP-UI-097, IMP-UI-098)", () => {
+  const mkView = (id: string, kind: EntityKind, side = Side.BLUE): EntityView => {
+    const attitude = eulerToQuat({ yaw: 0, pitch: 0, roll: 0 });
+    return {
+      id, kind, side, alive: true,
+      lat: 36.6, lon: 127.5, alt: 1000, vn: 150, ve: 0, vd: 0, speed: 150, heading: 0,
+      attitude, euler: quatToEuler(attitude), energy: 1,
+    };
+  };
+
+  it("TC-UI-089 타격 메뉴: 공중 표적 aam_short·지상 표적 agm_short 기본 선택, aam_short 조준점 차단, 잔량 합계 표시", () => {
+    expect(defaultWeaponFor(EntityKind.AIR_TARGET)).toBe("aam_short");
+    expect(defaultWeaponFor(EntityKind.GROUND_TARGET)).toBe("agm_short");
+    expect(defaultWeaponFor(null)).toBe("agm_short");
+    expect(strikeInvalidReason("aam_short", null)).toContain("공중 표적");
+    expect(strikeInvalidReason("aam_short", "air-001")).toBeNull();
+    expect(strikeInvalidReason("agm_short", null)).toBeNull();
+
+    const loadouts: Record<string, ReturnType<typeof create<typeof PayloadSpecSchema>>[]> = {
+      "uav-001": [
+        create(PayloadSpecSchema, { id: "s1", type: "aam_short", count: 2 }),
+        create(PayloadSpecSchema, { id: "s2", type: "agm_short", count: 1 }),
+      ],
+      "uav-002": [
+        create(PayloadSpecSchema, { id: "s1", type: "aam_short", count: 1 }),
+        create(PayloadSpecSchema, { id: "s3", type: "fpv", count: 3 }),
+      ],
+    };
+    expect(sumWeaponLoadout(["uav-001", "uav-002"], (id) => loadouts[id])).toEqual({ aam_short: 3, agm_short: 1, fpv: 3 });
+
+    // 공중 표적 우클릭 → aam_short 자동 선택 + 잔량 표시
+    const airHtml = renderToStaticMarkup(
+      <MissionMenu
+        menu={{ point: { latDeg: 37.5, lonDeg: 127, heightM: 50 }, targetId: "air-001", targetKind: EntityKind.AIR_TARGET }}
+        targetCount={2}
+        targetIds={["uav-001", "uav-002"]}
+        loadoutOf={(id) => loadouts[id]}
+        disabledReason={null}
+        defaultAltM={1000}
+        onPreview={() => {}}
+        onSend={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(airHtml).toMatch(/<option[^>]*value="aam_short"[^>]*selected=""/);
+    expect(airHtml).toContain("잔량 3");
+    expect(airHtml).toContain("잔량 합계: aam_short 3 · agm_short 1 · fpv 3");
+
+    // 지상 표적 우클릭 → agm_short 자동 선택
+    const gndHtml = renderToStaticMarkup(
+      <MissionMenu
+        menu={{ point: { latDeg: 37.5, lonDeg: 127, heightM: 50 }, targetId: "tgt-001", targetKind: EntityKind.GROUND_TARGET }}
+        targetCount={1}
+        disabledReason={null}
+        defaultAltM={1000}
+        onPreview={() => {}}
+        onSend={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(gndHtml).toMatch(/<option[^>]*value="agm_short"[^>]*selected=""/);
+
+    // aam_short + 조준점(!targetId) → 사유 안내 + 전송 버튼 비활성화
+    const blockedHtml = renderToStaticMarkup(
+      <MissionMenu
+        menu={{ point: { latDeg: 37.5, lonDeg: 127, heightM: 50 }, targetId: null }}
+        initialKind="strike"
+        initialWeapon="aam_short"
+        targetCount={1}
+        disabledReason={null}
+        defaultAltM={1000}
+        onPreview={() => {}}
+        onSend={() => {}}
+        onClose={() => {}}
+      />,
+    );
+    expect(blockedHtml).toContain("단거리 공대공(aam_short)은 공중 표적(target_id) 지정이 필요하다");
+    expect(blockedHtml).toMatch(/<button class="primary" disabled=""/);
+  });
+
+  it("TC-UI-090 SelectionPanel 미사일 선택 시 추적·1인칭 시점 허용, 짐벌 버튼 숨김 (IMP-UI-097, REQ-UI-007)", () => {
+    const html = renderToStaticMarkup(
+      <SelectionPanel
+        ids={["wpn-uav-001-01"]}
+        entities={[mkView("wpn-uav-001-01", EntityKind.MISSILE)]}
+        followId="wpn-uav-001-01"
+        cameraMode="fpv"
+        onFocus={() => {}}
+        onRemove={() => {}}
+        onClear={() => {}}
+        onCamera={() => {}}
+      />,
+    );
+    expect(html).toContain(">추적</button>");
+    expect(html).toContain('class="on">1인칭</button>');
+    expect(html).not.toContain(">짐벌</button>");
+  });
+
+  it("TC-UI-091 Toolbar WEZ 표시 토글 버튼 렌더링 (IMP-UI-098, DEC-119)", () => {
+    const renderBar = (showWez: boolean) =>
+      renderToStaticMarkup(
+        <Toolbar
+          source="bus" onSource={() => {}} conn={null} gcs="gcs-01"
+          status={create(SimStatusSchema, { state: SimRunState.RUNNING, mode: RunMode.LOCKSTEP, rateTarget: 1 })}
+          simTimeUs={0n} frame={0n} entityCount={1} mapStatus={null} viewMode="3d" onViewMode={() => {}}
+          showWez={showWez} onToggleWez={() => {}}
+          onStart={() => {}} onPause={() => {}} onResume={() => {}} onStep={() => {}} onReset={() => {}} onRate={() => {}} onFit={() => {}}
+        />,
+      );
+    expect(renderBar(true)).toMatch(/<button class="on"[^>]*>WEZ<\/button>/);
+    expect(renderBar(false)).toMatch(/<button title="[^"]*WEZ[^"]*">WEZ<\/button>/);
   });
 });

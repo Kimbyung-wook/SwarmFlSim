@@ -1,8 +1,11 @@
 // IMP-UI-090: GCS가 받은 상황 정보 (REQ-UI-003, DEC-088, DEC-013). Cesium에 의존하지 않는다.
 // IMP-UI-096: swarm/<gcs>/rx/vi/SystemStatus(DEC-073) 해석 추가 (기체별 health·고장 하위시스템)
+// IMP-UI-098: swarm/<gcs>/rx/ms/StrikeActivity(DEC-124 TTI)·WeaponEngagementZone(DEC-119 WEZ) 해석 추가
 // swarm/<gcs>/rx/**로 받은 것만 쓴다. truth/**는 쓰지 않는다.
 // - TrackShare(rx/p2p, MA_Entity): 기체가 공유한 표적 트랙. 출처 기체·트랙별 최근 것
 // - StoreLoadout(rx/ms): 기체별 탑재물 잔량(count)
+// - StrikeActivity(rx/ms): 발사체별 최신 상태·도달 예상 시각(time_to_impact_s). 종료 상태 시 정리
+// - WeaponEngagementZone(rx/ms): 기체·스테이션별 최신 무장 교전 범위(WEZ)
 // - SystemStatus(rx/vi): 기체별 health·고장 하위시스템(DEGRADED·FAILED)
 // - LeaderUpdate(rx/p2p): 편대 리더(term이 큰 것). PeerStatus.group_id(rx/p2p): 기체의 편대
 // - 지정 편대: 이 GCS가 보낸 FormationCommand(tx/c2)의 리더·구성원. 보고가 없을 때 "지정"으로 보인다
@@ -10,7 +13,7 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { FormationCommandSchema } from "../gen/swarm/v1/c2_pb";
 import type { EntityKind, PayloadSpec } from "../gen/swarm/v1/entity_pb";
 import type { LinkEnvelope } from "../gen/swarm/v1/link_pb";
-import { StoreLoadoutSchema } from "../gen/swarm/v1/ms_pb";
+import { StoreLoadoutSchema, StrikeActivitySchema, StrikeState, WeaponEngagementZoneSchema } from "../gen/swarm/v1/ms_pb";
 import { LeaderUpdateSchema, PeerStatusSchema, TrackShareSchema } from "../gen/swarm/v1/p2p_pb";
 import { Health, SystemStatusSchema } from "../gen/swarm/v1/vi_pb";
 import type { GeoPoint } from "./commands";
@@ -50,6 +53,32 @@ export interface SystemHealthView {
   simTimeUs: bigint;
 }
 
+export interface StrikeActivityView {
+  shooter: string;
+  payloadId: string;
+  weaponEntity: string;
+  state: StrikeState;
+  timeToImpactS?: number;
+  simTimeUs: bigint;
+}
+
+export interface WezSampleView {
+  azimuthRad: number;
+  rangeM: number;
+}
+
+export interface WezView {
+  platform: string;
+  wezId: string;
+  payloadId: string;
+  targetId: string;
+  rangeMinimum: WezSampleView[];
+  rangeMaxGuidance: WezSampleView[];
+  fovHalfAngleRad: number;
+  timeToReleaseS: number;
+  simTimeUs: bigint;
+}
+
 export const HEALTH_LABEL: Record<Health, string> = {
   [Health.UNSPECIFIED]: "미상",
   [Health.NOMINAL]: "정상",
@@ -63,6 +92,8 @@ export class GcsPicture {
   private readonly tracks = new Map<string, SharedTrack>();
   private readonly loadouts = new Map<string, PayloadSpec[]>();
   private readonly statuses = new Map<string, SystemHealthView>();
+  private readonly strikes = new Map<string, StrikeActivityView>();
+  private readonly wezs = new Map<string, WezView>();
   private readonly leaders = new Map<string, { leader: string; term: bigint }>();
   private readonly groupOf = new Map<string, string>();
   private readonly commanded = new Map<string, { leader: string; members: string[] }>();
@@ -96,6 +127,51 @@ export class GcsPicture {
           const from = l.header?.source || src;
           if (!from) return;
           this.loadouts.set(from, [...l.stores]);
+          break;
+        }
+        case "StrikeActivity": {
+          const sa = fromBinary(StrikeActivitySchema, env.payload);
+          if (!sa.weaponEntity) return;
+          const simTimeUs = sa.header?.simTimeUs || env.header?.simTimeUs || 0n;
+          const prev = this.strikes.get(sa.weaponEntity);
+          if (prev && prev.simTimeUs > simTimeUs) return;
+          if (
+            sa.state === StrikeState.IMPACT ||
+            sa.state === StrikeState.MISSED ||
+            sa.state === StrikeState.REJECTED
+          ) {
+            this.strikes.delete(sa.weaponEntity);
+          } else {
+            this.strikes.set(sa.weaponEntity, {
+              shooter: sa.header?.source || src,
+              payloadId: sa.payloadId,
+              weaponEntity: sa.weaponEntity,
+              state: sa.state,
+              timeToImpactS: sa.timeToImpactS,
+              simTimeUs,
+            });
+          }
+          break;
+        }
+        case "WeaponEngagementZone": {
+          const w = fromBinary(WeaponEngagementZoneSchema, env.payload);
+          const from = w.header?.source || src;
+          if (!from) return;
+          const simTimeUs = w.header?.simTimeUs || env.header?.simTimeUs || 0n;
+          const k = `${from}/${w.payloadId}`;
+          const prev = this.wezs.get(k);
+          if (prev && prev.simTimeUs > simTimeUs) return;
+          this.wezs.set(k, {
+            platform: from,
+            wezId: w.wezId,
+            payloadId: w.payloadId,
+            targetId: w.targetId,
+            rangeMinimum: w.rangeMinimum.map((s) => ({ azimuthRad: s.azimuthRad, rangeM: s.rangeM })),
+            rangeMaxGuidance: w.rangeMaxGuidance.map((s) => ({ azimuthRad: s.azimuthRad, rangeM: s.rangeM })),
+            fovHalfAngleRad: w.fovHalfAngleRad,
+            timeToReleaseS: w.timeToReleaseS,
+            simTimeUs,
+          });
           break;
         }
         case "LeaderUpdate": {
@@ -171,6 +247,27 @@ export class GcsPicture {
     return this.statuses.get(id);
   }
 
+  /** 발사체별 최근 비행 중 StrikeActivity (DEC-124) */
+  strikeActivity(weaponEntity: string): StrikeActivityView | undefined {
+    return this.strikes.get(weaponEntity);
+  }
+
+  /** 발사체 도달 예상 시각(s). 비행 중이 아니거나 값 없으면 undefined */
+  timeToImpact(weaponEntity: string): number | undefined {
+    return this.strikes.get(weaponEntity)?.timeToImpactS;
+  }
+
+  /** 기체별 최근 WeaponEngagementZone 목록 (DEC-119) */
+  wezOf(platform: string): WezView[] {
+    return [...this.wezs.values()].filter((w) => w.platform === platform);
+  }
+
+  /** 전체 또는 지정 기체 집합의 WeaponEngagementZone 목록 (DEC-119) */
+  wezList(platforms?: ReadonlySet<string>): WezView[] {
+    const all = [...this.wezs.values()];
+    return platforms ? all.filter((w) => platforms.has(w.platform)) : all;
+  }
+
   /** 기체의 편대와 리더. 보고(LeaderUpdate·PeerStatus)를 지정(FormationCommand)보다 먼저 쓴다 */
   group(id: string): GroupView | null {
     const g = this.groupOf.get(id);
@@ -191,6 +288,8 @@ export class GcsPicture {
     this.tracks.clear();
     this.loadouts.clear();
     this.statuses.clear();
+    this.strikes.clear();
+    this.wezs.clear();
     this.leaders.clear();
     this.groupOf.clear();
     this.commanded.clear();

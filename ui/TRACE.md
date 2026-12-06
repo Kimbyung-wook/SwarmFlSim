@@ -101,6 +101,8 @@
 | IMP-UI-094 | 센서(짐벌) 카메라 시점 연동: `SelectionPanel`에 `짐벌` 버튼 추가, `SensorStore.boresightOf`로 활성 센서의 `boresightNed`를 `cameraPose`에 전달(없거나 무효이면 `{pan: 0, tilt: -0.5}` 폴백), `EntityLayer.follow`에서 `gimbal` 모드도 자기 아이콘 숨김 | `src/components/SelectionPanel.tsx`, `src/model/camera.ts`, `src/model/sensorFov.ts`, `src/cesium/entityLayer.ts`, `src/components/MapView.tsx` | REQ-UI-007 | TC-UI-086 |
 | IMP-UI-095 | 관찰자(`observer`) 역할 분리: `?gcs=`가 비어 있으면 브리지 `hello`에 `role: "observer"`로 접속(`bridgeRoleFor`), `BusSource`에서 `sim/ctrl/cmd`·C2 발행 차단, `Toolbar`(시작/일시정지/재개/스텝/리셋/배속)·`ParamPanel`·`FaultPanel` 비활성화 및 `관찰자 모드` 사유 표시 | `src/data/busSource.ts`, `src/App.tsx`, `src/components/Toolbar.tsx`, `src/components/ParamPanel.tsx`, `src/components/FaultPanel.tsx`, `src/styles.css` | DEC-020, REQ-UI-006 | TC-UI-087 |
 | IMP-UI-096 | 시나리오 기준 UTC 시각 및 `SystemStatus` 표시: `LiveState.onScenario`가 `Scenario.run.epoch_utc_us`를 보관하고 `epoch_utc_us > 0`이면 `Toolbar` 모의 경과 시간 옆에 `HH:MM:SSZ` 표시. `GcsPicture`가 `swarm/<gcs>/rx/vi/SystemStatus`를 해석해 기체별 `health`·고장 하위시스템을 `SelectionPanel`에 표시 | `src/model/liveState.ts`, `src/components/Toolbar.tsx`, `src/model/gcsPicture.ts`, `src/components/SelectionPanel.tsx`, `src/App.tsx`, `src/styles.css` | DEC-098, DEC-073 | TC-UI-088 |
+| IMP-UI-097 | 타격 지정 메뉴·미사일 시점 보완(Phase 1): `MenuState.targetKind` 추가 및 공중 표적(`AIR_TARGET`) 우클릭 시 `aam_short` 자동 선택(지상·조준점 `agm_short`), `aam_short` 조준점(`!targetId`) 전송 차단·사유 표시, 선택 기체 `StoreLoadout` 잔량 합계 표시(`loadoutOf`). 비행 중 미사일(`MISSILE`) 클릭 선택 및 `SelectionPanel` 추적(`chase`)/1인칭(`fpv`) 시점 허용(`gimbal` 숨김, C2 명령 `isControllable` 제외 유지) | `src/components/MissionPanel.tsx`, `src/App.tsx`, `src/model/selection.ts`, `src/components/SelectionPanel.tsx` | REQ-UI-002, REQ-UI-003, REQ-UI-007 | TC-UI-089, TC-UI-090 |
+| IMP-UI-098 | 비행 중 발사체 TTI 및 무장 교전 범위(WEZ) 전시(Phase 1): `GcsPicture`가 `rx/ms/StrikeActivity`(발사체별 `state`·`time_to_impact_s`, 종료 상태 시 정리)와 `rx/ms/WeaponEngagementZone`(기체·스테이션별 최신, `clear()` 초기화)을 해석. `eventOverlay.ts`에서 비행 중 발사체 `TTI X.Xs` 라벨 및 `wezDraws` 부채꼴(`range_max_guidance` 외곽선·`range_minimum` 내곽선·좌우 FOV 반경선) 생성, `MapView`·`Toolbar` WEZ 토글 버튼 연결 | `src/model/gcsPicture.ts`, `src/model/eventOverlay.ts`, `src/components/MapView.tsx`, `src/components/Toolbar.tsx`, `src/App.tsx` | REQ-UI-003, DEC-119, DEC-124 | TC-UI-091 |
 
 ## 시험 (TC)
 
@@ -187,6 +189,9 @@
 | TC-UI-086 | 짐벌 카메라 시점: `boresightNed`→heading/pitch(roll=0)·수직(nadir)·부재/무효 시 `{pan:0, tilt:-0.5}` 폴백, `SensorStore.boresightOf` 활성·비활성·만료, `SelectionPanel` 짐벌 버튼, `EntityLayer.follow` 자기 아이콘 숨김·카메라 지향 (3+1+1건) | `ui/src/model/camera.test.ts`, `ui/src/cesium/entityLayer.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-094 | 통과 |
 | TC-UI-087 | 관찰자(`observer`) 역할 분리: `?gcs=` 비어 있으면 `bridgeRoleFor`가 `"observer"`, `BusSource`에서 `sim/ctrl/cmd`·C2 발행 차단, `Toolbar`·`ParamPanel`·`FaultPanel` 비활성화 및 `관찰자 모드` 사유 표시 (1+1건) | `ui/src/data/busSource.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-095 | 통과 |
 | TC-UI-088 | UTC 시각·`SystemStatus` 표시: `fmtUtc`·`LiveState.onScenario`·`Toolbar` `epoch_utc_us > 0` `HH:MM:SSZ` 표시/미표시, `GcsPicture` `rx/vi/SystemStatus` 해석·역순 무시·초기화, `SelectionPanel` `health`·고장 하위시스템 표시 (1+2건) | `ui/src/model/scenarioOps.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-096 | 통과 |
+| TC-UI-089 | 타격 메뉴: 공중 표적 `aam_short`·지상 표적 `agm_short` 기본 선택, `aam_short` 조준점(`!targetId`) 차단·사유 안내·전송 비활성화, 선택 기체 `StoreLoadout` 잔량 합계 표시 (1건) | `ui/src/components/panels.test.tsx` | IMP-UI-097 | 통과 |
+| TC-UI-090 | 미사일 선택·시점: 비행 중 `MISSILE` 클릭 선택·추적/1인칭 시점 허용(`gimbal` 숨김), `isControllable` C2 통제 대상 제외 유지 (1+1건) | `ui/src/model/selection.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-097 | 통과 |
+| TC-UI-091 | `GcsPicture` `StrikeActivity` TTI·종료 정리 및 `WeaponEngagementZone` 수신·초기화, 비행 중 TTI 라벨·종료 후 제거, `wezDraws` 부채꼴(외곽·내곽·좌우 FOV 반경선), `Toolbar` WEZ 토글 버튼 (1+2+1건) | `ui/src/model/scenarioOps.test.ts`, `ui/src/model/eventOverlay.test.ts`, `ui/src/components/panels.test.tsx` | IMP-UI-098 | 통과 |
 
 
 - 1차 자동 시험: `npm test` 8개 파일 38건 통과 (vitest 5.0.5). `npm run build` 통과 (tsc 7.0.2, vite 8.3.5).
@@ -204,4 +209,5 @@
 - 타일 탐지 404 제거(QA O-7, 기준 `wp0-contracts` 92cdb9c): `npx vitest run` 30파일 200건 통과, `tsc -b`·`npm run build` 통과, 브라우저 확인 TC-UI-075
 - 운용 시나리오 UI 보완(docs/51 §4, 기준 `wp0-contracts` 38123ee, 계약 변경 없음): `npx vitest run` 33파일 224건 통과, `tsc -b`·`npm run build` 통과, 브라우저 확인 TC-UI-085
 - UI/Monitor 보완(REQ-UI-007 짐벌 시점, DEC-020 관찰자 역할, DEC-098 UTC 시각, DEC-073 SystemStatus, 기준 `wp0-contracts` 01e8841): `vitest run` 34파일 234건 통과, `tsc --noEmit` 통과. IMP 표 혼입 TC(`TC-UI-017~019`, `TC-UI-042~045`)를 시험 표로 정리.
+- 미사일·FPV Phase 1 UI 보완(`IMP-UI-097~098`, `TC-UI-089~091`, DEC-119, DEC-124): `vitest run` 34파일 241건 통과, `tsc --noEmit` 오류 0, `npm run build` 성공.
 - 데이터링크(WP4)·Agent(WP3)와의 실제 왕복(명령 → 기체 반응 → TaskStatus)은 해당 WP 통합 뒤 확인한다.

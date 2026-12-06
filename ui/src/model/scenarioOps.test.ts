@@ -16,7 +16,7 @@ import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import type { LinkEnvelope } from "../gen/swarm/v1/link_pb";
 import { LinkEnvelopeSchema } from "../gen/swarm/v1/link_pb";
 import { EngagementCriteriaSchema } from "../gen/swarm/v1/mp_pb";
-import { StoreLoadoutSchema } from "../gen/swarm/v1/ms_pb";
+import { StoreLoadoutSchema, StrikeActivitySchema, StrikeState, WeaponEngagementZoneSchema } from "../gen/swarm/v1/ms_pb";
 import { L1Interface } from "../gen/swarm/v1/options_pb";
 import { LeaderUpdateSchema, PeerStatusSchema, TrackShareSchema } from "../gen/swarm/v1/p2p_pb";
 import { FaultKind } from "../gen/swarm/v1/sim_pb";
@@ -307,6 +307,117 @@ describe("TC-UI-081 GCS 수신 정보 (IMP-UI-090)", () => {
 
     p.clear();
     expect(p.systemStatus("uav-001")).toBeUndefined();
+  });
+
+  it("TC-UI-091 StrikeActivity(TTI)·WeaponEngagementZone(WEZ) 수신·종료 정리·초기화 (IMP-UI-098, DEC-119, DEC-124)", () => {
+    const p = new GcsPicture();
+    expect(p.strikeActivity("wpn-uav-001-01")).toBeUndefined();
+    expect(p.timeToImpact("wpn-uav-001-01")).toBeUndefined();
+
+    // 비행 중 TTI 수신
+    p.onRx(
+      "swarm/gcs-01/rx/ms/StrikeActivity",
+      rx(
+        StrikeActivitySchema,
+        {
+          header: { source: "uav-001", simTimeUs: 10_000_000n },
+          payloadId: "aam0",
+          weaponEntity: "wpn-uav-001-01",
+          state: StrikeState.LAUNCHED,
+          timeToImpactS: 4.2,
+        },
+        "uav-001",
+        10_000_000n,
+      ),
+    );
+    expect(p.strikeActivity("wpn-uav-001-01")).toMatchObject({
+      shooter: "uav-001",
+      payloadId: "aam0",
+      weaponEntity: "wpn-uav-001-01",
+      state: StrikeState.LAUNCHED,
+      timeToImpactS: 4.2,
+    });
+    expect(p.timeToImpact("wpn-uav-001-01")).toBeCloseTo(4.2);
+
+    // 오래된 시각은 무시
+    p.onRx(
+      "swarm/gcs-01/rx/ms/StrikeActivity",
+      rx(
+        StrikeActivitySchema,
+        {
+          header: { source: "uav-001", simTimeUs: 5_000_000n },
+          payloadId: "aam0",
+          weaponEntity: "wpn-uav-001-01",
+          state: StrikeState.LAUNCHED,
+          timeToImpactS: 9.9,
+        },
+        "uav-001",
+        5_000_000n,
+      ),
+    );
+    expect(p.timeToImpact("wpn-uav-001-01")).toBeCloseTo(4.2);
+
+    // IMPACT / MISSED / REJECTED 시 정리
+    for (const [wid, st] of [
+      ["wpn-uav-001-01", StrikeState.IMPACT],
+      ["wpn-uav-001-02", StrikeState.MISSED],
+      ["wpn-uav-001-03", StrikeState.REJECTED],
+    ] as const) {
+      if (wid !== "wpn-uav-001-01") {
+        p.onRx(
+          "swarm/gcs-01/rx/ms/StrikeActivity",
+          rx(StrikeActivitySchema, { header: { source: "uav-001", simTimeUs: 11_000_000n }, payloadId: "aam0", weaponEntity: wid, state: StrikeState.LAUNCHED, timeToImpactS: 3.0 }, "uav-001", 11_000_000n),
+        );
+      }
+      p.onRx(
+        "swarm/gcs-01/rx/ms/StrikeActivity",
+        rx(StrikeActivitySchema, { header: { source: "uav-001", simTimeUs: 12_000_000n }, payloadId: "aam0", weaponEntity: wid, state: st }, "uav-001", 12_000_000n),
+      );
+      expect(p.strikeActivity(wid)).toBeUndefined();
+      expect(p.timeToImpact(wid)).toBeUndefined();
+    }
+
+    // WeaponEngagementZone 수신 (기체·스테이션별 최신)
+    p.onRx(
+      "swarm/gcs-01/rx/ms/WeaponEngagementZone",
+      rx(
+        WeaponEngagementZoneSchema,
+        {
+          header: { source: "uav-001", simTimeUs: 10_000_000n },
+          wezId: "wez-1",
+          payloadId: "aam0",
+          targetId: "air-001",
+          rangeMinimum: [{ azimuthRad: -0.5, rangeM: 500 }, { azimuthRad: 0.5, rangeM: 500 }],
+          rangeMaxGuidance: [{ azimuthRad: -0.5, rangeM: 8000 }, { azimuthRad: 0.5, rangeM: 8000 }],
+          fovHalfAngleRad: 0.5,
+          timeToReleaseS: 2.5,
+        },
+        "uav-001",
+        10_000_000n,
+      ),
+    );
+    p.onRx(
+      "swarm/gcs-01/rx/ms/WeaponEngagementZone",
+      rx(
+        WeaponEngagementZoneSchema,
+        {
+          header: { source: "uav-002", simTimeUs: 10_000_000n },
+          wezId: "wez-2",
+          payloadId: "agm0",
+          rangeMaxGuidance: [{ azimuthRad: 0, rangeM: 5000 }],
+          fovHalfAngleRad: 0.4,
+        },
+        "uav-002",
+        10_000_000n,
+      ),
+    );
+    expect(p.wezOf("uav-001")).toHaveLength(1);
+    expect(p.wezOf("uav-001")[0].rangeMaxGuidance[0].rangeM).toBe(8000);
+    expect(p.wezList()).toHaveLength(2);
+    expect(p.wezList(new Set(["uav-001"])).map((w) => w.platform)).toEqual(["uav-001"]);
+
+    p.clear();
+    expect(p.wezList()).toHaveLength(0);
   });
 });
 

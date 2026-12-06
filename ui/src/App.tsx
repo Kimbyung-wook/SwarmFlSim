@@ -126,6 +126,7 @@ export function App() {
   const [criteria, setCriteria] = useState<CriteriaSpec>({ hostileSides: [Side.RED], requireApproval: false, weaponsFree: [], noStrike: [] });
   const [lastPoint, setLastPoint] = useState<GeoPoint | null>(null);
   const [activityMode, setActivityMode] = useState<ActivityMode>("all");
+  const [showWez, setShowWez] = useState(true);
   const activeGcs = cfg.gcs && source.gcs ? source.gcs : null;
   const commander = useMemo(() => (activeGcs ? new C2Commander(activeGcs, UI_ID, () => live.frame) : null), [activeGcs, live]);
   const [selection, setSelection] = useState<readonly string[]>([]);
@@ -385,7 +386,8 @@ export function App() {
         setLastPoint({ latDeg: rc.point.latDeg, lonDeg: rc.point.lonDeg, altM: rc.point.heightM });
         const e = rc.entityId ? live.get(rc.entityId) : undefined;
         const targetId = e && e.alive && e.side === Side.RED ? e.id : null;
-        setMenu({ point: rc.point, targetId });
+        const targetKind = targetId && e ? e.kind : null;
+        setMenu({ point: rc.point, targetId, targetKind });
       } else if (rc.kind === "waypoint") {
         setMenu(null);
         setDraft((d) => route.addWaypoint(d ?? route.emptyRoute(), rc.point, { altM: avgAlt(targetsRef.current) }));
@@ -540,6 +542,8 @@ export function App() {
         onViewMode={setViewMode}
         activityMode={activityMode}
         onActivityMode={setActivityMode}
+        showWez={showWez}
+        onToggleWez={() => setShowWez((v) => !v)}
         onStart={() => send({ case: "start", value: { rate: 1 } })}
         onPause={() => send({ case: "pause", value: {} })}
         onResume={() => send({ case: "resume", value: {} })}
@@ -571,6 +575,8 @@ export function App() {
           onWaypointDrag={onWaypointDrag}
           activity={activity}
           activityMode={activityMode}
+          picture={picture}
+          showWez={showWez}
         />
         <aside className="panel">
           {menu && !draft && (
@@ -579,6 +585,8 @@ export function App() {
               polygon={poly}
               onPolygon={setPoly}
               targetCount={targets.length}
+              targetIds={targets}
+              loadoutOf={(id) => picture.loadout(id)}
               disabledReason={disabledReason}
               defaultAltM={avgAlt(targets)}
               onPreview={setPreview}

@@ -2,13 +2,15 @@
 // IMP-UI-090: GCS가 받은 탑재물 잔량(StoreLoadout)과 편대·리더(LeaderUpdate·PeerStatus, 없으면 지정 FormationCommand)
 // IMP-UI-094: 카메라 시점 버튼에 짐벌(gimbal) 추가 (REQ-UI-007)
 // IMP-UI-096: GCS가 받은 SystemStatus(health·고장 하위시스템) 표시 (DEC-073)
+// IMP-UI-097: 미사일 선택 시 추적·1인칭 시점만 표시하고 짐벌 버튼은 숨긴다 (REQ-UI-007)
 import type { PayloadSpec } from "../gen/swarm/v1/entity_pb";
 import { Health } from "../gen/swarm/v1/vi_pb";
 import type { CameraMode } from "../model/camera";
 import type { GroupView, SystemHealthView } from "../model/gcsPicture";
 import { HEALTH_LABEL } from "../model/gcsPicture";
 import type { EntityView } from "../model/entityView";
-import { isAirborneKind, kindLabel, sideLabel } from "../model/entityView";
+import { kindLabel, sideLabel } from "../model/entityView";
+import { cameraModesFor } from "../model/selection";
 import { iconUrl } from "../model/symbology";
 
 interface Props {
@@ -99,19 +101,23 @@ export function SelectionPanel({ entities, ids, followId, cameraMode, onFocus, o
                     </div>
                   );
                 })()}
-                {e && isAirborneKind(e.kind) && (
-                  <div className="sel-camera">
-                    {(["chase", "fpv", "gimbal"] as const).map((m) => (
-                      <button
-                        key={m}
-                        className={following && cameraMode === m ? "on" : undefined}
-                        onClick={() => onCamera(following && cameraMode === m ? null : id, following && cameraMode === m ? "free" : m)}
-                      >
-                        {CAMERA_LABEL[m]}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {e && (() => {
+                  const modes = cameraModesFor(e.kind);
+                  if (modes.length === 0) return null;
+                  return (
+                    <div className="sel-camera">
+                      {modes.map((m) => (
+                        <button
+                          key={m}
+                          className={following && cameraMode === m ? "on" : undefined}
+                          onClick={() => onCamera(following && cameraMode === m ? null : id, following && cameraMode === m ? "free" : m)}
+                        >
+                          {CAMERA_LABEL[m]}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </li>
             );
           })}
