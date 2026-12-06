@@ -89,6 +89,8 @@ sequenceDiagram
 | `k_racetrack_line` | GUIDANCE | 0.3 | 가능 |
 | `racetrack_gamma` | GUIDANCE | 0.2 | 가능 |
 
+6-DoF 고정익(`dof6`, Aerosonde)용 내장 FA 플러그인 `dof6_pid`(Law 1 Cascade PID)와 `dof6_3loop`(Law 2 Three-Loop Topology)는 `ControlOutput.actuator`를 출력한다. 코드는 [dof6_fa.py](../../agent/src/swarm_agent/dof6_fa.py)·[dof6_control.py](../../agent/src/swarm_agent/dof6_control.py)이며, 유도·제어법칙 수식과 방식 B 비행영역 게인 스케줄링 검증 결과는 [53_dof6_gnc_design.md](../53_dof6_gnc_design.md)에 있다(DEC-126).
+
 ## 5.4 등록과 선택
 
 MA와 같은 방식이고 그룹만 `swarm.fa`다. `fa_plugin`을 비우면 `default`를 쓴다.

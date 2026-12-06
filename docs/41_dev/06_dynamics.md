@@ -109,6 +109,6 @@ flowchart LR
 ctest --preset msvc-debug -R "^dyn\."
 ```
 
-> 미구현: `dof5`, `dof6` 모델 (로드맵 P3). 이름만 예약돼 있고 시나리오에 쓰면 검증과 Core가 거부한다.
+> `dof6`(Aerosonde 6-DoF 강체 동역학, DEC-126)는 `dynamics/`와 `agent/`에 구현되어 있다. 기체·구동기 모델, 제어법칙(Cascade PID / Three-Loop Topology) 및 방식 B 게인 스케줄링 설계·검증 상세는 [53_dof6_gnc_design.md](../53_dof6_gnc_design.md)에 있다. `dof5`는 미구현 예약 이름이다.
 
 다음: [7. 메시지와 계약](07_messages.md).

@@ -1,0 +1,425 @@
+% SwarmFlSim Aerosonde 6-DoF Guidance & Flight Control Laws Specification (DEC-126)
+% Build: tectonic dof6_gnc_spec.tex
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=18mm]{geometry}
+\usepackage{fontspec}
+\setmainfont{Malgun Gothic}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{unicode-math}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\emergencystretch=2.5em
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdftitle={SwarmFlSim Aerosonde 6-DoF Guidance and Control Laws Specification}
+}
+
+\title{\textbf{SwarmFlSim Aerosonde 6-DoF 유도·제어법칙 구조 및 수식 명세}\\[4pt]
+\normalsize Law 1 (Cascade PID) · Law 2 (Three-Loop Topology) · Anti-Windup \& Bumpless Transfer (\texttt{DEC-126})}
+\author{\small SwarmFlSim GNC Architecture Review (\texttt{agent/src/swarm\_agent/dof6\_control.py}, \texttt{dof6\_fa.py})}
+\date{2026-12-04}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+본 문서는 SwarmFlSim 6-DoF Aerosonde 고정익 모델(\texttt{DEC-126})에 구현된 두 가지 비행 제어법칙—\textbf{Law 1 (Cascade PID)}과 \textbf{Law 2 (Three-Loop Topology)}—및 외부 유도법칙($L_1$, PN, PNG), 내부 Trim·포화 기반 Anti-Windup, Bumpless Transfer의 블록 선도와 수학적 정식화를 AIAA/IEEE 유도제어 논문 형식으로 정리한 검토 문서다. 또한 ISA 대기 기반 고도-속력 비행영역(Flight Envelope)을 정의하고, $5\times 5$ 설계 격자(25개 지점, DP01--DP25)에서 고전 주파수 영역 루프 성형으로 설계한 \textbf{방식 B 물리변수 게인 스케줄링}(동압 $\bar q$ 1D 7-knot 보간 + $1/V_a$ 해석식, 스케줄링 변수 LPF $\tau=0.3\ \mathrm{s}$)과 $4\times 4$ 중간 검증 격자(16개 지점, MP01--MP16)를 포함한 \textbf{총 41개 지점 전 루프 안정여유 검증 결과}를 수록한다.
+\end{abstract}
+
+\tableofcontents
+\vspace{6pt}
+
+% ==============================================================================
+\section{좌표계, 기호 및 6-DoF 기체·구동기 모델 요약}
+% ==============================================================================
+관성 좌표계는 북-동-하(NED, 위첨자 $n$), 동체 좌표계는 전-우-하(FRD, 위첨자 $b$)를 사용한다. 단위 쿼터니언 $\mathbf{q} = [e_0, e_1, e_2, e_3]^\top$으로부터 동체$\to$관성 회전행렬 $\mathbf{R}_{n/b} \in SO(3)$과 역변환 $\mathbf{R}_{b/n} = \mathbf{R}_{n/b}^\top$, 그리고 ZYX 오일러각 $(\phi, \theta, \psi)$가 정의된다.
+
+\begin{itemize}
+  \item 수평 속도 크기 $V_h = \sqrt{v_N^2 + v_E^2}$, 총 속도(무풍 대기속도) $V_a = \sqrt{v_N^2 + v_E^2 + v_D^2}$, 고도 $h = -p_D$, 상승률 $\dot h = -v_D$, 비행경로각 $\gamma = \arcsin(-v_D / V_a)$.
+  \item 수평 속도 단위벡터 $\hat{\mathbf{e}}_V = \frac{1}{V_h}[v_N,\ v_E,\ 0]^\top$, 우측 수평 법선 단위벡터 $\hat{\mathbf{n}}_R = \hat{\mathbf{e}}_D \times \hat{\mathbf{e}}_V = \frac{1}{V_h}[-v_E,\ v_N,\ 0]^\top$.
+  \item 조종 입력 벡터 $\boldsymbol{\delta}_c = [\delta_{a,c},\ \delta_{e,c},\ \delta_{r,c},\ \delta_{t,c}]^\top$, 포화 한계 $\delta_{a,e,r} \in [-30^\circ,\ +30^\circ]$, $\delta_t \in [0,\ 1]$.
+  \item 1차 구동기 및 엔진 지연 모델 ($\omega_a = 25\ \mathrm{rad/s}$, $\tau_e = 0.3\ \mathrm{s}$):
+\end{itemize}
+\begin{equation}
+  G_{\mathrm{act}}(s) = \frac{\delta_i(s)}{\delta_{i,c}(s)} = \frac{1}{1 + s/\omega_a}\quad (i \in \{a,e,r\}), \qquad
+  G_{\mathrm{eng}}(s) = \frac{\delta_t(s)}{\delta_{t,c}(s)} = \frac{1}{1 + \tau_e s}.
+\end{equation}
+Aerosonde(Beard \& McLain Table E.2, $m=11.0\ \mathrm{kg}$, $S=0.55\ \mathrm{m}^2$, $b=2.8956\ \mathrm{m}$, $\bar c=0.18994\ \mathrm{m}$)의 공력 조종 미계수 부호는 다음과 같다:
+\begin{equation}
+  C_{\ell_{\delta_a}} = +0.17 > 0,\qquad
+  C_{m_{\delta_e}} = -0.99 < 0 \ (\text{\texttt{PITCH\_SIGN}}=-1),\qquad
+  C_{n_{\delta_r}} = -0.069 < 0 \ (\text{\texttt{YAW\_SIGN}}=-1).
+\end{equation}
+각 순항 속도 $V_{a,c}$에서의 수평 직선 트림 $(\alpha_{\mathrm{trim}}, \theta_{\mathrm{trim}}, \phi_{\mathrm{trim}}, \delta_{a,\mathrm{trim}}, \delta_{e,\mathrm{trim}}, \delta_{r,\mathrm{trim}}, \delta_{t,\mathrm{trim}})$은 $7\times 7$ Levenberg–Marquardt 해법기로 사전 계산되어 앞먹임(Trim) 항으로 공급된다.
+
+% ==============================================================================
+\section{외부 유도 법칙 ($L_1$, PN, PNG) 및 저크 제한기}
+% ==============================================================================
+모든 횡유도기는 최대 횡가속도 한계 $a_{\max} = g \tan\phi_{\max}$ 내에서 우측 양($+$) 수평 횡가속도 명령 $a_{\mathrm{lat},c}$를 생성한다. 기체에서 기준점까지의 수평 상대벡터를 $\mathbf{r} = [\Delta n,\ \Delta e]^\top$, 거리 $R = \|\mathbf{r}\|_2$, 수평 속도벡터를 $\mathbf{v}_h = [v_N,\ v_E]^\top$라 두자.
+
+\subsection{Park–Deyst–How $L_1$ 비선형 경로 추종 유도}
+\textbf{(1) 점/경로 기준점 유도 (\texttt{l1\_point\_accel}):} 시선각 오차 $\eta = \angle(\mathbf{v}_h, \mathbf{r})$에 대해
+\begin{equation}
+  \sin\eta = \frac{v_N \Delta e - v_E \Delta n}{V_h L_1},\qquad
+  \cos\eta = \frac{v_N \Delta n + v_E \Delta e}{V_h L_1},\qquad L_1 = R,
+\end{equation}
+\begin{equation}\label{eq:l1_pt}
+  a_{\mathrm{lat},c}^{L_1} =
+  \begin{cases}
+    \mathrm{sat}_{\pm a_{\max}}\!\left(\dfrac{2 V_h^2}{L_1} \sin\eta\right), & \cos\eta \ge 0, \\[8pt]
+    \mathrm{sgn}(\sin\eta)\, a_{\max}, & \cos\eta < 0 \quad (\text{후방 기준점 최대 선회}).
+  \end{cases}
+\end{equation}
+\textbf{(2) 선회 유도 (\texttt{l1\_loiter\_accel}, 방향 $c \in \{+1\text{ (CW)},\ -1\text{ (CCW)}\}$, 반경 $R_o$):}
+기체$\to$중심 단위벡터 $\hat{\mathbf{e}}_L = \mathbf{r}_c / \|\mathbf{r}_c\|$, 선회측 법선 $\hat{\mathbf{n}}_c = c(\hat{\mathbf{e}}_D \times \hat{\mathbf{e}}_V)$에 대해 $\eta = \operatorname{atan2}(-\hat{\mathbf{e}}_V\cdot\hat{\mathbf{e}}_L,\ \hat{\mathbf{n}}_c\cdot\hat{\mathbf{e}}_L)$로 정의하고:
+\begin{equation}
+  a_{\mathrm{lat},c}^{\mathrm{loiter}} = \mathrm{sat}_{\pm a_{\max}}\!\left[ c\!\left(\frac{V_h^2}{R_o} + k_\eta \sin\eta\right) \right],\qquad k_\eta = \frac{\sqrt{2}\,V_h^2}{R_o}.
+\end{equation}
+단, $\|\mathbf{r}_c\| > 1.35 R_o$이면서 $\hat{\mathbf{n}}_c\cdot\hat{\mathbf{e}}_L < 0$(원 밖 역방향)이면 원의 접선 진입점을 계산해 식~\eqref{eq:l1_pt}의 $L_1$ 유도로 진입한다.
+
+\subsection{순수 비례항법(PN) 및 진비례항법(PNG)}
+표적(또는 가상 기준점) 속도를 $\mathbf{v}_t = [v_{t,N},\ v_{t,E}]^\top$, 상대속도를 $\mathbf{v}_r = \mathbf{v}_t - \mathbf{v}_h$라 하면 시선각속도 $\dot\lambda$와 접근속도 $V_c$는 다음과 같다:
+\begin{equation}
+  \dot\lambda = \frac{\Delta n\, v_{r,E} - \Delta e\, v_{r,N}}{R^2},\qquad
+  V_c = \max\!\left(-\frac{\Delta n\, v_{r,N} + \Delta e\, v_{r,E}}{R},\ 0.5\,V_h\right).
+\end{equation}
+기체 전방($\mathbf{v}_h \cdot \mathbf{r} > 0$)에서 PN과 곡률 앞먹임 $\kappa$를 포함한 PNG 명령은 각각
+\begin{equation}
+  a_{\mathrm{lat},c}^{\mathrm{PN}} = \mathrm{sat}_{\pm a_{\max}}\!\left(N\,V_h\,\dot\lambda\right),\qquad
+  a_{\mathrm{lat},c}^{\mathrm{PNG}} = \mathrm{sat}_{\pm a_{\max}}\!\left(N\,V_c\,\dot\lambda + \kappa V_h^2\right)
+\end{equation}
+이며, 후방 기준점($\mathbf{v}_h \cdot \mathbf{r} \le 0$)에서는 $\mathrm{sgn}(v_N\Delta e - v_E\Delta n)\,a_{\max}$로 보호한다.
+
+\subsection{횡가속도 저크 제한기 (Rate Limiter)}
+두 제어법칙 모두 급격한 롤 과도를 억제하기 위해 $j_{\max} = g\cdot \mathrm{rad}(30^\circ)\ \mathrm{m/s^3}$로 명령을 변화율 제한한다:
+\begin{equation}
+  a_f[k] = a_f[k-1] + \mathrm{sat}_{\pm j_{\max}\Delta T}\!\left(a_{\mathrm{lat},c}[k] - a_f[k-1]\right).
+\end{equation}
+
+% ==============================================================================
+\section{Law 1: Cascade PID 비행제어법칙 (\texttt{CascadePidController})}
+% ==============================================================================
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig1_law1_cascade_pid.png}
+  \caption{Law 1 (Cascade PID) 전체 제어 구조: (a) 종축 4단 캐스케이드, (b) 종축 속도 PI, (c) 횡축 $L_1$ $\to$ 동체 YZ 비력 투영 $\to$ 롤 PI-P, (d) 방향축 Wash-out 요 댐퍼.}
+  \label{fig:law1}
+\end{figure}
+
+\subsection{종축 4단 캐스케이드 및 속도 제어}
+고도(PI) $\to$ 비행경로각(PI) $\to$ 피치각(PI) $\to$ 피치각속도(P) $\to$ 엘리베이터의 4단 구조와 속도(PI) $\to$ 추력 채널로 구성된다(Fig.~\ref{fig:law1}(a),(b)). 모든 PI/PID 제어 블록은 \textbf{내부에 $\mathrm{Trim}$·출력 포화($\mathrm{sat}$)·Anti-Windup(AW)을 일체로 포함}하므로, 적분기 AW가 트림을 포함한 실제 조종력 포화 출력을 직접 인지한다:
+\begin{align}
+  \gamma_c &= \mathrm{PI}_{\mathrm{AW}}\!\left(h_c - h;\ \mathrm{Trim}=0,\ \mathrm{sat}_{\pm\gamma_{\max}}\right), \\
+  \theta_c &= \mathrm{PI}_{\mathrm{AW}}\!\left(\gamma_c - \gamma;\ \mathrm{Trim}=\theta_{\mathrm{trim}},\ \mathrm{sat}_{\pm\theta_{\max}}\right), \\
+  q_c &= \mathrm{PI}_{\mathrm{AW}}\!\left(\theta_c - \theta;\ \mathrm{Trim}=0,\ \mathrm{sat}_{[q_{\min}, q_{\max}^{\mathrm{dyn}}]}\right), \\
+  \delta_{e,c} &= \mathrm{sat}_{\pm\delta_{e,\lim}}\!\left(\delta_{e,\mathrm{trim}} - K_q(q_c - q)\right), \\
+  \delta_{t,c} &= \mathrm{PI}_{\mathrm{AW}}\!\left(V_{a,c} - V_a;\ \mathrm{Trim}=\delta_{t,\mathrm{trim}},\ \mathrm{sat}_{[0,1]}\right).
+\end{align}
+\textbf{구동기 포화의 내부 루프 역투영:} 최내부 $q(\mathrm{P})$ 루프는 순수 비례(적분기 없음)이므로 엘리베이터 포화 $|\delta_e| \le \delta_{e,\lim}$이 발생할 때 바로 바깥 $\theta(\mathrm{PI})$의 내부 포화·AW 한계($u_{\min}, u_{\max}$)로 투영한다:
+\begin{equation}
+  q_{\min} = \max\!\left(-q_{\max},\ q + \frac{\delta_{e,\mathrm{trim}} - \delta_{e,\lim}}{K_q}\right),\qquad
+  q_{\max}^{\mathrm{dyn}} = \min\!\left(+q_{\max},\ q + \frac{\delta_{e,\mathrm{trim}} + \delta_{e,\lim}}{K_q}\right).
+\end{equation}
+
+\subsection{횡축: 명령 비가속도 벡터의 동체 YZ 평면 투영 및 롤 PI-P 제어}
+횡축 가속도 명령으로부터 롤 오차각 $\tilde\phi$(\texttt{roll\_tilde})을 추출하는 과정은 다음 3단계로 정의된다(Fig.~\ref{fig:law1}(c)).
+\begin{enumerate}
+  \item \textbf{가속도 명령 $\to$ 비가속도(비력) 명령 변환:} 관성(NED) 가속도 명령 $\mathbf{a}_c^n$(수평 선회 시 $a_f\hat{\mathbf{n}}_R$, 3차원 고기동 시 $a_f\hat{\mathbf{n}}_R - a_{\mathrm{up},c}\hat{\mathbf{e}}_D$)에서 중력 $\mathbf{g}^n = g\hat{\mathbf{e}}_D$를 빼 비가속도(specific force) 명령을 구하고 동체축(FRD)으로 회전한다:
+  \begin{equation}\label{eq:fcn}
+    \mathbf{f}_c^n = \mathbf{a}_c^n - \mathbf{g}^n = a_f \hat{\mathbf{n}}_R - g \hat{\mathbf{e}}_D,\qquad
+    \mathbf{f}_c^b = \mathbf{R}_{b/n}\,\mathbf{f}_c^n = \begin{bmatrix} f_{c,x}^b \\ f_{c,y}^b \\ f_{c,z}^b \end{bmatrix}.
+  \end{equation}
+  \item \textbf{동체축 $YZ$ 평면 투영 및 단위벡터 추출:} $\mathbf{f}_c^b$를 동체 $YZ$ 평면에 투영한 뒤 정규화하여 단위벡터 $\hat{\mathbf{u}}_{yz}^b$를 추출한다:
+  \begin{equation}
+    \mathbf{f}_{c,yz}^b = \begin{bmatrix} 0 \\ f_{c,y}^b \\ f_{c,z}^b \end{bmatrix},\qquad
+    n_{yz} = \|\mathbf{f}_{c,yz}^b\|_2 = \sqrt{(f_{c,y}^b)^2 + (f_{c,z}^b)^2},\qquad
+    \hat{\mathbf{u}}_{yz}^b = \frac{\mathbf{f}_{c,yz}^b}{n_{yz}}.
+  \end{equation}
+  \item \textbf{동체 $-\hat{\mathbf{z}}_b$ 축과의 코사인 내적을 통한 $\tilde\phi$ 획득:} 고정익 공력의 지배적 성분은 양력이며 양력이 동체 $-\hat{\mathbf{z}}_b$ 축 방향으로 발생한다는 가정 하에, $\hat{\mathbf{u}}_{yz}^b$와 $-\hat{\mathbf{z}}_b = [0,0,-1]^\top$의 내적으로 롤 정렬 오차 $\tilde\phi$를 구한다. 이 기하학적 정식화는 단순 수평 비행뿐 아니라 급상승·급강하 선회 등 \textbf{3차원 고기동에서도 일관되게 롤 각을 결정}한다:
+  \begin{equation}
+    c = \mathrm{sat}_{[-1,1]}\!\left(\hat{\mathbf{u}}_{yz}^b \cdot (-\hat{\mathbf{z}}_b)\right) = \mathrm{sat}_{[-1,1]}\!\left(\frac{-f_{c,z}^b}{n_{yz}}\right),\qquad
+    s_g = \mathrm{sgn}(f_{c,y}^b),
+  \end{equation}
+  \begin{equation}
+    \tilde\phi_0 =
+    \begin{cases}
+      s_g \arccos(c), & c \ge 0, \\
+      s_g \arccos(c) - s_g \pi, & c < 0 \quad (\text{양극 접기: } |\tilde\phi_0| \le \tfrac{\pi}{2}),
+    \end{cases}
+    \qquad
+    \tilde\phi_{\mathrm{raw}} = \tilde\phi_0 \cdot \min\!\left(1,\ \frac{n_{yz}}{0.2g}\right).
+  \end{equation}
+\end{enumerate}
+뱅크각 제한 $\tilde\phi = \mathrm{sat}_{[-\phi_{\max}-\phi,\ \phi_{\max}-\phi]}(\tilde\phi_{\mathrm{raw}})$을 적용한 뒤, 롤각(PI, 내부 포화·AW) $\to$ 롤각속도(P) $\to$ 에일러론으로 인가한다:
+\begin{align}
+  p_c &= \mathrm{PI}_{\mathrm{AW}}\!\left(\tilde\phi;\ \mathrm{Trim}=0,\ \mathrm{sat}_{[p_{\min}, p_{\max}^{\mathrm{dyn}}]}\right), \\
+  \delta_{a,c} &= \mathrm{sat}_{\pm\delta_{a,\lim}}\!\left(\delta_{a,\mathrm{trim}} + K_p(p_c - p)\right),
+\end{align}
+여기서 에일러론 포화는 $p_{\lim} = p + (\pm\delta_{a,\lim}-\delta_{a,\mathrm{trim}})/K_p$로 롤 PI 내부의 포화·AW 한계에 역투영된다.
+
+\subsection{방향축: 요 각속도 Wash-Out 필터}
+정상 선회 시 정상상태 요 각속도 $r_{\mathrm{ss}}$를 차단하고 과도 더치롤(Dutch-roll) 진동만 감쇠하기 위해 1차 고역통과(Wash-out) 필터를 사용한다(Fig.~\ref{fig:law1}(d)):
+\begin{equation}
+  G_{\mathrm{wo}}(s) = \frac{r_{\mathrm{hp}}(s)}{r(s)} = \frac{\tau_{\mathrm{wo}} s}{\tau_{\mathrm{wo}} s + 1} = 1 - \frac{1}{\tau_{\mathrm{wo}} s + 1},\qquad
+  \delta_{r,c} = \mathrm{sat}_{\pm\delta_{r,\lim}}\!\left(\delta_{r,\mathrm{trim}} + k_r\, r_{\mathrm{hp}}\right).
+\end{equation}
+이산 구현에서는 $\alpha_{\mathrm{wo}} = \min(\Delta T/\tau_{\mathrm{wo}}, 1)$로 저역통과 상태 $r_{\mathrm{lp}}[k] = r_{\mathrm{lp}}[k-1] + \alpha_{\mathrm{wo}}(r[k] - r_{\mathrm{lp}}[k-1])$를 갱신하고 $r_{\mathrm{hp}}[k] = r[k] - r_{\mathrm{lp}}[k]$를 사용한다. $C_{n_{\delta_r}} < 0$이므로 양의 $r_{\mathrm{hp}}$에 대해 양의 $\delta_r$가 음의 요 모멘트를 만들어 감쇠한다.
+
+% ==============================================================================
+\section{Law 2: Three-Loop Topology 가속도 제어법칙 (\texttt{ThreeLoopController})}
+% ==============================================================================
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig2_law2_three_loop.png}
+  \caption{Law 2 (Three-Loop Topology) 전체 제어 구조: (0) $L_1$/PN/PNG 유도 선택 및 동체축 가속도 할당(BTT/STT), (1) 종 채널 Three-Loop, (2) 요 채널 Three-Loop, (3) 롤 PID, (4) 속도 PI.}
+  \label{fig:law2}
+\end{figure}
+
+\subsection{고도 PID 및 NED $\to$ 동체축 가속도 할당 (BTT / STT)}
+고도 제어는 측정 상승률 $\dot h = -v_D$에 미분항을 거는 PID로 상향 가속도 명령 $a_{\mathrm{up},c} \in [-0.3g,\ +0.3g]$를 생성한다:
+\begin{equation}
+  a_{\mathrm{up},c} = \mathrm{sat}_{\pm 0.3g}\!\left(K_{p,h}(h_c - h) + I_h - K_{d,h}\dot h\right).
+\end{equation}
+외부 유도기($L_1$/PN/PNG)의 저크 제한 횡가속도 $a_{\mathrm{lat}}$과 결합해 NED 운동학적 가속도 명령 및 명령 비력 벡터를 동체축으로 변환한다:
+\begin{equation}
+  \mathbf{a}_c^n = a_{\mathrm{lat}}\hat{\mathbf{n}}_R - a_{\mathrm{up},c}\hat{\mathbf{e}}_D,\qquad
+  \mathbf{f}_c^n = \mathbf{a}_c^n - g\hat{\mathbf{e}}_D,\qquad
+  \mathbf{a}_c^b = \mathbf{R}_{b/n}\mathbf{a}_c^n,\qquad
+  \mathbf{f}_c^b = \mathbf{R}_{b/n}\mathbf{f}_c^n.
+\end{equation}
+종 채널 법선 가속도 명령은 $a_{n,c} = -a_{c,z}^b$이며, 횡·방향 채널은 선회 모드에 따라 다음과 같이 할당한다:
+\begin{equation}
+  \text{BTT (\texttt{bank}):}\quad
+  \phi_c = \mathrm{sat}_{\pm\phi_{\max}}\!\left(\operatorname{atan2}(a_{\mathrm{lat}}, g)\right),\quad
+  a_{y,c} = a_{c,y}^b - f_{c,y}^b = g_{y}^b \quad (\Longleftrightarrow\ f_{y}^b = 0,\ \text{협조선회}),
+\end{equation}
+\begin{equation}
+  \text{STT (\texttt{flat}):}\quad
+  \phi_c = 0,\qquad
+  a_{y,c} = \mathrm{sat}_{\pm a_{\mathrm{flat}}}\!\left(a_{c,y}^b\right).
+\end{equation}
+
+\subsection{Three-Loop Topology 연속·이산 수식 및 $K_{\mathrm{DC}}$ 유도}
+Mracek–Ridgely / Zarchan 표준 3-루프 토폴로지(Fig.~\ref{fig:law2}(1),(2))는 바깥 \textbf{가속도 루프}($K_A$), 중간 \textbf{합성 안정 적분기 루프}($K_\omega/s$), 안쪽 \textbf{각속도 루프}($K_r \in \{K_q, K_r\}$)로 구성되며, \textbf{포화 및 Anti-Windup은 제어기 블록 내부에 일체로 포함}된다. 피드백 가속도는 항법속도 차분($\Delta\mathbf{v}^n/\Delta t$, 잡음·스파이크 유발)이 아니라 동역학/항법에서 직접 산출되는 \textbf{항법 가속도 $\mathbf{a}^n$을 동체축으로 좌표변환}하여 얻는다:
+\begin{equation}
+  \mathbf{a}^b = \mathbf{R}_{b/n}\,\mathbf{a}^n,\qquad a_n = -a_z^b,\qquad a_y = +a_y^b.
+\end{equation}
+가속도 명령 $a_c$, 측정 가속도 $a$, 측정 각속도 $\omega$에 대해:
+\begin{align}
+  e_a &= K_{\mathrm{DC}}\, a_c - a, \qquad u_{\mathrm{acc}} = K_A\, e_a, \\
+  \dot I &= K_\omega \left(u_{\mathrm{acc}} - \omega\right)
+  \quad\Longleftrightarrow\quad
+  I[k] = I[k-1] + K_\omega\left(u_{\mathrm{acc}}[k] - \omega[k]\right)\Delta T, \\
+  u_{\mathrm{rate}} &= K_r\left(I - \omega\right), \qquad u_{\mathrm{sat}} = \mathrm{sat}_{\pm u_{\lim}}(u_{\mathrm{rate}}), \\
+  \delta_{e,c} &= -u_{\mathrm{sat},p} \quad (\text{종 채널: } a = a_n,\ \omega = q),\qquad
+  \delta_{r,c} = -u_{\mathrm{sat},y} \quad (\text{요 채널: } a = a_y,\ \omega = r).
+\end{align}
+\textbf{정상상태 단위 이득 조건($K_{\mathrm{DC}}$ 유도):} 정상상태($\dot I = 0$)에서 합성 안정 적분기 입력이 $0$이므로 $u_{\mathrm{acc}} = \omega_{\mathrm{ss}}$가 성립한다. 정상 선회/당김에서 $\omega_{\mathrm{ss}} \approx a_{\mathrm{ss}} / V_a$이므로, $a_{\mathrm{ss}} = a_c$가 되려면
+\begin{equation}
+  K_A\left(K_{\mathrm{DC}}\, a_c - a_c\right) = \frac{a_c}{V_a}
+  \quad\Longrightarrow\quad
+  K_{\mathrm{DC}} = 1 + \frac{1}{V_a K_A}.
+\end{equation}
+실제 구현에서는 저속 특이점 방지를 위해 $V_{a,\mathrm{ref}} = \max(V_a, 15.0\ \mathrm{m/s})$를 사용한다. 롤 채널은 내부 $\delta_{a,\mathrm{trim}}$·포화·AW 및 측정 각속도 $p$ 미분을 내장한 PID, 속도 채널은 Law 1과 동일한 내부 $\delta_{t,\mathrm{trim}}$·포화·AW 내장 PI 제어기를 사용한다.
+
+% ==============================================================================
+\section{Anti-Windup 및 Bumpless Transfer 정식화}
+% ==============================================================================
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig3_antiwindup_bumpless.png}
+  \caption{Anti-Windup (동적 클램핑 $T_t=0$ / 역계산 $T_t>0$) 및 Bumpless Transfer 상세 구조: (a) PID 블록(미분항 $D$ 제외), (b) Three-Loop Topology 블록.}
+  \label{fig:awbt}
+\end{figure}
+
+\subsection{PID Anti-Windup (D항 제외) 및 Bumpless Transfer}
+측정값 미분($D = -K_d\dot y$, setpoint kick 제거)을 적용한 PID에서, 미분항의 고주파 잡음/과도가 적분기 클램핑을 오염시키지 않도록 \textbf{$D$항을 제외한 비포화 합} $v = P + I + \mathrm{Trim}$에 대해 포화를 판정한다(Fig.~\ref{fig:awbt}(a)):
+\begin{equation}
+  v[k] = K_p e[k] + I[k] + \mathrm{Trim},\qquad
+  u_{\mathrm{sat}} = \mathrm{sat}_{[u_{\min}, u_{\max}]}(v[k]).
+\end{equation}
+포화 발생 시($v > u_{\max}$ 또는 $v < u_{\min}$), 역계산 시정수 $T_t$에 따라 두 가지 anti-windup을 선택한다:
+\begin{equation}
+  I[k] \leftarrow
+  \begin{cases}
+    u_{\mathrm{sat}} - K_p e[k] - \mathrm{Trim}, & T_t = 0 \quad (\text{동적 적분기 클램핑, } T_t \to 0^+), \\[6pt]
+    I[k] + \left(1 - e^{-\Delta T / T_t}\right)\left(u_{\mathrm{sat}} - v[k]\right), & T_t > 0 \quad (\text{이산 지수 역계산}).
+  \end{cases}
+\end{equation}
+최종 출력은 $u[k] = \mathrm{sat}_{[u_{\min}, u_{\max}]}(P + I + D + \mathrm{Trim})$이다. 제어법칙 전환 시점(\texttt{bump = True})에는 직전 제어기 출력 $u_{\mathrm{prev}}$와 일치하도록 적분기를 1회 재초기화한다:
+\begin{equation}
+  I[k] \leftarrow u_{\mathrm{prev}} - \left(K_p e[k] + \mathrm{Trim}\right).
+\end{equation}
+
+\subsection{Three-Loop Topology Anti-Windup 및 Bumpless Transfer}
+각속도 루프 출력 $u_{\mathrm{rate}} = K_r(I - \omega)$가 $[u_{\min}, u_{\max}]$를 벗어나면 대응하는 적분기 한계 $I_{\lim} = u_{\mathrm{sat}}/K_r + \omega$를 구해 동일하게 보정한다(Fig.~\ref{fig:awbt}(b)):
+\begin{equation}
+  I[k] \leftarrow
+  \begin{cases}
+    I_{\lim}, & T_t = 0, \\[4pt]
+    I[k] + \left(1 - e^{-\Delta T / T_t}\right)\left(I_{\lim} - I[k]\right), & T_t > 0,
+  \end{cases}
+  \qquad
+  \text{Bumpless 전환:}\quad I[k] \leftarrow \frac{u_{\mathrm{prev}}}{K_r} + \omega[k].
+\end{equation}
+또한 Law 2 $\to$ Law 1 전환 시 종축 외루프의 연속성을 높이기 위해, 현재 상향/법선 가속도 명령을 $K_{\gamma} = V_a\omega_{c,\gamma}$, $Z_\alpha = \tfrac{1}{2}\rho V_a^2 S C_{L_\alpha}/m$로 환산한 시드($\Delta\gamma_{\mathrm{seed}} = a_{\mathrm{up},c}/K_\gamma$, $\Delta\theta_{\mathrm{seed}} = (a_{n,c} - a_n)/Z_\alpha$)를 고도·경로각 PI의 $u_{\mathrm{prev}}$에 주입한다.
+
+% ==============================================================================
+\section{고도-속력 비행영역(Flight Envelope), 방식 B 게인 스케줄링 및 41점 주파수 검증}
+% ==============================================================================
+\subsection{ISA 대기 기반 Flight Envelope 및 \texorpdfstring{$5\times 5$}{5x5} 설계 + \texorpdfstring{$4\times 4$}{4x4} 중간 검증 격자}
+Aerosonde 6-DoF 비선형 공력·추진 모델(\texttt{forces\_moments\_6dof}, \texttt{motor\_thrust\_torque})과 국제표준대기(ISA) 밀도 $\rho(h) = 1.225\,(1 - 2.25577\times 10^{-5} h)^{4.25588}\ \mathrm{kg/m^3}$를 이용해 수평 직선 트림 경계를 도출하고 운용 비행영역을 정의하였다(Fig.~\ref{fig:env}):
+\begin{itemize}
+  \item \textbf{실속 경계 및 최저 운용속도:} $\alpha_{\mathrm{trim}} = 12^\circ$를 실속 경계 $V_{\mathrm{stall}}(h)$로 두고($15.47\ \mathrm{m/s}$ @$0\ \mathrm{m}$ $\to$ $17.95\ \mathrm{m/s}$ @$3000\ \mathrm{m}$), 안전여유 $1.18\,V_{\mathrm{stall}}(h)$를 최저 운용속도로 설정($18.25\text{--}21.19\ \mathrm{m/s}$).
+  \item \textbf{최대 연속 추력 경계:} 스로틀 $\delta_{t,\mathrm{trim}} = 0.90$을 최대 연속 순항속도 한계로 설정($33.47\text{--}33.56\ \mathrm{m/s}$; 절대 한계 $\delta_t = 0.98$은 $36.5\ \mathrm{m/s}$).
+  \item \textbf{운용 고도 대역 및 41개 검증 격자:} $h \in [0,\ 3000]\ \mathrm{m}$, 동압 $\bar q = \tfrac{1}{2}\rho(h)V_a^2 \in [210,\ 627]\ \mathrm{Pa}$(약 $3.0\times$ 변동). 이를 조밀하게 포괄하도록 5개 고도($0, 750, 1500, 2250, 3000\ \mathrm{m}$) $\times$ 5개 속도의 \textbf{25개 설계 지점(DP01--DP25)}과, 격자 셀 정중앙의 4개 중간 고도($375, 1125, 1875, 2625\ \mathrm{m}$) $\times$ 4개 중간 속도의 \textbf{16개 중간 검증 지점(MP01--MP16)}을 합쳐 \textbf{총 41개 지점}을 구성하였다. 각 지점에서 6-DoF 중앙차분 야코비안 선형화($\mathbf{A}_{\mathrm{lon}}, \mathbf{B}_{\mathrm{lon}}, \mathbf{A}_{\mathrm{lat}}, \mathbf{B}_{\mathrm{lat}}$)와 구동기·엔진 지연($G_{\mathrm{act}}, G_{\mathrm{eng}}$)을 결합해 개루프 주파수 응답 $L(j\omega)$를 평가하였다.
+\end{itemize}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.92\textwidth]{fig4_flight_envelope.png}
+  \caption{ISA 대기 기반 Aerosonde 6-DoF 고도-속력 비행영역(Flight Envelope), 등동압선($\bar q$), 실속/추력 경계, $5\times 5$ 설계 지점(DP01--DP25) 및 $4\times 4$ 중간 검증 지점(MP01--MP16).}
+  \label{fig:env}
+\end{figure}
+
+\subsection{방식 B 물리변수 게인 스케줄링 (\texorpdfstring{$\bar q$}{qbar} 1D 7-knot + \texorpdfstring{$1/V_a$}{1/Va} 해석식, LPF \texorpdfstring{$\tau=0.3\ \mathrm{s}$}{tau=0.3s})}
+공력 조종 모멘트와 양력은 동압 $\bar q = \tfrac{1}{2}\rho(h)V_a^2$에 비례하므로 $(h, V_a)$ 2D 룩업 대신 물리적 스케일링에 충실한 \textbf{방식 B(물리변수 기반 게인 스케줄링)}를 채택하였다:
+\begin{itemize}
+  \item \textbf{공력 루프 ($\bar q$ 1D 7-knot 선형 보간):} 25개 설계 지점(DP01--DP25)에서 루프 성형으로 구한 이득을 7개 동압 매듭 $\bar q \in \{210, 250, 300, 360, 430, 520, 627\}\ \mathrm{Pa}$로 평활 적합하고, 매듭 사이는 1차원 선형 보간(\texttt{np.interp}, 양단 클램핑)한다(Table~\ref{tab:method_b_knots}, Fig.~\ref{fig:sched}(a)--(c)).
+  \item \textbf{운동학 루프 ($1/V_a$ 해석식):} 고도-경로각 전달함수가 $G_{h/\gamma}(s) \approx V_a / s$이므로 Law 1 고도 PI 이득은 전 고도에서 단일 법칙 $K_{p,h}(V_a) = 0.668914/V_{a,\mathrm{ref}}$, $K_{i,h}(V_a) = 0.051848/V_{a,\mathrm{ref}}$으로 스케줄링한다(Fig.~\ref{fig:sched}(d)). Law 1 롤 내루프 $K_p$는 \texttt{roll\_pip\_gains}($\zeta=0.65, \omega_a=25\ \mathrm{rad/s}$) 해석식을, Law 2 정상상태 단위 이득은 $K_{\mathrm{DC}} = 1 + 1/(V_{a,\mathrm{ref}} K_A)$ 해석식을 사용한다($V_{a,\mathrm{ref}} = \max(V_a, 15.0\ \mathrm{m/s})$).
+  \item \textbf{스케줄링 변수 저역통과 필터 ($\tau_{\mathrm{sched}} = 0.3\ \mathrm{s}$):} 난류·돌풍 및 측정 잡음에 의한 이득 지터(gain jitter)를 차단하기 위해 스케줄링 입력 $(\bar q, V_a)$에 1차 지수 저역통과 필터 $\alpha_{\mathrm{lp}} = 1 - e^{-\Delta T/\tau_{\mathrm{sched}}}$를 적용한다(\texttt{dof6\_control.py} 기본 활성화).
+\end{itemize}
+
+\begin{table}[htbp]
+  \centering
+  \caption{방식 B 물리변수 게인 스케줄링 7-knot 테이블 ($\bar q$ [Pa] 1D 선형 보간 + $1/V_a$ 해석식, LPF $\tau_{\mathrm{sched}} = 0.3\ \mathrm{s}$)}
+  \label{tab:method_b_knots}
+  \scriptsize
+  \setlength{\tabcolsep}{4.0pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{llrrrrrrr}
+    \toprule
+    \textbf{법칙} & \textbf{이득 파라미터} & $\bar q=210$ & $\bar q=250$ & $\bar q=300$ & $\bar q=360$ & $\bar q=430$ & $\bar q=520$ & $\bar q=627$ \\
+    \midrule
+    \multirow{5}{*}{Law 1}
+      & $K_q$ / $K_{p,\theta}$ / $K_{i,\theta}$ & 0.2829 / 10.78 / 13.20 & 0.2659 / 11.52 / 14.11 & 0.2178 / 13.46 / 16.49 & 0.1676 / 15.24 / 18.67 & 0.1601 / 15.17 / 18.58 & 0.1600 / 14.69 / 18.00 & 0.1600 / 14.05 / 17.21 \\
+      & $K_{p,\gamma}$ / $K_{i,\gamma}$ & 0.7947 / 0.4589 & 0.7915 / 0.4571 & 0.7872 / 0.4546 & 0.7825 / 0.4519 & 0.7784 / 0.4495 & 0.7746 / 0.4474 & 0.7712 / 0.4453 \\
+      & $K_{p,V}$ / $K_{i,V}$ & 0.0956 / 0.0129 & 0.0903 / 0.0122 & 0.0824 / 0.0111 & 0.0746 / 0.0101 & 0.0684 / 0.0092 & 0.0625 / 0.0084 & 0.0560 / 0.0076 \\
+      & $K_{\tilde\phi}$ / $K_{i,\tilde\phi}$ / $k_{r,\mathrm{wo}}$ & 8.945 / 9.393 / 0.15 & 8.793 / 9.233 / 0.15 & 8.502 / 8.927 / 0.15 & 8.092 / 8.497 / 0.15 & 7.788 / 8.178 / 0.15 & 7.565 / 7.943 / 0.15 & 7.365 / 7.733 / 0.15 \\
+      & $K_{p,h}, K_{i,h}$ (해석식) & \multicolumn{7}{c}{$K_{p,h}(V_a) = 0.668914/V_{a,\mathrm{ref}}$,\quad $K_{i,h}(V_a) = 0.051848/V_{a,\mathrm{ref}}$\quad ($K_p$: \texttt{roll\_pip\_gains} $\zeta=0.65$)} \\
+    \midrule
+    \multirow{5}{*}{Law 2}
+      & 종 $K_q$ / $K_{\omega,p}$ / $K_{A,p}$ & 0.2883 / 5.0 / 0.1709 & 0.2716 / 5.0 / 0.1623 & 0.2519 / 5.0 / 0.1478 & 0.2407 / 5.0 / 0.1291 & 0.2378 / 5.0 / 0.1121 & 0.2409 / 5.0 / 0.0968 & 0.2483 / 5.0 / 0.0833 \\
+      & 요 $K_r$ / $K_{\omega,y}$ / $K_{A,y}$ & 0.2500 / 2.03 / 0.3579 & 0.2500 / 2.12 / 0.3494 & 0.2497 / 2.40 / 0.3197 & 0.2430 / 2.95 / 0.2600 & 0.2069 / 3.72 / 0.2125 & 0.1648 / 4.71 / 0.1765 & 0.1598 / 5.00 / 0.1494 \\
+      & 롤 $K_{p,\phi}$ / $K_{i,\phi}$ / $K_{d,\phi}$ & 2.142 / 2.249 / 0.1285 & 1.970 / 2.068 / 0.1196 & 1.710 / 1.796 / 0.1071 & 1.432 / 1.503 / 0.0948 & 1.230 / 1.292 / 0.0854 & 1.095 / 1.150 / 0.0789 & 1.013 / 1.064 / 0.0757 \\
+      & 고도 $K_{p,h}$ / $K_{i,h}$ / $K_{d,h}$ & 0.4535 / 0.0305 / 0.80 & 0.4499 / 0.0302 / 0.80 & 0.4448 / 0.0299 / 0.80 & 0.4398 / 0.0296 / 0.80 & 0.4361 / 0.0293 / 0.80 & 0.4337 / 0.0291 / 0.80 & 0.4323 / 0.0290 / 0.80 \\
+      & $K_{\mathrm{DC},p}, K_{\mathrm{DC},y}$ (해석식) & \multicolumn{7}{c}{$K_{\mathrm{DC},p} = 1 + 1/(V_{a,\mathrm{ref}} K_{A,p})$,\qquad $K_{\mathrm{DC},y} = 1 + 1/(V_{a,\mathrm{ref}} K_{A,y})$} \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig7_gain_schedule.png}
+  \caption{방식 B 물리변수 게인 스케줄링 적합 결과(25개 설계 지점): (a) Law 1 피치 $K_q(\bar q)$ 및 속도 $K_{p,V}(\bar q)$, (b) Law 2 종/요 가속도 이득 $K_{A,p}(\bar q), K_{A,y}(\bar q)$, (c) Law 2 롤 $K_{p,\phi}(\bar q)$ 및 요 합성안정 $K_{\omega,y}(\bar q)$, (d) Law 1 고도 $K_{p,h}(V_a) = 0.6689/V_a$ 운동학 법칙.}
+  \label{fig:sched}
+\end{figure}
+
+\subsection{고전 주파수 영역 설계 기준 및 41개 지점 전 루프 최소 여유}
+MIL-F-9490D / MIL-STD-1797 기준($\mathrm{PM} \ge 45^\circ$, $\mathrm{GM} \ge 6\ \mathrm{dB}$, 더치롤 폐루프 감쇠비 $\zeta_{\mathrm{DR,cl}} \ge 0.50$)을 25개 설계 지점과 16개 중간 검증 지점 \textbf{총 41개 지점 전체}에 대해 평가한 결과, \textbf{41/41 전 지점·전 루프 PASS}를 달성하였다(Table~\ref{tab:margins_41}). 전체 최악 위상여유는 $\mathrm{PM}_{\min} = 49.34^\circ$(Law 2 고도 @DP05), 최악 이득여유는 $\mathrm{GM}_{\min} = 8.05\ \mathrm{dB}$(Law 2 요 가속도 @MP14), 최소 더치롤 폐루프 감쇠비는 $\zeta_{\mathrm{DR,cl,\min}} = 0.521$(@DP21)로 모든 기준을 충분한 여유로 만족한다.
+
+\begin{table}[htbp]
+  \centering
+  \caption{방식 B 게인 스케줄링 적용 시 41개 지점(설계 25 + 중간 16) 전 루프 안정여유 요약}
+  \label{tab:margins_41}
+  \scriptsize
+  \setlength{\tabcolsep}{4.5pt}
+  \begin{tabular}{llcccccl}
+    \toprule
+    \textbf{법칙} & \textbf{평가 루프} & $\omega_c$ 범위 [rad/s] & \textbf{최소 PM [$^\circ$]} & \textbf{최악 지점} & \textbf{최소 GM [dB]} & \textbf{최악 지점} & \textbf{판정} \\
+    \midrule
+    Law 1 & 피치각 $L_\theta$ & 3.46--3.98 & 80.59 & DP05 & 11.40 & DP23 & PASS \\
+    Law 1 & 엘리베이터 구동기 $L_{\mathrm{act},\theta}$ & 9.49--13.29 & 58.18 & DP22 & $\infty$ & --- & PASS \\
+    Law 1 & 비행경로각 $L_\gamma$ & 0.71--1.06 & 125.80 & DP24 & 14.17 & DP02 & PASS \\
+    Law 1 & 고도 외루프 $L_h$ ($1/V_a$) & 0.39--0.43 & 55.46 & DP05 & 23.35 & DP21 & PASS \\
+    Law 1 & 대기속도 $L_V$ & 0.41--0.49 & 94.42 & DP24 & $\infty$ & --- & PASS \\
+    Law 1 & 롤각 $L_\phi$ & 3.49--5.86 & 67.18 & DP25 & 16.68 & DP21 & PASS \\
+    \midrule
+    Law 2 & 종 가속도 $L_{a_n}$ & 2.80--3.17 & 80.68 & DP22 & 9.06 & DP21 & PASS \\
+    Law 2 & 종 구동기 $L_{\mathrm{act},p}$ & 6.03--7.19 & 77.17 & DP21 & $\infty$ & --- & PASS \\
+    Law 2 & 요 가속도 $L_{a_y}$ (롤 안정화) & 1.21--2.13 & 74.23 & DP23 & \textbf{8.05} & MP14 & PASS \\
+    Law 2 & 요 구동기 $L_{\mathrm{act},y}$ & 3.76--7.43 & 73.35 & DP21 & $\infty$ & --- & PASS \\
+    Law 2 & 롤 PID $L_{\phi,\mathrm{PID}}$ & 3.42--7.03 & 64.16 & DP21 & 15.02 & DP21 & PASS \\
+    Law 2 & 고도 PID $L_{h,\mathrm{PID}}$ & 0.47--0.48 & \textbf{49.34} & DP05 & 14.71 & DP21 & PASS \\
+    \midrule
+    공통 & 더치롤 감쇠비 $\zeta_{\mathrm{DR}}$ (OL$\to$CL) & \multicolumn{5}{c}{OL: 0.198--0.276 $\longrightarrow$ CL (Wash-out $k_r=0.15$): \textbf{0.521} (DP21) -- 0.939 (DP05)} & PASS \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig5_bode_law1.png}
+  \caption{Law 1 (Cascade PID) 방식 B 스케줄링 적용 개루프 Bode 선도(설계점 DP01, DP03, DP05 + 중간 검증점 MP06, MP13): (a) 피치각, (b) 비행경로각, (c) 고도, (d) 롤각.}
+  \label{fig:bode1}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{fig6_bode_law2.png}
+  \caption{Law 2 (Three-Loop Topology) 방식 B 스케줄링 적용 개루프 Bode 선도(설계점 DP01, DP03, DP05 + 중간 검증점 MP06, MP13): (a) 종 채널 구동기 루프, (b) 종 채널 가속도 루프, (c) 요 채널 가속도 루프, (d) 롤 PID 루프.}
+  \label{fig:bode2}
+\end{figure}
+
+\subsection{\texorpdfstring{$4\times 4$}{4x4} 중간 검증 지점 (MP01--MP16) 상세 결과 및 구현 연계}
+설계에 직접 쓰이지 않은 16개 격자 중간 지점(MP01--MP16)에서도 방식 B 보간 게인은 전 지점 PASS를 유지하였다(Table~\ref{tab:mid16}; 최소 $\mathrm{PM}=49.37^\circ$ @MP04, 최소 $\mathrm{GM}=8.05\ \mathrm{dB}$ @MP14, 최소 $\zeta_{\mathrm{DR,cl}}=0.574$ @MP13).
+
+\begin{table}[htbp]
+  \centering
+  \caption{방식 B 게인 스케줄링 $4\times 4$ 중간 검증 지점(MP01--MP16) 주파수 안정여유 (PM [$^\circ$], GM [dB])}
+  \label{tab:mid16}
+  \scriptsize
+  \setlength{\tabcolsep}{3.2pt}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{lrrr|ccc|cccc|c|cc}
+    \toprule
+    \textbf{지점} & $h$ & $V_a$ & $\bar q$ &
+    \textbf{L1 $\theta$} & \textbf{L1 $h$} & \textbf{L1 $\tilde\phi$} &
+    \textbf{L2 $a_n$} & \textbf{L2 $a_y$} & \textbf{L2 $\phi$} & \textbf{L2 $h$} &
+    \textbf{DR $\zeta$} & \textbf{최소 PM} & \textbf{최소 GM} \\
+    & [m] & [m/s] & [Pa] & PM/GM & $\omega_c$/PM & PM/GM & PM/GM & PM/GM & PM/GM & PM & OL$\to$CL & [$^\circ$] & [dB] \\
+    \midrule
+    MP01 &  375 & 20.49 & 248.0 & 82.6/12.8 & 0.40/57.4 & 73.2/17.9 & 83.0/10.0 & 82.2/8.55 & 72.3/16.5 & 49.9 & 0.26$\to$0.62 & 49.86 & 8.55 \\
+    MP02 &  375 & 23.78 & 334.1 & 83.9/12.1 & 0.42/56.3 & 68.9/19.1 & 85.5/11.0 & 74.6/8.46 & 67.6/17.8 & 49.6 & 0.25$\to$0.78 & 49.61 & 8.46 \\
+    MP03 &  375 & 27.07 & 432.9 & 82.7/12.5 & 0.42/55.7 & 67.6/20.2 & 89.1/12.2 & 77.5/9.05 & 65.4/19.2 & 49.5 & 0.24$\to$0.90 & 49.45 & 9.05 \\
+    MP04 &  375 & 30.36 & 544.5 & 81.8/12.8 & 0.43/55.5 & 67.5/21.0 & 91.2/13.2 & 81.1/9.57 & 65.4/19.9 & 49.4 & 0.23$\to$0.92 & 49.37 & 9.57 \\
+    MP05 & 1125 & 21.11 & 244.7 & 83.7/12.6 & 0.40/57.4 & 73.4/17.6 & 82.3/9.76 & 82.5/8.46 & 70.1/16.2 & 49.8 & 0.25$\to$0.60 & 49.83 & 8.46 \\
+    MP06 & 1125 & 24.22 & 322.1 & 85.1/11.9 & 0.42/56.4 & 69.2/18.7 & 84.2/10.6 & 74.6/8.29 & 68.8/17.3 & 49.6 & 0.24$\to$0.75 & 49.61 & 8.29 \\
+    MP07 & 1125 & 27.33 & 410.1 & 84.0/12.2 & 0.42/55.8 & 67.7/19.8 & 87.4/11.7 & 76.2/8.76 & 66.1/18.5 & 49.5 & 0.23$\to$0.90 & 49.47 & 8.76 \\
+    MP08 & 1125 & 30.44 & 508.7 & 83.1/12.4 & 0.43/55.5 & 67.4/20.6 & 89.6/12.7 & 80.2/9.15 & 65.6/19.3 & 49.4 & 0.22$\to$0.90 & 49.39 & 9.15 \\
+    MP09 & 1875 & 21.76 & 241.3 & 84.7/12.5 & 0.41/57.4 & 73.8/17.4 & 81.6/9.52 & 82.8/8.37 & 68.1/15.8 & 49.8 & 0.24$\to$0.59 & 49.79 & 8.37 \\
+    MP10 & 1875 & 24.69 & 310.7 & 86.3/11.7 & 0.42/56.4 & 69.5/18.4 & 83.1/10.2 & 74.8/8.15 & 70.2/16.7 & 49.6 & 0.23$\to$0.71 & 49.60 & 8.15 \\
+    MP11 & 1875 & 27.61 & 388.5 & 85.4/11.9 & 0.42/55.8 & 67.7/19.4 & 85.8/11.3 & 75.1/8.53 & 66.9/17.9 & 49.5 & 0.22$\to$0.88 & 49.47 & 8.53 \\
+    MP12 & 1875 & 30.54 & 475.3 & 84.4/12.1 & 0.43/55.6 & 67.3/20.2 & 87.9/12.2 & 78.5/8.86 & 66.0/18.7 & 49.4 & 0.21$\to$0.89 & 49.40 & 8.86 \\
+    MP13 & 2625 & 22.46 & 238.3 & 85.8/12.3 & 0.41/57.4 & 74.1/17.2 & 80.9/9.28 & 83.1/8.28 & 66.3/15.4 & 49.7 & 0.23$\to$0.57 & 49.74 & 8.28 \\
+    MP14 & 2625 & 25.19 & 299.7 & 87.4/11.6 & 0.42/56.5 & 69.9/18.0 & 82.0/9.88 & 75.1/8.05 & 70.9/16.2 & 49.6 & 0.22$\to$0.68 & 49.58 & 8.05 \\
+    MP15 & 2625 & 27.91 & 368.0 & 86.8/11.6 & 0.42/55.9 & 67.9/19.0 & 84.5/10.8 & 74.6/8.39 & 67.8/17.3 & 49.5 & 0.21$\to$0.83 & 49.47 & 8.39 \\
+    MP16 & 2625 & 30.64 & 443.5 & 85.8/11.8 & 0.43/55.6 & 67.3/19.8 & 86.5/11.7 & 77.5/8.70 & 66.4/18.1 & 49.4 & 0.21$\to$0.88 & 49.40 & 8.70 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\noindent\textbf{구현 반영 및 연계 요약:}
+\begin{enumerate}
+  \item \textbf{방식 B 스케줄러 코드 반영 완료:} \path{agent/src/swarm_agent/dof6_control.py}에 7-knot 테이블(\path{_QBAR_KNOTS}, \path{_LAW1_QBAR_TABLE}, \path{_LAW2_QBAR_TABLE}), \path{schedule_law1_gains}, \path{schedule_law2_gains} 및 스케줄링 LPF(\texttt{sched\_tau\_s = 0.3})가 통합되어 있으며, \path{agent/tests/test_agent_dof6.py}의 단위·폐루프 시험(11/11 PASS)으로 검증되었다.
+  \item \textbf{항법 가속도 직접 좌표변환(WP0 연계):} 현재 \path{proto/swarm/v1/entity.proto}의 \texttt{KinematicState}는 위치·속도·자세·각속도만 포함하므로 \path{dof6_fa.py}가 속도 차분으로 가속도를 임시 추정한다. 추후 WP0 계약에 \path{acceleration_ned_mps2} 필드를 추가해 동역학이 산출한 항법 가속도 $\mathbf{a}^n$을 직접 $\mathbf{a}^b = \mathbf{R}_{b/n}\mathbf{a}^n$으로 변환하면 차분 잡음·스파이크를 원천 제거할 수 있다.
+\end{enumerate}
+
+\end{document}

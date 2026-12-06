@@ -1,0 +1,203 @@
+% Law 2: Guidance (L1 / PN / PNG) + Three-Loop Topology Autopilot (DEC-126, SwarmFlSim 6-DoF Aerosonde)
+% Note: Saturation & Anti-Windup operate INSIDE each Three-Loop / PID / PI controller block (including Trim).
+% Build: tectonic fig2_law2_three_loop.tex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{fontspec}
+\setmainfont{Malgun Gothic}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+
+% Three-Loop Channel Macro
+% #1 prefix  #2 y-coord  #3 accel sym  #4 rate sym  #5 surf idx (e/r)  #6 sign name  #7 plant text  #8 title  #9 cmd sym
+\newcommand{\threeloopchan}[9]{%
+  \node[title] at (-0.4, #2+2.95) {#8};
+  \node (#1in) at (0, #2) {$#9$};
+  \node[blk, right=6mm of #1in] (#1kdc) {$K_{\mathrm{DC}}$\\[-1pt]{\scriptsize $1+\frac{1}{V_a K_A}$}};
+  \node[sum, right=7mm of #1kdc] (#1s1) {};
+  \node[blk, right=6mm of #1s1] (#1ka) {$K_A$};
+  \node[sum, right=11mm of #1ka] (#1s2) {};
+  \node[blk, right=6mm of #1s2] (#1kw) {$\dfrac{K_\omega}{s}$\\[1pt]\textcolor{red!72!black}{\tiny AW}\ \textcolor{blue!65!black}{\tiny BT}};
+  \node[sum, right=11mm of #1kw] (#1s3) {};
+  \node[blk, right=6mm of #1s3] (#1kr) {$K_{#4}$};
+  \node[satb, right=6mm of #1kr] (#1sat) {$\mathrm{sat}_{\pm \delta_{#5,\lim}}$};
+  \coordinate (#1usat) at ($(#1sat.east)+(0.32,0)$);
+  \node[sgn, right=8mm of #1sat] (#1sg) {$-1$};
+  \node[signame, below=1pt of #1sg] {#6};
+  \node[act, right=7mm of #1sg] (#1ac) {$\dfrac{1}{1+s/\omega_a}$};
+  \node[pla, right=8mm of #1ac] (#1pl) {#7};
+
+  % Forward signals
+  \draw[->, thick] (#1in) -- (#1kdc);
+  \draw[->, thick] (#1kdc) -- node[pos=0.82, above, sig] {$+$} (#1s1);
+  \draw[->, thick] (#1s1) -- node[pos=0.5, above=1pt, sig] {$e_a$} (#1ka);
+  \draw[->, thick] (#1ka) -- node[pos=0.42, above=1pt, sig] {$u_{\mathrm{acc}}$} node[pos=0.88, above, sig] {$+$} (#1s2);
+  \draw[->, thick] (#1s2) -- (#1kw);
+  \draw[->, thick] (#1kw) -- node[pos=0.42, above=1pt, sig] {$I$} node[pos=0.88, above, sig] {$+$} (#1s3);
+  \draw[->, thick] (#1s3) -- (#1kr);
+  \draw[->, thick] (#1kr) -- node[pos=0.45, above=1pt, sig] {$u_{\mathrm{rate}}$} (#1sat);
+  \draw[->, thick] (#1sat) -- (#1sg);
+  \node[dot, red!72!black] at (#1usat) {};
+  \draw[->, thick] (#1sg) -- node[pos=0.45, above=1pt, sig] {$\delta_{#5,c}$} (#1ac);
+  \draw[->, thick] (#1ac) -- node[pos=0.45, above=1pt, sig] {$\delta_{#5}$} (#1pl);
+
+  % Anti-windup dashed feedback from saturated output u_sat to integrator (inside controller)
+  \draw[aw] (#1usat) -- ++(0, 1.30) -| (#1kw.north);
+  \node[awtag, fill=blue!2, inner sep=1.5pt, anchor=south] at ($(#1s3.north)!0.55!(#1sat.north)+(0, 0.85)$) {내부 AW ($u_{\mathrm{sat}}$): $I_{\lim}=u_{\mathrm{sat}}/K_{#4}+#4$};
+
+  % Dashed controller boundary (Three-Loop controller including internal sat & AW)
+  \coordinate (#1btop) at ($(#1kw.north)+(0,1.15)$);
+  \coordinate (#1bbot) at ($(#1s1.south)+(0,-0.78)$);
+  \begin{scope}[on background layer]
+    \node[ctrlbox, fit=(#1kdc)(#1sat)(#1usat)(#1btop)(#1bbot)] (#1box) {};
+  \end{scope}
+  \node[boxlbl, anchor=south] at ($(#1box.south)+(0.3, 1pt)$) {Three-Loop 제어기 내부 (\texttt{AutopilotBlock}: 포화·AW 내장)};
+
+  % Outputs
+  \coordinate (#1rout) at ($(#1pl.east)+(0, 0.42)$);
+  \coordinate (#1aout) at ($(#1pl.east)+(0,-0.42)$);
+  \draw[->, thick] (#1rout) -- ++(1.7,0) node[right, sig] {$#4$};
+  \draw[->, thick] (#1aout) -- ++(1.7,0) node[right, sig] {$#3$};
+  \coordinate (#1rb) at ($(#1rout)+(0.65,0)$);
+  \coordinate (#1ab) at ($(#1aout)+(1.15,0)$);
+  \node[dot] at (#1rb) {};
+  \node[dot] at (#1ab) {};
+
+  % Rate loop & Synthetic stability loop (above)
+  \coordinate (#1rtop) at ($(#1rb)+(0, 1.72)$);
+  \draw[->, thick] (#1rb) -- (#1rtop) -| node[pos=0.96, right, sig] {$-$} (#1s3.north);
+  \coordinate (#1rj) at (#1s3.north |- #1rtop);
+  \node[dot] at (#1rj) {};
+  \draw[->, thick] (#1rj) -| node[pos=0.96, right, sig] {$-$} (#1s2.north);
+  \node[looptag, above=1pt] at ($(#1s3.north |- #1rtop)!0.5!(#1rtop)$) {① Rate Loop ($#4$)};
+  \node[looptag, above=1pt] at ($(#1s2.north |- #1rtop)!0.5!(#1s3.north |- #1rtop)$) {② Synthetic Stability Loop};
+
+  % Accelerometer loop (below)
+  \coordinate (#1abot) at ($(#1ab)+(0,-1.45)$);
+  \draw[->, thick] (#1ab) -- (#1abot) -| node[pos=0.96, right, sig] {$-$} (#1s1.south);
+  \node[looptag, below=1pt] at ($(#1s1.south |- #1abot)!0.5!(#1abot)$) {③ Accelerometer Loop ($#3$)};
+}
+
+\begin{document}
+\begin{tikzpicture}[
+    >={Stealth[length=2.2mm]},
+    font=\small,
+    blk/.style={draw, thick, rounded corners=1.5pt, fill=blue!6, minimum height=9.5mm, minimum width=12.5mm, inner sep=3.5pt, align=center},
+    pi/.style={draw, thick, rounded corners=2pt, fill=blue!7, minimum height=13mm, minimum width=28mm, inner sep=3.5pt, align=center},
+    ctrlbox/.style={draw=blue!45!black, dashed, thick, rounded corners=3pt, fill=blue!2, inner sep=4.5pt},
+    boxlbl/.style={font=\scriptsize, text=blue!50!black},
+    guid/.style={blk, fill=violet!8},
+    proj/.style={blk, fill=cyan!9},
+    satb/.style={blk, fill=yellow!12, minimum width=11mm},
+    act/.style={blk, fill=orange!12},
+    sgn/.style={blk, fill=gray!14, minimum width=8.5mm},
+    pla/.style={blk, fill=green!10, minimum height=15mm, minimum width=26mm, align=center},
+    sum/.style={draw, thick, circle, minimum size=5.2mm, inner sep=0pt, fill=white},
+    sig/.style={font=\footnotesize},
+    signame/.style={font=\scriptsize, text=black!65},
+    aw/.style={->, thick, dashed, red!72!black},
+    awtag/.style={font=\scriptsize\bfseries, text=red!72!black},
+    looptag/.style={font=\scriptsize\bfseries, text=blue!55!black},
+    title/.style={font=\normalsize\bfseries, anchor=west},
+    dot/.style={circle, fill, inner sep=1.2pt},
+  ]
+
+  % =========================================================================
+  % Top Band: Guidance Selector (L1 / PN / PNG) + Altitude PID + Frame Allocator
+  % =========================================================================
+  \node[title] at (-0.4, 7.85) {(0) 외부 유도 법칙 선택 ($L_1$ / PN / PNG) 및 동체축 가속도·선회 모드 할당 (BTT / STT)};
+
+  \node[guid, minimum width=38mm] (gsel) at (2.2, 6.4)
+    {\textbf{횡유도 선택기}\\{\scriptsize $L_1$: $\frac{2V_h^2}{L_1}\sin\eta$ \ |\ PN: $N V_h \dot\lambda$}\\{\scriptsize PNG: $N V_c \dot\lambda + \kappa V_h^2$}};
+  \node[blk, right=8mm of gsel] (jl) {저크 제한\\[-1pt]{\scriptsize $|\dot a_f|\le j_{\max}$}};
+  \node[pi, below=5.5mm of gsel, minimum width=38mm] (hpid)
+    {\textbf{고도 PID (D on $\dot h$)}\\{\scriptsize \textcolor{red!72!black}{내부 AW · $\mathrm{sat}_{\pm 0.3g}$}: $h_c, h, \dot h \to a_{\mathrm{up},c}$}};
+
+  \node[proj, right=14mm of jl, yshift=-7mm, minimum width=52mm, minimum height=22mm] (alloc)
+    {\textbf{NED $\to$ 동체축 가속도 할당기}\\
+     {\scriptsize $\mathbf{a}_c^n = a_{\mathrm{lat}}\hat{\mathbf{n}}_R - a_{\mathrm{up}}\hat{\mathbf{e}}_D$,\ $\mathbf{f}_c^n=\mathbf{a}_c^n-g\hat{\mathbf{e}}_D$}\\
+     {\scriptsize $\mathbf{a}_c^b = \mathbf{R}_{b/n}\mathbf{a}_c^n$,\ $\mathbf{f}_c^b = \mathbf{R}_{b/n}\mathbf{f}_c^n$,\ $a_{n,c} = -a_{c,z}^b$}\\
+     {\scriptsize \textbf{BTT (`bank`)}: $\phi_c=\mathrm{sat}(\tan^{-1}(a_{\mathrm{lat}}/g))$,\ $a_{y,c}=a_{c,y}^b-f_{c,y}^b$}\\
+     {\scriptsize \textbf{STT (`flat`)}: $\phi_c=0$,\ $a_{y,c}=\mathrm{sat}_{\pm a_{\mathrm{flat}}}(a_{c,y}^b)$}};
+
+  \draw[->, thick] (gsel) -- node[above, sig] {$a_{\mathrm{lat},c}$} (jl);
+  \draw[->, thick] (jl.east) -- ++(0.45,0) |- node[pos=0.76, above, sig] {$a_{\mathrm{lat}}$} ($(alloc.west)+(0, 0.55)$);
+  \draw[->, thick] (hpid.east) -- ++(2.6,0) |- node[pos=0.76, below, sig] {$a_{\mathrm{up},c}$} ($(alloc.west)+(0,-0.55)$);
+
+  % Outputs from allocator
+  \coordinate (o_an)  at ($(alloc.east)+(0,  0.65)$);
+  \coordinate (o_ay)  at ($(alloc.east)+(0,  0.00)$);
+  \coordinate (o_phi) at ($(alloc.east)+(0, -0.65)$);
+  \draw[->, thick] (o_an)  -- ++(2.2,0) node[right, sig] {$a_{n,c} \longrightarrow$ (1) 종 채널 Three-Loop};
+  \draw[->, thick] (o_ay)  -- ++(2.2,0) node[right, sig] {$a_{y,c} \longrightarrow$ (2) 요 채널 Three-Loop};
+  \draw[->, thick] (o_phi) -- ++(2.2,0) node[right, sig] {$\phi_c \longrightarrow$ (3) 롤 PID 채널};
+
+  % =========================================================================
+  % (1) Pitch Three-Loop Channel
+  % =========================================================================
+  \threeloopchan{p}{0.0}{a_n}{q}{e}{PITCH\_SIGN ($C_{m_{\delta e}}<0$)}%
+    {6-DoF 종축\\[-1pt]{\scriptsize ($u, w, q, \theta,\ a_n=-a_{b,z}$)}}%
+    {(1) 종 채널 Three-Loop Topology: $a_{n,c} \to q \to \delta_e$}{a_{n,c}}
+
+  % =========================================================================
+  % (2) Yaw Three-Loop Channel
+  % =========================================================================
+  \threeloopchan{y}{-6.0}{a_y}{r}{r}{YAW\_SIGN ($C_{n_{\delta r}}<0$)}%
+    {6-DoF 방향축\\[-1pt]{\scriptsize ($v, r, \beta,\ a_y=a_{b,y}$)}}%
+    {(2) 요 채널 Three-Loop Topology: $a_{y,c} \to r \to \delta_r$}{a_{y,c}}
+
+  % =========================================================================
+  % (3) Roll PID & (4) Speed PI (bottom row — Trim & Sat INSIDE each block)
+  % =========================================================================
+  \def\yR{-11.6}
+  \node[title] at (-0.4, \yR+2.05) {(3) 롤 채널 PID (내부 Trim·포화·AW, D on $p$): $\phi_c \to \delta_a$};
+
+  \node (phiin) at (0, \yR) {$\phi_c$};
+  \node[sum, right=7mm of phiin] (sphi) {};
+  \node[pi, right=6.5mm of sphi, minimum width=38mm] (piphi)
+    {$K_{p,\phi}+\dfrac{K_{i,\phi}}{s}-K_{d,\phi}p+\delta_{a,\mathrm{trim}}$\\[-1pt]\textcolor{red!72!black}{\scriptsize 내부 AW (D 제외) · $\mathrm{sat}_{\pm\delta_{a,\lim}}$}};
+  \node[act, right=7.5mm of piphi] (actda) {$\dfrac{1}{1+s/\omega_a}$};
+  \node[pla, right=6.5mm of actda, minimum height=11.5mm, minimum width=22mm] (plda) {롤 동역학\\[-1pt]{\scriptsize ($p,\ \phi$)}};
+
+  \node[above=6mm of piphi, sig] (datr2) {$\delta_{a,\mathrm{trim}}$ (내부 트림)};
+  \draw[->, thick] (datr2) -- (piphi.north);
+
+  \draw[->, thick] (phiin) -- node[pos=0.8, above, sig] {$+$} (sphi);
+  \draw[->, thick] (sphi) -- (piphi);
+  \draw[->, thick] (piphi) -- node[pos=0.48, above=1pt, sig] {$\delta_{a,c}$} (actda);
+  \draw[->, thick] (actda) -- node[pos=0.45, above=1pt, sig] {$\delta_a$} (plda);
+
+  \coordinate (rp1) at ($(plda.east)+(0, 0.25)$);
+  \coordinate (rf1) at ($(plda.east)+(0,-0.25)$);
+  \draw[->, thick] (rp1) -- ++(1.2,0) node[right, sig] {$p$};
+  \draw[->, thick] (rf1) -- ++(1.2,0) node[right, sig] {$\phi$};
+  \coordinate (tp1) at ($(rp1)+(0.45,0)$);
+  \coordinate (tf1) at ($(rf1)+(0.85,0)$);
+  \node[dot] at (tp1) {};
+  \node[dot] at (tf1) {};
+  \draw[->, thick] (tp1) |- ($(piphi.south)+(0,-0.95)$) -- node[pos=0.85, right, sig] {$p$} (piphi.south);
+  \draw[->, thick] (tf1) |- ($(sphi.south)+(0,-1.50)$) -- node[pos=0.88, right, sig] {$-$} (sphi.south);
+
+  % (4) Speed PI (bottom right — Trim & Sat INSIDE PI block)
+  \node[title] at (14.2, \yR+2.05) {(4) 속도 채널 PI (내부 Trim·포화·AW): $V_{a,c} \to \delta_t$};
+  \node (vin2) at (14.6, \yR) {$V_{a,c}$};
+  \node[sum, right=7mm of vin2] (sv2) {};
+  \node[pi, right=6.5mm of sv2, minimum width=30mm] (piv2)
+    {$K_{p,V}+\dfrac{K_{i,V}}{s}+\delta_{t,\mathrm{trim}}$\\[-1pt]\textcolor{red!72!black}{\scriptsize 내부 AW · $\mathrm{sat}_{[0,1]}$}};
+  \node[act, right=7.5mm of piv2] (actt2) {$\dfrac{1}{1+\tau_e s}$};
+  \node[pla, right=6.5mm of actt2, minimum height=11.5mm, minimum width=22mm] (plv2) {추진·종축\\[-1pt]{\scriptsize ($V_a$)}};
+
+  \node[above=6mm of piv2, sig] (dttr2) {$\delta_{t,\mathrm{trim}}$ (내부 트림)};
+  \draw[->, thick] (dttr2) -- (piv2.north);
+
+  \draw[->, thick] (vin2) -- node[pos=0.8, above, sig] {$+$} (sv2);
+  \draw[->, thick] (sv2) -- (piv2);
+  \draw[->, thick] (piv2) -- node[pos=0.48, above=1pt, sig] {$\delta_{t,c}$} (actt2);
+  \draw[->, thick] (actt2) -- node[pos=0.45, above=1pt, sig] {$\delta_t$} (plv2);
+  \draw[->, thick] (plv2.east) -- ++(0.95,0) node[right, sig] {$V_a$};
+  \coordinate (tv2) at ($(plv2.east)+(0.45,0)$);
+  \node[dot] at (tv2) {};
+  \draw[->, thick] (tv2) |- ($(sv2.south)+(0,-1.05)$) -- node[pos=0.85, right, sig] {$-$} (sv2.south);
+
+\end{tikzpicture}
+\end{document}

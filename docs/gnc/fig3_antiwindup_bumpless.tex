@@ -1,0 +1,171 @@
+% Anti-Windup (Dynamic Clamping & Back-Calculation) & Bumpless Transfer Detail
+% Explicitly shows Trim, internal AW saturation u_sat = sat(v), final saturation, and AW/BT INSIDE the controller block.
+% Build: tectonic fig3_antiwindup_bumpless.tex
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{fontspec}
+\setmainfont{Malgun Gothic}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+
+\begin{document}
+\begin{tikzpicture}[
+    >={Stealth[length=2.2mm]},
+    font=\small,
+    blk/.style={draw, thick, rounded corners=1.5pt, fill=white, minimum height=8.5mm, minimum width=12mm, inner sep=3pt, align=center},
+    satb/.style={blk, fill=yellow!14, minimum width=12mm},
+    ctrlbox/.style={draw=blue!45!black, dashed, thick, rounded corners=3.5pt, fill=blue!2, inner sep=6pt},
+    boxlbl/.style={font=\scriptsize\bfseries, text=blue!50!black},
+    awbox/.style={blk, draw=red!72!black, fill=red!4, align=left, inner sep=4.5pt},
+    btbox/.style={blk, draw=blue!68!black, fill=blue!4, align=left, inner sep=4.5pt},
+    sum/.style={draw, thick, circle, minimum size=5mm, inner sep=0pt, fill=white},
+    sig/.style={font=\footnotesize},
+    aw/.style={->, thick, dashed, red!72!black},
+    bt/.style={->, thick, dash dot, blue!68!black},
+    title/.style={font=\normalsize\bfseries, anchor=west},
+    dot/.style={circle, fill, inner sep=1.2pt},
+  ]
+
+  % =========================================================================
+  % (a) PID Controller Internal Structure: Trim + Sat + AW (D excluded) + BT
+  % =========================================================================
+  \node[title] at (-0.4, 4.95) {(a) PI/PID 제어기 내부 구조 (\texttt{PidBlock}): 내부 $\mathrm{Trim}$ · 내부 포화 기반 AW (D항 제외) · Bumpless Transfer};
+
+  \node (r) at (0, 0) {$r$};
+  \node[sum, right=7mm of r] (se) {};
+  \coordinate (be) at ($(se.east)+(0.75,0)$);
+  \node[blk, fill=blue!6] (kp) at (3.6, 0) {$K_p$};
+  \node[blk, fill=blue!6] (ki) at (3.2, 1.35) {$K_i$};
+  \node[blk, fill=blue!6] (int1) at (5.3, 1.35) {$\dfrac{1}{s}$ ($I_k$)};
+  \node[sum] (sv) at (6.9, 0) {};
+  \node[sig] (trim) at (6.9, -1.25) {$\mathrm{Trim}$};
+  \coordinate (bv) at (8.0, 0);
+  \node[satb, minimum height=7.5mm] (sat_aw) at (8.0, 1.65) {$\mathrm{sat}_{[u_{\min},u_{\max}]}$};
+  \node[sum] (su) at (10.1, 0) {};
+  \node[blk, fill=blue!6] (kd) at (10.1, -1.25) {$K_d$};
+  \node[satb] (sat1) at (12.1, 0) {$\mathrm{sat}_{[u_{\min},u_{\max}]}$};
+  \node[blk, fill=green!10, minimum width=18mm, minimum height=11mm] (pl1) at (17.2, 0) {플랜트};
+
+  % Anti-windup box (red) — explicitly takes BOTH v and u_sat = sat(v)
+  \node[awbox] (aw1) at (12.1, 3.25)
+    {\textcolor{red!72!black}{\textbf{내부 Anti-Windup ($v = P + I + \mathrm{Trim}$, D 제외)}}\\
+     {\scriptsize $\bullet\ T_t = 0$ (동적 클램핑): $I \leftarrow u_{\mathrm{sat}} - P - \mathrm{Trim}$}\\
+     {\scriptsize $\bullet\ T_t > 0$ (역계산): $I \leftarrow I + (1 - e^{-\Delta T/T_t})(u_{\mathrm{sat}} - v)$}};
+
+  % Bumpless box (blue)
+  \node[btbox] (bt1) at (2.1, 3.35)
+    {\textcolor{blue!68!black}{\textbf{Bumpless Transfer (전환 시 1회)}}\\
+     {\scriptsize $I \leftarrow u_{\mathrm{prev}} - (K_p e + \mathrm{Trim})$}};
+
+  % Dashed boundary enclosing the ENTIRE self-contained PI/PID controller block
+  \coordinate (pidbot) at ($(kd.south)+(0,-0.45)$);
+  \begin{scope}[on background layer]
+    \node[ctrlbox, fit=(bt1)(aw1)(kp)(ki)(kd)(trim)(sat1)(se)(pidbot)] (pidbox) {};
+  \end{scope}
+  \node[boxlbl, anchor=south east] at ($(pidbox.south east)+(-3pt, 1pt)$) {PI / PID 제어기 내부 (\texttt{PidBlock}: $\mathrm{Trim}$·포화·AW·BT 일체 내장)};
+
+  % Forward paths
+  \draw[->, thick] (r) -- node[pos=0.8, above, sig] {$+$} (se);
+  \draw[thick] (se) -- node[above, sig] {$e$} (be);
+  \node[dot] at (be) {};
+  \draw[->, thick] (be) -- (kp);
+  \draw[->, thick] (be) |- (ki);
+  \draw[->, thick] (ki) -- (int1);
+  \draw[->, thick] (kp) -- node[above, sig] {$P$} node[pos=0.85, below, sig] {$+$} (sv);
+  \draw[->, thick] (int1) -| node[pos=0.25, above, sig] {$I$} node[pos=0.9, left, sig] {$+$} (sv);
+  \draw[->, thick] (trim) -- node[pos=0.8, right, sig] {$+$} (sv);
+  \draw[thick] (sv) -- node[above, sig] {$v$} (bv);
+  \node[dot] at (bv) {};
+  \draw[->, thick] (bv) -- node[pos=0.88, above, sig] {$+$} (su);
+  % v -> internal AW sat -> u_sat -> aw1, plus v directly to aw1
+  \draw[->, thick] (bv) -- (sat_aw.south);
+  \draw[->, thick, red!72!black] (sat_aw.north) |- node[pos=0.25, left=1pt, sig, text=red!72!black] {$u_{\mathrm{sat}}$} ($(aw1.west)+(0,-0.25)$);
+  \draw[->, thick] (kd) -- node[left, sig] {$K_d\dot y$} node[pos=0.84, right, sig] {$-$} (su);
+  \draw[->, thick] (su) -- (sat1);
+  \draw[->, thick] (sat1) -- node[pos=0.58, above, sig] {$u$} (pl1);
+
+  % Reset paths
+  \draw[aw] ($(aw1.west)+(0,0.28)$) -| node[pos=0.25, above, sig, text=red!72!black] {적분기 보정} ($(int1.north)+(0.28,0)$);
+  \draw[bt] (bt1.east) -| node[pos=0.88, left=1pt, sig, text=blue!68!black] {재초기화} ($(int1.north)+(-0.28,0)$);
+
+  % Feedbacks
+  \coordinate (p1y)  at ($(pl1.east)+(0, 0.25)$);
+  \coordinate (p1yd) at ($(pl1.east)+(0,-0.25)$);
+  \draw[->, thick] (p1y)  -- ++(1.5,0) node[right, sig] {$y$};
+  \draw[->, thick] (p1yd) -- ++(1.5,0) node[right, sig] {$\dot y$};
+  \coordinate (b1yd) at ($(p1yd)+(0.5,0)$);
+  \coordinate (b1y)  at ($(p1y)+(1.0,0)$);
+  \node[dot] at (b1yd) {};
+  \node[dot] at (b1y)  {};
+  \draw[->, thick] (b1yd) |- ($(kd.south)+(0,-0.95)$) -- (kd.south);
+  \draw[->, thick] (b1y)  |- ($(se.south)+(0,-2.65)$) -- node[pos=0.92, right, sig] {$-$} (se.south);
+
+  % =========================================================================
+  % (b) Three-Loop Topology Internal Structure: Sat + AW + BT inside block
+  % =========================================================================
+  \def\yT{-7.75}
+  \node[title] at (-0.4, \yT+3.90) {(b) Three-Loop Topology 제어기 내부 구조 (\texttt{AutopilotBlock}): 내부 포화 기반 AW · Bumpless Transfer};
+
+  \node (ac2) at (-0.5, \yT) {$a_c$};
+  \node[blk, fill=blue!6, right=7mm of ac2] (kdc2) {$K_{\mathrm{DC}}$};
+  \node[sum, right=6mm of kdc2] (s21) {};
+  \node[blk, fill=blue!6, right=6mm of s21] (ka2) {$K_A$};
+  \node[sum, right=8mm of ka2] (s22) {};
+  \node[blk, fill=blue!6, right=6mm of s22] (kw2) {$\dfrac{K_\omega}{s}$ ($I_k$)};
+  \node[sum, right=8mm of kw2] (s23) {};
+  \node[blk, fill=blue!6, right=6mm of s23] (kr2) {$K_r$};
+  \node[satb, right=8.5mm of kr2] (sat2) {$\mathrm{sat}_{[u_{\min},u_{\max}]}$};
+  \coordinate (busat2) at ($(sat2.east)+(0.42,0)$);
+  \node[blk, fill=green!10, minimum width=18mm, minimum height=11mm, right=36mm of sat2] (pl2) {플랜트};
+
+  % Anti-windup box (red) — receives u_sat directly from saturator output
+  \node[awbox] (aw2) at (13.0, \yT+2.45)
+    {\textcolor{red!72!black}{\textbf{내부 Three-Loop AW ($u_{\mathrm{rate}} = K_r(I - \omega)$)}}\\
+     {\scriptsize 포화 한계: $I_{\lim} = u_{\mathrm{sat}}/K_r + \omega$}\\
+     {\scriptsize $T_t=0$: $I \leftarrow I_{\lim}$ \ |\ $T_t>0$: $I \leftarrow I + (1-e^{-\Delta T/T_t})(I_{\lim}-I)$}};
+
+  % Bumpless box (blue)
+  \node[btbox] (bt2) at (2.8, \yT+2.55)
+    {\textcolor{blue!68!black}{\textbf{Bumpless Transfer (전환 시 1회)}}\\
+     {\scriptsize $I \leftarrow u_{\mathrm{prev}}/K_r + \omega$}};
+
+  % Dashed boundary enclosing Three-Loop controller (K_DC .. sat2 .. AW .. BT)
+  \coordinate (apbot) at ($(s21.south)+(0,-0.80)$);
+  \begin{scope}[on background layer]
+    \node[ctrlbox, fit=(kdc2)(sat2)(busat2)(bt2)(aw2)(apbot)] (apbox) {};
+  \end{scope}
+  \node[boxlbl, anchor=south east] at ($(apbox.south east)+(-3pt, 1pt)$) {Three-Loop 제어기 내부 (\texttt{AutopilotBlock}: 포화·AW·BT 일체 내장)};
+
+  \draw[->, thick] (ac2) -- (kdc2);
+  \draw[->, thick] (kdc2) -- node[pos=0.8, above, sig] {$+$} (s21);
+  \draw[->, thick] (s21) -- (ka2);
+  \draw[->, thick] (ka2) -- node[pos=0.82, above, sig] {$+$} (s22);
+  \draw[->, thick] (s22) -- (kw2);
+  \draw[->, thick] (kw2) -- node[pos=0.4, above, sig] {$I$} node[pos=0.86, above, sig] {$+$} (s23);
+  \draw[->, thick] (s23) -- (kr2);
+  \draw[->, thick] (kr2) -- node[above, sig] {$u_{\mathrm{rate}}$} (sat2);
+  \draw[->, thick] (sat2) -- node[pos=0.68, above, sig] {$u$} (pl2);
+  \node[dot, red!72!black] at (busat2) {};
+  \draw[->, thick, red!72!black] (busat2) -- node[pos=0.45, right=1pt, sig, text=red!72!black] {$u_{\mathrm{sat}}$} (busat2 |- aw2.south);
+
+  \draw[aw] (aw2.west) -| node[pos=0.25, above, sig, text=red!72!black] {적분기 보정} ($(kw2.north)+(0.28,0)$);
+  \draw[bt] (bt2.east) -| node[pos=0.25, above, sig, text=blue!68!black] {재초기화} ($(kw2.north)+(-0.28,0)$);
+
+  % Feedbacks
+  \coordinate (p2w) at ($(pl2.east)+(0, 0.25)$);
+  \coordinate (p2a) at ($(pl2.east)+(0,-0.25)$);
+  \draw[->, thick] (p2w) -- ++(1.4,0) node[right, sig] {$\omega$};
+  \draw[->, thick] (p2a) -- ++(1.4,0) node[right, sig] {$a$};
+  \coordinate (b2w) at ($(p2w)+(0.5,0)$);
+  \coordinate (b2a) at ($(p2a)+(0.95,0)$);
+  \node[dot] at (b2w) {};
+  \node[dot] at (b2a) {};
+
+  \draw[->, thick] (b2w) |- ($(s23.south)+(0,-1.25)$) -- node[pos=0.88, right, sig] {$-$} (s23.south);
+  \coordinate (j2w) at ($(s23.south)+(0,-1.25)$);
+  \node[dot] at (j2w) {};
+  \draw[->, thick] (j2w) -| node[pos=0.95, right, sig] {$-$} (s22.south);
+  \draw[->, thick] (b2a) |- ($(s21.south)+(0,-1.85)$) -- node[pos=0.92, right, sig] {$-$} (s21.south);
+
+\end{tikzpicture}
+\end{document}

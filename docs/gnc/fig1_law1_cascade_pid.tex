@@ -1,0 +1,222 @@
+% Law 1: Cascade PID Flight Control Architecture (DEC-126, SwarmFlSim 6-DoF Aerosonde)
+% Note: Trim feedforward, output saturation, and Anti-Windup operate INSIDE each PI controller block.
+% Build: tectonic fig1_law1_cascade_pid.tex
+%        gswin64c -dNOPAUSE -dBATCH -sDEVICE=png16m -r220 -sOutputFile=fig1_law1_cascade_pid.png fig1_law1_cascade_pid.pdf
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{fontspec}
+\setmainfont{Malgun Gothic}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\usetikzlibrary{positioning,arrows.meta,calc,fit,backgrounds}
+
+\begin{document}
+\begin{tikzpicture}[
+    >={Stealth[length=2.2mm]},
+    font=\small,
+    blk/.style={draw, thick, rounded corners=1.5pt, fill=blue!6, minimum height=10.5mm, minimum width=14mm, inner sep=3.5pt, align=center},
+    pi/.style={draw, thick, rounded corners=2pt, fill=blue!7, minimum height=12.5mm, minimum width=22mm, inner sep=3.5pt, align=center},
+    guid/.style={blk, fill=violet!8},
+    proj/.style={blk, fill=cyan!9},
+    satb/.style={blk, fill=yellow!12, minimum width=11mm},
+    act/.style={blk, fill=orange!12},
+    sgn/.style={blk, fill=gray!14, minimum width=8.5mm},
+    pla/.style={blk, fill=green!10, minimum height=14.5mm, minimum width=24mm, align=center},
+    sum/.style={draw, thick, circle, minimum size=5.2mm, inner sep=0pt, fill=white},
+    sig/.style={font=\footnotesize},
+    aw/.style={->, thick, dashed, red!72!black},
+    awtag/.style={font=\scriptsize\bfseries, text=red!72!black},
+    title/.style={font=\normalsize\bfseries, anchor=west},
+    note/.style={font=\scriptsize, text=black!65, anchor=west},
+    dot/.style={circle, fill, inner sep=1.2pt},
+  ]
+
+  % =========================================================================
+  % (a) Longitudinal Pitch Cascade: h(PI) -> gamma(PI) -> theta(PI) -> q(P) -> de
+  % =========================================================================
+  \node[title] at (-0.5, 2.50) {(a) 종축 피치 캐스케이드: $h(\mathrm{PI}) \to \gamma(\mathrm{PI}) \to \theta(\mathrm{PI}) \to q(\mathrm{P}) \to \delta_e$};
+  \node[note]  at (-0.5, 2.02) {※ 각 PI 블록은 내부에 $\mathrm{Trim}$·포화($\mathrm{sat}$)·Anti-Windup(AW)을 일체로 포함 (상세 내부 구조는 Fig.~3(a) 참조)};
+
+  \node (hin) at (0, 0) {$h_c$};
+  \node[sum, right=7mm of hin] (sh) {};
+  \node[pi, right=6mm of sh] (pih)
+    {$K_{p,h}+\dfrac{K_{i,h}}{s}$\\[-1pt]\textcolor{red!72!black}{\scriptsize AW · $\mathrm{sat}_{\pm\gamma_{\max}}$}};
+
+  \node[sum, right=9mm of pih] (sg) {};
+  \node[pi, right=6mm of sg, minimum width=25mm] (pig)
+    {$K_{p,\gamma}+\dfrac{K_{i,\gamma}}{s}+\theta_{\mathrm{trim}}$\\[-1pt]\textcolor{red!72!black}{\scriptsize AW · $\mathrm{sat}_{\pm\theta_{\max}}$}};
+
+  \node[sum, right=9mm of pig] (sth) {};
+  \node[pi, right=6mm of sth, minimum width=26mm] (pith)
+    {$K_{p,\theta}+\dfrac{K_{i,\theta}}{s}$\\[-1pt]\textcolor{red!72!black}{\scriptsize AW · $\mathrm{sat}_{[q_{\min},q_{\max}^{\mathrm{dyn}}]}$}};
+
+  \node[sum, right=9mm of pith] (sq) {};
+  \node[blk, right=6mm of sq, minimum width=10mm] (pq) {$K_q$};
+  \node[sgn, right=5.5mm of pq] (sgnp) {$-1$};
+  \node[sum, right=5.5mm of sgnp] (str_de) {};
+  \node[satb, right=5.5mm of str_de] (satde) {$\mathrm{sat}_{\pm\delta_{e,\lim}}$};
+  \node[act, right=5.5mm of satde] (actp) {$\dfrac{1}{1+s/\omega_a}$};
+  \node[pla, right=6mm of actp] (plp) {6-DoF 종축\\[-1pt]{\scriptsize ($q, \theta, \gamma, h$)}};
+
+  % Trim inputs: theta_trim enters INSIDE gamma(PI); delta_e_trim enters P-only inner loop
+  \node[above=6.5mm of pig, sig] (thtr) {$\theta_{\mathrm{trim}}$ (내부 트림)};
+  \draw[->, thick] (thtr) -- (pig.north);
+  \node[above=6.5mm of str_de, sig] (detr) {$\delta_{e,\mathrm{trim}}$};
+  \draw[->, thick] (detr) -- node[pos=0.82, right, sig] {$+$} (str_de.north);
+
+  % Forward path
+  \draw[->, thick] (hin) -- node[pos=0.8, above, sig] {$+$} (sh);
+  \draw[->, thick] (sh) -- (pih);
+  \draw[->, thick] (pih) -- node[pos=0.45, above=1pt, sig] {$\gamma_c$} node[pos=0.88, above, sig] {$+$} (sg);
+  \draw[->, thick] (sg) -- (pig);
+  \draw[->, thick] (pig) -- node[pos=0.45, above=1pt, sig] {$\theta_c$} node[pos=0.88, above, sig] {$+$} (sth);
+  \draw[->, thick] (sth) -- (pith);
+  \draw[->, thick] (pith) -- node[pos=0.45, above=1pt, sig] {$q_c$} node[pos=0.88, above, sig] {$+$} (sq);
+  \draw[->, thick] (sq) -- (pq);
+  \draw[->, thick] (pq) -- (sgnp);
+  \draw[->, thick] (sgnp) -- node[pos=0.8, above, sig] {$+$} (str_de);
+  \draw[->, thick] (str_de) -- (satde);
+  \draw[->, thick] (satde) -- node[pos=0.45, above=1pt, sig] {$\delta_{e,c}$} (actp);
+  \draw[->, thick] (actp) -- node[pos=0.45, above=1pt, sig] {$\delta_e$} (plp);
+
+  % Dynamic actuator-to-q_lim anti-windup projection arrow (to inner PI's internal sat/AW)
+  \draw[aw] (satde.north) -- ++(0, 1.15) -| node[pos=0.25, above, awtag] {구동기 포화 역투영(내부 $u_{\min},u_{\max}$ 갱신): $q_{\lim}=q+(\delta_{e,\mathrm{trim}}\pm\delta_{e,\lim})/K_q$} (pith.north);
+
+  % Feedback taps (nested below)
+  \coordinate (p_q)  at ($(plp.east)+(0, 0.45)$);
+  \coordinate (p_th) at ($(plp.east)+(0, 0.15)$);
+  \coordinate (p_gm) at ($(plp.east)+(0,-0.15)$);
+  \coordinate (p_h)  at ($(plp.east)+(0,-0.45)$);
+
+  \draw[->, thick] (p_q)  -- ++(2.2,0) node[right, sig] {$q$};
+  \draw[->, thick] (p_th) -- ++(2.2,0) node[right, sig] {$\theta$};
+  \draw[->, thick] (p_gm) -- ++(2.2,0) node[right, sig] {$\gamma$};
+  \draw[->, thick] (p_h)  -- ++(2.2,0) node[right, sig] {$h$};
+
+  \coordinate (tq)  at ($(p_q)+(0.55,0)$);
+  \coordinate (tth) at ($(p_th)+(1.00,0)$);
+  \coordinate (tgm) at ($(p_gm)+(1.45,0)$);
+  \coordinate (thb) at ($(p_h)+(1.85,0)$);
+  \node[dot] at (tq)  {};
+  \node[dot] at (tth) {};
+  \node[dot] at (tgm) {};
+  \node[dot] at (thb) {};
+
+  \draw[->, thick] (tq)  |- ($(sq.south)+(0,-1.05)$)  -- node[pos=0.85, right, sig] {$-$} (sq.south);
+  \draw[->, thick] (tth) |- ($(sth.south)+(0,-1.55)$) -- node[pos=0.88, right, sig] {$-$} (sth.south);
+  \draw[->, thick] (tgm) |- ($(sg.south)+(0,-2.05)$)  -- node[pos=0.90, right, sig] {$-$} (sg.south);
+  \draw[->, thick] (thb) |- ($(sh.south)+(0,-2.55)$)  -- node[pos=0.92, right, sig] {$-$} (sh.south);
+
+  \node[sig, anchor=south west] at ($(sq.south)+(0.25,-1.05)$) {$q$};
+  \node[sig, anchor=south west] at ($(sth.south)+(0.25,-1.55)$) {$\theta$};
+  \node[sig, anchor=south west] at ($(sg.south)+(0.25,-2.05)$) {$\gamma$};
+  \node[sig, anchor=south west] at ($(sh.south)+(0.25,-2.55)$) {$h$};
+
+  % =========================================================================
+  % (b) Longitudinal Speed Channel & (d) Directional Wash-Out Yaw Damper (side by side)
+  % =========================================================================
+  \def\yB{-5.2}
+  \node[title] at (-0.5, \yB+1.95) {(b) 종축 속도 채널: $V_a(\mathrm{PI}) \to \delta_t$};
+
+  \node (vin) at (0, \yB) {$V_{a,c}$};
+  \node[sum, right=7mm of vin] (sv) {};
+  \node[pi, right=6.5mm of sv, minimum width=28mm] (piv)
+    {$K_{p,V}+\dfrac{K_{i,V}}{s}+\delta_{t,\mathrm{trim}}$\\[-1pt]\textcolor{red!72!black}{\scriptsize AW · $\mathrm{sat}_{[0,1]}$}};
+  \node[act, right=7.5mm of piv] (actt) {$\dfrac{1}{1+\tau_e s}$};
+  \node[pla, right=6.5mm of actt, minimum width=22mm, minimum height=11.5mm] (plv) {추진·종축\\[-1pt]{\scriptsize ($V_a$)}};
+
+  \node[above=6mm of piv, sig] (dttr) {$\delta_{t,\mathrm{trim}}$ (내부 트림)};
+  \draw[->, thick] (dttr) -- (piv.north);
+
+  \draw[->, thick] (vin) -- node[pos=0.8, above, sig] {$+$} (sv);
+  \draw[->, thick] (sv) -- (piv);
+  \draw[->, thick] (piv) -- node[pos=0.48, above=1pt, sig] {$\delta_{t,c}$} (actt);
+  \draw[->, thick] (actt) -- node[pos=0.45, above=1pt, sig] {$\delta_t$} (plv);
+  \draw[->, thick] (plv.east) -- ++(1.3,0) node[right, sig] {$V_a$};
+  \coordinate (tv) at ($(plv.east)+(0.65,0)$);
+  \node[dot] at (tv) {};
+  \draw[->, thick] (tv) |- ($(sv.south)+(0,-1.05)$) -- node[pos=0.85, right, sig] {$-$} (sv.south);
+
+  % (d) Directional Wash-Out Yaw Damper (right half)
+  \node[title] at (12.6, \yB+1.95) {(d) 방향축 요 댐퍼: Wash-out 필터 $\to \delta_r$};
+  \node (rin) at (13.1, \yB) {$r$};
+  \node[blk, right=7mm of rin] (wo) {$\dfrac{\tau_{\mathrm{wo}} s}{\tau_{\mathrm{wo}} s + 1}$\\[-1pt]{\scriptsize (HPF: $r-r_{\mathrm{lp}}$)}};
+  \node[blk, right=6.5mm of wo, minimum width=10mm] (kr) {$k_r$};
+  \node[sum, right=6.5mm of kr] (str_dr) {};
+  \node[satb, right=6mm of str_dr] (satdr) {$\mathrm{sat}_{\pm\delta_{r,\lim}}$};
+  \node[act, right=6mm of satdr] (actr) {$\dfrac{1}{1+s/\omega_a}$};
+  \node[pla, right=6mm of actr, minimum width=22mm, minimum height=11.5mm] (plr) {방향축\\[-1pt]{\scriptsize ($C_{n_{\delta r}}<0,\ r$)}};
+
+  \node[above=6.5mm of str_dr, sig] (drtr) {$\delta_{r,\mathrm{trim}}$};
+  \draw[->, thick] (drtr) -- node[pos=0.82, right, sig] {$+$} (str_dr.north);
+
+  \draw[->, thick] (rin) -- (wo);
+  \draw[->, thick] (wo) -- node[pos=0.5, above=1pt, sig] {$r_{\mathrm{hp}}$} (kr);
+  \draw[->, thick] (kr) -- node[pos=0.8, above, sig] {$+$} (str_dr);
+  \draw[->, thick] (str_dr) -- (satdr);
+  \draw[->, thick] (satdr) -- node[pos=0.45, above=1pt, sig] {$\delta_{r,c}$} (actr);
+  \draw[->, thick] (actr) -- node[pos=0.45, above=1pt, sig] {$\delta_r$} (plr);
+  \draw[->, thick] (plr.east) -- ++(0.9,0) node[right, sig] {$r$};
+
+  % =========================================================================
+  % (c) Lateral Roll Cascade: L1 -> Body YZ Specific-Force Projection -> Roll(PI) -> p(P) -> da
+  % =========================================================================
+  \def\yC{-10.0}
+  \node[title] at (-0.5, \yC+2.65) {(c) 횡축 롤 캐스케이드: $L_1$ 유도 $\to$ 명령 비력 동체 YZ 평면 투영($\tilde\phi$) $\to$ 롤각(PI) $\to$ 롤각속도(P) $\to \delta_a$};
+
+  \node[guid] (l1) at (1.1, \yC) {$L_1$ 유도기\\[-1pt]{\scriptsize $a_{\mathrm{lat},c}=\frac{2V_h^2}{L_1}\sin\eta$}};
+  \node[blk, right=6.5mm of l1] (jerk) {저크 제한\\[-1pt]{\scriptsize $|\dot a_f|\le j_{\max}$}};
+  \node[proj, right=6mm of jerk] (fc) {① 비가속도 변환\\[-1pt]{\scriptsize $\mathbf{f}_c^n=a_f\hat{\mathbf{n}}_R-g\hat{\mathbf{e}}_D$}\\{\scriptsize $\mathbf{f}_c^b=\mathbf{R}_{b/n}\mathbf{f}_c^n$}};
+  \node[proj, right=6mm of fc] (rot) {② YZ 투영·단위화 \& ③ 내적\\[-1pt]{\scriptsize $\hat{\mathbf{u}}_{yz}^b=\mathbf{f}_{c,yz}^b/\|\mathbf{f}_{c,yz}^b\|$}\\{\scriptsize $\tilde\phi=\mathrm{sgn}(f_{c,y}^b)\cos^{-1}(\hat{\mathbf{u}}_{yz}^b\cdot(-\hat{\mathbf{z}}_b))$}};
+  \node[satb, right=6.5mm of rot] (satphi) {뱅크 제한\\[-1pt]{\scriptsize $|\phi+\tilde\phi|\le\phi_{\max}$}};
+  \node[pi, right=7.5mm of satphi, minimum width=26mm] (piphi)
+    {$K_{\tilde\phi}+\dfrac{K_{i,\tilde\phi}}{s}$\\[-1pt]\textcolor{red!72!black}{\scriptsize AW · $\mathrm{sat}_{[p_{\min},p_{\max}^{\mathrm{dyn}}]}$}};
+  \node[sum, right=8.5mm of piphi] (sp) {};
+  \node[blk, right=6mm of sp, minimum width=10mm] (pp) {$K_p$};
+  \node[sum, right=5.5mm of pp] (str_da) {};
+  \node[satb, right=5.5mm of str_da] (satda) {$\mathrm{sat}_{\pm\delta_{a,\lim}}$};
+  \node[act, right=5.5mm of satda] (acta) {$\dfrac{1}{1+s/\omega_a}$};
+  \node[pla, right=6mm of acta] (pla_r) {6-DoF 횡축\\[-1pt]{\scriptsize ($p, \phi, \mathbf{R}_{b/n}$)}};
+
+  \node[above=6.5mm of str_da, sig] (datr) {$\delta_{a,\mathrm{trim}}$};
+  \draw[->, thick] (datr) -- node[pos=0.82, right, sig] {$+$} (str_da.north);
+
+  \draw[->, thick] (l1) -- node[pos=0.5, above=1pt, sig] {$a_{\mathrm{lat},c}$} (jerk);
+  \draw[->, thick] (jerk) -- node[pos=0.5, above=1pt, sig] {$a_f$} (fc);
+  \draw[->, thick] (fc) -- (rot);
+  \draw[->, thick] (rot) -- node[pos=0.5, above=1pt, sig] {$\tilde\phi_{\mathrm{raw}}$} (satphi);
+  \draw[->, thick] (satphi) -- node[pos=0.5, above=1pt, sig] {$\tilde\phi$} (piphi);
+  \draw[->, thick] (piphi) -- node[pos=0.45, above=1pt, sig] {$p_c$} node[pos=0.88, above, sig] {$+$} (sp);
+  \draw[->, thick] (sp) -- (pp);
+  \draw[->, thick] (pp) -- node[pos=0.8, above, sig] {$+$} (str_da);
+  \draw[->, thick] (str_da) -- (satda);
+  \draw[->, thick] (satda) -- node[pos=0.45, above=1pt, sig] {$\delta_{a,c}$} (acta);
+  \draw[->, thick] (acta) -- node[pos=0.45, above=1pt, sig] {$\delta_a$} (pla_r);
+
+  % Actuator saturation to p_lim anti-windup (into roll PI's internal sat/AW)
+  \draw[aw] (satda.north) -- ++(0, 1.15) -| node[pos=0.25, above, awtag] {구동기 포화 역투영(내부 $u_{\min},u_{\max}$ 갱신): $p_{\lim}=p+(\pm\delta_{a,\lim}-\delta_{a,\mathrm{trim}})/K_p$} (piphi.north);
+
+  % Lateral feedbacks
+  \coordinate (r_p)  at ($(pla_r.east)+(0, 0.4)$);
+  \coordinate (r_ph) at ($(pla_r.east)+(0, 0.0)$);
+  \coordinate (r_R)  at ($(pla_r.east)+(0,-0.4)$);
+  \draw[->, thick] (r_p)  -- ++(1.8,0) node[right, sig] {$p$};
+  \draw[->, thick] (r_ph) -- ++(1.8,0) node[right, sig] {$\phi$};
+  \draw[->, thick] (r_R)  -- ++(1.8,0) node[right, sig] {$\mathbf{R}_{b/n}$};
+
+  \coordinate (trp)  at ($(r_p)+(0.5,0)$);
+  \coordinate (trph) at ($(r_ph)+(0.95,0)$);
+  \coordinate (trR)  at ($(r_R)+(1.4,0)$);
+  \node[dot] at (trp)  {};
+  \node[dot] at (trph) {};
+  \node[dot] at (trR)  {};
+
+  \draw[->, thick] (trp)  |- ($(sp.south)+(0,-1.05)$)     -- node[pos=0.85, right, sig] {$-$} (sp.south);
+  \draw[->, thick] (trph) |- ($(satphi.south)+(0,-1.55)$) -- (satphi.south);
+  \draw[->, thick] (trR)  |- ($(fc.south)+(0,-2.05)$)     -- (fc.south);
+
+  \node[sig, anchor=south west] at ($(sp.south)+(0.25,-1.05)$) {$p$};
+  \node[sig, anchor=south west] at ($(satphi.south)+(0.25,-1.55)$) {$\phi$};
+  \node[sig, anchor=south west] at ($(fc.south)+(0.25,-2.05)$) {$\mathbf{R}_{b/n}$ (동체 자세)};
+
+\end{tikzpicture}
+\end{document}

@@ -35,3 +35,11 @@ GEMINI.md
 AGENTS.md
 .agents/
 data/s2composite/
+
+# GNC LaTeX 빌드 생성물 (docs/gnc/는 .tex 원본만 보관)
+docs/gnc/*.pdf
+docs/gnc/*.png
+
+# 에이전트 분석·다이어그램 도구 산출물
+.archify/
+graphify-out/
