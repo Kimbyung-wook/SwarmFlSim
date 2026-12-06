@@ -1,8 +1,8 @@
-커밋 `54fc82e` (작업 트리에 커밋 전 변경 있음) · 계약 0.25.0 · agra_lacal `45274ce` · 실행 2026-12-04
+커밋 `a77b170` (작업 트리에 커밋 전 변경 있음) · 계약 0.27.0 · agra_lacal `45274ce` · 실행 2026-12-07
 
 # 표준 적합성 점검 보고 (REQ-STD-001, DEC-092)
 
-이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-04-v025`에 있다.
+이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-07-v027`에 있다.
 자체 점검이다(기준 §4). 공식 A-GRA 적합성 도구와 Distribution D 문서는 쓰지 않았다.
 
 ## 1. 요약
@@ -10,9 +10,9 @@
 | 항목 | 내용 | 판정 | 핵심 수치 | 발견 |
 |---|---|---|---|---|
 | C1 | 적용 범위 표 | 통과 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | — |
-| C2 | 형식 검증 (UCI) | 통과 | 수신 9391건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
+| C2 | 형식 검증 (UCI) | 통과 | 수신 9390건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
 | C3 | 값 의미 검증 (UCI) | 통과 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | — |
-| C4 | A-GRA 기체 계층 경계 | 통과 | 구독 117·발행 133키, 허용 밖 0, SIM 포트 메시지 0 | — |
+| C4 | A-GRA 기체 계층 경계 | 통과 | 구독 131·발행 133키, 허용 밖 0, SIM 포트 메시지 0 | — |
 | C5 | 상호작용 상태 흐름 | 통과 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | — |
 | C6 | OMS / LA-CAL 왕복 | 통과 | 선언 불일치 0, /tap 불일치 0 | — |
 | C7 | AMS-GRA 개념 차용 추적과 적용성 | 정보 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 | — |
@@ -64,10 +64,10 @@
 | 구분 | 내용 |
 |---|---|
 | 구성 | Logger(MCAP) · Datalink(participant datalink-0) · Agent(`agent_probe.py`가 감싼 swarm_agent.cli, agent-0) · Core(lockstep 1배속, 50 Hz, 평지) · CAL Server(agra_lacal, `lacal_server.yaml`에서 포트·server_id만 바꿈) · Gateway(`qa/gw_wrap.py`) · 외부 클라이언트(`qa/gw_ext_client.py`, external_c2) |
-| 시나리오 | `qa/out/conformance/2026-12-04-v025/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
+| 시나리오 | `qa/out/conformance/2026-12-07-v027/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
 | 포트 | CAL 28765/28766, Zenoh 48900~48930 (기본 데모 8765/8766·7447과 겹치지 않음) |
-| 시간 | 모의 70.0 s, 벽시계 90 s (점검 전체 108 s) |
-| 프로세스 종료 | 띄운 PID만 정리: {'logger': 39076, 'datalink': 9120, 'agent': 33012, 'core': 40296, 'calsrv': 13424, 'ext': 30564, 'gateway.1': 32360}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
+| 시간 | 모의 70.0 s, 벽시계 109 s (점검 전체 142 s) |
+| 프로세스 종료 | 띄운 PID만 정리: {'logger': 41824, 'datalink': 22600, 'agent': 16200, 'core': 39084, 'calsrv': 36048, 'ext': 44840, 'gateway.1': 37608}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
 | 로그 이상 | 0줄 |
 | 외부 교환(39차) | 봉투 켬(DEC-111, `lacal_server.yaml`). Gateway를 Core보다 먼저 띄움. Gateway 시나리오 받음: ['run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0'] |
 
@@ -118,7 +118,7 @@
 | VI | 기체 상태·위치 | MA_NavigationReport | 송신 | STD | GCS 경계 | NavigationReport | 있음 | IMP-GW-005, IMP-GW-024, IMP-GW-031 | TC-GW-003, TC-GW-028, TC-GW-038 | 구현·시험됨 |
 | VI | 하위 시스템 상태 | SystemStatus | 송신 | STD | GCS 경계 | SystemStatus | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
 | VI | 하위 시스템 상태 | SubsystemStatus | — | STD | — | — | 없음 |  |  | 미구현 |
-| C2 | 임무 부여 | MA_TaskCommand | 수신 | STD | GCS 경계 | TaskCommand | 있음 | IMP-GW-006, IMP-GW-011, IMP-GW-029 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-010, TC-GW-011, TC-GW-035, TC-GW-036 | 구현·시험됨 |
+| C2 | 임무 부여 | MA_TaskCommand | 수신 | STD | GCS 경계 | TaskCommand | 있음 | IMP-GW-006, IMP-GW-011, IMP-GW-029, IMP-GW-048 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-010, TC-GW-011, TC-GW-035, TC-GW-036, TC-GW-082 | 구현·시험됨 |
 | C2 | 임무 부여 | MA_TaskStatus | 송신 | STD | GCS 경계 | TaskStatus | 있음 | IMP-GW-006, IMP-GW-024, IMP-GW-027, IMP-GW-029, IMP-GW-031 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-028, TC-GW-033, TC-GW-035, TC-GW-036, TC-GW-038 | 구현·시험됨 |
 | C2 | 팀(패키지) 구성 | MA_PackageManagementCommand | 수신 | STD | GCS 경계 | GroupAssignment | 있음 | IMP-GW-042, IMP-GW-046 | TC-GW-075, TC-GW-076, TC-GW-080, TC-GW-081 | 부분 |
 | C2 | 팀(패키지) 구성 | MA_PackageManagementCommandStatus | 송신 | STD | GCS 경계 | GroupAssignmentStatus | 있음 | IMP-GW-042 | TC-GW-075, TC-GW-076 | 부분 |
@@ -146,7 +146,7 @@
 | MS | 타격·무장 | StrikeActivity | 송신 | STD | GCS 경계 | StrikeActivity | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-040, IMP-GW-045 | TC-GW-003, TC-GW-028, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073, TC-GW-079 | 구현·시험됨 |
 | MS | 타격·무장 | StoreLoadoutConfiguration | 송신 | STD | GCS 경계 | StoreLoadout | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-026, IMP-GW-040 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073 | 구현·시험됨 |
 | MS | 타격·무장 | MA_WEZ | 송신 | STD | GCS 경계 | WeaponEngagementZone | 있음 | IMP-GW-043 | TC-GW-077 | 구현·시험됨 |
-| MP | 임무 계획, 교전 기준 | MA_MissionPlan | 수신 | STD | GCS 경계 | MissionPlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081 | 구현·시험됨 |
+| MP | 임무 계획, 교전 기준 | MA_MissionPlan | 수신 | STD | GCS 경계 | MissionPlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046, IMP-GW-049 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081, TC-GW-083 | 구현·시험됨 |
 | MP | 임무 계획, 교전 기준 | MA_EngagementCriteria | — | STD | 기체 내부 | EngagementCriteria | 없음 |  |  | Gateway 범위 밖(기체 내부) |
 | MP | 임무 계획, 교전 기준 | MA_RoutePlan | 수신 | STD | GCS 경계 | RoutePlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081 | 구현·시험됨 |
 | Sim | 일시정지, 배속, 고장 주입, 리셋 | — | — | EXT | — |  | — |  |  | 확장(외부 비공개) |
@@ -159,8 +159,8 @@
 
 | STD 메시지 | swarm 밖 키 | swarm 근거(§3.3) | 범위 |
 |---|---|---|---|
-| TaskCommand | sim/ctrl/cmd, sim/ctrl/scenario, onboard/<id>/<msg> | GCS Heartbeat와 링크 상실 행동 (DEC-078) | GCS 경계 |
-| MissionPlan | sim/ctrl/cmd, sim/ctrl/scenario | — | GCS 경계(변환기 있음) |
+| TaskCommand | sim/ctrl/cmd, sim/ctrl/scenario, onboard/<id>/<msg> | GCS Heartbeat와 링크 상실 행동 (DEC-078, DEC-136) | GCS 경계 |
+| MissionPlan | sim/ctrl/cmd, sim/ctrl/scenario, onboard/<id>/<msg> | — | GCS 경계(변환기 있음) |
 | EngagementCriteria | sim/ctrl/cmd, sim/ctrl/scenario | — | 기체 내부 |
 | SensorCommand | onboard/<id>/<msg> | — | 기체 내부 |
 | SensorActivity | onboard/<id>/<msg> | 임무장비 상태 보고 (DEC-051, DEC-088, DEC-119, DEC-124) | GCS 경계 |
@@ -176,7 +176,7 @@
 
 - 표에 없는 STD 메시지는 키 표가 swarm 밖 키로 가리키지 않아 `swarm/**`(LinkEnvelope)로 오가는 GCS 경계로 본다.
 
-- 정보: MissionPlan: 계약 키 표로는 swarm 밖 키(sim/ctrl/cmd, sim/ctrl/scenario)로만 오가지만 Gateway 변환기가 있어 GCS 경계로 본다
+- 정보: MissionPlan: 계약 키 표로는 swarm 밖 키(sim/ctrl/cmd, sim/ctrl/scenario, onboard/<id>/<msg>)로만 오가지만 Gateway 변환기가 있어 GCS 경계로 본다
 
 ## 5. C2 형식 검증
 
@@ -196,7 +196,7 @@
 | MA_SystemNotification | 7 | 0 |
 | MA_TaskStatus | 33 | 0 |
 | MA_WEZ | 70 | 0 |
-| PO_Activity | 4970 | 0 |
+| PO_Activity | 4969 | 0 |
 | QueryDataRequestStatus | 2 | 0 |
 | StoreLoadoutConfiguration | 8 | 0 |
 | StrikeActivity | 1 | 0 |
@@ -210,7 +210,7 @@
 | MA_TaskCommand | 6 | 0 |
 | QueryDataRequest | 1 | 0 |
 
-봉투(DEC-111): 받은 봉투 9391건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 0(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 12건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
+봉투(DEC-111): 받은 봉투 9390건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 0(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 12건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
 
 | 부정 입력 | 내용 | 외부 사전 검증 | CAL Server | 거부 기록 | 버스로 나감 |
 |---|---|---|---|---|---|
@@ -245,9 +245,9 @@
 | Gateway epoch_changed | 0 | 0 | 통과 |
 | Gateway 시각 기준 | scenario | scenario | 통과 |
 
-Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, 최대 1796339345.103556 s.
+Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796597095.536542 s, 최대 1796597095.536542 s.
 
-시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1796339345103556], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
+시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1796597095536542], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
 
 | 식별자 종류 | 참조 수 | 내부 ID 수 | 같은 ID에 UUID 여럿 | 같은 UUID에 표지 여럿 | 표지 없음 |
 |---|---|---|---|---|---|
@@ -255,15 +255,15 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | OperatorRoleID | 5 | 1 | 0 | 0 | 0 |
 | ApprovalPolicyID | 5 | 1 | 0 | 0 | 0 |
 | TaskID | 51 | 10 | 0 | 0 | 0 |
-| CapabilityID | 5125 | 24 | 0 | 0 | 0 |
+| CapabilityID | 5124 | 24 | 0 | 0 | 0 |
 | StoreLoadoutConfigurationID | 8 | 8 | 0 | 0 | 0 |
 | SystemID | 4251 | 15 | 0 | 0 | 0 |
 | RequestingSystemID | 1 | 1 | 0 | 0 | 0 |
 | ProposedLeaderID | 1 | 1 | 0 | 0 | 0 |
 | ApplicablePackageID | 1 | 1 | 0 | 0 | 0 |
 | CommandID | 1069 | 20 | 0 | 0 | 0 |
-| SubsystemID | 5097 | 66 | 0 | 0 | 0 |
-| ActivityID | 5041 | 10 | 0 | 0 | 0 |
+| SubsystemID | 5096 | 66 | 0 | 0 | 0 |
+| ActivityID | 5040 | 10 | 0 | 0 | 0 |
 | WEZ_ID | 70 | 1 | 0 | 0 | 0 |
 | WEZ_RequestID | 70 | 1 | 0 | 0 | 0 |
 | PackageID | 1050 | 1 | 0 | 0 | 0 |
@@ -271,7 +271,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | AssociatedID | 117 | 1 | 0 | 0 | 0 |
 | NotificationID | 7 | 7 | 0 | 0 | 0 |
 
-머리 SystemID(Gateway 자신): 1종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 9391)].
+머리 SystemID(Gateway 자신): 1종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 9390)].
 
 상태값(DEC-090): 내부↔외부 순서 짝 {'TaskStatus': 32, 'FlightCommandStatus': 19}. 표와 다른 대응 0종. 대응 표:
 
@@ -308,6 +308,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 |---|---|
 | onboard/uav-001/Detection | 예 |
 | onboard/uav-001/JammerActivity | 예 |
+| onboard/uav-001/MissionPlan | 예 |
 | onboard/uav-001/SensorActivity | 예 |
 | onboard/uav-001/StoreLoadout | 예 |
 | onboard/uav-001/StrikeActivity | 예 |
@@ -315,6 +316,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-001/WeaponEngagementZone | 예 |
 | onboard/uav-002/Detection | 예 |
 | onboard/uav-002/JammerActivity | 예 |
+| onboard/uav-002/MissionPlan | 예 |
 | onboard/uav-002/SensorActivity | 예 |
 | onboard/uav-002/StoreLoadout | 예 |
 | onboard/uav-002/StrikeActivity | 예 |
@@ -322,6 +324,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-002/WeaponEngagementZone | 예 |
 | onboard/uav-003/Detection | 예 |
 | onboard/uav-003/JammerActivity | 예 |
+| onboard/uav-003/MissionPlan | 예 |
 | onboard/uav-003/SensorActivity | 예 |
 | onboard/uav-003/StoreLoadout | 예 |
 | onboard/uav-003/StrikeActivity | 예 |
@@ -329,6 +332,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-003/WeaponEngagementZone | 예 |
 | onboard/uav-004/Detection | 예 |
 | onboard/uav-004/JammerActivity | 예 |
+| onboard/uav-004/MissionPlan | 예 |
 | onboard/uav-004/SensorActivity | 예 |
 | onboard/uav-004/StoreLoadout | 예 |
 | onboard/uav-004/StrikeActivity | 예 |
@@ -336,6 +340,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-004/WeaponEngagementZone | 예 |
 | onboard/uav-005/Detection | 예 |
 | onboard/uav-005/JammerActivity | 예 |
+| onboard/uav-005/MissionPlan | 예 |
 | onboard/uav-005/SensorActivity | 예 |
 | onboard/uav-005/StoreLoadout | 예 |
 | onboard/uav-005/StrikeActivity | 예 |
@@ -343,6 +348,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-005/WeaponEngagementZone | 예 |
 | onboard/uav-006/Detection | 예 |
 | onboard/uav-006/JammerActivity | 예 |
+| onboard/uav-006/MissionPlan | 예 |
 | onboard/uav-006/SensorActivity | 예 |
 | onboard/uav-006/StoreLoadout | 예 |
 | onboard/uav-006/StrikeActivity | 예 |
@@ -350,6 +356,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-006/WeaponEngagementZone | 예 |
 | onboard/uav-007/Detection | 예 |
 | onboard/uav-007/JammerActivity | 예 |
+| onboard/uav-007/MissionPlan | 예 |
 | onboard/uav-007/SensorActivity | 예 |
 | onboard/uav-007/StoreLoadout | 예 |
 | onboard/uav-007/StrikeActivity | 예 |
@@ -357,6 +364,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-007/WeaponEngagementZone | 예 |
 | onboard/uav-008/Detection | 예 |
 | onboard/uav-008/JammerActivity | 예 |
+| onboard/uav-008/MissionPlan | 예 |
 | onboard/uav-008/SensorActivity | 예 |
 | onboard/uav-008/StoreLoadout | 예 |
 | onboard/uav-008/StrikeActivity | 예 |
@@ -364,6 +372,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-008/WeaponEngagementZone | 예 |
 | onboard/uav-009/Detection | 예 |
 | onboard/uav-009/JammerActivity | 예 |
+| onboard/uav-009/MissionPlan | 예 |
 | onboard/uav-009/SensorActivity | 예 |
 | onboard/uav-009/StoreLoadout | 예 |
 | onboard/uav-009/StrikeActivity | 예 |
@@ -371,6 +380,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-009/WeaponEngagementZone | 예 |
 | onboard/uav-010/Detection | 예 |
 | onboard/uav-010/JammerActivity | 예 |
+| onboard/uav-010/MissionPlan | 예 |
 | onboard/uav-010/SensorActivity | 예 |
 | onboard/uav-010/StoreLoadout | 예 |
 | onboard/uav-010/StrikeActivity | 예 |
@@ -378,6 +388,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-010/WeaponEngagementZone | 예 |
 | onboard/uav-011/Detection | 예 |
 | onboard/uav-011/JammerActivity | 예 |
+| onboard/uav-011/MissionPlan | 예 |
 | onboard/uav-011/SensorActivity | 예 |
 | onboard/uav-011/StoreLoadout | 예 |
 | onboard/uav-011/StrikeActivity | 예 |
@@ -385,6 +396,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-011/WeaponEngagementZone | 예 |
 | onboard/uav-012/Detection | 예 |
 | onboard/uav-012/JammerActivity | 예 |
+| onboard/uav-012/MissionPlan | 예 |
 | onboard/uav-012/SensorActivity | 예 |
 | onboard/uav-012/StoreLoadout | 예 |
 | onboard/uav-012/StrikeActivity | 예 |
@@ -392,6 +404,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-012/WeaponEngagementZone | 예 |
 | onboard/uav-013/Detection | 예 |
 | onboard/uav-013/JammerActivity | 예 |
+| onboard/uav-013/MissionPlan | 예 |
 | onboard/uav-013/SensorActivity | 예 |
 | onboard/uav-013/StoreLoadout | 예 |
 | onboard/uav-013/StrikeActivity | 예 |
@@ -399,6 +412,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 | onboard/uav-013/WeaponEngagementZone | 예 |
 | onboard/uav-014/Detection | 예 |
 | onboard/uav-014/JammerActivity | 예 |
+| onboard/uav-014/MissionPlan | 예 |
 | onboard/uav-014/SensorActivity | 예 |
 | onboard/uav-014/StoreLoadout | 예 |
 | onboard/uav-014/StrikeActivity | 예 |
@@ -426,7 +440,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796339345.103556 s, �
 
 Agent 발행 키 133개(접두·종류별 {'onboard_batch/agent-0': 1, 'sim/done': 1, 'sim/uav-001': 2, 'sim/uav-002': 2, 'sim/uav-003': 2, 'sim/uav-004': 2, 'sim/uav-005': 2, 'sim/uav-006': 2, 'sim/uav-007': 2, 'sim/uav-008': 2, 'sim/uav-009': 2, 'sim/uav-010': 2, 'sim/uav-011': 2, 'sim/uav-012': 2, 'sim/uav-013': 2, 'sim/uav-014': 2, 'swarm/tx': 103}), 허용 밖 0개. MCAP 채널 492개, Agent 발행 키 중 MCAP에 없는 것 0개. truth 채널 ['truth/state']는 Core 발행이고 Agent 구독·수신 기록에는 없다.
 
-MA 소스(algorithms/src/swarm_algorithms) import 51건: {'API': 20, '일반': 31}. 금지 목록: zenoh, swarm_api.bus, swarm_api.keys, swarm.v1.truth_pb2, swarm.v1.sim_pb2, swarm.v1.link_pb2, swarm.v1.fa_pb2, swarm_core, swarm_bus, swarm_bridge, swarm_gateway, swarm_datalink, swarm_logger, swarm_agent.runtime, swarm_agent.cli, swarm_agent.vehicle, swarm_agent.ports.
+MA 소스(algorithms/src/swarm_algorithms) import 58건: {'API': 23, '일반': 35}. 금지 목록: zenoh, swarm_api.bus, swarm_api.keys, swarm.v1.truth_pb2, swarm.v1.sim_pb2, swarm.v1.link_pb2, swarm.v1.fa_pb2, swarm_core, swarm_bus, swarm_bridge, swarm_gateway, swarm_datalink, swarm_logger, swarm_agent.runtime, swarm_agent.cli, swarm_agent.vehicle, swarm_agent.ports.
 
 | L1 포트 | 방향 | 메시지 | 건수 | L1 | 구분 | 허용 |
 |---|---|---|---|---|---|---|
@@ -476,10 +490,10 @@ MA 소스(algorithms/src/swarm_algorithms) import 51건: {'API': 20, '일반': 3
 
 | 기체 | 작업 | 승인 필요 | 요청 | 응답 | 응답 모의 s | 첫 EXECUTING 모의 s | 판정 |
 |---|---|---|---|---|---|---|---|
-| uav-001 | ap-yes | 예 | 예 | approved | 11.26 | 11.4 | 통과 |
-| uav-002 | ap-no | 예 | 예 | rejected | 11.24 | — | 통과 |
+| uav-001 | ap-yes | 예 | 예 | approved | 10.94 | 11.08 | 통과 |
+| uav-002 | ap-no | 예 | 예 | rejected | 10.94 | — | 통과 |
 | uav-003 | ap-to | 예 | 예 | 없음 | — | — | 통과 |
-| uav-004 | task-001 | 예 | 예 | approved | 0.02 | 0.18 | 통과 |
+| uav-004 | task-001 | 예 | 예 | approved | 0.1 | 0.24 | 통과 |
 | uav-009 | x-hold | 아니오 | 아니오 | 없음 | — | 10.12 | 통과 |
 | uav-010 | x-rtb | 아니오 | 아니오 | 없음 | — | 10.16 | 통과 |
 
@@ -500,7 +514,7 @@ MA 소스(algorithms/src/swarm_algorithms) import 51건: {'API': 20, '일반': 3
 | 서비스 | 방향 | 흐름 | 건수 | 상태 |
 |---|---|---|---|---|
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.c2 | 47 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5119 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.p2p | 2218 | 일치 |
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.vi | 2007 | 일치 |
 | swarm_gateway | sub | MA_RxDataPayload@swarm.c2 | 19 | 일치 |
@@ -509,14 +523,14 @@ MA 소스(algorithms/src/swarm_algorithms) import 51건: {'API': 20, '일반': 3
 | external_c2 | pub | MA_RxDataPayload@swarm.mp | 6 | 일치 |
 | external_c2 | pub | MA_TaskCommand@swarm.c2 | 1 | 선언 밖(부정 입력) |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.c2 | 47 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5119 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.p2p | 2218 | 일치 |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.vi | 2007 | 일치 |
 
 | 흐름 | /tap | 외부 수신 | 일치 |
 |---|---|---|---|
 | MA_TxDataPayloadCommand@swarm.c2 | 47 | 47 | 예 |
-| MA_TxDataPayloadCommand@swarm.ms | 5119 | 5119 | 예 |
+| MA_TxDataPayloadCommand@swarm.ms | 5118 | 5118 | 예 |
 | MA_TxDataPayloadCommand@swarm.p2p | 2218 | 2218 | 예 |
 | MA_TxDataPayloadCommand@swarm.vi | 2007 | 2007 | 예 |
 
