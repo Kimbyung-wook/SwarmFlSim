@@ -49,9 +49,9 @@ L1_ENUM = {
 }
 _PRIORITY = {"c2": 0, "p2p": 1}
 
-# onboard/<id>/<msg> 중 런타임이 받는 것. 이 키만 구독하므로 자기가 낸 명령이 되돌아오지 않는다 (DEC-081, DEC-119)
+# onboard/<id>/<msg> 중 런타임이 받는 것. 이 키만 구독하므로 자기가 낸 명령이 되돌아오지 않는다 (DEC-081, DEC-119, DEC-138)
 ONBOARD_INBOUND = frozenset({"SystemStatus", "Detection", "SensorActivity", "JammerActivity", "StrikeActivity",
-                             "WeaponEngagementZone", "StoreLoadout"})
+                             "WeaponEngagementZone", "StoreLoadout", "MissionPlan"})
 LOST_LINK_TIMEOUT_S = 5.0  # MA 변수 lost_link_timeout_s가 없을 때 (DEC-078 기본값)
 
 
@@ -110,7 +110,7 @@ ACTIVITY_NAMES = frozenset({"SensorActivity", "JammerActivity", "StrikeActivity"
 # lockstep에서 onboard 입력을 처리하는 틱 = header.frame + 지연 (D-30, DEC-039).
 # Core는 틱 P 직전에 입력을 몰아 내므로 그 틱에 도착이 보장되지 않고, 틱 P+1은 Agent의 FrameDone(P) 뒤에야 나온다.
 # SystemStatus는 P에 찍히고(publish_frame), 임무장비 출력은 적분 프레임 P-1로 찍혀 틱 P 앞에 나온다(step_payload)
-ONBOARD_LAG_FRAMES = {"SystemStatus": 1}
+ONBOARD_LAG_FRAMES = {"SystemStatus": 1, "MissionPlan": 0}
 ONBOARD_LAG_DEFAULT = 2
 DATALINK_PREFIX = "datalink"  # run.participants 중 이 접두어로 시작하는 것이 Datalink (DEC-040)
 
@@ -371,10 +371,12 @@ class AgentRuntime:
         self._pending_params = []
         if self._initialized:
             for v in self._order:
-                if v.ma is not None:
+                if v.ma is not None and v.ma_initialized:
                     self._guard(v.entity_id, v.ma.on_shutdown, v.ctx)
             for name, (plugin, members) in sorted(self._batches.items()):
-                self._guard(name, plugin.on_shutdown, [m.ctx for m in members])
+                active = [m.ctx for m in members if m.ma_initialized]
+                if active:
+                    self._guard(name, plugin.on_shutdown, active)
         for sub in self._vehicle_subs:
             sub.close()
         self._vehicle_subs = []
@@ -438,6 +440,8 @@ class AgentRuntime:
             v.ports.ms.detection_buffer.push(msg)
         elif name == "StoreLoadout":
             v.ports.ms.on_loadout(msg)               # GCS 보고 (DEC-088)
+        elif name == "MissionPlan":
+            v.ports.mp.on_message(msg)               # DEC-138: 모기 발사 FPV 초기 임무 수신
         else:
             v.ports.ms.on_activity(msg)
             if name in ACTIVITY_NAMES:
@@ -491,6 +495,8 @@ class AgentRuntime:
         nav_hz = self.config.vi_report_hz
         nav_period = sim_time_us // round(1e6 / nav_hz) if nav_hz > 0 else None
         for v in self._order:
+            if v.dormant:
+                continue
             gcs = self._gcs.get(v.entity_id)
             if not gcs:
                 continue
@@ -704,6 +710,8 @@ class AgentRuntime:
             self.harness.drain()
         for v in self._order:
             v.begin_frame(tick.frame, tick.sim_time_us, dt)
+            if v.dormant and v.nav_fresh:            # DEC-138: 첫 NavigationBatch 수신 프레임에 즉시 활성화
+                v.dormant = False
         if prof is not None:
             tb = pc()
             prof.add("begin_frame", tb - ta)
@@ -717,21 +725,38 @@ class AgentRuntime:
         if not self._initialized:
             self._initialized = True
             for v in self._order:
-                if v.ma is not None:
+                if not v.dormant and v.ma is not None:
+                    v.ma_initialized = True
                     self._guard(v.entity_id, v.ma.on_init, v.ctx)
             for name, (plugin, members) in sorted(self._batches.items()):
-                self._guard(name, plugin.on_init, [m.ctx for m in members])
+                active = [m for m in members if not m.dormant]
+                for m in active:
+                    m.ma_initialized = True
+                if active:
+                    self._guard(name, plugin.on_init, [m.ctx for m in active])
+        for v in self._order:                        # DEC-138: 발사로 깨어난 기체의 지연된 MA.on_init 실행
+            if not v.dormant and not v.ma_initialized:
+                v.ma_initialized = True
+                if v.ma is not None:
+                    self._guard(v.entity_id, v.ma.on_init, v.ctx)
+                elif v.ma_name in self._batches:
+                    self._guard(v.ma_name, self._batches[v.ma_name][0].on_init, [v.ctx])
 
         t0 = time.perf_counter()
         for v in self._order:
-            if v.ma is not None:
+            if not v.dormant and v.ma is not None:
                 self._guard(v.entity_id, v.ma.on_step, v.ctx)
         for name, (plugin, members) in sorted(self._batches.items()):
-            self._guard(name, plugin.on_step_batch, [m.ctx for m in members], nav_batch(members))
+            active = [m for m in members if not m.dormant]
+            if active:
+                self._guard(name, plugin.on_step_batch, [m.ctx for m in active], nav_batch(active))
         t1 = time.perf_counter()
 
         controls = fa_pb2.ControlBatch()
         for v in self._order:
+            if v.dormant:
+                v.nav_fresh = False
+                continue
             if v.nav is not None and v.nav_fresh:
                 out = self._guard(v.entity_id, v.fa.step, v.nav, dt)
                 if out is not None:
@@ -778,7 +803,7 @@ class AgentRuntime:
                     self._guard(eid, v.fa.on_params, ps.values, changed)
                 else:
                     v.ctx.params = ps.values
-                    if self._initialized:  # on_init 전이면 on_init이 새 값을 읽는다
+                    if self._initialized and v.ma_initialized:  # on_init 전이면 on_init이 새 값을 읽는다
                         if v.ma is not None:
                             self._guard(eid, v.ma.on_params, v.ctx, changed)
                         elif v.ma_name in self._batches:

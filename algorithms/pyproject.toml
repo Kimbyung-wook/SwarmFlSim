@@ -21,6 +21,8 @@ flocking_basic = "swarm_algorithms.flocking:Flocking"
 approval_demo = "swarm_algorithms.approval_demo:ApprovalDemo"
 # BT/FSM + A*·Dubins 회피 경로 계획기 예제 MA (DEC-120)
 bt_mission = "swarm_algorithms.bt_mission:BtMission"
+# 모기 발사 독립 FPV 종말 돌입 MA (DEC-138)
+fpv_terminal = "swarm_algorithms.fpv_terminal:FpvTerminal"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }

@@ -34,6 +34,8 @@ class Vehicle:
         self.capability: vi_pb2.FlightCapability = fa.on_init(spec.id, {**fa_context, **fa_set.values})
         self.ma_name = ma_name
         self.ma: MissionAutonomy | None = None  # 기체별 MA. 일괄 MA면 None
+        self.dormant: bool = bool(getattr(spec, "stowed", False))  # DEC-138: 미발사 모기 탑재 예약 슬롯
+        self.ma_initialized: bool = not self.dormant
         self.nav: vi_pb2.NavigationReport | None = None
         self.nav_fresh = False  # 지난 프레임 이후 항법 보고를 받았는가
         self.system_status: vi_pb2.SystemStatus | None = None
