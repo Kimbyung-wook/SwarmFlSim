@@ -23,6 +23,8 @@ approval_demo = "swarm_algorithms.approval_demo:ApprovalDemo"
 bt_mission = "swarm_algorithms.bt_mission:BtMission"
 # 모기 발사 독립 FPV 종말 돌입 MA (DEC-138)
 fpv_terminal = "swarm_algorithms.fpv_terminal:FpvTerminal"
+# 협동 군집 동적 표적 할당·SEAD/타격 MA (IMP-AGT-078)
+coop_strike = "swarm_algorithms.coop_strike:CoopStrike"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }
