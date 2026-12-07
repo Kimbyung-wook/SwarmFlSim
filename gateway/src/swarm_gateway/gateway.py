@@ -53,6 +53,9 @@ TASK_UCI = "MA_Task"
 TASK_PLAN_UCI = "MA_TaskPlan"
 TASK_CACHE_UCIS = (TASK_UCI, TASK_PLAN_UCI)
 
+# 외부 입력 거부 시 경계에서 발행하는 표준 오류 보고 UCI 메시지 (버스 미발행, DEC-140, OPN-086)
+COMM_ERROR_UCI = "MA_CommErrorReport"
+
 
 def inbound_entries(table: MappingTable, converters: dict[str, Converter]) -> list[MappingEntry]:
     """외부 C2·MP로 받을 수 있는 STD 메시지. XSD 없이 descriptor와 변환기로 정한다(준비 전 SUB, IMP-GW-034)"""
@@ -95,6 +98,7 @@ class GatewayConfig:
     query_result_limit: int = 256                 # QueryDataRequest 응답 결과 수 상한 (DEC-112)
     codes: CodeTable = field(default_factory=CodeTable)   # 무장·플랫폼 종류 → MIL-STD-6016 번호 (IMP-GW-040). 비우면 싣지 않는다
     sim_epoch: dt.datetime | None = None   # 모의 시각 0의 UTC 명시 재정의. 비우면 시나리오 값, 그 전에는 첫 메시지 (DEC-098)
+    emit_comm_error_report: bool = True    # 외부 입력 거부 시 MA_CommErrorReport 발행 (DEC-140, OPN-086, IMP-GW-051)
 
     def __post_init__(self) -> None:
         keys.check_entity_id(self.gcs)
@@ -203,6 +207,10 @@ class Gateway:
         """MA_Task·MA_TaskPlan 캐시 수신용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-139)"""
         mp = self.config.topic("mp")
         return (f"{TASK_UCI}@{mp}", f"{TASK_PLAN_UCI}@{mp}")
+
+    def comm_error_flow(self) -> str:
+        """외부 입력 거부 보고용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-140, OPN-086)"""
+        return f"{COMM_ERROR_UCI}@{self.config.topic('c2')}"
 
     def handle_query(self, obj: dict) -> Outcome:
         """외부 QueryDataRequest → QueryDataRequestStatus (DEC-112, IMP-GW-039).
@@ -490,12 +498,49 @@ class Gateway:
             await asyncio.sleep(0.01)
 
     # ------------------------------------------------------------------ 2단계: 수신
+    def _reject_external(self, out: Outcome) -> Outcome:
+        """외부 입력 거부 기록 후 표준 MA_CommErrorReport를 외부 경계(swarm.c2)로 발행한다 (DEC-140, OPN-086)."""
+        self._emit_comm_error(out.uci_name, out.reason)
+        return self._reject(out)
+
+    def _emit_comm_error(self, uci_name: str, reason: str) -> None:
+        """외부 입력 거부 시 MA_CommErrorReport를 생성·XSD 검증 후 swarm.c2로 발행한다 (내부 버스 미발행)."""
+        if not self.config.emit_comm_error_report:
+            return
+        if COMM_ERROR_UCI in self.config.exclude_messages:
+            return
+        detail_raw = f"{uci_name}: {reason}" if uci_name else (reason or "external message rejected")
+        detail = "".join(ch if 0x20 <= ord(ch) <= 0x7E else " " for ch in to_ascii(detail_raw)).strip()[:1024]
+        if not detail:
+            detail = "external message rejected"
+        seq = self.counters["comm_error_emitted"] + 1
+        data: dict = {
+            "CommErrorReportID": self.ids.ref("comm_error", f"err-{seq}"),
+            "SystemID": self.ctx.system(self.config.gcs),
+            "ErrorDetail": detail,
+        }
+        if uci_name:
+            try:
+                mt = self.envelopes.message_type(uci_name)
+            except EnvelopeError:
+                mt = ""
+            if mt:
+                data["AssociatedMessage"] = [{"MessageType": mt}]
+        obj = self.envelope(COMM_ERROR_UCI, data)
+        try:
+            self.to_xml(obj)
+        except InvalidMessage as exc:
+            log.warning("gateway: %s validation failed: %s", COMM_ERROR_UCI, exc)
+            return
+        self.counters["comm_error_emitted"] += 1
+        self._emit(self.config.topic("c2"), obj)
+
     def handle_incoming(self, uci_name: str, obj: dict) -> Outcome:
         """전송 경로에서 받은 메시지. 봉투(MA_RxDataPayload)면 풀어서 handle_external로 (DEC-111)"""
         if uci_name != RX:
             if self.config.envelope:
                 self.counters["ext_rx"] += 1
-                return self._reject(Outcome("rejected", uci_name=uci_name, reason=f"envelope required ({RX})"))
+                return self._reject_external(Outcome("rejected", uci_name=uci_name, reason=f"envelope required ({RX})"))
             return self.handle_external(uci_name, obj)
         self.counters["envelope_rx"] += 1
         try:
@@ -506,7 +551,7 @@ class Gateway:
             return Outcome("ignored", uci_name=RX, reason=str(exc))
         except EnvelopeError as exc:
             self.counters["envelope_invalid"] += 1
-            return self._reject(Outcome("rejected", uci_name=RX, reason=str(exc)))
+            return self._reject_external(Outcome("rejected", uci_name=RX, reason=str(exc)))
         return self.handle_external(name, inner)
 
     def handle_xml(self, body: bytes) -> Outcome:
@@ -518,7 +563,7 @@ class Gateway:
         except (etree.XMLSyntaxError, InvalidMessage, ValueError, KeyError) as exc:
             self.counters["ext_rx"] += 1
             self.counters["ext_invalid"] += 1
-            return self._reject(Outcome("rejected", uci_name=_root_name(body), reason=f"invalid XML: {exc}"))
+            return self._reject_external(Outcome("rejected", uci_name=_root_name(body), reason=f"invalid XML: {exc}"))
         return self.handle_incoming(next(iter(obj)), obj)
 
     def signal_ack(self, body: bytes, start: bool) -> dict:
@@ -559,7 +604,7 @@ class Gateway:
             self.codec.validate_xml(self.codec.json_to_xml(obj))
         except (InvalidMessage, ValueError, TypeError, KeyError) as exc:
             self.counters["ext_invalid"] += 1
-            return self._reject(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
+            return self._reject_external(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
         data = obj[uci_name].get("MessageData", {})
         if uci_name == TASK_UCI:
             ref = data["TaskID"]
@@ -582,14 +627,14 @@ class Gateway:
         self.counters["ext_rx"] += 1
         candidates = [e for e in self.import_entries() if e.uci_name == uci_name]
         if not candidates:
-            return self._reject(Outcome("rejected", uci_name=uci_name, reason="no inbound mapping (STD C2/MP)"))
+            return self._reject_external(Outcome("rejected", uci_name=uci_name, reason="no inbound mapping (STD C2/MP)"))
         try:
             if set(obj) != {uci_name}:
                 raise InvalidMessage(f"message name mismatch: {sorted(obj)}")
             self.codec.validate_xml(self.codec.json_to_xml(obj))
         except (InvalidMessage, ValueError, TypeError, KeyError) as exc:
             self.counters["ext_invalid"] += 1
-            return self._reject(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
+            return self._reject_external(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
         data = obj[uci_name].get("MessageData", {})
         errors = []
         for entry in candidates:
@@ -617,7 +662,7 @@ class Gateway:
             self.counters["ext_published"] += 1
             return Outcome("published", proto=entry.full_name, uci_name=uci_name, key=key)
         self.counters["ext_rejected"] += 1
-        return self._reject(Outcome("rejected", uci_name=uci_name, reason="; ".join(errors) or "not convertible"))
+        return self._reject_external(Outcome("rejected", uci_name=uci_name, reason="; ".join(errors) or "not convertible"))
 
     def publish_inbound(self, entry: MappingEntry, msg, dst: list[str]) -> str:
         """GCS가 보내는 C2·MP처럼 tx에 싣는다. Datalink가 기체로 전달한다. seq는 발행자·키별이다 (DEC-077)"""

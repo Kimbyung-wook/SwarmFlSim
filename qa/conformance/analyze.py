@@ -399,8 +399,11 @@ def c6_negative_flows(r: Run) -> set[str]:
 def static_inputs(work: Path) -> dict:
     gwd = static.gateway_dump(work / "gateway_dump.json")
     reg = static.registry_rows((ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
+    extra_ucis = set(gwd.get("task_cache_ucis", []))
+    if gwd.get("comm_error_uci"):
+        extra_ucis.add(gwd["comm_error_uci"])
     names = sorted({p["short"] for p in gwd["proto"]} | {p["uci_name"] for p in gwd["proto"] if p["uci_name"]}
-                   | set(gwd.get("task_cache_ucis", [])))
+                   | extra_ucis)
     trace = static.trace_ids((ROOT / "gateway" / "TRACE.md").read_text(encoding="utf-8"), names)
     return {"gwd": gwd, "xsd": static.xsd_top_elements(), "registry": reg, "trace": trace}
 

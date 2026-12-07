@@ -173,14 +173,15 @@ def test_group_assignment_validation_and_unknown_entity_rejection(gateway, bus, 
     assert data["ChangeType"] == "FORM_NEW_PACKAGE"
     _assert_valid(gateway, xsd, gateway.envelope("MA_PackageManagementCommand", data))
 
-    # 알려지지 않은 기체 포함 시 거부 + MA_PackageManagementCommandStatus(REJECTED) 통지
+    # 알려지지 않은 기체 포함 시 거부 + MA_PackageManagementCommandStatus(REJECTED) + MA_CommErrorReport 통지
     bad = c2_pb2.GroupAssignment(group_id="pkg-bad", members=[S.UAV, "uav-999"], command_id="cmd-bad")
     got = capture(bus)
     out = external(gateway, "MA_PackageManagementCommand", conv.to_uci(bad, gateway.ctx))
     assert out.status == "rejected" and "uav-999" in out.reason and got == []
-    assert len(sent) == 1
-    topic, notice = sent[0]
-    assert topic == "swarm.c2" and next(iter(notice)) == "MA_PackageManagementCommandStatus"
+    by_name = {next(iter(o)): (t, o) for t, o in sent}
+    assert set(by_name) == {"MA_PackageManagementCommandStatus", "MA_CommErrorReport"}
+    topic, notice = by_name["MA_PackageManagementCommandStatus"]
+    assert topic == "swarm.c2"
     assert notice["MA_PackageManagementCommandStatus"]["MessageData"]["CommandProcessingState"] == "REJECTED"
     _assert_valid(gateway, xsd, notice)
 

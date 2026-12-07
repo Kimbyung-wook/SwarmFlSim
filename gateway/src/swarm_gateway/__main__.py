@@ -89,6 +89,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--listen", action="append", default=[])
     ap.add_argument("--no-multicast", action="store_true",
                     help="Zenoh 멀티캐스트 스카우팅을 끈다 (같은 PC의 다른 버스와 섞이지 않게, --connect와 함께 쓴다)")
+    ap.add_argument("--no-comm-error-report", action="store_true",
+                    help="외부 입력 거부 시 MA_CommErrorReport 발행을 끈다 (DEC-140, OPN-086)")
     ap.add_argument("--stats-s", type=float, default=10.0, help="카운터 로그 주기(벽시계 s), 0이면 끔")
     ap.add_argument("--log", default="INFO")
     return ap
@@ -113,7 +115,8 @@ def gateway_config(args) -> GatewayConfig:
                          scenario_query_interval_s=args.scenario_query_interval,
                          scenario_query_timeout_s=args.scenario_query_timeout,
                          schema_version=args.schema_version, exclude_messages=exclude_list(args),
-                         codes=CodeTable.load(args.codes))
+                         codes=CodeTable.load(args.codes),
+                         emit_comm_error_report=not args.no_comm_error_report)
 
 
 async def _run(args) -> None:

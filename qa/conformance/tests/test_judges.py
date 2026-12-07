@@ -124,6 +124,22 @@ def test_c1_task_cache_ucis_tracked_separately_and_xsd_checked():
     )
     assert r_bad["verdict"] == FAIL and any("캐시 수신 MA_NoSuchCacheUci" in t for t in r_bad["fail"])
 
+    # DEC-140: MA_CommErrorReport 경계 오류 보고 별도 집계 및 XSD 검증
+    tr_err = {**tr, "MA_CommErrorReport": {"imp": ["IMP-GW-051"], "tc": ["TC-GW-086"]}}
+    r_err = J.judge_c1(
+        proto, xsd | {"MA_CommErrorReport"}, [_conv("NavigationReport"), _conv("TaskCommand", False, True)], [], REG,
+        tr_err, ["MA_TaskCommand"], observed={"MA_NavigationReport", "MA_CommErrorReport"},
+        comm_error_uci="MA_CommErrorReport",
+    )
+    assert r_err["verdict"] == PASS and r_err["summary"]["std"] == 2
+    assert r_err["summary"]["comm_error_uci"] == "MA_CommErrorReport" and r_err["summary"]["comm_error_observed"] is True
+    assert {row["uci"]: row for row in r_err["rows"]}["MA_CommErrorReport"]["status"] == "구현·시험됨"
+    r_err_bad = J.judge_c1(
+        proto, xsd, [_conv("NavigationReport"), _conv("TaskCommand", False, True)], [], REG, tr_err,
+        ["MA_TaskCommand"], comm_error_uci="MA_NoSuchErrorReport",
+    )
+    assert r_err_bad["verdict"] == FAIL and any("경계 오류 보고 MA_NoSuchErrorReport" in t for t in r_err_bad["fail"])
+
 
 # ------------------------------------------------------------------------------------------- TC-QA-165 C2
 

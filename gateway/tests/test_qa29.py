@@ -95,12 +95,14 @@ def test_known_from_scenario_or_reports_only(bus, codec):
 
 
 def test_rejection_is_notified_as_task_status(gateway, bus, sent):
-    """거부한 작업 명령은 외부에 MA_TaskStatus(DROPPED)로 알린다 (버스에는 아무것도 나가지 않는다)"""
+    """거부한 작업 명령은 외부에 MA_TaskStatus(DROPPED)와 MA_CommErrorReport(DEC-140)로 알린다 (버스에는 아무것도 나가지 않는다)"""
     got = capture(bus)
     gateway.handle_external("MA_TaskCommand", _task_command(gateway, assignees=(UNKNOWN,)))
     assert got == []
-    (topic, obj), = sent
-    assert topic == "swarm.c2" and next(iter(obj)) == "MA_TaskStatus"
+    by_name = {next(iter(o)): (t, o) for t, o in sent}
+    assert set(by_name) == {"MA_TaskStatus", "MA_CommErrorReport"}
+    topic, obj = by_name["MA_TaskStatus"]
+    assert topic == "swarm.c2"
     data = obj["MA_TaskStatus"]["MessageData"]
     assert data["ExecutionState"] == "DROPPED"
     assert data["ExecutingSystemOrPackage"]["SystemID"]["DescriptiveLabel"] == UNKNOWN
@@ -217,6 +219,7 @@ def test_external_c2_declares_every_gateway_flow(gateway):
     ext = cfg["services"]["external_c2"]["declared"]
     assert len(pub) == 21
     pub.add(gateway.query_flows()[1])                                  # 조회 응답 (DEC-112)
+    pub.add(gateway.comm_error_flow())                                 # 오류 보고 (DEC-140, OPN-086)
     assert set(ext["sub"]) == pub == set(cfg["services"]["swarm_gateway"]["declared"]["pub"])
     docs = ((CONFIG_DIR.parent / "README.md").read_text(encoding="utf-8")
             + "\n" + (CONFIG_DIR.parent / "TRACE.md").read_text(encoding="utf-8"))

@@ -157,8 +157,11 @@ def build(R: dict) -> str:  # noqa: C901, PLR0912, PLR0915
     L.append("")
     cache_note = ""
     if s.get("task_cache_uci"):
-        cache_note = (f" 캐시 수신 UCI(DEC-139, proto STD 별도) {len(s['task_cache_uci'])}개"
-                      f"({', '.join(s['task_cache_uci'])}, 관측 {len(s.get('task_cache_observed', []))}개).")
+        cache_note += (f" 캐시 수신 UCI(DEC-139, proto STD 별도) {len(s['task_cache_uci'])}개"
+                       f"({', '.join(s['task_cache_uci'])}, 관측 {len(s.get('task_cache_observed', []))}개).")
+    if s.get("comm_error_uci"):
+        cache_note += (f" 경계 오류 보고(DEC-140) `{s['comm_error_uci']}`"
+                       f"({'관측됨' if s.get('comm_error_observed') else '미관측'}).")
     L.append(f"판정: **{r1['verdict']}**. 공개 XSD 최상위 요소 {s['xsd_top']}개, 그중 `MA_` {s['xsd_ma']}개. proto가 대응한 UCI 메시지 "
              f"{s['mapped_uci']}개(`MA_` {s['mapped_uci_ma']}), 송신 {s['send']}·수신 {s['recv']}. proto 구분 STD {s['std']}, "
              f"EXT {s['ext']}, SIM {s['sim']}. 상태별 행 수 {s['status']}.{cache_note}")

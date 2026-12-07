@@ -29,7 +29,7 @@ services:
             MA_RaftAppendEntriesRequest@swarm.p2p,
             PO_Activity@swarm.ms, EA_Activity@swarm.ms, StrikeActivity@swarm.ms,
             StoreLoadoutConfiguration@swarm.ms, MA_WEZ@swarm.ms,
-            QueryDataRequestStatus@swarm.c2]   # 조회 응답 (DEC-112)
+            QueryDataRequestStatus@swarm.c2, MA_CommErrorReport@swarm.c2]   # 조회 응답 (DEC-112)
       sub: [MA_TaskCommand@swarm.c2, MA_ApprovalRequestStatus@swarm.c2, MA_PackageManagementCommand@swarm.c2,
             MA_MissionPlan@swarm.mp, MA_RoutePlan@swarm.mp, MA_Task@swarm.mp, MA_TaskPlan@swarm.mp,
             QueryDataRequest@swarm.c2]
@@ -48,4 +48,4 @@ services:
             MA_RaftAppendEntriesRequest@swarm.p2p,
             PO_Activity@swarm.ms, EA_Activity@swarm.ms, StrikeActivity@swarm.ms,
             StoreLoadoutConfiguration@swarm.ms, MA_WEZ@swarm.ms,
-            QueryDataRequestStatus@swarm.c2]
+            QueryDataRequestStatus@swarm.c2, MA_CommErrorReport@swarm.c2]

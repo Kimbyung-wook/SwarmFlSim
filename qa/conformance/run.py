@@ -133,7 +133,8 @@ def main() -> int:  # noqa: PLR0915
     scope = static.contract_scope(static.CONTRACT_DOC.read_text(encoding="utf-8"), std_shorts, static.proto_fields())
     res["C1"] = J.judge_c1(gwd["proto"], st["xsd"], gwd["converters"], gwd["also_converters"], st["registry"],
                            st["trace"], gwd["effective_import"], extra["observed"], scope,
-                           task_cache_ucis=gwd.get("task_cache_ucis"))
+                           task_cache_ucis=gwd.get("task_cache_ucis"),
+                           comm_error_uci=gwd.get("comm_error_uci"))
     direct, entries = static.bus_open_scan()
     loadout = [f"{x['uci']} ({x['internal']}, {x['dir']}, {x['status']})" for x in res["C1"]["rows"]
                if x["l1"] == "MS" and x["uci"] in ("StoreLoadoutConfiguration", "StrikeActivity")]

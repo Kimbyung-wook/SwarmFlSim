@@ -151,15 +151,15 @@ def test_raw_message_needs_envelope_when_on(bus, codec):
 
 
 def test_rejection_notice_goes_out_in_envelope(bus, codec):
-    """알려지지 않은 기체 명령(D-35) 거부의 MA_TaskStatus(DROPPED)도 봉투로 나간다"""
+    """알려지지 않은 기체 명령(D-35) 거부의 MA_TaskStatus(DROPPED)와 MA_CommErrorReport(DEC-140)도 봉투로 나간다"""
     sent = []
     gw = _gw(bus, codec, sent)
     try:
         rx = gw.envelopes.rx(_task_command(gw, assignees=("uav-999",)), C2, gw.system_uuid)
         assert gw.handle_incoming(RX, rx).status == "rejected"
-        (topic, env), = sent
-        name, inner = gw.envelopes.open_tx(env)
-        assert name == "MA_TaskStatus" and inner[name]["MessageData"]["ExecutionState"] == "DROPPED"
+        unwrapped = {gw.envelopes.open_tx(env)[0]: gw.envelopes.open_tx(env)[1] for _, env in sent}
+        assert set(unwrapped) == {"MA_TaskStatus", "MA_CommErrorReport"}
+        assert unwrapped["MA_TaskStatus"]["MA_TaskStatus"]["MessageData"]["ExecutionState"] == "DROPPED"
     finally:
         gw.close()
 
@@ -238,6 +238,7 @@ def test_declared_flows_match_mode(codec, fname, envelope):
         pub = {f"{u}@{gw.config.topic(e.iface)}" for e, u in gw.export_targets() if e.uci_name not in gw.import_names()}
         sub = {f"{e.uci_name}@{gw.config.topic(e.iface)}" for e in gw.import_entries()}
         pub.add(gw.query_flows()[1])                                   # 조회 (DEC-112)
+        pub.add(gw.comm_error_flow())                                  # 오류 보고 (DEC-140, OPN-086)
         sub.add(gw.query_flows()[0])
         sub.update(gw.task_cache_flows())                              # MA_Task·MA_TaskPlan 캐시 (DEC-139)
     assert set(cfg["swarm_gateway"]["declared"]["pub"]) == pub == set(cfg["external_c2"]["declared"]["sub"])

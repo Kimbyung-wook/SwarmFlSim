@@ -226,6 +226,7 @@ def test_o20_lacal_config_declares_all_gateway_messages(gateway):
     sub = {f"{e.uci_name}@{gateway.config.topic(e.iface)}" for e in gateway.import_entries()}
     q_sub, q_pub = gateway.query_flows()                               # 조회 (DEC-112)
     pub.add(q_pub)
+    pub.add(gateway.comm_error_flow())                                 # 오류 보고 (DEC-140, OPN-086)
     sub.add(q_sub)
     sub.update(gateway.task_cache_flows())                             # MA_Task·MA_TaskPlan 캐시 (DEC-139)
     assert "MA_PositionReport@swarm.vi" in declared["pub"] and "MA_PositionReport@swarm.p2p" in declared["pub"]
