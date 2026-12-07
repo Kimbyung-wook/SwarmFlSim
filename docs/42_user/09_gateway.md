@@ -12,7 +12,7 @@ flowchart LR
     GW -- "swarm/gcs-01/tx/c2/* · tx/mp/*" --> SIM
 ```
 
-교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 유도 객체 비행(`StrikeActivity.MunitionInFlight`, DEC-129)을 내보내고 `MA_Task`, `MA_TaskPlan`, `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다(DEC-139).
+교환 메시지 전체 표는 [gateway/README.md](../../gateway/README.md#교환-메시지)에 있다. 기체 위치(`MA_NavigationReport`, `MA_PositionReport`), 작업 상태(`MA_TaskStatus`), 비행 명령 상태(`MA_FlightCommandStatus`), 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 유도 객체 비행(`StrikeActivity.MunitionInFlight`, DEC-129), 외부 입력 거부 오류 보고(`MA_CommErrorReport`, DEC-140)를 내보내고 `MA_Task`, `MA_TaskPlan`, `MA_TaskCommand`, `MA_ApprovalRequestStatus`, `MA_PackageManagementCommand`, `MA_RoutePlan`, `MA_MissionPlan`을 받는다(DEC-139).
 
 ## 9.1 준비
 
@@ -77,6 +77,7 @@ cd gateway && uv run python -m swarm_gateway --gcs gcs-01 --lacal ws://127.0.0.1
 | `--transport lacal\|stomp` | 외부 전송 경로. 기본 `lacal`. `stomp`는 A-GRA 시험 하네스 버스([시험 하네스](#시험-하네스-stomp-경로)) |
 | `--codes <file>` | 무장·플랫폼 종류 → MIL-STD-6016 번호표 YAML(형식 `gateway/config/codes.example.yaml`, 기본 비움, IMP-GW-040). 아래 [무장·탑재·트랙 분류](#무장탑재트랙-분류---codes) |
 | `--scenario-query-attempts <n>` | 시작 때 시나리오 조회 횟수, 기본 5. 0이면 조회하지 않는다(DEC-109) |
+| `--no-comm-error-report` | 외부 입력 거부(`ext_rejected`) 시 `MA_CommErrorReport` 발행을 끈다(기본 켬, DEC-140) |
 
 옵션 전체는 [gateway/README.md](../../gateway/README.md)에 있다.
 
@@ -173,7 +174,8 @@ UCI 머리 `Timestamp`와 위치·속도·자세 시각은 벽시계가 아니�
 
 - 외부 `MA_TaskCommand`, `MA_RoutePlan`, `MA_MissionPlan`이 가리키는 기체가 하나라도 알려지지 않았으면 버스에 내지 않고 거부한다(D-35). 경고 로그 `unknown entity [...]`와 카운터 `ext_rejected`가 남는다.
 - 알려진 기체는 시나리오(`sim/ctrl/scenario`, Gateway는 읽기만 한다)의 UAV와 이 GCS가 보고를 받은 기체다. truth는 쓰지 않는다(DEC-096).
-- `MA_TaskCommand`, `MA_MissionPlan`을 거부하면 모르는 기체별로 `MA_TaskStatus`(`DROPPED`, 사유 포함)를 보내 외부에 알린다. `MA_RoutePlan`은 알릴 상태 메시지가 없어 기록만 남는다.
+- `MA_TaskCommand`, `MA_MissionPlan`을 거부하면 모르는 기체별로 `MA_TaskStatus`(`DROPPED`, 사유 포함)를 보내 외부에 알린다.
+- 모든 외부 입력의 형식 오류(XSD 검증 실패·봉투 오류 등) 또는 의미 오류(모르는 기체·미지원 작업·상태 위반 등)로 거부(`ext_rejected`)가 발생하면 Gateway가 공개 6.0a XSD 표준 메시지 `MA_CommErrorReport`를 `swarm.c2`로 발행해 외부에 알린다(DEC-140, IMP-GW-051). 이 보고가 필요 없으면 `--no-comm-error-report`로 끌 수 있다.
 
 ### 외부 교환 봉투
 

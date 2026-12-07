@@ -113,7 +113,7 @@
   1. **단일 진실 원천**: 모든 `MAPPING_CLASS_STD` 메시지의 `uci_name`/`uci_also`는 `A-GRA_MessageDefinitions_v6_0_a.xsd`(`006.0.ASK`, 총 **860**개 최상위 요소 중 `MA_*` **179**종)에 실존해야 한다. (UCI 2.5 `722`종 / UCI 2.6 `725`종의 단순 상위집합이 아니므로 반드시 6.0a XSD로 검증.)
   2. **Anti-Dummy 원칙**: XSD 통과만을 위해 필수 필드(`WEZ_RequestID`, `MA_WEZ` 사거리 6종·`TimeToRelease`/`TimeToImpact`, `ChangeType`, `SystemPerspective`, `StrikeActivity` 5 boolean 등)에 무의미한 더미 상수를 채우지 않는다.
   3. **대상 지정 4분기(`DEC-128`)**: `MA_PackageSystemType`의 4분기(`ALL`/`NON`/`PackageID`/`SystemID`)를 Gateway 수신 경로에서 일관 처리한다.
-  4. **알려진 6.0a XSD 업스트림 결함(`DEC-130`)**: `MA_MessageAcknowledgmentConfigurationRequestMDT`가 `uci:RequestStatusBaseType`을 오상속하는 업스트림 버그를 인지하고, 스키마 우회 수정 없이 명시적 예외로 추적한다.
+  4. **알려진 6.0a XSD 업스트림 결함(`DEC-130`, `DEC-140`)**: `MA_MessageAcknowledgmentConfigurationRequestMDT` (`A-GRA_MessageDefinitions_v6_0_a.xsd` **L56413/L56418**)가 요청 타입임에도 `uci:RequestStatusBaseType`을 오상속하는 업스트림 버그로 구현을 보류하며(오류 보고는 Gateway 경계 `MA_CommErrorReport`로 충족), 차기 A-GRA XSD 업그레이드 시 §3.1.C 체크리스트로 수정 여부를 재확인한다.
 - **금지 사항**:
   - `../open_arsenal` 내 XSD 원본 파일을 수정하는 행위 금지.
   - XSD 검증을 통과시키기 위해 의미 없는 0/빈값/고정 UUID 더미를 하드코딩하는 행위 금지.
@@ -170,6 +170,28 @@
   - `Documentation/ASK_6.0a_{C2,MD,MP,MS,Peer}_Interface_Volume.pdf` (Dist A 미표기)
   - `Documentation/ASK_6.0a_ICD.pdf`, `Documentation/ASK_6.0a_MA_L1_Compliance_Document.pdf` (Dist A 미표기)
   - `../A-GRA_standard-main.zip` (`Documentation/*`), `../A-GRA_test-harness-AGRA_5.0a_v1.2.2.zip`, `../A-GRA_test-harness-main.zip`
+
+#### C. 업스트림 표준 XSD 알려진 버그 및 차기 버전 재확인 체크리스트
+
+향후 A-GRA XSD 신규 버전(`6.0b`, `6.1`, `7.0` 등)이 배포되었을 때 에이전트가 업스트림 결함 해소 여부를 즉시 판별·반영할 수 있도록 아래 항목을 영구 추적한다.
+
+| 항목 | 상세 내용 |
+|---|---|
+| **버그 대상** | `A-GRA_MessageDefinitions_v6_0_a.xsd` (`version="006.0.ASK"`) 내 `MA_MessageAcknowledgmentConfigurationRequestMDT` (**L56413** complexType 정의, **L56418** `<xs:extension base="uci:RequestStatusBaseType">`) |
+| **원인** | 요청(Request) 메시지 데이터 타입임에도 `uci:RequestBaseType` 대신 상태(Status) 기반 타입인 `uci:RequestStatusBaseType`을 오상속하여, 요청 송신 시 상태 전용 필수 필드(`RequestProcessingState` 등)가 강제되는 업스트림 XSD 결함 |
+| **현행 조치** | `DEC-130`·`DEC-140`에 따라 `MA_MessageAcknowledgmentConfigurationRequest` 구현은 보류 유지(스키마 임의 수정 금지). 외부 입력 거부 시 표준 오류 보고는 Gateway 경계에서 공개 6.0a XSD 표준 메시지 `MA_CommErrorReport`를 `swarm.c2`로 발행하여 충족(`IMP-GW-051`, `TC-GW-086`) |
+
+**차기 XSD 버전 업그레이드 시 재확인 절차**:
+1. **1줄 점검 명령** (신규 `A-GRA_MessageDefinitions_v*.xsd` 입수 직후 실행):
+   ```powershell
+   Select-String -Path 'third_party\agra_lacal\schema\A-GRA_MessageDefinitions_v*.xsd' -Pattern 'MA_MessageAcknowledgmentConfigurationRequestMDT' -Context 0,6
+   ```
+   - `L+5` 부근 `<xs:extension base="...">` 값이 여전히 `uci:RequestStatusBaseType`이면 **보류 유지**.
+   - `uci:RequestBaseType`으로 수정되었으면 **결함 해소 확인** → 아래 2단계 착수.
+2. **수정 확인 시 착수 가이드**:
+   - [02_registry.md](02_registry.md)에 후속 `OPN`/`CR`을 등록하고 PM·사용자 승인을 받아 착수한다.
+   - `gateway/` 수신·응답 변환기(`MA_MessageAcknowledgmentConfigurationRequest` → `MA_MessageAcknowledgmentConfigurationRequestStatus`) 및 `gateway/config/lacal_server.yaml` 토픽 선언을 추가한다.
+   - `qa/conformance` C1(적용 범위)·C2(XSD 왕복 검증)·C5(`ActionRequest-2`/`DataRequest-2` 터미널 불변식) 통과를 확인한 뒤 [03_traceability.md](03_traceability.md)와 본 문서 체크리스트 상태를 갱신한다.
 
 ---
 
