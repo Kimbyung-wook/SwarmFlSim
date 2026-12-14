@@ -1,7 +1,7 @@
 {
   "schema_version": "0.1",
   "name": "ops-s1-recon",
-  "description": "운용 시나리오 S1(docs/50): 쐐기 편대 grp-1(uav-001~004, formation, track_share_hz=1)이 항로 정찰(ReconAction 반경 1500 m)을 수행하며 고정 지상 표적 3기 탐지 및 TrackShare 공유",
+  "description": "운용 시나리오 S1(docs/50): 쐐기 편대 grp-1(uav-001~004, formation, track_share_hz=1)이 항로 정찰(ReconAction 반경 600 m)을 수행하며 고정 지상 표적 3기 탐지 및 TrackShare 공유",
   "map": {
     "origin": {
       "lat_deg": 37.37,
@@ -188,8 +188,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.43,
-          "lon_deg": 128.42,
+          "lat_deg": 37.395,
+          "lon_deg": 128.404,
           "alt_m": 450.0
         }
       }
@@ -201,8 +201,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.475,
-          "lon_deg": 128.465,
+          "lat_deg": 37.415,
+          "lon_deg": 128.417,
           "alt_m": 500.0
         }
       }
@@ -214,8 +214,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.49,
-          "lon_deg": 128.535,
+          "lat_deg": 37.416,
+          "lon_deg": 128.433,
           "alt_m": 320.0
         }
       }
@@ -248,41 +248,41 @@
           "waypoints": [
             {
               "position": {
-                "lat_deg": 37.405,
+                "lat_deg": 37.382,
+                "lon_deg": 128.396,
+                "alt_m": 1500.0
+              },
+              "speed_mps": 24.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.396,
                 "lon_deg": 128.405,
                 "alt_m": 1500.0
               },
-              "speed_mps": 22.0
-            },
-            {
-              "position": {
-                "lat_deg": 37.43,
-                "lon_deg": 128.425,
-                "alt_m": 1500.0
-              },
-              "speed_mps": 22.0,
+              "speed_mps": 24.0,
               "recon": {
-                "radius_m": 1500.0
+                "radius_m": 600.0
               }
             },
             {
               "position": {
-                "lat_deg": 37.475,
-                "lon_deg": 128.47,
+                "lat_deg": 37.416,
+                "lon_deg": 128.418,
                 "alt_m": 1500.0
               },
-              "speed_mps": 22.0,
+              "speed_mps": 24.0,
               "recon": {
-                "radius_m": 1500.0
+                "radius_m": 600.0
               }
             },
             {
               "position": {
-                "lat_deg": 37.44,
-                "lon_deg": 128.4,
+                "lat_deg": 37.394,
+                "lon_deg": 128.394,
                 "alt_m": 1500.0
               },
-              "speed_mps": 22.0
+              "speed_mps": 24.0
             }
           ]
         }

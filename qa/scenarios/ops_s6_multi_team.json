@@ -1,7 +1,7 @@
 {
   "schema_version": "0.1",
   "name": "ops-s6-multi-team",
-  "description": "운용 시나리오 S6(docs/50): 12대 3개 편대(grp-a WEDGE, grp-b LINE, grp-c ECHELON)가 20 km x 15 km 동부 산악 영역을 3개 하위 다각형으로 분할 탐색하고 이동 표적을 추적(TrackTask)",
+  "description": "운용 시나리오 S6(docs/50): 12대 3개 편대(grp-a WEDGE, grp-b LINE, grp-c ECHELON)가 동부 산악 영역을 3개 인접 하위 다각형(각 약 2.2 km x 2.7 km)으로 분할 탐색하고 이동 표적을 추적(TrackTask)",
   "map": {
     "origin": {
       "lat_deg": 37.37,
@@ -45,8 +45,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.37,
-          "lon_deg": 128.38799999999998,
+          "lat_deg": 37.372,
+          "lon_deg": 128.382,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -80,8 +80,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.367999999999995,
-          "lon_deg": 128.39,
+          "lat_deg": 37.37,
+          "lon_deg": 128.38,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -115,8 +115,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.366,
-          "lon_deg": 128.392,
+          "lat_deg": 37.37,
+          "lon_deg": 128.384,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -150,8 +150,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.364,
-          "lon_deg": 128.39399999999998,
+          "lat_deg": 37.368,
+          "lon_deg": 128.378,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -185,8 +185,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.37,
-          "lon_deg": 128.438,
+          "lat_deg": 37.372,
+          "lon_deg": 128.406,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -220,8 +220,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.367999999999995,
-          "lon_deg": 128.44,
+          "lat_deg": 37.372,
+          "lon_deg": 128.409,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -255,8 +255,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.366,
-          "lon_deg": 128.442,
+          "lat_deg": 37.372,
+          "lon_deg": 128.403,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -290,8 +290,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.364,
-          "lon_deg": 128.444,
+          "lat_deg": 37.372,
+          "lon_deg": 128.412,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -325,8 +325,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.37,
-          "lon_deg": 128.488,
+          "lat_deg": 37.372,
+          "lon_deg": 128.431,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -360,8 +360,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.367999999999995,
-          "lon_deg": 128.49,
+          "lat_deg": 37.37,
+          "lon_deg": 128.433,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -395,8 +395,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.366,
-          "lon_deg": 128.49200000000002,
+          "lat_deg": 37.368,
+          "lon_deg": 128.435,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -430,8 +430,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.364,
-          "lon_deg": 128.494,
+          "lat_deg": 37.366,
+          "lon_deg": 128.437,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -464,8 +464,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.47,
-          "lon_deg": 128.4,
+          "lat_deg": 37.398,
+          "lon_deg": 128.383,
           "alt_m": 420.0
         }
       }
@@ -477,8 +477,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.51,
-          "lon_deg": 128.45,
+          "lat_deg": 37.406,
+          "lon_deg": 128.392,
           "alt_m": 480.0
         }
       }
@@ -490,8 +490,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.49,
-          "lon_deg": 128.52,
+          "lat_deg": 37.406,
+          "lon_deg": 128.407,
           "alt_m": 390.0
         }
       }
@@ -503,8 +503,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.54,
-          "lon_deg": 128.56,
+          "lat_deg": 37.4,
+          "lon_deg": 128.432,
           "alt_m": 410.0
         }
       }
@@ -516,30 +516,30 @@
       "dynamics": "scripted",
       "initial": {
         "position": {
-          "lat_deg": 37.46,
-          "lon_deg": 128.47,
+          "lat_deg": 37.404,
+          "lon_deg": 128.414,
           "alt_m": 350.0
         },
         "velocity_ned_mps": {
-          "x": 5.0,
-          "y": 5.0,
+          "x": -2.0,
+          "y": 1.0,
           "z": 0.0
         }
       },
       "script_path": [
         {
-          "lat_deg": 37.46,
-          "lon_deg": 128.47,
+          "lat_deg": 37.404,
+          "lon_deg": 128.414,
           "alt_m": 350.0
         },
         {
-          "lat_deg": 37.485,
-          "lon_deg": 128.495,
+          "lat_deg": 37.399,
+          "lon_deg": 128.417,
           "alt_m": 355.0
         },
         {
-          "lat_deg": 37.51,
-          "lon_deg": 128.52,
+          "lat_deg": 37.394,
+          "lon_deg": 128.42,
           "alt_m": 360.0
         }
       ]
@@ -551,30 +551,30 @@
       "dynamics": "scripted",
       "initial": {
         "position": {
-          "lat_deg": 37.53,
-          "lon_deg": 128.43,
+          "lat_deg": 37.406,
+          "lon_deg": 128.436,
           "alt_m": 370.0
         },
         "velocity_ned_mps": {
-          "x": 0.0,
-          "y": 8.0,
+          "x": -1.5,
+          "y": 2.0,
           "z": 0.0
         }
       },
       "script_path": [
         {
-          "lat_deg": 37.53,
-          "lon_deg": 128.43,
+          "lat_deg": 37.406,
+          "lon_deg": 128.436,
           "alt_m": 370.0
         },
         {
-          "lat_deg": 37.53,
-          "lon_deg": 128.47,
+          "lat_deg": 37.402,
+          "lon_deg": 128.441,
           "alt_m": 375.0
         },
         {
-          "lat_deg": 37.53,
-          "lon_deg": 128.51,
+          "lat_deg": 37.398,
+          "lon_deg": 128.446,
           "alt_m": 380.0
         }
       ]
@@ -631,20 +631,20 @@
             "polygon": {
               "vertices": [
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.37
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.375
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.37
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.375
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.445
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.4
                 },
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.445
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.4
                 }
               ]
             },
@@ -663,20 +663,20 @@
             "polygon": {
               "vertices": [
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.445
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.4
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.445
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.4
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.52
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.425
                 },
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.52
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.425
                 }
               ]
             },
@@ -695,20 +695,20 @@
             "polygon": {
               "vertices": [
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.52
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.425
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.52
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.425
                 },
                 {
-                  "lat_deg": 37.565,
-                  "lon_deg": 128.595
+                  "lat_deg": 37.414,
+                  "lon_deg": 128.45
                 },
                 {
-                  "lat_deg": 37.43,
-                  "lon_deg": 128.595
+                  "lat_deg": 37.39,
+                  "lon_deg": 128.45
                 }
               ]
             },

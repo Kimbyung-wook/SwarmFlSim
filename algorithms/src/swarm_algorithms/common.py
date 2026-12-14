@@ -905,6 +905,7 @@ class Leg:
     revs: float = 0.0               # orbit: duration이 없을 때 최소 바퀴 수. 둘 다 없으면 끝나지 않는다
     wp_index: int = -1              # 이 구간을 마치면 항로점 wp_index를 마친 것으로 센다
     racetrack: tuple[float, float] | None = None  # orbit: (직선 구간 길이 m, 축 방향 deg). 중심 = 레이스트랙 중점
+    recon: bool = False             # orbit: RouteTask ReconAction 정찰 선회 여부 (IMP-AGT-079)
 
 
 def orbit_done(leg: Leg, on_station_s: float, angle_rad: float) -> bool:
@@ -1099,7 +1100,7 @@ class TaskPilot:
                 a = w.recon
                 legs.append(Leg("orbit", pos.lat_deg, pos.lon_deg, pos.alt_m, speed, radius=a.radius_m,
                                 duration=a.duration_s if a.HasField("duration_s") else None, revs=1.0,
-                                wp_index=i))
+                                wp_index=i, recon=True))
         return legs
 
     def progress(self) -> float:
@@ -1612,7 +1613,8 @@ class PayloadTasker:
 
     - 표적 위치: 자기 MS Detection과 P2P로 받은 TrackShare만 쓴다(DEC-013). 표적 ID별 관측 시각이 가장 늦은 것
     - 센서: track·search_area·strike 수행 중 자기 camera(StoreLoadout 첫 camera)에 SensorCommand(enable, pointing: 표적
-      track_entity, 좌표만 준 타격은 aim_point, 영역은 중심 geo_point)를 내고, 작업이 끝나면(취소·선점 포함) enable=False
+      track_entity, 좌표만 준 타격은 aim_point, 영역은 중심 geo_point)를 내고, RouteTask의 ReconAction 정찰 선회 구간
+      (Leg.recon=True) 중에도 정찰 경유점 중심 geo_point를 자동 지향한다(IMP-AGT-079). 작업·정찰 구간이 끝나면(취소·선점·일반 경유점 전환 포함) enable=False
     - track: 표적 위치 둘레 track_standoff_m 선회, 위치가 바뀌면(max(100 m, 반경 10%)) 중심을 옮긴다. 위치를 모르면 제자리에서
       hold_radius_m으로 선회하며 찾는다. 처음 위치를 얻으면 EXECUTING. track_acquire_timeout_s 안에 못 얻으면 FAILED("target not found"),
       갱신이 track_lost_s를 넘게 없으면 FAILED("target lost"). 그 밖에는 취소·선점까지 이어 간다
@@ -1641,6 +1643,7 @@ class PayloadTasker:
         self._sensor: tuple[str, bytes] | None = None   # 켜 둔 (camera ID, pointing)
         self._s_task: c2_pb2.TaskCommand | None = None
         self._s_held = False
+        self._s_leg: Leg | None = None
         self._jammer = ""                              # 켜 둔 jammer ID
         self._task: c2_pb2.TaskCommand | None = None   # 구간을 짠 MS 작업
         self._begin(None)
@@ -1938,10 +1941,11 @@ class PayloadTasker:
     # ---- 센서 ----
 
     def _update_sensor(self, task: c2_pb2.TaskCommand | None, held: bool) -> None:
-        if task is self._s_task and held == self._s_held:
+        leg = self.pilot.leg
+        if task is self._s_task and held == self._s_held and leg is self._s_leg:
             return                                         # 대부분의 틱: 바뀐 것이 없다
-        self._s_task, self._s_held = task, held
-        want = None if held or task is None else self._pointing(task)
+        self._s_task, self._s_held, self._s_leg = task, held, leg
+        want = None if held or task is None else self._pointing(task, leg)
         if want == self._sensor:
             return
         if want is None:
@@ -1956,8 +1960,17 @@ class PayloadTasker:
             self.ctx.ports.md.record("sensor", task.task_id)
         self._sensor = want
 
-    def _pointing(self, task: c2_pb2.TaskCommand) -> tuple[str, bytes] | None:
+    def _pointing(self, task: c2_pb2.TaskCommand, leg: Leg | None = None) -> tuple[str, bytes] | None:
         kind = task.WhichOneof("task")
+        if kind == "route":
+            if leg is None or not leg.recon:
+                return None
+            cam = first_payload(self.ctx, "camera")
+            if not cam:
+                return None
+            g = ms_pb2.GimbalPointing()
+            g.geo_point.lat_deg, g.geo_point.lon_deg = leg.lat, leg.lon
+            return cam, g.SerializeToString(deterministic=True)
         if kind not in SENSOR_TASKS:
             return None
         cam = first_payload(self.ctx, "camera")

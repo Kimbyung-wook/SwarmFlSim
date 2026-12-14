@@ -59,9 +59,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.375,
-          "lon_deg": 128.395,
-          "alt_m": 1500.0
+          "lat_deg": 37.425,
+          "lon_deg": 128.455,
+          "alt_m": 1800.0
         },
         "velocity_ned_mps": {
           "x": 20.0,
@@ -100,9 +100,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.372,
-          "lon_deg": 128.392,
-          "alt_m": 1500.0
+          "lat_deg": 37.422,
+          "lon_deg": 128.452,
+          "alt_m": 1800.0
         },
         "velocity_ned_mps": {
           "x": 20.0,
@@ -135,9 +135,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.372,
-          "lon_deg": 128.398,
-          "alt_m": 1500.0
+          "lat_deg": 37.422,
+          "lon_deg": 128.458,
+          "alt_m": 1800.0
         },
         "velocity_ned_mps": {
           "x": 20.0,
@@ -170,9 +170,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.56,
-          "lon_deg": 128.59,
-          "alt_m": 1500.0
+          "lat_deg": 37.492,
+          "lon_deg": 128.522,
+          "alt_m": 1100.0
         },
         "velocity_ned_mps": {
           "x": -15.0,
@@ -205,9 +205,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.563,
-          "lon_deg": 128.593,
-          "alt_m": 1500.0
+          "lat_deg": 37.495,
+          "lon_deg": 128.525,
+          "alt_m": 1100.0
         },
         "velocity_ned_mps": {
           "x": -15.0,
@@ -240,9 +240,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.563,
-          "lon_deg": 128.587,
-          "alt_m": 1500.0
+          "lat_deg": 37.495,
+          "lon_deg": 128.519,
+          "alt_m": 1100.0
         },
         "velocity_ned_mps": {
           "x": -15.0,
@@ -275,8 +275,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.54,
-          "lon_deg": 128.56,
+          "lat_deg": 37.482,
+          "lon_deg": 128.52,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -339,14 +339,15 @@
         "assignees": [
           "uav-001"
         ],
+        "lost_link_policy": "resume_on_recovery",
         "search_area": {
           "area": {
             "circle": {
               "center": {
-                "lat_deg": 37.46,
-                "lon_deg": 128.49
+                "lat_deg": 37.455,
+                "lon_deg": 128.485
               },
-              "radius_m": 2000.0
+              "radius_m": 900.0
             }
           }
         }
@@ -356,6 +357,7 @@
         "assignees": [
           "uav-001"
         ],
+        "lost_link_policy": "resume_on_recovery",
         "track": {
           "target_id": "red-001"
         }
@@ -365,22 +367,23 @@
         "assignees": [
           "red-001"
         ],
+        "lost_link_policy": "continue",
         "route": {
           "loop": true,
           "waypoints": [
             {
               "position": {
-                "lat_deg": 37.48,
-                "lon_deg": 128.51,
-                "alt_m": 1550.0
+                "lat_deg": 37.452,
+                "lon_deg": 128.482,
+                "alt_m": 1100.0
               },
               "speed_mps": 22.0
             },
             {
               "position": {
-                "lat_deg": 37.53,
-                "lon_deg": 128.56,
-                "alt_m": 1550.0
+                "lat_deg": 37.466,
+                "lon_deg": 128.496,
+                "alt_m": 1100.0
               },
               "speed_mps": 22.0
             }
@@ -397,13 +400,13 @@
           "area": {
             "circle": {
               "center": {
-                "lat_deg": 37.5,
-                "lon_deg": 128.53
+                "lat_deg": 37.448,
+                "lon_deg": 128.528
               },
-              "radius_m": 1500.0
+              "radius_m": 900.0
             }
           },
-          "duration_s": 300.0
+          "duration_s": 400.0
         }
       }
     ]

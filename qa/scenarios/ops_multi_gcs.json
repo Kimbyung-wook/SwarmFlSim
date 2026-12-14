@@ -44,8 +44,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.55,
-          "lon_deg": 128.82,
+          "lat_deg": 37.46,
+          "lon_deg": 128.58,
           "alt_m": 450.0
         }
       },
@@ -59,8 +59,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.375,
-          "lon_deg": 128.395,
+          "lat_deg": 37.392,
+          "lon_deg": 128.412,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -94,8 +94,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.372,
-          "lon_deg": 128.392,
+          "lat_deg": 37.389,
+          "lon_deg": 128.409,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -129,8 +129,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.372,
-          "lon_deg": 128.398,
+          "lat_deg": 37.389,
+          "lon_deg": 128.415,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -164,8 +164,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.38,
-          "lon_deg": 128.41,
+          "lat_deg": 37.395,
+          "lon_deg": 128.435,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -203,8 +203,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.555,
-          "lon_deg": 128.815,
+          "lat_deg": 37.45,
+          "lon_deg": 128.55,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -238,8 +238,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.558,
-          "lon_deg": 128.818,
+          "lat_deg": 37.453,
+          "lon_deg": 128.553,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -273,8 +273,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.558,
-          "lon_deg": 128.812,
+          "lat_deg": 37.453,
+          "lon_deg": 128.547,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -308,8 +308,8 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.545,
-          "lon_deg": 128.805,
+          "lat_deg": 37.465,
+          "lon_deg": 128.575,
           "alt_m": 1500.0
         },
         "velocity_ned_mps": {
@@ -348,8 +348,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.45,
-          "lon_deg": 128.48,
+          "lat_deg": 37.42,
+          "lon_deg": 128.445,
           "alt_m": 350.0
         }
       }
@@ -361,8 +361,8 @@
       "dynamics": "static",
       "initial": {
         "position": {
-          "lat_deg": 37.5,
-          "lon_deg": 128.7,
+          "lat_deg": 37.435,
+          "lon_deg": 128.525,
           "alt_m": 330.0
         }
       }
@@ -374,30 +374,30 @@
       "dynamics": "scripted",
       "initial": {
         "position": {
-          "lat_deg": 37.48,
-          "lon_deg": 128.59,
+          "lat_deg": 37.428,
+          "lon_deg": 128.495,
           "alt_m": 340.0
         },
         "velocity_ned_mps": {
-          "x": 5.0,
-          "y": 7.0,
+          "x": 2.0,
+          "y": 4.0,
           "z": 0.0
         }
       },
       "script_path": [
         {
-          "lat_deg": 37.48,
-          "lon_deg": 128.59,
+          "lat_deg": 37.428,
+          "lon_deg": 128.495,
           "alt_m": 340.0
         },
         {
-          "lat_deg": 37.495,
-          "lon_deg": 128.62,
+          "lat_deg": 37.431,
+          "lon_deg": 128.508,
           "alt_m": 345.0
         },
         {
-          "lat_deg": 37.51,
-          "lon_deg": 128.65,
+          "lat_deg": 37.434,
+          "lon_deg": 128.52,
           "alt_m": 350.0
         }
       ]
@@ -439,10 +439,10 @@
           "area": {
             "circle": {
               "center": {
-                "lat_deg": 37.45,
-                "lon_deg": 128.48
+                "lat_deg": 37.42,
+                "lon_deg": 128.445
               },
-              "radius_m": 1500.0
+              "radius_m": 900.0
             }
           }
         }
@@ -457,10 +457,10 @@
           "area": {
             "circle": {
               "center": {
-                "lat_deg": 37.46,
-                "lon_deg": 128.52
+                "lat_deg": 37.425,
+                "lon_deg": 128.485
               },
-              "radius_m": 1200.0
+              "radius_m": 800.0
             }
           },
           "duration_s": 240.0
@@ -475,10 +475,10 @@
           "area": {
             "circle": {
               "center": {
-                "lat_deg": 37.5,
-                "lon_deg": 128.7
+                "lat_deg": 37.435,
+                "lon_deg": 128.525
               },
-              "radius_m": 1500.0
+              "radius_m": 900.0
             }
           }
         }
@@ -490,8 +490,8 @@
         ],
         "move_to": {
           "destination": {
-            "lat_deg": 37.51,
-            "lon_deg": 128.72,
+            "lat_deg": 37.445,
+            "lon_deg": 128.54,
             "alt_m": 1500.0
           },
           "speed_mps": 22.0
@@ -518,8 +518,8 @@
       {
         "circle": {
           "center": {
-            "lat_deg": 37.5,
-            "lon_deg": 128.7
+            "lat_deg": 37.435,
+            "lon_deg": 128.525
           },
           "radius_m": 6000.0
         }

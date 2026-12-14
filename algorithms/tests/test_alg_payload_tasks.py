@@ -595,3 +595,80 @@ def test_tc_agt_183_3d_wez_retry_alt_match_and_auto_weapon():
     cur = h_rt.rt.vehicles[A].ma.pilot.tracker.current
     assert cur is not None and cur.WhichOneof("task") == "strike"
     assert cur.strike.target_id == "air-auto" and cur.strike.weapon_type == "aam_short"
+
+
+# ---- TC-AGT-187: RouteTask ReconAction 센서 자동 지향 (IMP-AGT-079, DEC-106, REQ-BHV-002) ----
+
+def _recon_route(tid: str, policy: int = 0) -> c2_pb2.TaskCommand:
+    t = c2_pb2.TaskCommand(task_id=tid, assignees=[A], lost_link_policy=policy)
+    w0 = t.route.waypoints.add()
+    w0.position.lat_deg, w0.position.lon_deg, w0.position.alt_m = *geo(1000.0, 0.0), 1500.0
+    w1 = t.route.waypoints.add()
+    w1.position.lat_deg, w1.position.lon_deg, w1.position.alt_m = *geo(2000.0, 0.0), 1500.0
+    w1.recon.radius_m = 300.0
+    w1.recon.duration_s = 15.0
+    w2 = t.route.waypoints.add()
+    w2.position.lat_deg, w2.position.lon_deg, w2.position.alt_m = *geo(3500.0, 0.0), 1500.0
+    return t
+
+
+def test_tc_agt_187_recon_action_auto_sensor_pointing():
+    recon_lat, recon_lon = geo(2000.0, 0.0)
+
+    # 1) waypoint MA: 일반 경유점 미발행 → ReconAction 선회 진입 시 geo_point 자동 지향 → 다음 일반 경유점 전환 시 자동 해제
+    h, spy = start(scenario(stores=(CAM,)))
+    send_c2(h.bus, "gcs-01", _recon_route("r-recon"), [A])
+    # 첫 일반 경유점(N=1000) 이동 중에는 센서 미발행
+    h.run_s(20.0)
+    assert spy.of(ms_pb2.SensorCommand) == []
+    # ReconAction 선회 구간(N=2000) 진입까지 진행
+    while not spy.of(ms_pb2.SensorCommand) and h.core.frame < 50 * 200:
+        h.core.step(1)
+    cmds = spy.of(ms_pb2.SensorCommand)
+    assert len(cmds) == 1
+    assert cmds[0].payload_id == "cam0" and cmds[0].enable is True
+    assert cmds[0].header.correlation_id == "r-recon"
+    assert cmds[0].pointing.WhichOneof("target") == "geo_point"
+    assert (cmds[0].pointing.geo_point.lat_deg, cmds[0].pointing.geo_point.lon_deg) == (recon_lat, recon_lon)
+    # 정찰 선회 종료 → 다음 일반 경유점(N=3500) 진입 시 자동 해제 및 완료
+    h.run_s(200.0)
+    cmds = spy.of(ms_pb2.SensorCommand)
+    assert [(c.payload_id, c.enable) for c in cmds] == [("cam0", True), ("cam0", False)]
+    assert states(h, "r-recon")[-1] == (DONE, "")
+
+    # 2) ReconAction 선회 중 링크 상실(held) 시 센서 자동 해제, 복구(RESUME_ON_RECOVERY) 시 자동 재지향
+    resume = c2_pb2.LOST_LINK_POLICY_RESUME_ON_RECOVERY
+    h_ll, spy_ll = start(scenario(stores=(CAM,)))
+    seconds(h_ll, 2, beat)
+    send_c2(h_ll.bus, "gcs-01", _recon_route("r-recon-ll", policy=resume), [A])
+    for _ in range(200):
+        seconds(h_ll, 1, beat)
+        if spy_ll.of(ms_pb2.SensorCommand):
+            break
+    assert [(c.payload_id, c.enable) for c in spy_ll.of(ms_pb2.SensorCommand)] == [("cam0", True)]
+    # 하트비트 중단 → 5 s 후 링크 상실 선회(held) → 센서 자동 해제
+    h_ll.run_s(10.0)
+    assert md(h_ll, "lost_link_action") == ["hold"]
+    assert [(c.payload_id, c.enable) for c in spy_ll.of(ms_pb2.SensorCommand)] == [("cam0", True), ("cam0", False)]
+    # 하트비트 복구(5 s 유지) → 정찰 선회 재개 → 센서 자동 재지향
+    seconds(h_ll, 7, beat)
+    assert md(h_ll, "lost_link_action") == ["hold", "resume"]
+    ll_cmds = spy_ll.of(ms_pb2.SensorCommand)
+    assert [(c.payload_id, c.enable) for c in ll_cmds] == [("cam0", True), ("cam0", False), ("cam0", True)]
+    assert (ll_cmds[-1].pointing.geo_point.lat_deg, ll_cmds[-1].pointing.geo_point.lon_deg) == (recon_lat, recon_lon)
+
+    # 3) formation 리더: 일반 경유점 미발행 → ReconAction 자동 지향 → 다음 일반 경유점 전환 시 자동 해제
+    h_f, spy_f = start(scenario(stores=(CAM,), n=2, ma="formation"))
+    fc = c2_pb2.FormationCommand(
+        group_id="g1", members=[A, B], leader=A, shape=c2_pb2.FORMATION_SHAPE_LINE, spacing_m=150.0,
+    )
+    send_c2(h_f.bus, "gcs-01", fc, [A, B])
+    h_f.run_s(10.0)
+    send_c2(h_f.bus, "gcs-01", _recon_route("r-recon-f"), [A])
+    h_f.run_s(20.0)
+    assert spy_f.of(ms_pb2.SensorCommand) == []
+    h_f.run_s(300.0)
+    f_cmds = spy_f.of(ms_pb2.SensorCommand)
+    assert [(c.payload_id, c.enable) for c in f_cmds] == [("cam0", True), ("cam0", False)]
+    assert (f_cmds[0].pointing.geo_point.lat_deg, f_cmds[0].pointing.geo_point.lon_deg) == (recon_lat, recon_lon)
+    assert states(h_f, "r-recon-f")[-1] == (DONE, "")

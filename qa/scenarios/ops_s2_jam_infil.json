@@ -197,9 +197,9 @@
       "airframe": "skywalker_x8",
       "initial": {
         "position": {
-          "lat_deg": 37.372,
-          "lon_deg": 128.405,
-          "alt_m": 1500.0
+          "lat_deg": 37.415,
+          "lon_deg": 128.455,
+          "alt_m": 1600.0
         },
         "velocity_ned_mps": {
           "x": 20.0,

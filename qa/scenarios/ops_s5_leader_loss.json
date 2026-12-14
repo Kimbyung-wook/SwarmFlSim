@@ -219,29 +219,29 @@
       "dynamics": "scripted",
       "initial": {
         "position": {
-          "lat_deg": 37.44,
-          "lon_deg": 128.48,
+          "lat_deg": 37.42,
+          "lon_deg": 128.46,
           "alt_m": 1600.0
         },
         "velocity_ned_mps": {
           "x": 0.0,
-          "y": -30.0,
+          "y": -25.0,
           "z": 0.0
         }
       },
       "script_path": [
         {
-          "lat_deg": 37.44,
-          "lon_deg": 128.48,
+          "lat_deg": 37.42,
+          "lon_deg": 128.46,
           "alt_m": 1600.0
         },
         {
-          "lat_deg": 37.44,
-          "lon_deg": 128.4,
+          "lat_deg": 37.42,
+          "lon_deg": 128.39,
           "alt_m": 1600.0
         },
         {
-          "lat_deg": 37.44,
+          "lat_deg": 37.42,
           "lon_deg": 128.32,
           "alt_m": 1600.0
         }
