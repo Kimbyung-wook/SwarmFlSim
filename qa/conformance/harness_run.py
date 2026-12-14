@@ -53,7 +53,7 @@ CAL_URL, CAL_ADMIN = f"ws://127.0.0.1:{CAL_PORT}", f"127.0.0.1:{ADMIN_PORT}"
 BASE_PORT = 48900
 HZ = 50
 SEED = 20261117
-T_CMD, T_MISSION, T_CANCEL, T_NEG, T_STRIKE, T_END = 10.0, 14.0, 22.0, 26.0, 30.0, 70.0
+T_CMD, T_MISSION, T_CANCEL, T_NEG, T_STRIKE, T_PKG, T_RAFT, T_END = 10.0, 14.0, 22.0, 26.0, 30.0, 34.0, 36.0, 70.0
 LATE_S = 4.0          # 39차: late_gw일 때 Gateway를 띄우기 전 Core가 도는 모의 시간
 CAL_SYSTEM = "2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30"   # lacal_server*.yaml system_uuid (Gateway·외부가 같은 서버에 붙는다)
 APPROVE = {"task-001": "APPROVED", "ap-yes": "APPROVED", "ap-no": "REJECTED"}
@@ -203,6 +203,64 @@ def strike_task_command_cmd(task_id: str = "x-strike-c1", entity: str = "uav-010
     }
 
 
+def task_plan_cmd(plan_id: str, entity: str, task_ids: list[str]) -> dict:
+    """DEC-139: MA_TaskPlan 캐시 등록 (SubPlans.TaskPlanID 참조용)"""
+    return {
+        "raw": "MA_TaskPlan",
+        "topic": "swarm.mp",
+        "tag": f"taskplan {plan_id}",
+        "data": {
+            "TaskPlanID": {"UUID": gp.u(f"task_plan/{plan_id}"), "DescriptiveLabel": plan_id},
+            "Plan": {
+                "Applicability": {
+                    "ApplicableToIDs": {"SystemID": {"UUID": gp.u(f"system/{entity}"), "DescriptiveLabel": entity}}
+                },
+                "AllocatedTask": [
+                    {"TaskID": {"UUID": gp.u(f"task/{tid}"), "DescriptiveLabel": tid}} for tid in task_ids
+                ],
+            },
+            "ForPlanningUseOnly": False,
+        },
+    }
+
+
+def mission_task_plan_cmd(plan_id: str, entity: str, task_plan_ids: list[str]) -> dict:
+    """DEC-139: SubPlans.TaskPlanID를 참조하는 MA_MissionPlan"""
+    return {
+        "raw": "MA_MissionPlan",
+        "topic": "swarm.mp",
+        "tag": f"mission {plan_id}",
+        "data": {
+            "MissionPlanID": {"UUID": gp.u(f"mission_plan/{plan_id}"), "DescriptiveLabel": plan_id},
+            "Applicability": {
+                "ApplicableToIDs": {"SystemID": {"UUID": gp.u(f"system/{entity}"), "DescriptiveLabel": entity}}
+            },
+            "SubPlans": {
+                "TaskPlanID": [
+                    {"UUID": gp.u(f"task_plan/{tpid}"), "DescriptiveLabel": tpid} for tpid in task_plan_ids
+                ]
+            },
+            "ForPlanningUseOnly": False,
+        },
+    }
+
+
+def package_cmd(cmd_id: str, group_id: str, change_type: str, members: list[str]) -> dict:
+    """DEC-118: MA_PackageManagementCommand (동적 편성 변경 / Raft 재선출 요청)"""
+    return {
+        "raw": "MA_PackageManagementCommand",
+        "topic": "swarm.c2",
+        "tag": f"pkg {cmd_id} {change_type}",
+        "data": {
+            "CommandID": {"UUID": gp.u(f"cmd/{cmd_id}"), "DescriptiveLabel": cmd_id},
+            "CommandState": "NEW",
+            "PackageID": {"UUID": gp.u(f"package/{group_id}"), "DescriptiveLabel": group_id},
+            "ChangeType": change_type,
+            "SystemID": [{"UUID": gp.u(f"system/{m}"), "DescriptiveLabel": m} for m in members],
+        },
+    }
+
+
 def negatives() -> list[dict]:
     """부정 입력. 모두 neg- 식별자. 'cmd'는 외부 클라이언트의 TaskCommand 작성기, 'raw'는 MessageData를 그대로 싣는다"""
     pts = route_pts()
@@ -297,6 +355,9 @@ class ConfObserver(gp.PlanObserver):
         elif row["msg"] == "TaskCommand":
             m = self.c2.TaskCommand.FromString(env.payload)
             row["task_kind"] = m.WhichOneof("task") or ""
+        elif row["msg"] == "GroupAssignment":
+            m = self.c2.GroupAssignment.FromString(env.payload)
+            row["id"] = m.command_id
         return row
 
     def _rx(self, s) -> None:  # noqa: ANN001
@@ -568,6 +629,22 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
         ob.strike(SHOOTER, "sta1", at(1500, 3000))
         ev("strike stimulus onboard/uav-005/StrikeCommand (시험 전용)")
         time.sleep(0.5)
+        # DEC-139 / DEC-118 / DEC-115: MA_TaskPlan + MissionPlan(SubPlans.TaskPlanID) → 동적 편성 변경(LEAVE) → 편대 Raft 재선출 요청
+        goto(T_PKG)
+        send_cached_task(strike_task_cmd("x-tp-c1", "tgt-001", "agm_short"))
+        send_cached_task(task_plan_cmd("tplan-c1", "uav-009", ["x-tp-c1"]))
+        send_valid([
+            ("mission plan-tp-c1 uav-009",
+             mission_task_plan_cmd("plan-tp-c1", "uav-009", ["tplan-c1"]),
+             lambda r: r["msg"] == "MissionPlan" and r.get("id") == "plan-tp-c1"),
+            ("pkg-leave-c1 LEAVE_PACKAGE uav-008",
+             package_cmd("pkg-leave-c1", "beta", "LEAVE_PACKAGE", ["uav-008"]),
+             lambda r: r["msg"] == "GroupAssignment" and r.get("id") == "pkg-leave-c1"),
+        ])
+        goto(T_RAFT)
+        send_valid([("pkg-elect-c1 REQUEST_PACKAGE_ELECTION uav-007",
+                     package_cmd("pkg-elect-c1", "beta", "REQUEST_PACKAGE_ELECTION", ["uav-007"]),
+                     lambda r: r["msg"] == "GroupAssignment" and r.get("id") == "pkg-elect-c1")])
         goto(T_END)
         ev("end paused")
         time.sleep(3.0)

@@ -14,7 +14,8 @@ from confcommon import LACAL_CFG, ROOT, read_json
 
 NEED_APPROVAL = {("uav-001", "ap-yes"), ("uav-002", "ap-no"), ("uav-003", "ap-to"), ("uav-004", "task-001")}
 EXT_TO_BUS = {"MA_TaskCommand": "TaskCommand", "MA_ApprovalRequestStatus": "ApprovalResponse",
-              "MA_RoutePlan": "RoutePlan", "MA_MissionPlan": "MissionPlan"}
+              "MA_RoutePlan": "RoutePlan", "MA_MissionPlan": "MissionPlan",
+              "MA_PackageManagementCommand": "GroupAssignment"}
 GW_SERVICE = "swarm_gateway"
 
 
@@ -306,9 +307,10 @@ def c5_inputs(r: Run) -> tuple[dict, list, list]:
         elif x["name"] == "MA_FlightCommandStatus":
             seqs["MA_FlightCommandStatus(외부)"][label(md.get("CommandID"))].append(
                 md.get("CommandProcessingState"))
-        elif x["name"] == "MA_PackageManagementCommandStatus" and "MA_*CommandStatus(외부)" in seqs:
-            seqs["MA_*CommandStatus(외부)"][f"pkg/{label(md.get('CommandID'))}"].append(
-                md.get("CommandProcessingState"))
+        elif x["name"] == "MA_PackageManagementCommandStatus":
+            seqs.setdefault("MA_PackageManagementCommandStatus(외부)", defaultdict(list))[
+                f"pkg/{label(md.get('CommandID'))}"
+            ].append(md.get("CommandProcessingState"))
     # DEC-130: DataRequest-2 / ActionRequest-2 (*RequestStatus) 상태열 수집
     req_seqs: dict[str, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for x in r.rx:

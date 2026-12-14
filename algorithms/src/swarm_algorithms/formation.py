@@ -109,6 +109,7 @@ class Formation(MissionAutonomy):
         self._leader_seen_s: float | None = None
         self._election_started_s: float | None = None
         self._raft_req_n = 0
+        self._vote_req_id = ""
         self.tracks = TrackSharer(ctx)
         self.ids = CommandIds()        # 끝 상태에 이른 command_id를 다시 쓰지 않는다 (D-37)
         self.group = p.get("group")
@@ -182,9 +183,9 @@ class Formation(MissionAutonomy):
             last_log_index=self.term,
             last_log_term=self.term,
         )
-        targets = [m for m in self.cmd.members if m != self._id]
-        if targets:
-            ctx.ports.p2p.send(req, targets)
+        self._vote_req_id = req.request_id
+        if any(m != self._id for m in self.cmd.members):
+            ctx.ports.p2p.send(req)
         self._check_election_win(ctx)
 
     def _check_election_win(self, ctx: AgentContext) -> None:
@@ -226,8 +227,7 @@ class Formation(MissionAutonomy):
                 state=common_pb2.COMMAND_STATE_COMPLETED if granted else common_pb2.COMMAND_STATE_REJECTED,
                 reason="" if granted else "stale term or already voted",
             )
-            dst = [m.header.source] if m.header.source else [m.candidate]
-            ctx.ports.p2p.send(resp, dst)
+            ctx.ports.p2p.send(resp)
         elif isinstance(m, p2p_pb2.RaftVoteResponse):
             if m.group_id and m.group_id != gid:
                 return
@@ -236,7 +236,12 @@ class Formation(MissionAutonomy):
                 self._raft_state = "follower"
                 self._voted_for = ""
                 self._votes.clear()
-            elif self._raft_state == "candidate" and m.term == self.term and m.vote_granted:
+            elif (
+                self._raft_state == "candidate"
+                and m.term == self.term
+                and m.vote_granted
+                and (not m.request_id or m.request_id == self._vote_req_id)
+            ):
                 if m.header.source:
                     self._votes.add(m.header.source)
                 self._check_election_win(ctx)
@@ -333,15 +338,14 @@ class Formation(MissionAutonomy):
             self._announce = False
             ctx.ports.p2p.send(p2p_pb2.LeaderUpdate(group_id=self.cmd.group_id, leader=self.leader, term=self.term))
             self._raft_req_n += 1
-            targets = [m for m in self.cmd.members if m != ctx.entity_id]
-            if targets:
+            if any(m != ctx.entity_id for m in self.cmd.members):
                 ctx.ports.p2p.send(p2p_pb2.RaftAppendEntries(
                     request_id=f"{self._id}-ae-{self.term}-{self._raft_req_n}",
                     group_id=self.cmd.group_id,
                     leader=self.leader,
                     term=self.term,
                     commit_index=self.term,
-                ), targets)
+                ))
 
         if self.is_leader:
             if not self._leader_init and nav is not None:

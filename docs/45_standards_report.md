@@ -1,8 +1,8 @@
-커밋 `48e0d78` (작업 트리에 커밋 전 변경 있음) · 계약 0.27.0 · agra_lacal `4f77382` · 실행 2026-12-07
+커밋 `7b5b175` (작업 트리에 커밋 전 변경 있음) · 계약 0.27.0 · agra_lacal `a68c126` · 실행 2026-12-14
 
 # 표준 적합성 점검 보고 (REQ-STD-001, DEC-092)
 
-이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-07-v027-run18`에 있다.
+이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-14-v027-run19`에 있다.
 자체 점검이다(기준 §4). 공식 A-GRA 적합성 도구와 Distribution D 문서는 쓰지 않았다.
 
 ## 1. 요약
@@ -10,9 +10,9 @@
 | 항목 | 내용 | 판정 | 핵심 수치 | 발견 |
 |---|---|---|---|---|
 | C1 | 적용 범위 표 | 통과 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | — |
-| C2 | 형식 검증 (UCI) | 통과 | 수신 9403건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
+| C2 | 형식 검증 (UCI) | 통과 | 수신 9415건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
 | C3 | 값 의미 검증 (UCI) | 통과 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | — |
-| C4 | A-GRA 기체 계층 경계 | 통과 | 구독 131·발행 134키, 허용 밖 0, SIM 포트 메시지 0 | — |
+| C4 | A-GRA 기체 계층 경계 | 통과 | 구독 131·발행 142키, 허용 밖 0, SIM 포트 메시지 0 | — |
 | C5 | 상호작용 상태 흐름 | 통과 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | — |
 | C6 | OMS / LA-CAL 왕복 | 통과 | 선언 불일치 0, /tap 불일치 0 | — |
 | C7 | AMS-GRA 개념 차용 추적과 적용성 | 정보 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 | — |
@@ -64,10 +64,10 @@
 | 구분 | 내용 |
 |---|---|
 | 구성 | Logger(MCAP) · Datalink(participant datalink-0) · Agent(`agent_probe.py`가 감싼 swarm_agent.cli, agent-0) · Core(lockstep 1배속, 50 Hz, 평지) · CAL Server(agra_lacal, `lacal_server.yaml`에서 포트·server_id만 바꿈) · Gateway(`qa/gw_wrap.py`) · 외부 클라이언트(`qa/gw_ext_client.py`, external_c2) |
-| 시나리오 | `qa/out/conformance/2026-12-07-v027-run18/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
+| 시나리오 | `qa/out/conformance/2026-12-14-v027-run19/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
 | 포트 | CAL 28765/28766, Zenoh 48900~48930 (기본 데모 8765/8766·7447과 겹치지 않음) |
-| 시간 | 모의 70.0 s, 벽시계 105 s (점검 전체 161 s) |
-| 프로세스 종료 | 띄운 PID만 정리: {'logger': 18748, 'datalink': 18660, 'agent': 2956, 'core': 23540, 'calsrv': 12816, 'ext': 3404, 'gateway.1': 7848}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
+| 시간 | 모의 70.0 s, 벽시계 135 s (점검 전체 173 s) |
+| 프로세스 종료 | 띄운 PID만 정리: {'logger': 24260, 'datalink': 5428, 'agent': 13076, 'core': 27940, 'calsrv': 28520, 'ext': 3528, 'gateway.1': 11680}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
 | 로그 이상 | 0줄 |
 | 외부 교환(39차) | 봉투 켬(DEC-111, `lacal_server.yaml`). Gateway를 Core보다 먼저 띄움. Gateway 시나리오 받음: ['run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0'] |
 
@@ -101,63 +101,89 @@
 | 26.0 | 1300 | neg neg-env-none | +OK |  |
 | 26.0 | 1300 | neg neg-env-ascii | +OK |  |
 | 30.0 | 1500 | strike stimulus onboard/uav-005/StrikeCommand (시험 전용) |  |  |
+| 34.0 | 1700 | cache task x-tp-c1 | +OK |  |
+| 34.0 | 1700 | cache taskplan tplan-c1 | +OK |  |
+| 34.0 | 1700 | send mission plan-tp-c1 uav-009 | +OK | MissionPlan plan-tp-c1 |
+| 34.0 | 1700 | send pkg-leave-c1 LEAVE_PACKAGE uav-008 | +OK | GroupAssignment pkg-leave-c1 |
+| 36.0 | 1800 | send pkg-elect-c1 REQUEST_PACKAGE_ELECTION uav-007 | +OK | GroupAssignment pkg-elect-c1 |
 
 ## 4. C1 적용 범위 표
 
-판정: **통과**. 공개 XSD 최상위 요소 860개, 그중 `MA_` 179개. proto가 대응한 UCI 메시지 30개(`MA_` 22), 송신 20·수신 5. proto 구분 STD 29, EXT 4, SIM 14. 상태별 행 수 {'Gateway 범위 밖(기체 내부)': 5, '구현·시험됨': 23, '미구현': 8, '부분': 6, '확장(외부 비공개)': 7}. 캐시 수신 UCI(DEC-139, proto STD 별도) 2개(MA_Task, MA_TaskPlan, 관측 1개). 경계 오류 보고(DEC-140) `MA_CommErrorReport`(관측됨).
+판정: **통과**. 공개 XSD 최상위 요소 860개, 그중 `MA_` 179개. proto가 대응한 UCI 메시지 30개(`MA_` 22), 송신 20·수신 5. proto 구분 STD 29, EXT 4, SIM 14. 상태별 행 수 {'미구현': 31, '구현·시험됨': 29, 'Gateway 범위 밖(기체 내부)': 5, '확장(외부 비공개)': 5}. 캐시 수신 UCI(DEC-139, proto STD 별도) 2개(MA_Task, MA_TaskPlan, 관측 2개). 경계 오류 보고(DEC-140) `MA_CommErrorReport`(관측됨).
 
 구현·시험됨 = 변환기가 있고 이번 실행에서 외부와 실제로 오갔고 gateway/TRACE.md에 IMP·TC가 있다. 부분 = 변환기는 있으나 셋 중 하나가 없다. 미구현은 실패가 아니다(범위 표시). Gateway 범위 밖(기체 내부) = GCS 경계를 넘지 않는 STD라 변환기 없음을 실패로 보지 않는다(DEC-094).
 
 | L1 | 상호작용 | UCI 메시지 | 방향 | 구분 | 범위 | 내부 메시지 | 변환기 | 구현 ID | 시험 ID | 상태 |
 |---|---|---|---|---|---|---|---|---|---|---|
-| VI | 비행 명령(HSA/Waypoint/Curve)과 수락·거부 | MA_FlightCommand | — | STD | 기체 내부 | FlightCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
-| VI | 비행 명령(HSA/Waypoint/Curve)과 수락·거부 | MA_FlightCommandStatus | 송신 | STD | GCS 경계 | FlightCommandStatus | 있음 | IMP-GW-005, IMP-GW-024, IMP-GW-027, IMP-GW-032 | TC-GW-003, TC-GW-028, TC-GW-033, TC-GW-039, TC-GW-040, TC-GW-041 | 구현·시험됨 |
-| VI | 비행 성능 조회 | MA_FlightCapability | 송신 | STD | GCS 경계 | FlightCapability | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| VI | 비행 성능 조회 | MA_FlightCapabilityStatus | — | STD | — | — | 없음 |  |  | 미구현 |
-| VI | 기체 상태·위치 | PositionReport | — | STD | — | — | 없음 |  |  | 미구현 |
-| VI | 기체 상태·위치 | MA_PositionReport | 송신 | STD | GCS 경계 | PeerStatus | 있음 | IMP-GW-007, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| VI | 기체 상태·위치 | MA_PositionReport | 송신 | STD | GCS 경계 | NavigationReport | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| VI | 기체 상태·위치 | MA_NavigationReport | 송신 | STD | GCS 경계 | NavigationReport | 있음 | IMP-GW-005, IMP-GW-024, IMP-GW-031 | TC-GW-003, TC-GW-028, TC-GW-038 | 구현·시험됨 |
-| VI | 하위 시스템 상태 | SystemStatus | 송신 | STD | GCS 경계 | SystemStatus | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| VI | 하위 시스템 상태 | SubsystemStatus | — | STD | — | — | 없음 |  |  | 미구현 |
-| C2 | 임무 부여 | MA_TaskCommand | 수신 | STD | GCS 경계 | TaskCommand | 있음 | IMP-GW-006, IMP-GW-011, IMP-GW-029, IMP-GW-048, IMP-GW-050 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-010, TC-GW-011, TC-GW-035, TC-GW-036, TC-GW-082, TC-GW-085 | 구현·시험됨 |
-| C2 | 임무 부여 | MA_TaskStatus | 송신 | STD | GCS 경계 | TaskStatus | 있음 | IMP-GW-006, IMP-GW-024, IMP-GW-027, IMP-GW-029, IMP-GW-031 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-028, TC-GW-033, TC-GW-035, TC-GW-036, TC-GW-038 | 구현·시험됨 |
-| C2 | 팀(패키지) 구성 | MA_PackageManagementCommand | 수신 | STD | GCS 경계 | GroupAssignment | 있음 | IMP-GW-042, IMP-GW-046 | TC-GW-075, TC-GW-076, TC-GW-080, TC-GW-081 | 부분 |
-| C2 | 팀(패키지) 구성 | MA_PackageManagementCommandStatus | 송신 | STD | GCS 경계 | GroupAssignmentStatus | 있음 | IMP-GW-042 | TC-GW-075, TC-GW-076 | 부분 |
-| C2 | 운용 사건 알림 | MA_SystemNotification | 송신 | STD | GCS 경계 | SystemNotification | 있음 | IMP-GW-044 | TC-GW-078 | 구현·시험됨 |
-| C2 | 타격 승인 | MA_ApprovalRequest | 송신 | STD | GCS 경계 | ApprovalRequest | 있음 | IMP-GW-006, IMP-GW-024, IMP-GW-026 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-028, TC-GW-031, TC-GW-032 | 구현·시험됨 |
-| C2 | 타격 승인 | MA_ApprovalRequestStatus | 수신 | STD | GCS 경계 | ApprovalResponse | 있음 | IMP-GW-020 | TC-GW-019, TC-GW-020 | 구현·시험됨 |
-| C2 | 타격 승인 | StrikeConsentRequest | — | STD | — | — | 없음 |  |  | 미구현 |
-| C2 | 운용자 역할(RBAC) | MA_OperatorRole | — | STD | — | — | 없음 |  |  | 미구현 |
-| C2 | 운용자 역할(RBAC) | MA_Authorization | — | STD | — | — | 없음 |  |  | 미구현 |
-| C2 | 편대 형태 지정(RTS 명령) | — | — | EXT | — |  | — |  |  | 확장(외부 비공개) |
-| C2 | 항로점별 행위가 있는 항로 비행(`RouteTask`) | — | — | EXT | — |  | — |  |  | 확장(외부 비공개) |
-| P2P | 리더 선출 | MA_RaftVoteRequest | 송신 | STD | GCS 경계 | RaftVoteRequest | 있음 | IMP-GW-041 | TC-GW-074 | 부분 |
-| P2P | 리더 선출 | MA_RaftVoteRequestStatus | 송신 | STD | GCS 경계 | RaftVoteResponse | 있음 | IMP-GW-041 | TC-GW-074 | 부분 |
-| P2P | 리더 선출 | MA_RaftAppendEntriesRequest | 송신 | STD | GCS 경계 | RaftAppendEntries | 있음 | IMP-GW-041 | TC-GW-074 | 부분 |
-| P2P | 리더 선출 | MA_LeaderUpdateRequest | 송신 | STD | GCS 경계 | LeaderUpdate | 있음 | IMP-GW-007, IMP-GW-024, IMP-GW-026 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032 | 구현·시험됨 |
-| P2P | COP 공유 | MA_Entity | 송신 | STD | GCS 경계 | TrackShare | 있음 | IMP-GW-007, IMP-GW-024, IMP-GW-026, IMP-GW-030, IMP-GW-040 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032, TC-GW-037, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073 | 구현·시험됨 |
-| P2P | COP 공유 | MA_PackagePartnerStatusReport | 송신 | STD | GCS 경계 | PeerStatus | 있음 | IMP-GW-007, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| MS | 데이터 전송(DMS) | MA_TxDataPayloadCommand | — | STD | — | — | 없음 |  |  | 미구현 |
-| MS | 데이터 전송(DMS) | MA_RxDataPayload | — | STD | — | — | 없음 |  |  | 미구현 |
-| MS | 카메라 | PO_Command | — | STD | 기체 내부 | SensorCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
-| MS | 카메라 | PO_Activity | 송신 | STD | GCS 경계 | SensorActivity | 있음 | IMP-GW-008, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| MS | 재밍 | EA_Command | — | STD | 기체 내부 | JammerCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
-| MS | 재밍 | EA_Activity | 송신 | STD | GCS 경계 | JammerActivity | 있음 | IMP-GW-008, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
-| MS | 타격·무장 | StrikeCommand | — | STD | 기체 내부 | StrikeCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
-| MS | 타격·무장 | StrikeActivity | 송신 | STD | GCS 경계 | StrikeActivity | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-040, IMP-GW-045 | TC-GW-003, TC-GW-028, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073, TC-GW-079 | 구현·시험됨 |
-| MS | 타격·무장 | StoreLoadoutConfiguration | 송신 | STD | GCS 경계 | StoreLoadout | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-026, IMP-GW-040 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073 | 구현·시험됨 |
-| MS | 타격·무장 | MA_WEZ | 송신 | STD | GCS 경계 | WeaponEngagementZone | 있음 | IMP-GW-043 | TC-GW-077 | 구현·시험됨 |
-| MP | 임무 계획, 교전 기준 | MA_MissionPlan | 수신 | STD | GCS 경계 | MissionPlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046, IMP-GW-049 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081, TC-GW-083 | 구현·시험됨 |
-| MP | 임무 계획, 교전 기준 | MA_EngagementCriteria | — | STD | 기체 내부 | EngagementCriteria | 없음 |  |  | Gateway 범위 밖(기체 내부) |
-| MP | 임무 계획, 교전 기준 | MA_RoutePlan | 수신 | STD | GCS 경계 | RoutePlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081 | 구현·시험됨 |
+| VI | 비행 명령(HSA/Waypoint/Curve) | FlightCommand | — | STD | — | — | 없음 |  |  | 미구현 |
+| VI | 비행 명령 수락·거부 | FlightCommandStatus | — | STD | — | — | 없음 |  |  | 미구현 |
+| VI | 비행 성능 보고 | FlightCapability | — | STD | — | — | 없음 |  |  | 미구현 |
+| VI | 기체 항법·위치 보고 | NavigationReport | — | STD | — | — | 없음 |  |  | 미구현 |
+| VI | 시스템 상태 보고 | SystemStatus | 송신 | STD | GCS 경계 | SystemStatus | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| C2 | 임무 부여 (명령·상태) | TaskCommand | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 임무 부여 (명령·상태) | TaskStatus | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 팀(패키지) 구성 (명령·상태) | GroupAssignment | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 팀(패키지) 구성 (명령·상태) | GroupAssignmentStatus | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 운용 사건 알림 | SystemNotification | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 타격 승인 요청·응답 | ApprovalRequest | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 타격 승인 요청·응답 | ApprovalResponse | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 편대 형태 지정·지상 하트비트·항로 작업 | FormationCommand | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 편대 형태 지정·지상 하트비트·항로 작업 | GcsHeartbeat | — | STD | — | — | 없음 |  |  | 미구현 |
+| C2 | 편대 형태 지정·지상 하트비트·항로 작업 | RouteTask | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 리더 선출 (Raft · 리더 갱신) | RaftVoteRequest | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 리더 선출 (Raft · 리더 갱신) | RaftVoteResponse | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 리더 선출 (Raft · 리더 갱신) | RaftAppendEntries | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 리더 선출 (Raft · 리더 갱신) | LeaderUpdate | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 피어 상태·위치 공유 | PeerStatus | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | COP 탐지 공유 | TrackShare | — | STD | — | — | 없음 |  |  | 미구현 |
+| P2P | 알고리즘 자유 메시지 | PeerAlgorithmMessage | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 카메라 (명령·활동) | SensorCommand | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 카메라 (명령·활동) | SensorActivity | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 재밍 (명령·활동) | JammerCommand | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 재밍 (명령·활동) | JammerActivity | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 타격·무장·적재·교전영역 | StrikeCommand | — | STD | 기체 내부 | StrikeCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
+| MS | 타격·무장·적재·교전영역 | StrikeActivity | 송신 | STD | GCS 경계 | StrikeActivity | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-040, IMP-GW-045 | TC-GW-003, TC-GW-028, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073, TC-GW-079 | 구현·시험됨 |
+| MS | 타격·무장·적재·교전영역 | StoreLoadout | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 타격·무장·적재·교전영역 | WeaponEngagementZone | — | STD | — | — | 없음 |  |  | 미구현 |
+| MS | 개별 센서 탐지 | Detection | — | STD | — | — | 없음 |  |  | 미구현 |
+| MP | 임무·경로 계획 | MissionPlan | — | STD | — | — | 없음 |  |  | 미구현 |
+| MP | 임무·경로 계획 | RoutePlan | — | STD | — | — | 없음 |  |  | 미구현 |
+| MP | 교전 기준 | EngagementCriteria | — | STD | — | — | 없음 |  |  | 미구현 |
 | Sim | 일시정지, 배속, 고장 주입, 리셋 | — | — | EXT | — |  | — |  |  | 확장(외부 비공개) |
+| C2 | (등록부 표에 없음) | MA_TaskCommand | 수신 | STD | GCS 경계 | TaskCommand | 있음 | IMP-GW-006, IMP-GW-011, IMP-GW-029, IMP-GW-048, IMP-GW-050 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-010, TC-GW-011, TC-GW-035, TC-GW-036, TC-GW-082, TC-GW-085 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_TaskStatus | 송신 | STD | GCS 경계 | TaskStatus | 있음 | IMP-GW-006, IMP-GW-024, IMP-GW-027, IMP-GW-029, IMP-GW-031 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-028, TC-GW-033, TC-GW-035, TC-GW-036, TC-GW-038 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_PackageManagementCommand | 수신 | STD | GCS 경계 | GroupAssignment | 있음 | IMP-GW-042, IMP-GW-046 | TC-GW-075, TC-GW-076, TC-GW-080, TC-GW-081 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_PackageManagementCommandStatus | 송신 | STD | GCS 경계 | GroupAssignmentStatus | 있음 | IMP-GW-042 | TC-GW-075, TC-GW-076 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_SystemNotification | 송신 | STD | GCS 경계 | SystemNotification | 있음 | IMP-GW-044 | TC-GW-078 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_ApprovalRequest | 송신 | STD | GCS 경계 | ApprovalRequest | 있음 | IMP-GW-006, IMP-GW-024, IMP-GW-026 | TC-GW-003, TC-GW-007, TC-GW-008, TC-GW-028, TC-GW-031, TC-GW-032 | 구현·시험됨 |
+| C2 | (등록부 표에 없음) | MA_ApprovalRequestStatus | 수신 | STD | GCS 경계 | ApprovalResponse | 있음 | IMP-GW-020 | TC-GW-019, TC-GW-020 | 구현·시험됨 |
+| MP | (등록부 표에 없음) | MA_MissionPlan | 수신 | STD | GCS 경계 | MissionPlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046, IMP-GW-049 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081, TC-GW-083 | 구현·시험됨 |
+| MP | (등록부 표에 없음) | MA_RoutePlan | 수신 | STD | GCS 경계 | RoutePlan | 있음 | IMP-GW-021, IMP-GW-029, IMP-GW-046 | TC-GW-021, TC-GW-022, TC-GW-023, TC-GW-024, TC-GW-035, TC-GW-036, TC-GW-080, TC-GW-081 | 구현·시험됨 |
+| MP | (등록부 표에 없음) | MA_EngagementCriteria | — | STD | 기체 내부 | EngagementCriteria | 없음 |  |  | Gateway 범위 밖(기체 내부) |
+| MS | (등록부 표에 없음) | PO_Command | — | STD | 기체 내부 | SensorCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
+| MS | (등록부 표에 없음) | PO_Activity | 송신 | STD | GCS 경계 | SensorActivity | 있음 | IMP-GW-008, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| MS | (등록부 표에 없음) | EA_Command | — | STD | 기체 내부 | JammerCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
+| MS | (등록부 표에 없음) | EA_Activity | 송신 | STD | GCS 경계 | JammerActivity | 있음 | IMP-GW-008, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| MS | (등록부 표에 없음) | MA_WEZ | 송신 | STD | GCS 경계 | WeaponEngagementZone | 있음 | IMP-GW-043 | TC-GW-077 | 구현·시험됨 |
+| MS | (등록부 표에 없음) | StoreLoadoutConfiguration | 송신 | STD | GCS 경계 | StoreLoadout | 있음 | IMP-GW-008, IMP-GW-024, IMP-GW-026, IMP-GW-040 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_PackagePartnerStatusReport | 송신 | STD | GCS 경계 | PeerStatus | 있음 | IMP-GW-007, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_PositionReport | 송신 | STD | GCS 경계 | PeerStatus | 있음 | IMP-GW-007, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_LeaderUpdateRequest | 송신 | STD | GCS 경계 | LeaderUpdate | 있음 | IMP-GW-007, IMP-GW-024, IMP-GW-026 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_RaftVoteRequest | 송신 | STD | GCS 경계 | RaftVoteRequest | 있음 | IMP-GW-041 | TC-GW-074 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_RaftVoteRequestStatus | 송신 | STD | GCS 경계 | RaftVoteResponse | 있음 | IMP-GW-041 | TC-GW-074 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_RaftAppendEntriesRequest | 송신 | STD | GCS 경계 | RaftAppendEntries | 있음 | IMP-GW-041 | TC-GW-074 | 구현·시험됨 |
+| P2P | (등록부 표에 없음) | MA_Entity | 송신 | STD | GCS 경계 | TrackShare | 있음 | IMP-GW-007, IMP-GW-024, IMP-GW-026, IMP-GW-030, IMP-GW-040 | TC-GW-003, TC-GW-028, TC-GW-031, TC-GW-032, TC-GW-037, TC-GW-070, TC-GW-071, TC-GW-072, TC-GW-073 | 구현·시험됨 |
+| VI | (등록부 표에 없음) | MA_FlightCommand | — | STD | 기체 내부 | FlightCommand | 없음 |  |  | Gateway 범위 밖(기체 내부) |
+| VI | (등록부 표에 없음) | MA_FlightCommandStatus | 송신 | STD | GCS 경계 | FlightCommandStatus | 있음 | IMP-GW-005, IMP-GW-024, IMP-GW-027, IMP-GW-032 | TC-GW-003, TC-GW-028, TC-GW-033, TC-GW-039, TC-GW-040, TC-GW-041 | 구현·시험됨 |
+| VI | (등록부 표에 없음) | MA_FlightCapability | 송신 | STD | GCS 경계 | FlightCapability | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
+| VI | (등록부 표에 없음) | MA_NavigationReport | 송신 | STD | GCS 경계 | NavigationReport | 있음 | IMP-GW-005, IMP-GW-024, IMP-GW-031 | TC-GW-003, TC-GW-028, TC-GW-038 | 구현·시험됨 |
+| VI | (등록부 표에 없음) | MA_PositionReport | 송신 | STD | GCS 경계 | NavigationReport | 있음 | IMP-GW-005, IMP-GW-024 | TC-GW-003, TC-GW-028 | 구현·시험됨 |
 | C2 | (proto EXT) | — | — | EXT | — | GcsHeartbeat | 없음 |  |  | 확장(외부 비공개) |
 | C2 | (proto EXT) | — | — | EXT | — | FormationCommand | 없음 |  |  | 확장(외부 비공개) |
 | MS | (proto EXT) | — | — | EXT | — | Detection | 없음 |  |  | 확장(외부 비공개) |
 | P2P | (proto EXT) | — | — | EXT | — | PeerAlgorithmMessage | 없음 |  |  | 확장(외부 비공개) |
 | MP | 작업/계획 캐시(DEC-139) | MA_Task | 수신(캐시) | STD | GCS 경계 | (내부 캐시) | 캐시 | IMP-GW-047, IMP-GW-048, IMP-GW-050 | TC-GW-082, TC-GW-083, TC-GW-084, TC-GW-085 | 구현·시험됨 |
-| MP | 작업/계획 캐시(DEC-139) | MA_TaskPlan | 수신(캐시) | STD | GCS 경계 | (내부 캐시) | 캐시 | IMP-GW-047 | TC-GW-082, TC-GW-083, TC-GW-084 | 부분 |
+| MP | 작업/계획 캐시(DEC-139) | MA_TaskPlan | 수신(캐시) | STD | GCS 경계 | (내부 캐시) | 캐시 | IMP-GW-047 | TC-GW-082, TC-GW-083, TC-GW-084 | 구현·시험됨 |
 | C2 | 경계 오류 보고(DEC-140) | MA_CommErrorReport | 송신(경계) | STD | GCS 경계 | (경계 응답) | 경계 | IMP-GW-051 | TC-GW-086 | 구현·시험됨 |
 
 범위 구분(DEC-094, 기준 C1 '범위 구분'): 계약 docs/10_contracts.md §3.2 키 표의 메시지 칸(이름, `*Command` 같은 끝 맞춤, 그 메시지의 필드)이 가리키는 키를 모으고, §3.3 글머리 중 `swarm/` 키가 있는 덩어리에 이름이 나오는지 본다. swarm 밖 키로만 오가고 swarm 근거도 Gateway 변환기도 없으면 기체 내부다. 목록을 손으로 두지 않는다.
@@ -190,19 +216,23 @@
 | 수신 UCI | 건수 | 재검증 실패 |
 |---|---|---|
 | EA_Activity | 70 | 0 |
-| MA_ApprovalRequest | 6 | 0 |
+| MA_ApprovalRequest | 7 | 0 |
 | MA_CommErrorReport | 12 | 0 |
 | MA_Entity | 117 | 0 |
 | MA_FlightCapability | 14 | 0 |
-| MA_FlightCommandStatus | 19 | 0 |
-| MA_LeaderUpdateRequest | 1 | 0 |
+| MA_FlightCommandStatus | 23 | 0 |
+| MA_LeaderUpdateRequest | 2 | 0 |
 | MA_NavigationReport | 980 | 0 |
+| MA_PackageManagementCommandStatus | 2 | 0 |
 | MA_PackagePartnerStatusReport | 1050 | 0 |
 | MA_PositionReport | 2030 | 0 |
-| MA_SystemNotification | 7 | 0 |
+| MA_RaftAppendEntriesRequest | 2 | 0 |
+| MA_RaftVoteRequest | 1 | 0 |
+| MA_RaftVoteRequestStatus | 1 | 0 |
+| MA_SystemNotification | 8 | 0 |
 | MA_TaskStatus | 33 | 0 |
 | MA_WEZ | 70 | 0 |
-| PO_Activity | 4969 | 0 |
+| PO_Activity | 4968 | 0 |
 | QueryDataRequestStatus | 2 | 0 |
 | StoreLoadoutConfiguration | 8 | 0 |
 | StrikeActivity | 1 | 0 |
@@ -211,13 +241,15 @@
 | 송신 UCI(정상 입력) | 건수 | 재검증 실패 |
 |---|---|---|
 | MA_ApprovalRequestStatus | 3 | 0 |
-| MA_MissionPlan | 1 | 0 |
+| MA_MissionPlan | 2 | 0 |
+| MA_PackageManagementCommand | 2 | 0 |
 | MA_RoutePlan | 1 | 0 |
-| MA_Task | 1 | 0 |
+| MA_Task | 2 | 0 |
 | MA_TaskCommand | 7 | 0 |
+| MA_TaskPlan | 1 | 0 |
 | QueryDataRequest | 1 | 0 |
 
-봉투(DEC-111): 받은 봉투 9403건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 0(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 14건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
+봉투(DEC-111): 받은 봉투 9415건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 0(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 19건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
 
 | 부정 입력 | 내용 | 외부 사전 검증 | CAL Server | 거부 기록 | 버스로 나감 |
 |---|---|---|---|---|---|
@@ -252,43 +284,45 @@
 | Gateway epoch_changed | 0 | 0 | 통과 |
 | Gateway 시각 기준 | scenario | scenario | 통과 |
 
-Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796621324.230809 s, 최대 1796621324.230809 s.
+Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1797230540.271852 s, 최대 1797230540.271852 s.
 
-시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1796621324230809], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
+시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1797230540271852], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
 
 | 식별자 종류 | 참조 수 | 내부 ID 수 | 같은 ID에 UUID 여럿 | 같은 UUID에 표지 여럿 | 표지 없음 |
 |---|---|---|---|---|---|
-| RequestID | 9 | 8 | 0 | 0 | 0 |
-| OperatorRoleID | 6 | 1 | 0 | 0 | 0 |
-| ApprovalPolicyID | 6 | 1 | 0 | 0 | 0 |
-| TaskID | 52 | 11 | 0 | 0 | 0 |
-| CapabilityID | 5124 | 24 | 0 | 0 | 0 |
+| RequestID | 15 | 13 | 0 | 0 | 0 |
+| OperatorRoleID | 7 | 1 | 0 | 0 | 0 |
+| ApprovalPolicyID | 7 | 1 | 0 | 0 | 0 |
+| TaskID | 53 | 12 | 0 | 0 | 0 |
+| CapabilityID | 5123 | 24 | 0 | 0 | 0 |
 | StoreLoadoutConfigurationID | 8 | 8 | 0 | 0 | 0 |
-| SystemID | 4263 | 16 | 0 | 0 | 0 |
-| RequestingSystemID | 1 | 1 | 0 | 0 | 0 |
-| ProposedLeaderID | 1 | 1 | 0 | 0 | 0 |
-| ApplicablePackageID | 1 | 1 | 0 | 0 | 0 |
-| CommandID | 1069 | 20 | 0 | 0 | 0 |
-| SubsystemID | 5096 | 66 | 0 | 0 | 0 |
-| ActivityID | 5040 | 10 | 0 | 0 | 0 |
+| SystemID | 4265 | 16 | 0 | 0 | 0 |
+| RequestingSystemID | 2 | 2 | 0 | 0 | 0 |
+| ProposedLeaderID | 2 | 2 | 0 | 0 | 0 |
+| ApplicablePackageID | 2 | 1 | 0 | 0 | 0 |
+| PackageID | 1053 | 2 | 0 | 0 | 0 |
+| LeaderID | 2 | 2 | 0 | 0 | 0 |
+| CommandID | 1075 | 26 | 0 | 0 | 0 |
+| SubsystemID | 5095 | 66 | 0 | 0 | 0 |
+| ActivityID | 5039 | 10 | 0 | 0 | 0 |
 | WEZ_ID | 70 | 1 | 0 | 0 | 0 |
 | WEZ_RequestID | 70 | 1 | 0 | 0 | 0 |
-| PackageID | 1050 | 1 | 0 | 0 | 0 |
 | EntityID | 117 | 2 | 0 | 0 | 0 |
 | AssociatedID | 117 | 1 | 0 | 0 | 0 |
-| NotificationID | 7 | 7 | 0 | 0 | 0 |
+| NotificationID | 8 | 8 | 0 | 0 | 0 |
 | CommErrorReportID | 12 | 12 | 0 | 0 | 0 |
+| CandidateID | 1 | 1 | 0 | 0 | 0 |
 
-머리 SystemID(Gateway 자신): 1종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 9403)].
+머리 SystemID(Gateway 자신): 1종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 9415)].
 
-상태값(DEC-090): 내부↔외부 순서 짝 {'TaskStatus': 32, 'FlightCommandStatus': 19}. 표와 다른 대응 0종. 대응 표:
+상태값(DEC-090): 내부↔외부 순서 짝 {'TaskStatus': 32, 'FlightCommandStatus': 23}. 표와 다른 대응 0종. 대응 표:
 
 | 메시지 | UNSPECIFIED | ACCEPTED | EXECUTING | COMPLETED | REJECTED | FAILED | CANCELLED |
 |---|---|---|---|---|---|---|---|
 | TaskStatus | EXECUTION_PENDING | EXECUTION_PENDING | EXECUTING | COMPLETED | DROPPED | FAILED | CANCELED |
 | FlightCommandStatus | RECEIVED | ACCEPTED | ACCEPTED | ACCEPTED | REJECTED | REJECTED | CANCELED |
 
-상태 보고 건수 차이(내부 ↔ 외부): TaskStatus uav-999/neg-unknown 0↔1, FlightCommandStatus /uav-001-task-1 2↔1, FlightCommandStatus /uav-009-task-1 2↔1, FlightCommandStatus /uav-010-task-1 2↔1, FlightCommandStatus /uav-010-task-2 2↔1, FlightCommandStatus /uav-011-task-1 2↔1, FlightCommandStatus /uav-011-task-2 2↔1
+상태 보고 건수 차이(내부 ↔ 외부): TaskStatus uav-999/neg-unknown 0↔1, FlightCommandStatus /uav-001-task-1 2↔1, FlightCommandStatus /uav-006-task-1 2↔1, FlightCommandStatus /uav-007-fmn-beta 2↔1, FlightCommandStatus /uav-007-fmn-beta-2 2↔1, FlightCommandStatus /uav-008-fmn-beta 2↔1, FlightCommandStatus /uav-009-task-1 2↔1, FlightCommandStatus /uav-010-task-1 2↔1, FlightCommandStatus /uav-010-task-2 2↔1, FlightCommandStatus /uav-011-task-1 2↔1, FlightCommandStatus /uav-011-task-2 2↔1
 
 ## 7. C4 기체 계층 경계
 
@@ -446,38 +480,44 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1796621324.230809 s, �
 | swarm/uav-013/rx/** | 예 |
 | swarm/uav-014/rx/** | 예 |
 
-Agent 발행 키 134개(접두·종류별 {'onboard_batch/agent-0': 1, 'sim/done': 1, 'sim/uav-001': 2, 'sim/uav-002': 2, 'sim/uav-003': 2, 'sim/uav-004': 2, 'sim/uav-005': 2, 'sim/uav-006': 2, 'sim/uav-007': 2, 'sim/uav-008': 2, 'sim/uav-009': 2, 'sim/uav-010': 2, 'sim/uav-011': 2, 'sim/uav-012': 2, 'sim/uav-013': 2, 'sim/uav-014': 2, 'swarm/tx': 104}), 허용 밖 0개. MCAP 채널 493개, Agent 발행 키 중 MCAP에 없는 것 0개. truth 채널 ['truth/state']는 Core 발행이고 Agent 구독·수신 기록에는 없다.
+Agent 발행 키 142개(접두·종류별 {'onboard_batch/agent-0': 1, 'sim/done': 1, 'sim/uav-001': 2, 'sim/uav-002': 2, 'sim/uav-003': 2, 'sim/uav-004': 2, 'sim/uav-005': 2, 'sim/uav-006': 2, 'sim/uav-007': 2, 'sim/uav-008': 2, 'sim/uav-009': 2, 'sim/uav-010': 2, 'sim/uav-011': 2, 'sim/uav-012': 2, 'sim/uav-013': 2, 'sim/uav-014': 2, 'swarm/tx': 112}), 허용 밖 0개. MCAP 채널 559개, Agent 발행 키 중 MCAP에 없는 것 0개. truth 채널 ['truth/state']는 Core 발행이고 Agent 구독·수신 기록에는 없다.
 
 MA 소스(algorithms/src/swarm_algorithms) import 65건: {'API': 26, '일반': 39}. 금지 목록: zenoh, swarm_api.bus, swarm_api.keys, swarm.v1.truth_pb2, swarm.v1.sim_pb2, swarm.v1.link_pb2, swarm.v1.fa_pb2, swarm_core, swarm_bus, swarm_bridge, swarm_gateway, swarm_datalink, swarm_logger, swarm_agent.runtime, swarm_agent.cli, swarm_agent.vehicle, swarm_agent.ports.
 
 | L1 포트 | 방향 | 메시지 | 건수 | L1 | 구분 | 허용 |
 |---|---|---|---|---|---|---|
-| C2 | MA-> | swarm.v1.ApprovalRequest | 6 | C2 | STD | 예 |
-| C2 | MA-> | swarm.v1.SystemNotification | 7 | C2 | STD | 예 |
+| C2 | MA-> | swarm.v1.ApprovalRequest | 7 | C2 | STD | 예 |
+| C2 | MA-> | swarm.v1.GroupAssignmentStatus | 2 | C2 | STD | 예 |
+| C2 | MA-> | swarm.v1.SystemNotification | 8 | C2 | STD | 예 |
 | C2 | MA-> | swarm.v1.TaskStatus | 32 | C2 | STD | 예 |
 | C2 | MA<- | swarm.v1.ApprovalResponse | 3 | C2 | STD | 예 |
 | C2 | MA<- | swarm.v1.GcsHeartbeat | 980 | C2 | EXT | 예 |
+| C2 | MA<- | swarm.v1.GroupAssignment | 2 | C2 | STD | 예 |
 | C2 | MA<- | swarm.v1.TaskCommand | 7 | C2 | STD | 예 |
-| MD | MA-> | md.record | 359 | MD | — | 예 |
-| MP | MA<- | swarm.v1.EngagementCriteria | 12 | MP | STD | 예 |
-| MP | MA<- | swarm.v1.MissionPlan | 52532 | MP | STD | 예 |
+| MD | MA-> | md.record | 324 | MD | — | 예 |
+| MP | MA<- | swarm.v1.EngagementCriteria | 13 | MP | STD | 예 |
+| MP | MA<- | swarm.v1.MissionPlan | 54332 | MP | STD | 예 |
 | MP | MA<- | swarm.v1.RoutePlan | 2997 | MP | STD | 예 |
 | MS | MA<- | swarm.v1.Detection | 9508 | MS | EXT | 예 |
 | MS | MA<- | swarm.v1.JammerActivity | 3499 | MS | STD | 예 |
 | MS | MA<- | swarm.v1.SensorActivity | 27992 | MS | STD | 예 |
 | MS | MA<- | swarm.v1.StrikeActivity | 1 | MS | STD | 예 |
 | MS | MA<- | swarm.v1.WeaponEngagementZone | 70 | MS | STD | 예 |
-| P2P | MA-> | swarm.v1.LeaderUpdate | 1 | P2P | STD | 예 |
-| P2P | MA-> | swarm.v1.PeerStatus | 2100 | P2P | STD | 예 |
-| P2P | MA-> | swarm.v1.RaftAppendEntries | 1 | P2P | STD | 예 |
+| P2P | MA-> | swarm.v1.LeaderUpdate | 2 | P2P | STD | 예 |
+| P2P | MA-> | swarm.v1.PeerStatus | 1921 | P2P | STD | 예 |
+| P2P | MA-> | swarm.v1.RaftAppendEntries | 2 | P2P | STD | 예 |
+| P2P | MA-> | swarm.v1.RaftVoteRequest | 1 | P2P | STD | 예 |
+| P2P | MA-> | swarm.v1.RaftVoteResponse | 1 | P2P | STD | 예 |
 | P2P | MA-> | swarm.v1.TrackShare | 117 | P2P | STD | 예 |
-| P2P | MA<- | swarm.v1.LeaderUpdate | 13 | P2P | STD | 예 |
-| P2P | MA<- | swarm.v1.PeerStatus | 15750 | P2P | STD | 예 |
-| P2P | MA<- | swarm.v1.RaftAppendEntries | 2 | P2P | STD | 예 |
+| P2P | MA<- | swarm.v1.LeaderUpdate | 26 | P2P | STD | 예 |
+| P2P | MA<- | swarm.v1.PeerStatus | 15392 | P2P | STD | 예 |
+| P2P | MA<- | swarm.v1.RaftAppendEntries | 26 | P2P | STD | 예 |
+| P2P | MA<- | swarm.v1.RaftVoteRequest | 13 | P2P | STD | 예 |
+| P2P | MA<- | swarm.v1.RaftVoteResponse | 13 | P2P | STD | 예 |
 | P2P | MA<- | swarm.v1.TrackShare | 1521 | P2P | STD | 예 |
-| VI | MA-> | swarm.v1.FlightCommand | 17509 | VI | STD | 예 |
-| VI | MA<- | swarm.v1.FlightCommandStatus | 17529 | VI | STD | 예 |
-| VI | MA<- | swarm.v1.NavigationReport | 53565 | VI | STD | 예 |
+| VI | MA-> | swarm.v1.FlightCommand | 15711 | VI | STD | 예 |
+| VI | MA<- | swarm.v1.FlightCommandStatus | 15740 | VI | STD | 예 |
+| VI | MA<- | swarm.v1.NavigationReport | 55365 | VI | STD | 예 |
 
 
 ## 8. C5 상호작용 상태 흐름
@@ -492,17 +532,18 @@ MA 소스(algorithms/src/swarm_algorithms) import 65건: {'API': 26, '일반': 3
 | 표 | 대상 수 | 위반 대상 |
 |---|---|---|
 | TaskStatus(내부) | 14 | 없음 |
-| FlightCommandStatus(내부) | 19 | 없음 |
+| FlightCommandStatus(내부) | 23 | 없음 |
 | MA_TaskStatus(외부) | 15 | 없음 |
-| MA_FlightCommandStatus(외부) | 19 | 없음 |
+| MA_FlightCommandStatus(외부) | 23 | 없음 |
+| MA_PackageManagementCommandStatus(외부) | 2 | 없음 |
 
 | 기체 | 작업 | 승인 필요 | 요청 | 응답 | 응답 모의 s | 첫 EXECUTING 모의 s | 판정 |
 |---|---|---|---|---|---|---|---|
 | uav-001 | ap-yes | 예 | 예 | approved | 10.9 | 11.02 | 통과 |
-| uav-002 | ap-no | 예 | 예 | rejected | 10.88 | — | 통과 |
+| uav-002 | ap-no | 예 | 예 | rejected | 10.9 | — | 통과 |
 | uav-003 | ap-to | 예 | 예 | 없음 | — | — | 통과 |
-| uav-004 | task-001 | 예 | 예 | approved | 0.06 | 0.2 | 통과 |
-| uav-009 | x-hold | 아니오 | 아니오 | 없음 | — | 10.1 | 통과 |
+| uav-004 | task-001 | 예 | 예 | approved | 0.18 | 0.32 | 통과 |
+| uav-009 | x-hold | 아니오 | 아니오 | 없음 | — | 10.12 | 통과 |
 | uav-010 | x-rtb | 아니오 | 아니오 | 없음 | — | 10.16 | 통과 |
 
 | 외부 명령 | 기체 | 작업 | 받은 내부 상태 | 상태 보고 |
@@ -521,28 +562,28 @@ MA 소스(algorithms/src/swarm_algorithms) import 65건: {'API': 26, '일반': 3
 
 | 서비스 | 방향 | 흐름 | 건수 | 상태 |
 |---|---|---|---|---|
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.c2 | 60 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.p2p | 2218 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.vi | 2007 | 일치 |
-| swarm_gateway | sub | MA_RxDataPayload@swarm.c2 | 20 | 일치 |
-| swarm_gateway | sub | MA_RxDataPayload@swarm.mp | 7 | 일치 |
-| external_c2 | pub | MA_RxDataPayload@swarm.c2 | 20 | 일치 |
-| external_c2 | pub | MA_RxDataPayload@swarm.mp | 7 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.c2 | 64 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5117 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.p2p | 2223 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.vi | 2011 | 일치 |
+| swarm_gateway | sub | MA_RxDataPayload@swarm.c2 | 22 | 일치 |
+| swarm_gateway | sub | MA_RxDataPayload@swarm.mp | 10 | 일치 |
+| external_c2 | pub | MA_RxDataPayload@swarm.c2 | 22 | 일치 |
+| external_c2 | pub | MA_RxDataPayload@swarm.mp | 10 | 일치 |
 | external_c2 | pub | MA_TaskCommand@swarm.c2 | 1 | 선언 밖(부정 입력) |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.c2 | 60 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.p2p | 2218 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.vi | 2007 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.c2 | 64 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5117 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.p2p | 2223 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.vi | 2011 | 일치 |
 
 | 흐름 | /tap | 외부 수신 | 일치 |
 |---|---|---|---|
-| MA_TxDataPayloadCommand@swarm.c2 | 60 | 60 | 예 |
-| MA_TxDataPayloadCommand@swarm.ms | 5118 | 5118 | 예 |
-| MA_TxDataPayloadCommand@swarm.p2p | 2218 | 2218 | 예 |
-| MA_TxDataPayloadCommand@swarm.vi | 2007 | 2007 | 예 |
+| MA_TxDataPayloadCommand@swarm.c2 | 64 | 64 | 예 |
+| MA_TxDataPayloadCommand@swarm.ms | 5117 | 5117 | 예 |
+| MA_TxDataPayloadCommand@swarm.p2p | 2223 | 2223 | 예 |
+| MA_TxDataPayloadCommand@swarm.vi | 2011 | 2011 | 예 |
 
-외부 송신 → 버스(GCS 송신, neg- 제외): MA_ApprovalRequestStatus 3건, MA_MissionPlan 1건, MA_RoutePlan 1건, MA_Task(→내부 캐시) 1건, MA_TaskCommand 7건, QueryDataRequest(→QueryDataRequestStatus) 2건. 기체 반영은 C5 상태 보고 표에서 본다.
+외부 송신 → 버스(GCS 송신, neg- 제외): MA_ApprovalRequestStatus 3건, MA_MissionPlan 2건, MA_PackageManagementCommand 2건, MA_RoutePlan 1건, MA_Task(→내부 캐시) 3건, MA_TaskCommand 7건, MA_TaskPlan(→내부 캐시) 3건, QueryDataRequest(→QueryDataRequestStatus) 2건. 기체 반영은 C5 상태 보고 표에서 본다.
 
 
 ## 10. C7 AMS-GRA 개념 차용 추적과 적용성

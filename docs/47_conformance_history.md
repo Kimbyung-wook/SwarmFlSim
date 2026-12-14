@@ -26,6 +26,7 @@
 | 16 | 2026-12-04 | `qa/out/conformance/2026-12-04-v025` | `54fc82e` (dirty) | 0.25.0 | `01e8841` | `54fc82e` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 | 17 | 2026-12-07 | `qa/out/conformance/2026-12-07-v027` | `a77b170` (dirty) | 0.27.0 | `01e8841` | `54fc82e` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 | 18 | 2026-12-07 | `qa/out/conformance/2026-12-07-v027-run18` | `48e0d78` (dirty) | 0.27.0 | `01e8841` | `2f1858d` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
+| 19 | 2026-12-14 | `qa/out/conformance/2026-12-14-v027-run19` | `7b5b175` (dirty) | 0.27.0 | `01e8841` | `f255301` | 20261117 | 1 | 통과 | 통과 | 통과 | 통과 | 통과 | 통과 | 정보 | 없음 |
 
 - 실행 1은 결과 폴더의 `result.json`에서 소급 기록했다. git에서 얻은 값: criteria_commit, tool_commit.
 - 실행 7: C3 실패는 시작 때 Gateway가 sim/ctrl/scenario보다 기체 보고를 먼저 받아 시각 기준을 바꾼 것이다(O-53, docs/21 §47.4). 원인이 D-36(벽시계 Timestamp)과 다르다 (도구 자동 분류: D-36)
@@ -43,6 +44,7 @@
 - 실행 16: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
 - 실행 17: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
 - 실행 18: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
+- 실행 19: 봉투 on. run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0
 
 핵심 수치:
 
@@ -66,6 +68,7 @@
 | 16 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | 수신 9391건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 117·발행 133키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 | 17 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | 수신 9390건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 131·발행 133키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 | 18 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | 수신 9403건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 131·발행 134키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
+| 19 | XSD 860(MA_ 179), 대응 UCI 30, 송신 20·수신 5, 실패 0 | 수신 9415건·실패 0, 부정 입력 14종 중 버스로 나감 0 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | 구독 131·발행 142키, 허용 밖 0, SIM 포트 메시지 0 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | 선언 불일치 0, /tap 불일치 0 | 버스 직접 열기 0, 진입점 open_bus 6/6, 적용성 해당·부분 30행 중 근거 없음 0 |
 
 ## 2. 점검 조건 변경 이력
 
@@ -73,6 +76,7 @@
 
 | 커밋 | 날짜 | 바뀐 것 | 제목 | 관련 DEC |
 |---|---|---|---|---|
+| `f255301` | 2026-12-07 | 도구(qa/conformance) | IMP-GW-051: Gateway 외부 오류 보고 MA_CommErrorReport 도입 및 표준 적합성 Run #18 갱신 (DEC-140, OPN-086, REQ-STD-001, TC-GW-086) | DEC-140 |
 | `2f1858d` | 2026-12-07 | 도구(qa/conformance) | IMP-GW-050: Gateway MA_Task EA(재밍) 매핑 확장 및 qa/conformance MA_Task(Strike) 실기동 점검 편입 (DEC-129, DEC-139, CR-GW-007, TC-GW-085) | DEC-129, DEC-139 |
 | `54fc82e` | 2026-12-04 | 도구(qa/conformance) | QA: 0.25.0 표준 적합성 점검 하네스 정합 (DEC-128, DEC-130) | DEC-128, DEC-130 |
 | `8b8d851` | 2026-12-03 | 도구(qa/conformance) | 제1회 standards-audit 발견 5건 즉시 반영 및 test_agent_params 현행화 (DEC-127, DEC-130, TC-AGT-029, TC-GW-040) | DEC-127, DEC-130 |
