@@ -88,7 +88,7 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | DEC-011 | 기록·재생 포맷은 MCAP | OPN-011 | Confirmed |
 | DEC-012 | 피해 판정: 유도 객체 위치는 동역학으로 계산하고, 살상반경 안의 대상은 즉시 파괴 | OPN-012 | Confirmed |
 | DEC-013 | A-GRA: 구조 준용 + Gateway로 시작해 L1 전면 준수로 확장한다. MA는 L1 포트로만 통신한다 | OPN-015 | Confirmed |
-| DEC-014 | A-GRA로 표현할 수 없는 운용 C2는 EXT 메시지로 추가한다. 시뮬레이션 통제는 별도 채널로 분리한다 | 사용자 문의 | Draft |
+| DEC-014 | A-GRA로 표현할 수 없는 운용 C2는 EXT 메시지로 추가한다. 시뮬레이션 통제는 별도 채널로 분리한다 | 사용자 문의 | Confirmed |
 | DEC-015 | 개발은 WBS 작업 패키지 단위로 멀티 에이전트(병렬 세션) 구조로 나눈다. 패키지 간 계약은 인터페이스 스키마(Protobuf, Zenoh 키, 플러그인 API)로 먼저 고정한다 | 사용자: "멀티 에이전트 구조로 나누어서 개발해도 좋아" | Confirmed |
 | DEC-016 | 지도·DEM: 한반도 전역을 저해상도로 준비한다. 고해상도 지역과 지역 변경은 추후에 한다 | OPN-016, 사용자: "한반도 전역을 저해상도로 해줘. 고해상도 및 지역 변경은 추후에 하자." | Superseded by DEC-053 (분해능) |
 | DEC-017 | 표적/적 엔티티: 기본은 스크립트 경로·고정 위치. 아군과 같은 MA 플러그인 인터페이스를 쓸 수 있어 적 군집 알고리즘도 붙일 수 있다 | OPN-017 | Confirmed |
@@ -317,32 +317,43 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | OPN-095 | 늦게 붙은 Gateway의 현재 작업 상태·승인 요청(QA O-54): 작업 상태 보고와 `ApprovalRequest`는 바뀔 때만 나오므로, 실행 중 합류한 Gateway는 합류 전에 시작한 작업의 현재 상태를 외부에 주지 못하고 합류 전 승인 요청에 외부가 답할 수 없다. DEC-109는 시나리오만 조회한다. 선택: (A) Gateway가 합류 때 기체별 최근 작업 상태·미결 승인 요청을 조회한다(Agent 또는 Core queryable, 계약 추가) (B) Agent가 작업 상태·미결 승인 요청을 주기적으로 재발행한다 (C) 지원하지 않고 Gateway를 Core보다 먼저 띄우는 운용 규칙으로 둔다. 제안: C, 필요해지면 A. 근거: 지금 운용과 적합성 시험은 Gateway를 먼저 띄우고, 실행 중 합류는 시험 구성에서만 나온다. A는 MA 포트에 조회 계약을 더하는 일이다 | Resolved by DEC-123 |
 | OPN-096 | 발사 뒤 유도 객체 상태의 외부 보고: 6.0a `MunitionInFlight`·`MA_MunitionActive`는 `TimeToImpact`가 필수인데 `StrikeActivity` proto에 도달 예상 시각이 없고 Gateway는 유도 객체 위치를 보지 않는다(DEC-013). 선택: (A) MA가 추정한 도달 예상 시각과 유도 객체 HSA를 `StrikeActivity`에 더한다(계약 변경), (B) 보고하지 않는다. WP9 무장 보고 보강에서 확인 | Resolved by DEC-124 |
 
-## 5. A-GRA 메시지 매핑 (골격)
+## 5. A-GRA 메시지 매핑 (계약 0.27.0, CR-GW-006 해소)
 
-- 메시지명은 공개 XSD(`A-GRA_MessageDefinitions_v6_0_a.xsd`, Distribution A)에서 가져왔다.
-- 내부 메시지명은 구현 단계에서 확정한다.
-- 아래는 후보 표다. 내부 메시지와 UCI 메시지의 실제 대응은 proto 옵션(`uci_name`, `uci_also`)이 기준이고, Gateway가 만든 표는 `gateway/TRACE.md`에 있다.
-- 구분: `STD`는 UCI/A-GRA 메시지에 대응하고, `EXT`는 자체 확장 메시지다.
+- 메시지명은 공개 XSD(`A-GRA_MessageDefinitions_v6_0_a.xsd`, Distribution A, 스키마 `006.0.ASK`)에서만 가져왔다.
+- 내부 메시지와 UCI 메시지의 기준은 `proto/swarm/v1/*.proto` 옵션(`uci_name`, `uci_also`, `mapping`, `l1`)이며, Gateway 자동 생성 표는 [gateway/TRACE.md](../gateway/TRACE.md)와 일치한다.
+- 구분: `STD`는 공개 UCI/A-GRA 메시지에 대응하고, `EXT`는 자체 확장 메시지(Gateway 비송출)다.
 
-| L1 | 시뮬레이터 상호작용 | 후보 UCI/A-GRA 메시지 | 구분 |
-|---|---|---|---|
-| VI | 비행 명령(HSA/Waypoint/Curve)과 수락·거부 | `MA_FlightCommand`, `MA_FlightCommandStatus` | STD |
-| VI | 비행 성능 조회 | `MA_FlightCapability`, `MA_FlightCapabilityStatus` | STD |
-| VI | 기체 상태·위치 | `PositionReport`, `MA_PositionReport`, `MA_NavigationReport` | STD |
-| VI | 하위 시스템 상태 | `SystemStatus`, `SubsystemStatus` | STD |
-| C2 | 임무 부여 | `MA_TaskCommand`, `MA_TaskStatus` | STD |
-| C2 | 팀(패키지) 구성 | `MA_PackageManagementCommand`, `MA_PackageManagementCommandStatus` | STD |
-| C2 | 운용 사건 알림 | `MA_SystemNotification` | STD |
-| C2 | 타격 승인 | `MA_ApprovalRequest`, `MA_ApprovalRequestStatus`, `StrikeConsentRequest` | STD |
-| C2 | 운용자 역할(RBAC) | `MA_OperatorRole`, `MA_Authorization` | STD |
-| C2 | 편대 형태 지정(RTS 명령) | 대응 메시지 없음 | EXT |
-| C2 | 항로점별 행위가 있는 항로 비행(`RouteTask`) | 대응 메시지 없음 | EXT |
-| P2P | 리더 선출 | `MA_RaftVoteRequest`, `MA_RaftVoteRequestStatus`, `MA_RaftAppendEntriesRequest`, `MA_LeaderUpdateRequest` | STD |
-| P2P | COP 공유 | `MA_Entity`, `MA_PackagePartnerStatusReport` | STD |
-| MS | 데이터 전송(DMS) | `MA_TxDataPayloadCommand`, `MA_RxDataPayload` | STD |
-| MS | 카메라 | `PO_Command`, `PO_Activity` | STD |
-| MS | 재밍 | `EA_Command`, `EA_Activity` | STD |
-| MS | 타격·무장 | `StrikeCommand`, `StrikeActivity`, `StoreLoadoutConfiguration`, `MA_WEZ` | STD |
-| MP | 임무 계획, 교전 기준 | `MA_MissionPlan`, `MA_EngagementCriteria`, `MA_RoutePlan` | STD |
-| MD | 기록·재생 | MCAP (메시지 교환 없음) | — |
+| L1 | 시뮬레이터 상호작용 | 내부 메시지 (`proto`) | UCI/A-GRA 메시지 (`uci_name`) | 추가 UCI (`uci_also`) | 구분 | Gateway / 비고 |
+|---|---|---|---|---|---|---|
+| VI | 비행 명령(HSA/Waypoint/Curve) | `FlightCommand` | `MA_FlightCommand` | — | STD | 기체 내부(`onboard/**`, DEC-094) |
+| VI | 비행 명령 수락·거부 | `FlightCommandStatus` | `MA_FlightCommandStatus` | — | STD | 발행 (Command-2 게이트, DEC-097) |
+| VI | 비행 성능 보고 | `FlightCapability` | `MA_FlightCapability` | — | STD | 발행 |
+| VI | 비행 성능 상태 조회 | — | `MA_FlightCapabilityStatus` | — | STD | 후보(미구현, DEC-131) |
+| VI | 기체 항법·위치 보고 | `NavigationReport` | `MA_NavigationReport` | `MA_PositionReport` | STD | 발행 (`uci_also`, DEC-072) |
+| VI | 일반 위치 보고 | — | `PositionReport` | — | STD | 후보(미구현) |
+| VI | 시스템 상태 보고 | `SystemStatus` | `SystemStatus` | — | STD | 발행 |
+| VI | 하위 시스템 상태 보고 | — | `SubsystemStatus` | — | STD | 후보(미구현, DEC-131) |
+| C2 | 임무 부여 (명령·상태) | `TaskCommand`, `TaskStatus` | `MA_TaskCommand`, `MA_TaskStatus` | — | STD | 수신 / 발행 (3단 작업 흐름, DEC-139) |
+| C2 | 작업·작업계획 정의 캐시 | `(Gateway 캐시)` | `MA_Task`, `MA_TaskPlan` | — | STD | 수신 캐시 (Strike/PO/EA, DEC-139) |
+| C2 | 팀(패키지) 구성 (명령·상태) | `GroupAssignment`, `GroupAssignmentStatus` | `MA_PackageManagementCommand`, `MA_PackageManagementCommandStatus` | — | STD | 양방향 수신 / 발행 (DEC-118) |
+| C2 | 운용 사건 알림 | `SystemNotification` | `MA_SystemNotification` | — | STD | 발행 (DEC-122) |
+| C2 | 타격 승인 요청·응답 | `ApprovalRequest`, `ApprovalResponse` | `MA_ApprovalRequest`, `MA_ApprovalRequestStatus` | — | STD | 발행 / 수신 (DEC-075) |
+| C2 | 타격 동의 요청 | — | `StrikeConsentRequest` | — | STD | 후보(미구현, `ApprovalRequest` 대체, DEC-131) |
+| C2 | 최신 상태 조회 | `(Gateway 직접 응답)` | `QueryDataRequest`, `QueryDataRequestStatus` | — | STD | 수신 / 발행 (DEC-112) |
+| C2 | 외부 입력 거부 오류 보고 | `(Gateway 경계 응답)` | `MA_CommErrorReport` | — | STD | 발행 (`swarm.c2`, DEC-140) |
+| C2 | 확인 응답 설정 | — | `MA_MessageAcknowledgmentConfigurationRequest` | — | STD | 보류 (6.0a XSD 오상속 버그, DEC-130·140) |
+| C2 | 운용자 역할(RBAC) | — | `MA_OperatorRole`, `MA_Authorization` | — | STD | 후보(미구현, DEC-131) |
+| C2 | 편대 형태 지정·지상 하트비트·항로 작업 | `FormationCommand`, `GcsHeartbeat` (`RouteTask`) | — | — | EXT | 외부 비공개 (DEC-014) |
+| P2P | 리더 선출 (Raft · 리더 갱신) | `RaftVoteRequest`, `RaftVoteResponse`, `RaftAppendEntries`, `LeaderUpdate` | `MA_RaftVoteRequest`, `MA_RaftVoteRequestStatus`, `MA_RaftAppendEntriesRequest`, `MA_LeaderUpdateRequest` | — | STD | 발행 (DEC-115) |
+| P2P | 피어 상태·위치 공유 | `PeerStatus` | `MA_PackagePartnerStatusReport` | `MA_PositionReport` | STD | 발행 (`uci_also`, DEC-072) |
+| P2P | COP 탐지 공유 | `TrackShare` | `MA_Entity` | — | STD | 발행 (DEC-088) |
+| P2P | 알고리즘 자유 메시지 | `PeerAlgorithmMessage` | — | — | EXT | 외부 비공개 (DEC-014) |
+| MS | 데이터 전송 봉투(DMS) | `(Gateway 외부 봉투)` | `MA_TxDataPayloadCommand`, `MA_RxDataPayload` | — | STD | 외부 교환 봉투 래핑 (DEC-111, proto 미매핑) |
+| MS | 카메라 (명령·활동) | `SensorCommand`, `SensorActivity` | `PO_Command`, `PO_Activity` | — | STD | 기체 내부 / 발행 |
+| MS | 재밍 (명령·활동) | `JammerCommand`, `JammerActivity` | `EA_Command`, `EA_Activity` | — | STD | 기체 내부 / 발행 |
+| MS | 타격·무장·적재·교전영역 | `StrikeCommand`, `StrikeActivity`, `StoreLoadout`, `WeaponEngagementZone` | `StrikeCommand`, `StrikeActivity`, `StoreLoadoutConfiguration`, `MA_WEZ` | — | STD | `StrikeCommand` 기체 내부 / 나머지 발행 (DEC-119·124) |
+| MS | 개별 센서 탐지 | `Detection` | — | — | EXT | 외부 비공개 (DEC-014) |
+| MP | 임무·경로 계획 | `MissionPlan`, `RoutePlan` | `MA_MissionPlan`, `MA_RoutePlan` | — | STD | 수신 (4분기 대상·`TaskPlanID`, DEC-076·128·139) |
+| MP | 교전 기준 | `EngagementCriteria` | `MA_EngagementCriteria` | — | STD | 기체 내부(`sim/ctrl/**`, DEC-094) |
+| MD | 기록·재생 | MCAP (메시지 교환 없음) | — | — | — | `logger/` (DEC-011) |
 | Sim | 일시정지, 배속, 고장 주입, 리셋 | `sim/ctrl/**` 전용 | EXT (외부 비공개) |
