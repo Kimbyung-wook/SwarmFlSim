@@ -1,7 +1,9 @@
 // IMP-MON-005: 열거값 표시 이름과 엔티티 분류 (REQ-UI-005, PRP-UI-002)
+// IMP-UI-099: 공용 엔티티 라벨 모듈(ui/src/shared/entityLabels.ts) 연동 (OPN-032)
 import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import { DropReason } from "../gen/swarm/v1/link_pb";
 import { L1Interface } from "../gen/swarm/v1/options_pb";
+import { CLASS_LABELS, ENTITY_KIND_LABELS, SIDE_LABELS, type EntityClass } from "../../../src/shared/entityLabels";
 
 /** 키의 `<iface>` 이름 (docs/10_contracts.md §3.3) */
 export const IFACE_KEY: Record<L1Interface, string> = {
@@ -66,7 +68,7 @@ export const DROP_COLOR: Record<DropReason, string> = {
   [DropReason.FAULT_INJECTED]: "#00bcd4",
 };
 
-export type EntityClass = "air" | "ground" | "unknown";
+export type { EntityClass };
 
 export function entityClass(k: EntityKind): EntityClass {
   switch (k) {
@@ -84,24 +86,24 @@ export function entityClass(k: EntityKind): EntityClass {
   }
 }
 
-export const CLASS_LABEL: Record<EntityClass, string> = { air: "비행체", ground: "지상체", unknown: "미확인" };
+export const CLASS_LABEL: Record<EntityClass, string> = CLASS_LABELS;
 
 export const SIDE_LABEL: Record<Side, string> = {
   [Side.UNSPECIFIED]: "진영 미상",
-  [Side.BLUE]: "청군",
-  [Side.RED]: "적군",
-  [Side.NEUTRAL]: "중립",
+  [Side.BLUE]: SIDE_LABELS.blue,
+  [Side.RED]: SIDE_LABELS.red,
+  [Side.NEUTRAL]: SIDE_LABELS.neutral,
 };
 
 export const KIND_LABEL: Record<EntityKind, string> = {
   [EntityKind.UNSPECIFIED]: "?",
-  [EntityKind.UAV]: "UAV",
-  [EntityKind.GCS]: "GCS",
-  [EntityKind.GROUND_TARGET]: "지상표적",
-  [EntityKind.AIR_TARGET]: "공중표적",
-  [EntityKind.MISSILE]: "발사체",
-  [EntityKind.FPV]: "FPV",
-  [EntityKind.JAMMER_SITE]: "재밍기지",
+  [EntityKind.UAV]: ENTITY_KIND_LABELS.uav,
+  [EntityKind.GCS]: ENTITY_KIND_LABELS.gcs,
+  [EntityKind.GROUND_TARGET]: ENTITY_KIND_LABELS.ground_target,
+  [EntityKind.AIR_TARGET]: ENTITY_KIND_LABELS.air_target,
+  [EntityKind.MISSILE]: ENTITY_KIND_LABELS.missile,
+  [EntityKind.FPV]: ENTITY_KIND_LABELS.fpv,
+  [EntityKind.JAMMER_SITE]: ENTITY_KIND_LABELS.jammer_site,
 };
 
 /** `swarm.v1.PeerStatus` → `PeerStatus` */

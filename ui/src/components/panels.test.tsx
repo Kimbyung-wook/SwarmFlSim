@@ -23,8 +23,10 @@ import { LiveState, STALL_MS, isStalled } from "../model/liveState";
 import { MissionMenu, RouteEditor, defaultWeaponFor, strikeInvalidReason, sumWeaponLoadout } from "./MissionPanel";
 import { addWaypoint, emptyRoute } from "../model/routeDraft";
 import { ParamPanel } from "./ParamPanel";
+import { ScenarioEditorPanel } from "./ScenarioEditorPanel";
 import { SelectionPanel } from "./SelectionPanel";
 import { Toolbar, fmtUtc } from "./Toolbar";
+import { addEntity, createDefaultScenario } from "../model/scenarioEditor";
 
 function panel(mp: MockParams, ids = ["uav-001"]): string {
   const s = new ParamStore();
@@ -548,5 +550,52 @@ describe("TC-UI-089~091 미사일·FPV Phase 1 UI (IMP-UI-097, IMP-UI-098)", () 
       );
     expect(renderBar(true)).toMatch(/<button class="on"[^>]*>WEZ<\/button>/);
     expect(renderBar(false)).toMatch(/<button title="[^"]*WEZ[^"]*">WEZ<\/button>/);
+  });
+
+  it("TC-UI-094 ScenarioEditorPanel 렌더링·유효성 오류 표시·지도 좌표 연동 및 Toolbar 토글 (IMP-UI-100, REQ-CFG-001)", () => {
+    const validDoc = createDefaultScenario();
+    const okHtml = renderToStaticMarkup(
+      <ScenarioEditorPanel
+        doc={validDoc}
+        onChange={() => {}}
+        mapPoint={{ latDeg: 37.51, lonDeg: 128.46, altM: 800 }}
+        onClose={() => {}}
+      />,
+    );
+    expect(okHtml).toContain("시나리오 편집기 (0.27.0)");
+    expect(okHtml).toContain("검증 통과");
+    expect(okHtml).toContain("gcs-01");
+    expect(okHtml).toContain("uav-001");
+    expect(okHtml).toContain("지도 클릭 좌표 채우기");
+    expect(okHtml).not.toMatch(/<button type="button" disabled=""[^>]*>JSON 다운로드<\/button>/);
+
+    // 중복 ID 오류 시 오류 배지·메시지 표시 및 다운로드 버튼 비활성화
+    const badDoc = addEntity(validDoc, {
+      id: "uav-001",
+      kind: "uav",
+      side: "blue",
+      dynamics: "dof3",
+      initial: { position: { lat_deg: 37.5, lon_deg: 128.45, alt_m: 1000 } },
+    });
+    const errHtml = renderToStaticMarkup(
+      <ScenarioEditorPanel doc={badDoc} onChange={() => {}} mapPoint={null} onClose={() => {}} />,
+    );
+    expect(errHtml).toContain("오류 1");
+    expect(errHtml).toContain("중복된 엔티티 ID");
+    expect(errHtml).toMatch(/<button type="button" disabled=""[^>]*>JSON 다운로드<\/button>/);
+
+    // Toolbar 시나리오 편집 토글 버튼
+    const tb = (open: boolean) =>
+      renderToStaticMarkup(
+        <Toolbar
+          source="bus" onSource={() => {}} conn={null} gcs="gcs-01"
+          status={create(SimStatusSchema, { state: SimRunState.RUNNING, mode: RunMode.LOCKSTEP, rateTarget: 1 })}
+          simTimeUs={0n} frame={0n} entityCount={1} mapStatus={null} viewMode="3d" onViewMode={() => {}}
+          scenarioEditorOpen={open} onToggleScenarioEditor={() => {}}
+          onStart={() => {}} onPause={() => {}} onResume={() => {}} onStep={() => {}} onReset={() => {}} onRate={() => {}} onFit={() => {}}
+        />,
+      );
+    expect(tb(true)).toMatch(/<button class="on"[^>]*>시나리오 편집<\/button>/);
+    expect(tb(false)).toMatch(/<button title="[^"]*시나리오[^"]*">시나리오 편집<\/button>/);
   });
 });

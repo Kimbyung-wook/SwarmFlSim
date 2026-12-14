@@ -1,7 +1,9 @@
 // IMP-UI-023: 브리지 프로토콜 v1 프레임 (docs/10_contracts.md §3.5, DEC-027)
 // 바이너리: uint16 키 길이 | 키 | uint16 인코딩 길이 | 인코딩 | 페이로드 (little-endian). 텍스트: JSON 제어 프레임
+import { BRIDGE_DEFAULT_URL } from "../shared/bridgeUrl";
+
 export const BRIDGE_PROTOCOL = 1;
-export const BRIDGE_DEFAULT_URL = "ws://localhost:8765/bus";
+export { BRIDGE_DEFAULT_URL };
 
 export interface BusFrame {
   key: string;

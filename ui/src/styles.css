@@ -157,3 +157,32 @@ button.no, button.danger { background: #4c1d1d; border-color: #b91c1c; }
 .health-nominal { color: #86efac; }
 .health-degraded { color: #fcd34d; }
 .health-failed { color: #fca5a5; font-weight: 600; }
+
+/* IMP-UI-100: GUI 시나리오 편집기 (REQ-CFG-001) */
+.scenario-editor { border-bottom: 1px solid #334155; padding: 10px; background: #0f172a; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
+.se-head { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+.se-badge { padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.se-badge-ok { background: #14532d; color: #86efac; }
+.se-badge-err { background: #7f1d1d; color: #fecaca; }
+.se-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.se-section { border: 1px solid #1e293b; border-radius: 4px; padding: 6px; background: #111827; }
+.se-section > summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+.se-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.se-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.se-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: #cbd5e1; }
+.se-grid input, .se-grid select { width: 100%; box-sizing: border-box; font-size: 12px; padding: 3px 5px; }
+.se-add-row { display: flex; gap: 4px; margin-bottom: 6px; }
+.se-add-row select { flex: 1; }
+.se-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; }
+.se-item { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 4px; background: #1e293b; }
+.se-item.active { outline: 1px solid #38bdf8; background: #0c4a6e; }
+.se-item-select { flex: 1; text-align: left; background: transparent; border: none; color: inherit; display: flex; flex-direction: column; gap: 1px; cursor: pointer; padding: 0; }
+.se-subhead { display: flex; align-items: center; justify-content: space-between; margin: 8px 0 4px; font-weight: 600; color: #94a3b8; }
+.se-payload-row { border: 1px solid #1e293b; border-radius: 4px; padding: 6px; margin-top: 6px; background: #0f172a; }
+.se-payload-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; }
+.se-check { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #e2e8f0; }
+.se-validation { display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto; }
+.se-issue { padding: 4px 6px; border-radius: 4px; font-size: 11px; }
+.se-issue-ok { background: #14532d; color: #bbf7d0; }
+.se-issue-err { background: #7f1d1d; color: #fecaca; }
+.se-issue-warn { background: #78350f; color: #fde68a; }

@@ -3,6 +3,8 @@
 // IMP-UI-095: 관찰자 모드(?gcs= 미지정, DEC-020) 시뮬레이션 통제 비활성화·사유 표시
 // IMP-UI-096: DEC-098 시나리오 기준 UTC 시각(HH:MM:SSZ) 표시
 // IMP-UI-098: 무장 교전 범위(WEZ) 표시 토글 버튼 추가 (DEC-119)
+// IMP-UI-099: 공용 시각 포맷(ui/src/shared/format.ts) 연동 (OPN-032)
+// IMP-UI-100: GUI 시나리오 편집기 토글 버튼 추가 (REQ-CFG-001)
 import type { SimStatus } from "../gen/swarm/v1/sim_pb";
 import { RunMode, SimRunState } from "../gen/swarm/v1/sim_pb";
 import type { MapDataStatus } from "../cesium/viewer";
@@ -11,6 +13,9 @@ import type { SourceKind } from "../data/sourceConfig";
 import type { ViewMode } from "./MapView";
 import type { ActivityMode } from "../model/activityMode";
 import { ACTIVITY_MODE_LABEL } from "../model/activityMode";
+import { fmtElapsed, fmtUtc } from "../shared/format";
+
+export { fmtUtc };
 
 type ConnState = BridgeState;
 
@@ -44,6 +49,9 @@ interface Props {
   /** 무장 교전 범위(WEZ) 부채꼴 표시 토글 (IMP-UI-098, DEC-119) */
   showWez?: boolean;
   onToggleWez?(): void;
+  /** GUI 시나리오 편집기 열기/닫기 토글 (IMP-UI-100, REQ-CFG-001) */
+  scenarioEditorOpen?: boolean;
+  onToggleScenarioEditor?(): void;
   onStart(): void;
   onPause(): void;
   onResume(): void;
@@ -63,25 +71,6 @@ const STATE_LABEL: Partial<Record<SimRunState, string>> = {
   [SimRunState.PAUSED]: "정지",
   [SimRunState.STOPPED]: "종료",
 };
-
-function fmtTime(us: bigint): string {
-  const s = Number(us / 1000n) / 1000;
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${sec.toFixed(1).padStart(4, "0")}`;
-}
-
-/** DEC-098: epoch_utc_us > 0이면 UTC = epoch_utc_us + sim_time_us를 HH:MM:SSZ로 표기 */
-export function fmtUtc(epochUtcUs: bigint, simTimeUs: bigint): string | null {
-  if (epochUtcUs <= 0n) return null;
-  const totalMs = Number((epochUtcUs + simTimeUs) / 1000n);
-  if (!Number.isFinite(totalMs)) return null;
-  const d = new Date(totalMs);
-  if (Number.isNaN(d.getTime())) return null;
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  const ss = String(d.getUTCSeconds()).padStart(2, "0");
-  return `${hh}:${mm}:${ss}Z`;
-}
 
 const CONN_LABEL: Record<ConnState, string> = { connecting: "연결 중", open: "연결", closed: "끊김" };
 
@@ -132,6 +121,15 @@ export function Toolbar(p: Props) {
             WEZ
           </button>
         )}
+        {p.onToggleScenarioEditor && (
+          <button
+            className={p.scenarioEditorOpen ? "on" : undefined}
+            onClick={p.onToggleScenarioEditor}
+            title="시나리오 JSON 편집기 열기/닫기 (REQ-CFG-001)"
+          >
+            시나리오 편집
+          </button>
+        )}
       </div>
       <div className="group">
         {loaded ? (
@@ -170,7 +168,7 @@ export function Toolbar(p: Props) {
           </span>
         )}
         {p.waitingWarning && <span className="stall-badge waiting-badge">{p.waitingWarning}</span>}
-        <span>T {fmtTime(simTimeUs)}</span>
+        <span>T {fmtElapsed(simTimeUs)}</span>
         {utc && <span className="utc-time" title="모의 기준 UTC 시각 (DEC-098)">{utc}</span>}
         <span>F {frame.toString()}</span>
         <span>엔티티 {entityCount}</span>

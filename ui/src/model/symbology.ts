@@ -1,16 +1,17 @@
 // IMP-UI-012: 종류·진영별 아이콘 (REQ-UI-001). SVG 데이터 URL을 만든다. 외부 이미지에 의존하지 않는다.
 // 색은 진영(청/적/중립/미상), 모양은 종류. 공중 종류는 북쪽(위)을 향하게 그리고 전시할 때 진행 방향으로 돌린다.
 import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
+import { SIDE_COLORS } from "../shared/entityLabels";
 import { isAirborneKind } from "./entityView";
 
 export const ICON_SIZE = 32;
 
 export function sideColor(s: Side): string {
   switch (s) {
-    case Side.BLUE: return "#38bdf8";
-    case Side.RED: return "#f43f5e";
-    case Side.NEUTRAL: return "#4ade80";
-    default: return "#facc15";
+    case Side.BLUE: return SIDE_COLORS.blue;
+    case Side.RED: return SIDE_COLORS.red;
+    case Side.NEUTRAL: return SIDE_COLORS.neutral;
+    default: return SIDE_COLORS.unknown;
   }
 }
 

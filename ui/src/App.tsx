@@ -35,7 +35,9 @@ import { CommandPanel } from "./components/CommandPanel";
 import type { MenuState } from "./components/MissionPanel";
 import { MissionMenu, RouteEditor } from "./components/MissionPanel";
 import { ParamPanel } from "./components/ParamPanel";
+import { ScenarioEditorPanel } from "./components/ScenarioEditorPanel";
 import { SelectionPanel } from "./components/SelectionPanel";
+import { createDefaultScenario, type ScenarioDocument } from "./model/scenarioEditor";
 import { ParamStore, flockingEntities, setParamsCommands } from "./model/params";
 import type { ParamScalar } from "./model/params";
 import { Toolbar } from "./components/Toolbar";
@@ -127,6 +129,8 @@ export function App() {
   const [lastPoint, setLastPoint] = useState<GeoPoint | null>(null);
   const [activityMode, setActivityMode] = useState<ActivityMode>("all");
   const [showWez, setShowWez] = useState(true);
+  const [scenarioEditorOpen, setScenarioEditorOpen] = useState(false);
+  const [scenarioDoc, setScenarioDoc] = useState<ScenarioDocument>(() => createDefaultScenario());
   const activeGcs = cfg.gcs && source.gcs ? source.gcs : null;
   const commander = useMemo(() => (activeGcs ? new C2Commander(activeGcs, UI_ID, () => live.frame) : null), [activeGcs, live]);
   const [selection, setSelection] = useState<readonly string[]>([]);
@@ -544,6 +548,8 @@ export function App() {
         onActivityMode={setActivityMode}
         showWez={showWez}
         onToggleWez={() => setShowWez((v) => !v)}
+        scenarioEditorOpen={scenarioEditorOpen}
+        onToggleScenarioEditor={() => setScenarioEditorOpen((v) => !v)}
         onStart={() => send({ case: "start", value: { rate: 1 } })}
         onPause={() => send({ case: "pause", value: {} })}
         onResume={() => send({ case: "resume", value: {} })}
@@ -579,6 +585,15 @@ export function App() {
           showWez={showWez}
         />
         <aside className="panel">
+          {scenarioEditorOpen && (
+            <ScenarioEditorPanel
+              doc={scenarioDoc}
+              onChange={setScenarioDoc}
+              mapPoint={lastPoint}
+              onNotice={flash}
+              onClose={() => setScenarioEditorOpen(false)}
+            />
+          )}
           {menu && !draft && (
             <MissionMenu
               menu={menu}

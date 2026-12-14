@@ -2,8 +2,10 @@
 // 바이너리: uint16 키 길이 | 키 | uint16 인코딩 길이 | 인코딩 | 페이로드 (little-endian)
 // 텍스트(JSON): hello / welcome / sub / unsub / error
 
+import { BRIDGE_DEFAULT_URL } from "../../../src/shared/bridgeUrl";
+
 export const BRIDGE_PROTOCOL = 1;
-export const DEFAULT_BRIDGE_URL = "ws://localhost:8765/bus";
+export const DEFAULT_BRIDGE_URL = BRIDGE_DEFAULT_URL;
 export const PROTOBUF_ENCODING_PREFIX = "application/protobuf;";
 
 export interface BusFrame {
