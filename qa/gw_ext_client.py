@@ -386,8 +386,11 @@ async def main() -> None:
         for f in sorted((out / "cmd").glob("*.json")):
             if f.name in done:
                 continue
+            try:
+                c = json.loads(f.read_text(encoding="utf-8"))
+            except (PermissionError, OSError, json.JSONDecodeError):
+                continue
             done.add(f.name)
-            c = json.loads(f.read_text(encoding="utf-8"))
             if "raw" in c:          # 18차: 임의 UCI 메시지 (MessageData를 그대로 싣는다)
                 await send_raw(cli, codec, ext, f.name, c)
                 continue
