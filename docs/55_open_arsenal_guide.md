@@ -1,9 +1,9 @@
 # OpenArsenal 표준 문서 길잡이 및 PageIndex
 
-- **기준 스캔 일시**: 2026-12-07
-- **대상 외부 저장소**: `../open_arsenal/` (`OpenArsenalGit/` 5개 표준 저장소 + `agra_lacal/` LA-CAL 구현체) — **읽기 전용**
+- **기준 스캔 일시**: 2026-12-15 (로컬 `../open_arsenal/` 2026-12-07 기준 + GitHub `open-arsenal` 28개 공개 저장소 2026-12-15 전수 스캔)
+- **대상 외부 저장소**: `../open_arsenal/` (`OpenArsenalGit/` 5개 표준 저장소 + `agra_lacal/` LA-CAL 구현체) 및 `https://github.com/open-arsenal` — **읽기 전용**
 - **적용 대상**: `SwarmFlSim` 개발·설계·표준 감사(`standards-audit`)를 수행하는 모든 에이전트
-- **관련 문서**: [02_registry.md](02_registry.md) · [10_contracts.md](10_contracts.md) · [44_standards_conformance.md](44_standards_conformance.md) · [46_amsgra_applicability.md](46_amsgra_applicability.md) · [standards-audit SKILL.md](../.agents/skills/standards-audit/SKILL.md) · [checklist_and_guardrails.md](../.agents/skills/standards-audit/references/checklist_and_guardrails.md)
+- **관련 문서**: [COMPLIANCE.md](../COMPLIANCE.md) · [56_oms_service_contract.md](56_oms_service_contract.md) · [02_registry.md](02_registry.md) · [10_contracts.md](10_contracts.md) · [44_standards_conformance.md](44_standards_conformance.md) · [46_amsgra_applicability.md](46_amsgra_applicability.md) · [standards-audit SKILL.md](../.agents/skills/standards-audit/SKILL.md) · [checklist_and_guardrails.md](../.agents/skills/standards-audit/references/checklist_and_guardrails.md)
 
 > [!CAUTION]
 > **Distribution D 보안 게이트 최우선 준수**: 이 문서는 **공개 승인(Distribution Statement A)** 문서와 조건부(`UNLIMITED RIGHTS`) 메타데이터만 기반으로 작성되었다. `A-GRA_standard/Documentation/*.pdf`(특히 `ASK_6.0a_VI_Interface_Volume.pdf` 등 Distribution D 또는 배포 미표기 볼륨·ICD·Compliance 문서) 및 `A-GRA_test-harness-*.zip`의 상세 본문·요구사항·시퀀스는 절대 열람·요약·전재하지 않는다.
@@ -12,16 +12,30 @@
 
 ## 1. 최신 업데이트 요약 및 보안·접근 규칙
 
-### 1.1 `../open_arsenal/` 최신 저장소 현황 및 변경사항 (2026-12-07 기준)
+### 1.1 `../open_arsenal/` 및 GitHub `open-arsenal` 최신 현황 (2026-12-15 기준)
 
-| 저장소 / 폴더 | 최신 커밋 (일자) | 현재 버전 | 직전 기준 대비 주요 변경사항 | 배포 등급 |
+2026-12-15 GitHub(`https://github.com/open-arsenal`, 공개 저장소 **28개**) 및 GitLab 업스트림 전수 스캔 결과, **5대 표준 저장소(`a-gra`, `uci`, `oms`, `ams-gra`, `wosa`)의 HEAD 커밋은 2026-12-07 기준선과 동일(커밋 무변동)**하다.
+
+| 저장소 / 폴더 | 최신 커밋 (일자) | 현재 버전 | 주요 변경사항 및 기준선 상태 | 배포 등급 |
 |---|---|---|---|---|
-| `OpenArsenalGit/A-GRA_standard` | `de2c141` (2026-10-21) | **ASK 6.0a** (`006.0.ASK`) | • `ASK_6.0a_Change_Log.pdf` (30p) 추가 (`318a169`)<br>• `ASK_6.0a_VI_Interface_Volume.pdf` 행정 라벨 핫픽스 (`aaabf2c`, **🔴 열람 금지**)<br>• 공개 XSD(`860`개 최상위 요소, `MA_*` `179`종) 및 `Start Here Guide` 유지 | 혼합 (`Schema`, `Start Here` 🟢 / `Change_Log` 🟡 / `Documentation/*` 🔴) |
-| `OpenArsenalGit/UCI_standard` | `78eb61b` (2026-09-17, 로컬 갱신 2026-12-07) | **UCI v2.6** (`002.6.0`) + **3.0 NOSC-1** | • **UCI v2.5 → v2.6 전면 업그레이드** (문서 번호 `OAC-*` → `UCI-*` 통일)<br>• 스키마 최상위 요소 `722`종 → **`725`종** (`SystemSchedule*` 3종 신설, `VehicleFormationType` 등 25건 CR 반영)<br>• **`UCI-NSC-001_Rev1_Intro_To_3.0_NOSC-1.docx`** 신설 (2027년 초 UCI 3.0 예고: Profiles/Core Messages, SemVer, FoundationalDataTypes, Protobuf/AsyncAPI 검토)<br>• Starter Kit 도구 `02_UCI_Tools_VDD.pdf` 및 **`04_Prisma.zip`** (HTML/CSS XSD 시각화 도구 v1.0.0) 추가 | **🟢 ALLOW (Distribution A 명시)** |
-| `OpenArsenalGit/WOSA_standard` | `0a1f862` (2026-10-21, 로컬 추가 2026-12-07) | **WOSA v3.8** (Distro A) | • **신규 저장소 추가**: `WOSA_Reference_Architecture_v3.8_DistroA.pdf` (398p, `AFRL-2026-1672` 공개 승인)<br>• 공중 발사 무장 개방형 아키텍처(도메인 27종, 메시지 테이블·서브구조·CRC 예제 포함) | **🟢 ALLOW (Distribution A 명시)** |
-| `OpenArsenalGit/OMS_standard` | `726272b` (2026-08-19) | **OMS v2.5** (`RevM`, `SPC-013 RevB`) | • 변동 없음 (`README.md` 링크 정비). `docs_official/*.docx` 및 `docs_markdown_unofficial/*.md` 완비 | **🟢 ALLOW (Distribution A 명시)** |
-| `OpenArsenalGit/AMS-GRA_standard` | `3645c69` (2026-05-13) | **AMS-GRA v14.0** | • 변동 없음 (`Executive_Summary`, `Glossary`, `Compliance_Assessment_Approach`, `Architecture_Volumes` 16종, `IDD` 2종) | **🟡 CONDITIONAL (`UNLIMITED RIGHTS`)** |
-| `agra_lacal` | `4f77382` (2026-12-07) | Python 3.12 (`uv`), A-GRA `006.0.ASK` | • **공식 `la-cal-harness` 시험 통과** (`XML-incompatible text`, `topic bindings` 수정, `config/la_cal_harness.yaml` 추가)<br>• 이전 커밋(`9b90012`, `d1bae5d`)에서 DMS over-the-air EXI 게이트웨이 및 `MA_DataPayloadWrapper.idl` 추가 | 내부 참조 구현 (공개 XSD 기반) |
+| `OpenArsenalGit/A-GRA_standard` (`open-arsenal/a-gra`) | `de2c141` (2026-10-21) | **ASK 6.0a** (`006.0.ASK`) | • 2026-12-15 기준 커밋 무변동 (`v5.0a`, `v6.0a`)<br>• `ASK_6.0a_Change_Log.pdf` (30p) 추가 (`318a169`), `VI_Interface_Volume` 핫픽스 (`aaabf2c`, **🔴 열람 금지**)<br>• 공개 XSD(`860`개 최상위 요소, `MA_*` `179`종) 및 `Start Here Guide` 유지 | 혼합 (`Schema`, `Start Here` 🟢 / `Change_Log` 🟡 / `Documentation/*` 🔴) |
+| `OpenArsenalGit/UCI_standard` (`open-arsenal/uci`) | `78eb61b` (2026-09-17) | **UCI v2.6** (`002.6.0`) + **3.0 NOSC-1** | • 2026-12-15 기준 커밋 무변동 (`v2.5`, `v2.6`)<br>• UCI v2.5→v2.6 업그레이드(`722`→**`725`종**, 25건 CR) 및 `UCI-NSC-001` (3.0 NOSC-1), `04_Prisma.zip` 포함 | **🟢 ALLOW (Distribution A 명시)** |
+| `OpenArsenalGit/WOSA_standard` (`open-arsenal/wosa`) | `0a1f862` (2026-10-21) | **WOSA v3.8** (Distro A) | • 2026-12-15 기준 커밋 무변동 (`v3.8`, 398p, `AFRL-2026-1672`) | **🟢 ALLOW (Distribution A 명시)** |
+| `OpenArsenalGit/OMS_standard` (`open-arsenal/oms`) | `726272b` (2026-08-19) | **OMS v2.5** (`RevM`, `SPC-013 RevB`) | • 2026-12-15 기준 커밋 무변동 (`docs_official/*.docx`, `docs_markdown_unofficial/*.md`) | **🟢 ALLOW (Distribution A 명시)** |
+| `OpenArsenalGit/AMS-GRA_standard` (`open-arsenal/ams-gra`) | `3645c69` (2026-05-13) | **AMS-GRA v14.0** (`v2026.01`) | • 2026-12-15 기준 커밋 무변동 (`Executive_Summary`, `Glossary`, `Compliance_Assessment_Approach`, 16 Volumes, 2 IDDs) | **🟡 CONDITIONAL (`UNLIMITED RIGHTS`)** |
+| `third_party/agra_lacal` (`../open_arsenal/agra_lacal`) | `3cdf7d3` (`9f8736b` 반영) | Python 3.12 (`uv`), A-GRA `006.0.ASK` | • `la-cal-harness v2026.11.01` (`ead9d6a1`) 네이티브 블랙박스 전수 통과 (`standard` 72/72·48/48, `exhaustive` 72/72·395/395, `CERT LACAL-000001~014` 14/14 PASS) | 내부 참조 구현 (공개 XSD 기반) |
+
+#### GitHub `open-arsenal` 검증·도구 저장소 카탈로그 (2026-12-15 전수 스캔)
+
+| 저장소 (`https://github.com/open-arsenal/*`) | 최신 태그 / 커밋 | 기술 스택 / 실행 요건 | 활용 용도 및 보안 경계 |
+|---|---|---|---|
+| `a-gra-test-harness` | **`v6.0`** / `52eb3e74` (`2026-12-08`) | ActiveMQ + 컨테이너 기반 (GitHub Releases 자산 0건, 컨테이너 이미지 별도 요건) | **🔴 내부 `test_*.py`·XSD 본문 미열람(`RC-06`, `DEC-114`)**; 로컬 격리 실행 수치·시드만 [48_agra_test_harness.md](48_agra_test_harness.md)에 기록 |
+| `ams-gra-hello-world-sk-test-la-cal-harness` | **`v2026.11.01`** / `ead9d6a1` (`2026-12-10`) | Python `pytest` / 컨테이너 (Apache 2.0) | 공식 OMS LA-CAL(OWP 1.0 + OMS JSON) 블랙박스 적합성 하네스 — `agra_lacal`(`3cdf7d3`) 전수 통과([56_oms_service_contract.md](56_oms_service_contract.md) §5.1) |
+| `ams-gra-hello-world-sk-infra-sleet` | **`v2026.11.01`** / `e4ccd9de` (`2026-12-10`) | Rust (Apache 2.0) | 공식 참조 LA-CAL 서버(OWP + UCI XSD 검증) — 이기종 LA-CAL 상호운용성 교차 검증 후보 |
+| `oms-da-cal` | **`v1.0.0`** / `0223a297` (`2026-12-10` 미러) | Go (NATS / ActiveMQ, `xsd2jsons`) | Go 구현 공식 OWP 1.0 LA-CAL 서버 — 이기종 LA-CAL 상호운용성 교차 검증 후보 |
+| `uci-optic` | `main` / `7a13d49b` (`2026-12-10` 미러) | Java 25 / JavaFX GUI (Maven) | 공식 UCI LA-CAL 트래픽 모니터·필터·녹화·발행·재생 도구 |
+| `uci-prisma` | `main` / `f3f6f96b` (`2026-12-10` 미러) | JRE 8+ CLI (`04_Prisma.zip` v1.0.0은 JRE 21+) | 공개 XSD → 정적 HTML/CSS 시각화 도구([56_oms_service_contract.md](56_oms_service_contract.md) 부록 A) |
+| `ams-gra-hello-world-sk-sensors-squall` | **`v2026.11.01`** / `cc460ab` (`2026-12-10`) | Rust + `COMPLIANCE.md` 양식 | 공식 적합성 선언서 구조 참고([COMPLIANCE.md](../COMPLIANCE.md) 작성 기준) |
 
 > [!IMPORTANT]
 > **SwarmFlSim 기준선과의 버전 차이 주의**: `SwarmFlSim` 현재 계약(`v0.27.0`)은 **A-GRA 6.0a 공개 XSD (`006.0.ASK`, UCI 2.5 계열 기반 860종)**을 단일 진실 원천으로 고정한다. `UCI_standard`가 **v2.6**으로 올라갔더라도, A-GRA 6.0a XSD가 v2.6을 아직 흡수하지 않았으므로 Gateway/Proto 검증 기준을 임의로 UCI 2.6 XSD로 교체하지 말고(변경 시 새 `OPN` 등록 필요), v2.6 변경사항은 **사전 호환성 참고·업스트림 드리프트 감시** 용도로 활용한다.
