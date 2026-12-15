@@ -10,9 +10,11 @@ lockstep(--rate 0)으로 기동하고, Zenoh 버스 관측·프레임/사건 기
 """
 from __future__ import annotations
 
+import ctypes
 import json
 import math
 import os
+import random
 import re
 import socket
 import subprocess
@@ -77,12 +79,8 @@ def find_build_dir() -> Path | None:
 
 def free_port_block(n: int = 6) -> int:
     """충돌 없는 연속 `n`개 로컬 TCP 포트 블록의 시작 포트를 찾아 반환한다."""
-    for _ in range(40):
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-            s.bind(("127.0.0.1", 0))
-            base = s.getsockname()[1]
-        if base + n >= 65000:
-            continue
+    for _ in range(60):
+        base = random.randint(48500, 58000)
         sockets: list[socket.socket] = []
         ok = True
         try:
@@ -139,19 +137,46 @@ def wait_tcp_port(port: int, timeout: float = 20.0, host: str = "127.0.0.1") -> 
     return False
 
 
+def pin_pcores_if_hybrid(proc: subprocess.Popen) -> None:
+    """Windows 하이브리드 CPU(논리 코어 ≥20, O-42)에서 E-코어 스케줄링 저하를 막기 위해 P-코어(0..15)에 고정한다."""
+    if os.name != "nt" or (os.cpu_count() or 0) < 20:
+        return
+    try:
+        fn = ctypes.windll.kernel32.SetProcessAffinityMask
+        fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        fn.restype = ctypes.c_int
+        fn(ctypes.c_void_p(int(proc._handle)), ctypes.c_size_t(0xFFFF))
+    except Exception:
+        pass
+
+
 def stop_procs(procs: list[subprocess.Popen]) -> None:
-    """모든 하위 프로세스를 OS별 안전 방식(Windows: taskkill /T /F /PID)으로 정리한다."""
+    """모든 하위 프로세스를 OS별 안전 방식(Windows: taskkill /T /F /PID + timeout 폴백)으로 정리한다."""
     for p in procs:
         if p.poll() is None:
             if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+                try:
+                    subprocess.run(
+                        ["taskkill", "/T", "/F", "/PID", str(p.pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                    )
+                except (subprocess.TimeoutExpired, OSError):
+                    try:
+                        p.kill()
+                    except OSError:
+                        pass
             else:
                 p.kill()
     for p in procs:
         try:
             p.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            pass
+            try:
+                p.kill()
+            except OSError:
+                pass
 
 
 # ---------------------------------------------------------------------------
@@ -322,8 +347,9 @@ def send_gcs_approval(
     seq: int = 1,
 ) -> None:
     """GCS에서 `ApprovalResponse`를 `swarm/<gcs_id>/tx/c2/ApprovalResponse`로 발행한다."""
+    _ = reason
     targets = [dst] if isinstance(dst, str) else list(dst)
-    resp = c2_pb2.ApprovalResponse(request_id=request_id, approved=approved, reason=reason)
+    resp = c2_pb2.ApprovalResponse(request_id=request_id, approved=approved)
     _put_link_envelope(bus, gcs_id, targets, options_pb2.L1_INTERFACE_C2, "c2", resp, seq)
 
 
@@ -348,11 +374,10 @@ def send_gcs_group_assignment(
 
 
 def send_inject_fault(bus: Bus, fault_cmd: sim_pb2.InjectFault, seq: int = 1) -> None:
-    """`sim/ctrl/cmd`로 `SimCommand(inject_fault=...)`를 발행한다."""
-    cmd = sim_pb2.SimCommand()
-    cmd.header.source = "qa-ops-e2e"
-    cmd.header.seq = seq
-    cmd.inject_fault.CopyFrom(fault_cmd)
+    """`sim/ctrl/cmd`로 `SimCommand(fault=...)`를 발행한다."""
+    _ = seq
+    cmd = sim_pb2.SimCommand(issuer="qa-ops-e2e")
+    cmd.fault.CopyFrom(fault_cmd)
     bus.put(
         "sim/ctrl/cmd",
         cmd.SerializeToString(),
@@ -437,8 +462,9 @@ def _load_scenario_proto(
     scenario: Path | dict,
     *,
     participants: list[str] | None = None,
+    rate: float = 0.0,
 ) -> tuple[sim_pb2.Scenario, dict]:
-    """시나리오 JSON(파일 또는 dict)을 메모리에서 로드해 lockstep `--rate 0` + 참여자를 주입한 proto로 변환한다."""
+    """시나리오 JSON(파일 또는 dict)을 메모리에서 로드해 lockstep + 참여자를 주입한 proto로 변환한다."""
     if isinstance(scenario, Path):
         doc = json.loads(scenario.read_text(encoding="utf-8"))
     else:
@@ -446,7 +472,7 @@ def _load_scenario_proto(
 
     sc_msg = to_proto(from_dict(doc))
     sc_msg.run.mode = sim_pb2.RUN_MODE_LOCKSTEP
-    sc_msg.run.rate = 0.0
+    sc_msg.run.rate = float(rate)
     parts = list(participants) if participants is not None else ["datalink-0", "agent-0"]
     del sc_msg.run.participants[:]
     sc_msg.run.participants.extend(parts)
@@ -462,6 +488,7 @@ class OpsStack:
         tmp_path: Path,
         *,
         frames: int = 1500,
+        rate: float = 0.0,
         terrain_dem: Path | None = None,
         with_gateway: bool = False,
         gateway_gcs: str = "gcs-01",
@@ -476,6 +503,7 @@ class OpsStack:
         self.scenario = scenario
         self.tmp_path = Path(tmp_path)
         self.frames = frames
+        self.rate = float(rate)
         self.terrain_dem = Path(terrain_dem) if terrain_dem is not None else None
         self.with_gateway = with_gateway
         self.gateway_gcs = gateway_gcs
@@ -499,7 +527,7 @@ class OpsStack:
         core_exe = str(bd / "core" / f"swarm_core{ext}")
         dl_exe = str(bd / "datalink" / f"swarm_datalink{ext}")
 
-        sc_msg, _doc = _load_scenario_proto(self.scenario)
+        sc_msg, _doc = _load_scenario_proto(self.scenario, rate=self.rate)
         self.tmp_path.mkdir(parents=True, exist_ok=True)
         pb_path = self.tmp_path / "scenario.pb"
         pb_path.write_bytes(sc_msg.SerializeToString())
@@ -531,6 +559,9 @@ class OpsStack:
             "approvals_rx": [],        # (gcs_id, source, ApprovalRequest)
             "task_status": [],         # (gcs_id, source, TaskStatus)
             "notifications": [],       # (gcs_id, source, SystemNotification)
+            "notifications_tx": [],    # (source, SystemNotification) — 링크 차단 중 기체 송신 포함
+            "loadouts_tx": [],         # (source, StoreLoadout) — 변화 시 1회 송신(단일 패킷 GE 손실 보완용)
+            "strike_activities_tx": [],  # (source, StrikeActivity) — 종단(IMPACT) 1회 송신 보완용
             "onboard": {
                 "sensor_cmds": [],     # (entity, SensorCommand)
                 "jammer_cmds": [],     # (entity, JammerCommand)
@@ -605,12 +636,14 @@ class OpsStack:
                     obs["events"]["impacts"].append((fnum, v.weapon_entity, tuple(v.killed)))
                 elif which == "kill":
                     v = ev.kill
-                    obs["events"]["kills"].append((fnum, v.entity_id, int(v.cause)))
+                    obs["events"]["kills"].append((fnum, v.entity_id, str(v.cause)))
 
         def _on_link_outcome(s) -> None:
             lo = link_pb2.LinkOutcome.FromString(s.payload)
             with lock:
                 obs["link_outcomes"].append({
+                    "frame": int(obs["last_frame_num"]),
+                    "sim_time_us": int(lo.tx_time_us or lo.rx_time_us),
                     "src": lo.src,
                     "dst": lo.dst,
                     "msg_type": lo.msg_type,
@@ -650,6 +683,15 @@ class OpsStack:
             short = env.msg_type.rsplit(".", 1)[-1]
             with lock:
                 obs["swarm_tx"].append((entity, iface, short, tuple(env.dst)))
+                if short == "SystemNotification":
+                    nt = c2_pb2.SystemNotification.FromString(env.payload)
+                    obs["notifications_tx"].append((entity, nt))
+                elif short == "StoreLoadout":
+                    sl = ms_pb2.StoreLoadout.FromString(env.payload)
+                    obs["loadouts_tx"].append((entity, sl))
+                elif short == "StrikeActivity":
+                    sa = ms_pb2.StrikeActivity.FromString(env.payload)
+                    obs["strike_activities_tx"].append((entity, sa))
 
         def _on_sensor_cmd(s) -> None:
             ent = s.key.split("/")[1]
@@ -702,6 +744,7 @@ class OpsStack:
             lf = open(self.tmp_path / f"{name}.log", "wb")
             log_files[name] = lf
             p = subprocess.Popen(cmd, cwd=cwd, stdout=lf, stderr=subprocess.STDOUT, env=env_proc)
+            pin_pcores_if_hybrid(p)
             procs.append(p)
             return p
 
@@ -738,7 +781,7 @@ class OpsStack:
                     raise RuntimeError("외부 CAL 클라이언트(qa/gw_ext_client.py) 준비 실패")
 
                 gw_cmd = [
-                    sys.executable, "-m", "swarm_gateway.cli",
+                    sys.executable, "-m", "swarm_gateway",
                     "--gcs", self.gateway_gcs,
                     "--lacal", cal_url,
                     "--lacal-admin", f"ws://{cal_admin}",
@@ -779,7 +822,14 @@ class OpsStack:
                     "--connect", f"tcp/127.0.0.1:{p_dl}",
                 ],
             )
-            time.sleep(1.5)
+            ag_log_path = self.tmp_path / "agent.log"
+            deadline = time.monotonic() + 30.0
+            while time.monotonic() < deadline:
+                txt = ag_log_path.read_text(encoding="utf-8", errors="replace") if ag_log_path.exists() else ""
+                if "ready" in txt:
+                    break
+                time.sleep(0.15)
+            time.sleep(0.5)
 
             terrain_args = (
                 ["--terrain-dem", str(self.terrain_dem)]
@@ -800,7 +850,7 @@ class OpsStack:
                     "--scenario", str(pb_path),
                     "--autostart",
                     "--mode", "lockstep",
-                    "--rate", "0",
+                    "--rate", str(self.rate),
                     "--frames", str(self.frames),
                     *terrain_args,
                     "--no-multicast",

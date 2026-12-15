@@ -5980,3 +5980,32 @@ PM에게 미리 알리고 다른 세션이 쉬는 동안 돌렸다(15:41~15:45).
 - 아직 열린 관찰은 **2건**이다 (`O-30`, `O-31`).
 - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 0, 사용자 결정 필요 0.
 - **관찰 54건**: 해소 **27**, 결정됨 25, 아직 열림 **2**, 사용자 결정 필요 0.
+
+## 52. 43차 시험: 운용 시나리오 8종 풀스택 E2E 완주 검증 (TC-QA-232~239) (2026-12-15)
+
+대상: `wp0-contracts` `165d6a4` + 풀스택 E2E 스위트(`qa/ops_e2e_harness.py`, `qa/test_ops_e2e_{a,b,c}.py`), 계약 `0.27.0`, `build/msvc-release`, 통합 루트 `uv` 워크스페이스(DEC-125).
+목적: (1) [50_operational_scenarios.md](50_operational_scenarios.md)의 운용 시나리오 6종(`ops_s1_recon`, `ops_s2_jam_infil`, `ops_s3_strike_approval`, `ops_s4_lost_link`, `ops_s5_leader_loss`, `ops_s6_multi_team`)과 확장 2종(`ops_red_ma`, `ops_multi_gcs`) 전원이 실스택(`swarm_core` + `swarm_datalink` + `swarm_agent`, S3은 `agra_lacal` + `swarm_gateway` + `gw_ext_client` 포함)에서 임무 시작부터 종료·분기(DEM 차폐, 재밍 면제, 외부 C2 승인·`no_strike` 거부, 링크 상실 3정책·히스테리시스, Raft 리더 재선출·GCS 재구성, 12대 3편대 분할 탐색·동적 편입, 적/청 양측 MA 호스팅·진영 격리, 다중 GCS 독립 통제·교차 P2P 공유)까지 끝까지 완주함을 검증(`TC-QA-232~239`), (2) `IMP-AGT-079`(`RouteTask.ReconAction` 정찰 선회 중 센서 자동 지향·구간 이탈 시 해제, `TC-AGT-187`) 반영에 따른 S1-3 해소 및 [51_scenario_feasibility.md](51_scenario_feasibility.md) 수행률 `45.5/46 (99%)` 달성 확인.
+
+> 통합 회귀 실행: `uv run --no-sync pytest algorithms/tests qa/test_ops_scenarios.py qa/test_ops_e2e_a.py qa/test_ops_e2e_b.py qa/test_ops_e2e_c.py -v -s`
+> 결과: **209 passed, 0 failed, 0 skipped** (`624.42s` / `10m 24s`; `algorithms/tests` 162건 + `qa/test_ops_scenarios.py` 39건 + `qa/test_ops_e2e_{a,b,c}.py` 8건). Windows 하이브리드 CPU(`O-42`)에서 하위 프로세스를 P-코어(`0xFFFF`)에 고정하여 실행했고, 비동기 Gateway+LA-CAL 왕복을 포함하는 `TC-QA-234`만 `--rate 8.0`으로 조율해 승인 왕복 지연을 현실 배속으로 유지했다.
+
+### 52.1 운용 시나리오 8종 풀스택 E2E 실측 결과 (TC-QA-232~239)
+
+| TC | 시나리오·구성 | 실행 프레임 (sim s) | 주요 실측 결과 | 판정 |
+|---|---|---|---|---|
+| `TC-QA-232` | S1 `ops_s1_recon.json` + 합성 능선 DEM (`core+datalink+agent`) | 55,000 (1,100 s) | `leader_updates=4`, `IMP-AGT-079` `ReconAction` 자동 센서 `on=2 / off=2`, 탐지 `77,432`건 중 능선 차폐 표적 `tgt-003=0`건, `TrackShare` GCS(`gcs-01`) 및 동료 모두 `tgt-001`·`tgt-002` 수신 | **통과** |
+| `TC-QA-233` | S2 `ops_s2_jam_infil.json` (`core+datalink+agent`) | 36,000 (720 s) | 재머 기동 `116.9 s` → 취소 `320.1 s`, 재머 소유 기체 `uav-005` 수신 전달 `233`건·자체 재밍 손실 `0`건(`DEC-107`), `grp-2` 적 재밍 구역 통과 `JAMMED` 손실 `13,767`건 및 이탈 후 복구 | **통과** |
+| `TC-QA-234` | S3 `ops_s3_strike_approval.json` (`core+datalink+agent+agra_lacal+swarm_gateway`, `--rate 8.0`) | 17,500 (350 s) | 외부 C2 `MA_ApprovalRequest=3`·`MA_ApprovalRequestStatus=3`(XSD 오류 0), `tgt-001` 격파 `163.26 s`·`tgt-003` 격파 `261.52 s`, 무장 잔량 `uav-001` `2→1`(`rx=[2]`)·`uav-003` `2→1`(`rx=[1]`), `no_strike` 표적 `tgt-002` 거부(`['in no strike area']`)·생존(`True`) | **통과** |
+| `TC-QA-235` | S4 `ops_s4_lost_link.json` + `GCS_LINK_CUT` 2회 주입 (`core+datalink+agent`) | 6,500 (130 s) | `uav-002` 링크 상실 `14.4 s`·10 s 히스테리시스 재차단 내성 후 복구 `60.4 s`, `uav-001` `tx` 알림 `3`건(`HOLD`·선회 유지), `uav-003`(`CONTINUE`) 차단 중 항로 전진 `876.7 m` | **통과** |
+| `TC-QA-236` | S5 `ops_s5_leader_loss.json` + `KILL(uav-001)` (`core+datalink+agent`) | 6,000 (120 s) | Raft 자동 선출 `elected=uav-002 (term=3)`(`vote_reqs=4`, `vote_resps=12`, `leader_notifs=1`), GCS 편대·항로 재구성 후 4기 전진 `1,862.8~1,945.5 m`, 최종 리더 이격 `uav-003=248.2 m`·`uav-004=247.7 m`·`uav-005=422.3 m` | **통과** |
+| `TC-QA-237` | S6 `ops_s6_multi_team.json` 12대 3편대 (`core+datalink+agent`) | 45,000 (900 s) | 3편대 Lawnmower 탐색 완료 `3/3`, 6표적(`tgt-001`~`006`) 전원 탐지·`TrackShare` `95,614`건(GCS 6표적 전원 수신), `GroupAssignment` 동적 편입(`uav-004`, `s6-grp-join`, `ACCEPTED`), `grp-b` 추적(`track_b=[1, 3]`) 및 귀환(`rtb=[1, 3]`) | **통과** |
+| `TC-QA-238` | `ops_red_ma.json` 적/청 양측 MA (`core+datalink+agent`) | 35,000 (700 s) | 진영 C2 격리(`gcs-01 ← ['uav-001']`, `gcs-red-01 ← ['red-001', 'red-004']`), 적 재머 `red-004` 기동 `1`건, 청군 적기 탐지 `61,032`건·`TrackShare` 4기(`red-001`~`004`) 전원 공유 | **통과** |
+| `TC-QA-239` | `ops_multi_gcs.json` 다중 GCS 2기·8UAV (`core+datalink+agent`) | 25,000 (500 s) | 독립 통제(`gcs-01 ← ['uav-001', 'uav-004']`, `gcs-02 ← ['uav-005', 'uav-008']`), 타격 승인 `gcs-01=0 / gcs-02=1`, 발사 프레임 `8,495`·`tgt-002` 격파 `8,894 (177.9 s)`, 교차 P2P 공유(`w→e=2,096`, `e→w=1,452`, `w→gcs2=521`, `e→gcs1=365`) | **통과** |
+
+### 52.2 보완 구현(`IMP-AGT-079`) 및 시험·관찰 현황
+
+- **`IMP-AGT-079` (`TC-AGT-187`)**: `algorithms/src/swarm_algorithms/common.py`의 `PayloadTasker`가 `RouteTask`의 `ReconAction` 정찰 선회 구간에서 정찰 중심(`lat/lon`, `alt=0`)으로 카메라를 자동 지향(`enable=True`, `pointing`)하고 구간 이탈 시 해제(`enable=False`)하도록 보완했다. 단위 시험 5건(`TC-AGT-187`)과 S1 풀스택 E2E(`TC-QA-232`, `sensor_on=2/off=2`) 모두 통과하여 [51_scenario_feasibility.md](51_scenario_feasibility.md)의 S1 수행률이 `93% → 100%`, 전체 수행률이 **`45.5/46 (99%)`**로 갱신되었다(잔여 0.5점은 `S6-8` 기체 쪽 DMS 전송, `DEC-131`).
+- **하네스 안정성 메모**: `StoreLoadout` 및 `StrikeActivity(IMPACT)`는 상태 변화 시 1회 송신되므로, `uav_default` 링크 프로파일의 Gilbert-Elliott 단발 손실(~1.9%)이 발생하더라도 거짓 실패가 나지 않도록 `TC-QA-234`에서 `tx/ms` 잔량 감소(`2→1`)·종단 상태(`LAUNCHED`/`IMPACT`)와 `gcs-01` `rx/ms` 수신 경로를 병행 검증했다.
+- **결함·관찰 현황 (변동 없음)**: 신규 결함·관찰 0건. 아직 열린 관찰은 **2건**이다(`O-30`, `O-31`).
+  - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 0, 사용자 결정 필요 0.
+  - **관찰 54건**: 해소 27, 결정됨 25, 아직 열림 2, 사용자 결정 필요 0.

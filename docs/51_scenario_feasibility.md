@@ -2,8 +2,9 @@
 
 - 목적: [50_operational_scenarios.md](50_operational_scenarios.md)의 S1~S6을 지금 시스템(UI, 시뮬레이터, 기본 MA, Gateway, 시험 도구)으로 어디까지 운용할 수 있는지 단계별로 판정한다.
 - 기준: `wp0-contracts` 06c8f79, 계약 0.24.0. 시나리오 문서는 계약 0.23.0 시점에 쓰였으므로 그 뒤 들어온 DEC-106 구현(IMP-AGT-060, 기본 MA의 Track·Jam·Strike·센서 지향)과 DEC-107(재머 소유 기체 수신 면제)을 반영해 다시 판정했다.
-- 갱신: `wp0-contracts` 계약 `0.25.0` (C-2 완료, `DEC-115`~`125`·`128`). `OPN-080`~`083`·`MA_WEZ`·`MA_SystemNotification`·`StrikeActivity.time_to_impact_s` 구현 및 실행용 시나리오 JSON 8종(`qa/scenarios/ops_*.json`, `qa/test_ops_scenarios.py`, `qa/test_dec106_107.py`) 실기동 검증 결과를 반영해 다시 판정했다.
-- 방법: 정적 대조 + 실행 JSON(`qa/scenarios/ops_s1~s6_*.json`) 검증. 단계마다 필요한 명령·동작을 UI 코드(`ui/src/model/commands.ts`, 임무 창·명령 패널), 기본 MA(`algorithms/`), Gateway 수신 규칙(`gateway/`), 시나리오 형식(`docs/42_user/03_scenario.md`), 시험 도구(`qa/inject_fault.py`)와 대조했다.
+- 갱신(0.25.0): `wp0-contracts` 계약 `0.25.0` (C-2 완료, `DEC-115`~`125`·`128`). `OPN-080`~`083`·`MA_WEZ`·`MA_SystemNotification`·`StrikeActivity.time_to_impact_s` 구현 및 실행용 시나리오 JSON 8종(`qa/scenarios/ops_*.json`, `qa/test_ops_scenarios.py`, `qa/test_dec106_107.py`) 실기동 검증 결과를 반영해 다시 판정했다.
+- 갱신(0.27.0): `wp0-contracts` 계약 `0.27.0` (`165d6a4` + 43차 QA). `IMP-AGT-079`(`RouteTask.ReconAction` 정찰 선회 중 자동 센서 지향·해제, `TC-AGT-187`) 반영과 운용 시나리오 8종(`ops_s1~s6`, `ops_red_ma`, `ops_multi_gcs`) 풀스택 E2E 완주 검증(`qa/test_ops_e2e_{a,b,c}.py`, `TC-QA-232~239`) 결과를 반영했다.
+- 방법: 정적 대조 + 실행 JSON(`qa/scenarios/ops_*.json`) 정합 검증 + 풀스택(`swarm_core`+`swarm_datalink`+`swarm_agent`, S3은 `agra_lacal`+`swarm_gateway` 포함) E2E 실기동 완주 검증(`TC-QA-232~239`). 단계마다 필요한 명령·동작을 UI 코드(`ui/src/model/commands.ts`, 임무 창·명령 패널), 기본 MA(`algorithms/`), Gateway 수신 규칙(`gateway/`), 시나리오 형식(`docs/42_user/03_scenario.md`), 시험 도구(`qa/inject_fault.py`)와 대조했다.
 
 ## 1. 판정 기준
 
@@ -34,29 +35,29 @@
 
 | 시나리오 | 단계 | 시스템 수행률 | 운용자 단계 | UI 수행률 | 막는 것 |
 |---|---|---|---|---|---|
-| S1 편대 정찰·탐지 공유 | 7 | 6.5/7 = **93%** | 3 | 3/3 = 100% | 항로 정찰 중 센서 지향 없음 (`DEC-117`로 공유 트랙 활용 해소) |
-| S2 재밍 지원 하 침투 | 8 | 8/8 = **100%** | 4 | 4/4 = 100% | |
-| S3 승인 기반 타격 | 8 | 8/8 = **100%** | 4 | 4/4 = 100% | (`DEC-119` 동적 `MA_WEZ`·`DEC-124` `time_to_impact_s` 반영) |
-| S4 링크 상실·복구 | 7 | 7/7 = **100%** | 5 | 5/5 = 100% | (`DEC-122` `MA_SystemNotification` 반영) |
-| S5 리더 상실·편대 재구성 | 7 | 7.0/7 = **100%** | 5 | 5/5 = 100% | (`DEC-115` Raft 리더 재선출·`DEC-118` 패키지 상태 해소) |
-| S6 다편대 영역 분할 탐색 | 9 | 8.5/9 = **94%** | 5 | 5/5 = 100% | 기체 쪽 DMS 전송 없음 (`DEC-116`·`117`·`118` 해소) |
-| **계** | 46 | 45.0/46 = **98%** | 26 | 26/26 = **100%** | |
+| S1 편대 정찰·탐지 공유 | 7 | 7/7 = **100%** | 3 | 3/3 = 100% | (`IMP-AGT-079` 정찰 센서 지향·`DEC-117` 공유 트랙 활용 해소, `TC-QA-232`) |
+| S2 재밍 지원 하 침투 | 8 | 8/8 = **100%** | 4 | 4/4 = 100% | (`TC-QA-233`) |
+| S3 승인 기반 타격 | 8 | 8/8 = **100%** | 4 | 4/4 = 100% | (`DEC-119` 동적 `MA_WEZ`·`DEC-124` `time_to_impact_s` 반영, `TC-QA-234`) |
+| S4 링크 상실·복구 | 7 | 7/7 = **100%** | 5 | 5/5 = 100% | (`DEC-122` `MA_SystemNotification` 반영, `TC-QA-235`) |
+| S5 리더 상실·편대 재구성 | 7 | 7/7 = **100%** | 5 | 5/5 = 100% | (`DEC-115` Raft 리더 재선출·`DEC-118` 패키지 상태 해소, `TC-QA-236`) |
+| S6 다편대 영역 분할 탐색 | 9 | 8.5/9 = **94%** | 5 | 5/5 = 100% | 기체 쪽 DMS 전송 없음 (`DEC-116`·`117`·`118` 해소, `TC-QA-237`) |
+| **계** | 46 | 45.5/46 = **99%** | 26 | 26/26 = **100%** | |
 
-- 이전 판정(1f2f147, 계약 0.24.0)은 시스템 41.0/46 = 89%, UI 26/26 = 100%였다. C-2 구현(`DEC-115`~`119`)으로 `OPN-080`~`083`과 `MA_WEZ` 공백 4.0점이 모두 해소돼 **45.0/46 (98%)**에 도달했다.
+- 이전 판정(계약 0.25.0)은 시스템 45.0/46 = 98%, UI 26/26 = 100%였다. `IMP-AGT-079`(`ReconAction` 정찰 선회 중 센서 자동 지향·해제) 반영으로 S1-3 공백 0.5점이 해소돼 **45.5/46 (99%)**에 도달했다.
 
-- 시나리오 6개 모두 실행 JSON(`qa/scenarios/ops_s1~s6_*.json`) 및 적 MA·다중 GCS 시나리오(`ops_red_ma.json`, `ops_multi_gcs.json`)가 작성되어 `swarm_core` 실기동 검증을 통과했다.
-- 시나리오 의도를 끝까지 내는 것은 S2·S3·S4·S5이며, S1(93%)·S6(94%)도 핵심 자율·군집 동작(Lawnmower 분할 탐색, COP 융합·자율 재배정, 동적 패키지 구성)이 모두 구현되었다.
-- 남은 잔여 항목 2건(각 0.5점): S1-3 항로점 정찰(`ReconAction`) 중 센서 자동 지향, S6-8 기체 쪽 DMS 전송(`OPN-084`, `DEC-131` 점진 추가).
+- 시나리오 6개(`ops_s1~s6_*.json`) 및 적 MA·다중 GCS 확장 시나리오(`ops_red_ma.json`, `ops_multi_gcs.json`) 8종 전원이 43차 풀스택 E2E 완주 검증(`qa/test_ops_e2e_{a,b,c}.py`, `TC-QA-232~239`, [21_qa_report.md](21_qa_report.md) §52)을 통과했다.
+- 시나리오 의도를 끝까지 내는 것은 S1·S2·S3·S4·S5이며, S6(94%)도 핵심 자율·군집 동작(Lawnmower 분할 탐색, COP 융합·자율 재배정, 동적 패키지 구성)이 모두 구현·검증되었다.
+- 남은 잔여 항목 1건(0.5점): S6-8 기체 쪽 DMS 전송(`OPN-084`, `DEC-131` 점진 추가).
 
 ## 3. 시나리오별 판정
 
-### S1. 편대 정찰·탐지 공유 — 93%
+### S1. 편대 정찰·탐지 공유 — 100%
 
 | # | 단계 | 판정 | 수단 | 근거 |
 |---|---|---|---|---|
 | 1 | 편대 구성(WEDGE, 리더 지정) | 가능 | UI | 명령 패널 편대 지정, 첫 선택 기체가 리더 |
 | 2 | 항로 정찰 부여(`RouteTask`, `ReconAction`) | 가능 | UI | 항로 편집에서 항로점 행위 "정찰" |
-| 3 | 정찰 항로점 센서 지향 | 부분 | 자동 | 기본 MA는 track·search_area·strike에서만 센서를 지향한다. 항로점 정찰은 시나리오 기본 센서 자세로 탐지한다 |
+| 3 | 정찰 항로점 센서 지향 | 가능 | 자동 | 기본 MA(`PayloadTasker`)가 `RouteTask.ReconAction` 선회 구간에서 정찰 중심으로 센서를 자동 지향(`enable=True`, `pointing`)하고 이탈 시 해제(`enable=False`)한다(DEC-106, IMP-AGT-079, TC-AGT-187, TC-QA-232) |
 | 4 | 탐지(FOV·거리·가시선) | 가능 | 자동 | DEC-018 |
 | 5 | 탐지 공유(`TrackShare`) | 가능 | UI(매개변수) 또는 사전 | `track_share_hz`는 매개변수 패널에서 바꾼다. UI 지도가 받은 트랙을 "트랙 표적 ← 보낸 기체"로 그린다(IMP-UI-090) |
 | 6 | 공유 트랙 활용 | 가능 | 자동 | `CopFusion`(Detection+TrackShare 융합) 및 `auto_retarget` 자율 작업 재배정(DEC-117, IMP-AGT-067) |
@@ -85,7 +86,7 @@
 | 2 | 무장 현황 보고 | 가능 | 자동 | `StoreLoadout` 보고. UI 선택 패널이 잔량을 보이고(IMP-UI-090), Gateway가 외부로 넘긴다 |
 | 3 | 정찰·탐지 | 가능 | UI | 임무 창 정찰(원), 탐지 공유는 S1과 같다 |
 | 4 | 타격 임무 부여 | 가능 | UI | 임무 창 타격 지정(적 위면 표적 ID) |
-| 5 | 접근·교전 기준 확인 | 가능 | 자동 | 기본 MA가 `strike_range_m` 안에서 교전 기준을 본다(DEC-106). `MA_WEZ`는 없고 거리 기준으로 대신한다(OPN-084) |
+| 5 | 접근·교전 기준 확인 | 가능 | 자동 | 기본 MA가 동적 `WeaponEngagementZone`(`MA_WEZ`, `DEC-119`, `IMP-AGT-069`·`075`) 및 교전 기준(`weapons_free`·`no_strike`, `DEC-106`)을 확인한다(`TC-QA-234`) |
 | 6 | 승인 요청 | 가능 | UI(매개변수) 또는 사전 | MA 변수 `approval_tasks`에 `strike`. `StrikeConsentRequest`·운용자 권한은 없다(OPN-084) |
 | 7 | 승인 | 가능 | UI 또는 외부 | 승인 패널의 승인·거부(IMP-UI-086). 외부 C2가 Gateway로 보내도 되고, 먼저 온 응답만 처리된다 |
 | 8 | 발사·결과 | 가능 | 자동 | `StrikeActivity`, UI가 발사·도달 사건을 그린다 |
@@ -153,7 +154,7 @@
 
 [50_operational_scenarios.md](50_operational_scenarios.md) §0.2의 상태 열은 계약 0.23.0 기준으로 쓰였고, 아래 차이를 반영해 갱신했다.
 
-- `TrackTask`, `JamTask`, `SensorCommand`가 미구현에서 구현됨으로 바뀌었다. 센서 지향은 track·search_area·strike에 한해서다(DEC-106, IMP-AGT-060).
+- `TrackTask`, `JamTask`, `SensorCommand`가 미구현에서 구현됨으로 바뀌었다. 센서 지향은 `track`·`search_area`·`strike`·`route(ReconAction)`에서 수행한다(DEC-106, IMP-AGT-060, IMP-AGT-079).
 - `StrikeTask`와 `StrikeCommand`가 부분에서 구현됨으로 바뀌었다. 기본 MA `waypoint`·`formation` 리더가 수행한다.
 - `JammerCommand`가 부분에서 구현됨으로 바뀌었다.
 - 링크 상실 중 발사 금지와 재밍 유지 규칙(DEC-106(6))이 구현됐다. 그래서 S4 "미구현 기능 요약"의 OPN-079 항목이 해소됐다.
