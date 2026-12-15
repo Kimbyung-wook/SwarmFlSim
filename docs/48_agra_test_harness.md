@@ -92,13 +92,24 @@ flowchart LR
 - 첫 줄은 하네스 자체의 동작과 봉투 규칙을 확인한 것이다. 우리 SUT 결과가 아니다.
 - 기체 내부 묶음(MA-VI, MA-MS)은 DEC-113 어댑터로 실행했다. `EA_Command`·`StrikeCommand`를 기다리는 하네스 시험은 없어 단위 시험의 XSD 검증으로만 확인했다.
 
+### 4.4 `v6.0` (`6.0.0.0a`, `52eb3e74`) 공개 저장소 Docker 점검 결과 (2026-12-15)
+
+`DEC-114` 및 보안 가드레일에 따라 저장소 밖 임시 경로에 클론해 컨테이너 기동 가능성만 점검했다(내부 `compliance_test_harness/`·XSD·`test_*.py` 본문 미열람).
+
+| 항목 | 확인 결과 |
+|---|---|
+| 저장소 / 태그 / 커밋 | `https://github.com/open-arsenal/a-gra-test-harness` / **`v6.0`** (`6.0.0.0a`) / **`52eb3e74`** |
+| 공개 빌드·릴리스 자산 | 공개 Git 내 `Dockerfile`·`pyproject.toml`·`*.tar` **0건**, GitHub Releases `v6.0` 첨부 자산 **0건** |
+| 요구 컨테이너 이미지 | `compose/test-harness.yml`·`compose/asb-compose.yml`·`scripts/common.sh`가 사전 배포 로컬 이미지 아카이브 **`compliance-test-harness:6.0.0.0a`** (`./compliance-test-harness-*.tar`) 및 **`activemq:6.1.2`** (`./amq-*.tar`, 비공개 `ACR_AMQ_MAIN`)를 요구 |
+| 판정 | **공개 저장소 `v6.0`만으로는 Docker 빌드·기동 불가(차단)** — 공개 레지스트리 `docker pull` 실패(`exit 1`, access denied). 공식 배포 `.tar` 아카이브 별도 입수 전까지 실행 보류 |
+
 ## 5. 한계
 
 - **판본 차이:** 하네스는 5.0a이고 우리 구현은 6.0a다.
   - 하네스가 쓰는 메시지 이름 가운데 8종이 6.0a에 없다.
   - 우리 송신 중 `MA_NavigationReport`·`MA_Entity`는 5.0a에 없어 5.0a 하네스에서는 내보내지 않는다.
   - `MA_TaskCommand`·`MA_MissionPlan`의 교전 파라미터와 `MA_FlightCapability` 성능 프로파일 구조가 두 판에서 다르다.
-  - 그래서 하네스 통과는 5.0a 기준 통과이고, 6.0a 적합성을 보이지 않는다. 갱신된 6.0a 하네스는 없다.
+  - 그래서 하네스 통과는 5.0a 기준 통과이고, 6.0a 적합성을 보이지 않는다. 공개 저장소에 `v6.0` 태그(`52eb3e74`)가 게시되었으나 사전 배포 컨테이너 이미지 `.tar` 아카이브가 없어 공개 자산만으로는 실행할 수 없다(§4.4).
 - **공식 판정 아님:** A-GRA MA L1 준수 판정 도구가 아니다. L1의 DDS 요구(MA-L1-009~012·025)는 DEC-002·DEC-099로 이 저장소가 충족하지 않는다.
 - **형식만 판정:** 순서·시간·XSD·필수 필드만 본다. 값의 의미, 기체 동작, 상태 기계의 정합은 보지 않는다. 이 부분은 우리 C3·C5가 본다.
 - **무작위 입력:** 무작위 필드로 만든 명령은 알려진 기체 확인(IMP-GW-029)과 미지원 작업 거부에 걸리는 경우가 많다. 시드에 따라 결과가 달라진다(조회 시험 시드 1 23/23, 시드 42 0/23).

@@ -159,6 +159,24 @@ OMS v2.5 공식 체크리스트 5종 중 `swarm_gateway`에 직접 해당하는 
   pytest tests/cert --config <repo>\third_party\agra_lacal\config\la_cal_harness.yaml --validation-tier=exhaustive
   ```
 
+### 5.2 이기종 공식 LA-CAL 서버(`oms-da-cal v1.0.0`) 상호운용성 실증 (P2)
+
+자체 `agra_lacal` 서버 외에 정부 공개 Go 기반 LA-CAL 서버 **`open-arsenal/oms-da-cal`** (`v1.0.0`, `0223a297`, 내장 NATS)과 `SwarmFlSim Gateway`를 **`gateway/` 코드 수정 `0`건**으로 직접 연동해 OWP 1.0 이기종 상호운용성을 검증했다 (2026-12-15).
+
+- **XSD 적재 및 서버 기동**: `oms-da-cal/xsd2jsons` (`gradle:8-jdk21`)로 공개 `third_party/agra_lacal/schema/A-GRA_MessageDefinitions_v6_0_a.xsd` (`006.0.ASK`, `860`종)를 JSON Schema Draft-07(`schema.json`, `4,004,447 B`, `109,387`줄)로 무오류 변환(`exit 0`, `12 s`) 후 `golang:1.25` 컨테이너(`ws://127.0.0.1:18765`)로 기동(`0.92 s`).
+- **권장 연결 옵션**:
+  ```powershell
+  uv run --no-sync python -m swarm_gateway --lacal ws://127.0.0.1:18765 --envelope on --inbound-topic swarm.c2.in --lacal-admin none
+  ```
+- **왕복 검증 결과**:
+  - 핸드셰이크: `INIT +OK` / `INFO` (`006.0.ASK`), `SUB` 4토픽 `+OK`.
+  - 송신 **4/4 통과**: `MA_NavigationReport`, `MA_PositionReport`, `MA_TaskStatus`, `MA_ApprovalRequest`.
+  - 수신 **2/2 통과**: `MA_TaskCommand` → `TaskCommand`, `MA_ApprovalRequestStatus` → `ApprovalResponse`.
+  - 검증 및 카운터: XSD·JSON Schema 검증 **100% 통과**, Gateway 카운터 `rx=3, exported=4, envelope_tx=4, sent=4, envelope_rx=2, ext_rx=2, ext_published=2`, 오류·거부 **`0`건**.
+- **이기종 토픽 모델 차이 및 운용 주의**:
+  - `oms-da-cal`은 **1토픽 = 1메시지** 매핑(`topicMapper`)을 강제하며 `/graph/events` 관리 포트를 제공하지 않는다.
+  - 따라서 봉투 모드(`--envelope on`)에서 수신 토픽을 별도 분리(`--inbound-topic swarm.c2.in`)하고 `--lacal-admin none`을 지정해야 100% 상호운용된다(토픽 미분리 또는 비봉투 인터페이스 공유 토픽 사용 시 `-ERR Illegal-State` 거부).
+
 ---
 
 ## 부록 A. UCI / A-GRA 6.0a 공개 XSD 시각화 (`Prisma`) 재현 절차
@@ -182,4 +200,7 @@ OMS v2.5 공식 체크리스트 5종 중 `swarm_gateway`에 직접 해당하는 
      third_party\agra_lacal\schema\A-GRA_MessageDefinitions_v6_0_a.xsd `
      --classification=UNCLASSIFIED --port=8080
    ```
-3. **저장소 관리 규칙**: `prisma build`로 생성되는 HTML/CSS 산출물은 수십 MB 규모의 대용량 자동 생성물이므로 **`swarm_flight` 저장소에 복사·커밋하지 않고** `$env:TEMP` 등 로컬 외부 경로에서만 열람한다.
+3. **저장소 관리 규칙 및 Docker 실측 결과 (P4-b, 2026-12-15)**:
+   - 로컬 `04_Prisma.zip`의 `prisma-1.0.0/lib/` 디렉터리가 비어 있어, 공식 저장소 `open-arsenal/uci-prisma` (`main`, `f3f6f96b`)를 `gradle:8-jdk21` 컨테이너로 빌드·실행해 검증했다.
+   - 공개 `A-GRA_MessageDefinitions_v6_0_a.xsd` 대상 `prisma build` **성공(`exit 0`, `46m 2s`)**: 총 **`6,795`개** 파일(`index.html` 1, `element/` 860, `complexType/` 4,967, `simpleType/` 965, `static/` 2), **`~15.37 GB`**(`16,507,121,375 B`) 생성 확인.
+   - Pure HTML 인라인 전개 특성상 산출물 크기가 매우 크므로 **`swarm_flight` 저장소에 절대 복사·커밋하지 않고**, 임시 디렉터리에서 검증·열람 후 삭제한다(실측 산출물 삭제 완료).
