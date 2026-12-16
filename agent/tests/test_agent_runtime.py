@@ -334,9 +334,10 @@ def test_tc_agt_013_zenoh_threaded():
         cmd = load_command(sc)
         bus.put(keys.SIM_CTRL_CMD, cmd.SerializeToString(), protobuf_encoding("swarm.v1.SimCommand"))
         deadline = time.time() + 5
-        # NavigationBatch와 기체별 onboard 5종·rx 구독 선언까지 끝나야 첫 항법을 받는다
-        while len(rt._vehicle_subs) < 13 and time.time() < deadline:
+        # load()의 전체 구독(NavigationBatch·기체별 onboard 8종·rx)과 _lockstep 설정 뒤 나오는 준비 신호(DEC-037)까지 기다린다
+        while not got_done and time.time() < deadline:
             time.sleep(0.01)
+        assert got_done, "load() 준비 신호(FrameDone frame=0) 미수신"
         for f in range(5):
             bus.put(keys.NAVIGATION_BATCH, nav_batch_of(sc, f).SerializeToString(), "")
             tick = sim_pb2.ClockTick(frame=f, sim_time_us=f * 20000, dt_us=20000, mode=sim_pb2.RUN_MODE_LOCKSTEP)

@@ -68,10 +68,15 @@ def test_zenoh_ordered_across_subscriptions():
     lock = threading.Lock()
     done = threading.Event()
     ready = threading.Event()
+    ping_keys = ("qa/order/x/ping", "qa/order/y/ping")
+    seen_pings: set[str] = set()
 
     def on_sample(s):
         if s.key.endswith("ping"):
-            ready.set()
+            with lock:
+                seen_pings.add(s.key)
+                if len(seen_pings) == len(ping_keys):
+                    ready.set()
             return
         with lock:
             got.append(int.from_bytes(s.payload, "big"))
@@ -82,7 +87,9 @@ def test_zenoh_ordered_across_subscriptions():
             b.subscribe("qa/order/y/*", on_sample, ordered=True)]
     deadline = time.monotonic() + 5
     while not ready.is_set() and time.monotonic() < deadline:
-        a.put("qa/order/x/ping", b"", "")
+        for pk in ping_keys:
+            if pk not in seen_pings:
+                a.put(pk, b"", "")
         ready.wait(0.05)
     assert ready.is_set()
     for i in range(n):

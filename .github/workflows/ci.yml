@@ -40,10 +40,10 @@ jobs:
         run: uv run python scripts/gen_proto.py
 
       - name: Run workspace unit tests
-        run: uv run pytest
+        run: uv run pytest --tb=short -ra
 
       - name: Run conformance tool unit tests
-        run: uv run pytest qa/conformance/tests
+        run: uv run pytest qa/conformance/tests --tb=short -ra
 
   gateway-test:
     name: Gateway Tests (Zenoh + agra_lacal)
