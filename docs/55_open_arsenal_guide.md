@@ -3,7 +3,7 @@
 - **기준 스캔 일시**: 2026-12-15 (로컬 `../open_arsenal/` 2026-12-07 기준 + GitHub `open-arsenal` 28개 공개 저장소 2026-12-15 전수 스캔)
 - **대상 외부 저장소**: `../open_arsenal/` (`OpenArsenalGit/` 5개 표준 저장소 + `agra_lacal/` LA-CAL 구현체) 및 `https://github.com/open-arsenal` — **읽기 전용**
 - **적용 대상**: `SwarmFlSim` 개발·설계·표준 감사(`standards-audit`)를 수행하는 모든 에이전트
-- **관련 문서**: [COMPLIANCE.md](../COMPLIANCE.md) · [56_oms_service_contract.md](56_oms_service_contract.md) · [02_registry.md](02_registry.md) · [10_contracts.md](10_contracts.md) · [44_standards_conformance.md](44_standards_conformance.md) · [46_amsgra_applicability.md](46_amsgra_applicability.md) · [standards-audit SKILL.md](../.agents/skills/standards-audit/SKILL.md) · [checklist_and_guardrails.md](../.agents/skills/standards-audit/references/checklist_and_guardrails.md)
+- **관련 문서**: [COMPLIANCE.md](../COMPLIANCE.md) · [56_oms_service_contract.md](56_oms_service_contract.md) · [57_uci_optic_guide.md](57_uci_optic_guide.md) · [58_uci_prisma_guide.md](58_uci_prisma_guide.md) · [02_registry.md](02_registry.md) · [10_contracts.md](10_contracts.md) · [44_standards_conformance.md](44_standards_conformance.md) · [46_amsgra_applicability.md](46_amsgra_applicability.md) · [standards-audit SKILL.md](../.agents/skills/standards-audit/SKILL.md) · [checklist_and_guardrails.md](../.agents/skills/standards-audit/references/checklist_and_guardrails.md)
 
 > [!CAUTION]
 > **Distribution D 보안 게이트 최우선 준수**: 이 문서는 **공개 승인(Distribution Statement A)** 문서와 조건부(`UNLIMITED RIGHTS`) 메타데이터만 기반으로 작성되었다. `A-GRA_standard/Documentation/*.pdf`(특히 `ASK_6.0a_VI_Interface_Volume.pdf` 등 Distribution D 또는 배포 미표기 볼륨·ICD·Compliance 문서) 및 `A-GRA_test-harness-*.zip`의 상세 본문·요구사항·시퀀스는 절대 열람·요약·전재하지 않는다.
@@ -33,8 +33,8 @@
 | `ams-gra-hello-world-sk-test-la-cal-harness` | **`v2026.11.01`** / `ead9d6a1` (`2026-12-10`) | Python `pytest` / 컨테이너 (Apache 2.0) | 공식 OMS LA-CAL(OWP 1.0 + OMS JSON) 블랙박스 적합성 하네스 — `agra_lacal`(`3cdf7d3`) 전수 통과([56_oms_service_contract.md](56_oms_service_contract.md) §5.1) |
 | `ams-gra-hello-world-sk-infra-sleet` | **`v2026.11.01`** / `e4ccd9de` (`2026-12-10`) | Rust (Apache 2.0) | 공식 참조 LA-CAL 서버(OWP + UCI XSD 검증) — 이기종 LA-CAL 상호운용성 교차 검증 후보 |
 | `oms-da-cal` | **`v1.0.0`** / `0223a297` (`2026-12-10` 미러) | Go (NATS / ActiveMQ, `xsd2jsons`) | Go 구현 공식 OWP 1.0 LA-CAL 서버 — 이기종 LA-CAL 상호운용성 교차 검증 후보 |
-| `uci-optic` | `main` / `7a13d49b` (`2026-12-10` 미러) | Java 25 / JavaFX GUI (Maven) | 공식 UCI LA-CAL 트래픽 모니터·필터·녹화·발행·재생 도구 |
-| `uci-prisma` | `main` / `f3f6f96b` (`2026-12-10` 미러) | JRE 8+ CLI (`04_Prisma.zip` v1.0.0은 JRE 21+) | 공개 XSD → 정적 HTML/CSS 시각화 도구([56_oms_service_contract.md](56_oms_service_contract.md) 부록 A) |
+| `uci-optic` | `main` / `7a13d49b` (`2026-12-10` 미러) | Java 25 / JavaFX GUI (Maven) | 공식 UCI LA-CAL 트래픽 모니터·필터·녹화·발행·재생 도구 — 실화면 사용 가이드: [57_uci_optic_guide.md](57_uci_optic_guide.md) |
+| `uci-prisma` | `main` / `f3f6f96b` (`2026-12-10` 미러) | JRE 8+ CLI (`04_Prisma.zip` v1.0.0은 JRE 21+) | 공개 XSD → 정적 HTML/CSS 시각화 도구([56_oms_service_contract.md](56_oms_service_contract.md) 부록 A) — 실화면 사용 가이드: [58_uci_prisma_guide.md](58_uci_prisma_guide.md) |
 | `ams-gra-hello-world-sk-sensors-squall` | **`v2026.11.01`** / `cc460ab` (`2026-12-10`) | Rust + `COMPLIANCE.md` 양식 | 공식 적합성 선언서 구조 참고([COMPLIANCE.md](../COMPLIANCE.md) 작성 기준) |
 
 > [!IMPORTANT]
@@ -247,7 +247,7 @@
   - `05_UCI-SPC-001_Rev6_UCI_Templates_v2_6-CDRL.zip`: Primitive/Capability 템플릿 XSD 13종 (`Command-2`, `DataRequest-2`, `ActionRequest-2`, `Capability-3/7/9` 등) — *WP0*
 - **`UCI Starter Kit - Tools/`**
   - `02_UCI_Tools_VDD.pdf` (4쪽, 2026-07-30): `p.1–2` 표지·목차, `p.3–4` §1~3 Starter Kit 도구 목록(SCT v6.0.0, SVCT v2.0.0, MCVT v1.0.0, **Prisma v1.0.0**) — *키워드: SCT, SVCT, MCVT, Prisma* | *WP0*
-  - `04_Prisma.zip`: Java 21+ 기반 순수 HTML/CSS UCI XSD 시각화 도구 (`prisma build` / `prisma serve`) — *키워드: XSD viewer* | *개발 보조*
+  - `04_Prisma.zip`: Java 21+ 기반 순수 HTML/CSS UCI XSD 시각화 도구 (`prisma build` / `prisma serve`, 실화면 가이드: [58_uci_prisma_guide.md](58_uci_prisma_guide.md)) — *키워드: XSD viewer* | *개발 보조*
 
 ---
 
