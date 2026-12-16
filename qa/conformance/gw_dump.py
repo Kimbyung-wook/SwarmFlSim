@@ -35,7 +35,8 @@ def proto_options() -> list[dict]:
 def main() -> None:
     from swarm_gateway.converters import load_also_converters, load_converters
     from swarm_gateway.converters import c2 as c2conv
-    from swarm_gateway.gateway import COMM_ERROR_UCI, TASK_CACHE_UCIS, Gateway, GatewayConfig
+    from swarm_gateway.gateway import COMM_ERROR_UCI, RBAC_CACHE_UCIS, TASK_CACHE_UCIS, Gateway, GatewayConfig
+    from swarm_gateway.query import QUERY, QUERY_STATUS
     convs = load_converters()
     also = load_also_converters()
     gw = Gateway(None, GatewayConfig(gcs="gcs-01"))  # type: ignore[arg-type]  버스는 쓰지 않는다
@@ -49,6 +50,8 @@ def main() -> None:
         "effective_import": gw.import_names(),
         "importable_tasks": list(c2conv.IMPORTABLE_TASKS),
         "task_cache_ucis": list(TASK_CACHE_UCIS),
+        "rbac_cache_ucis": list(RBAC_CACHE_UCIS),
+        "query_ucis": [QUERY, QUERY_STATUS],
         "comm_error_uci": COMM_ERROR_UCI,
     }
     with open(sys.argv[1], "w", encoding="utf-8") as f:

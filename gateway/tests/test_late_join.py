@@ -23,7 +23,8 @@ def test_change_reports_are_retained_by_key(gateway, sent):
         S.deliver(gateway.bus, make())
     # FlightCommandStatus는 보관하지 않는다: 끝 상태 뒤 다시 내지 않는다 (DEC-097)
     assert _retained_names(gateway) == sorted([
-        "SystemStatus", "MA_FlightCapability", "MA_TaskStatus",
+        "SystemStatus", "SubsystemStatus", "SubsystemStatus",
+        "MA_FlightCapability", "MA_FlightCapabilityStatus", "MA_TaskStatus",
         "PO_Activity", "EA_Activity", "StrikeActivity", "StoreLoadoutConfiguration"])
     # NavigationReport·PeerStatus(주기)와 ApprovalRequest·LeaderUpdate·MA_Entity(사건)는 없다
     assert not gateway.retained.latest("MA_NavigationReport", "swarm.vi")
@@ -174,7 +175,7 @@ async def test_late_external_subscriber_gets_latest_reports(cal_server, bus, cod
         nominal.health = vi_pb2.HEALTH_NOMINAL
         S.deliver(bus, nominal)                                  # 마지막 값만 남는다
         S.deliver(bus, S.flight_capability())                    # 시작 시 1회 (O-19)
-        await _wait(lambda: len(got_early) == 2 and gw.counters["sent"] == 3)
+        await _wait(lambda: len(got_early) == 2 and gw.counters["sent"] == 8)
         assert gw.counters["replayed"] == 0                      # 새 구독이 없으면 다시 보내지 않는다
 
         await late.connect()
@@ -209,7 +210,7 @@ async def test_replay_can_be_disabled_and_missing_admin_is_tolerated(cal_server,
         await _wait(lambda: any("admin" in r.getMessage() and "unavailable" in r.getMessage()
                                 for r in caplog.records))
         S.deliver(bus, S.system_status())                        # 관리 포트가 없어도 1단계는 그대로 돈다
-        await _wait(lambda: bad.gateway.counters["sent"] == 1)
+        await _wait(lambda: bad.gateway.counters["sent"] == 3)   # SystemStatus + SubsystemStatus 2건
     finally:
         await bad.stop()
 

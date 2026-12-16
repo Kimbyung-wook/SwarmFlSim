@@ -114,9 +114,10 @@ def test_no_responder_retries_then_publication_stops_query(codec):
 
     class Bus(RecordingBus):
         def get(self, keyexpr, timeout_s=1.0):
-            gets.append(timeout_s)
-            if len(gets) == 2:
-                S.load_scenario(self, "uav-002")                    # 두 번째 조회 중 Core 발행이 온다
+            if keyexpr == keys.SIM_CTRL_SCENARIO:
+                gets.append(timeout_s)
+                if len(gets) == 2:
+                    S.load_scenario(self, "uav-002")                    # 두 번째 조회 중 Core 발행이 온다
             return super().get(keyexpr, timeout_s)
 
     bus = Bus()

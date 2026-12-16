@@ -50,10 +50,18 @@ async def test_roundtrip_with_cal_server(cal_server, bus, codec):
     for uci in S.EXPORT_SAMPLES:
         (entry,) = table.by_uci(uci)
         await ext.subscribe(uci, f"swarm.{entry.iface}", lambda n, obj: received.append((n, obj)))
-    # uci_also (DEC-072): NavigationReport는 swarm.vi, PeerStatus는 swarm.p2p로 MA_PositionReport가 나간다
-    for topic in sorted({f"swarm.{e.iface}" for e in table.by_uci("MA_PositionReport")}):
-        await ext.subscribe("MA_PositionReport", topic, lambda n, obj: received.append((n, obj)))
-    expected = sorted([*S.EXPORT_SAMPLES, *(u for also in S.ALSO.values() for u in also)])
+    # uci_also (DEC-072, DEC-141): 추가 UCI 구독
+    for also_uci in sorted({u for vals in S.ALSO.values() for u in vals}):
+        for topic in sorted({f"swarm.{e.iface}" for e in table.by_uci(also_uci)}):
+            await ext.subscribe(also_uci, topic, lambda n, obj: received.append((n, obj)))
+    expected_list = []
+    for uci, make in S.EXPORT_SAMPLES.items():
+        msg = make()
+        expected_list.append(uci)
+        for u in S.ALSO.get(uci, ()):
+            n_items = len(msg.subsystems) if u == "SubsystemStatus" else 1
+            expected_list.extend([u] * n_items)
+    expected = sorted(expected_list)
     tx = []
     bus.subscribe("swarm/gcs-01/tx/c2/**", lambda s: tx.append(s))
     try:
@@ -107,12 +115,12 @@ async def test_send_failure_is_counted_and_gateway_continues(cal_server, bus, co
     try:
         S.deliver(bus, S.nav())
         S.deliver(bus, S.task_status())
-        await _wait(lambda: gw.counters["send_failed"] == 3)   # nav는 MA_PositionReport까지 2건
-        assert gw.counters["exported"] == 3 and gw.counters["sent"] == 0
+        await _wait(lambda: gw.counters["send_failed"] == 4)   # nav는 MA_PositionReport·PositionReport까지 3건
+        assert gw.counters["exported"] == 4 and gw.counters["sent"] == 0
         assert all(r.status == "send_failed" for r in gw.rejections)
         gw.config.topic_prefix = "swarm"
         S.deliver(bus, S.nav())
-        await _wait(lambda: gw.counters["sent"] == 2)
+        await _wait(lambda: gw.counters["sent"] == 3)
     finally:
         await running.stop()
 

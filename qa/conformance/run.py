@@ -134,7 +134,9 @@ def main() -> int:  # noqa: PLR0915
     res["C1"] = J.judge_c1(gwd["proto"], st["xsd"], gwd["converters"], gwd["also_converters"], st["registry"],
                            st["trace"], gwd["effective_import"], extra["observed"], scope,
                            task_cache_ucis=gwd.get("task_cache_ucis"),
-                           comm_error_uci=gwd.get("comm_error_uci"))
+                           comm_error_uci=gwd.get("comm_error_uci"),
+                           rbac_cache_ucis=gwd.get("rbac_cache_ucis"),
+                           query_ucis=gwd.get("query_ucis"))
     direct, entries = static.bus_open_scan()
     loadout = [f"{x['uci']} ({x['internal']}, {x['dir']}, {x['status']})" for x in res["C1"]["rows"]
                if x["l1"] == "MS" and x["uci"] in ("StoreLoadoutConfiguration", "StrikeActivity")]

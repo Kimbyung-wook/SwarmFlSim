@@ -36,6 +36,7 @@ from .mapping import EXT, SIM, STD, MappingEntry, MappingTable
 from .codes import CodeTable
 from .query import QUERY, QUERY_STATUS, LatestValues, QueryLedger
 from .query import answer as query_answer
+from .rbac import RBAC_AUTH_UCI, RBAC_CACHE_UCIS, RBAC_ROLE_UCI, RbacPolicy
 from .retain import RetainedReports
 
 log = logging.getLogger("swarm_gateway")
@@ -99,6 +100,11 @@ class GatewayConfig:
     codes: CodeTable = field(default_factory=CodeTable)   # 무장·플랫폼 종류 → MIL-STD-6016 번호 (IMP-GW-040). 비우면 싣지 않는다
     sim_epoch: dt.datetime | None = None   # 모의 시각 0의 UTC 명시 재정의. 비우면 시나리오 값, 그 전에는 첫 메시지 (DEC-098)
     emit_comm_error_report: bool = True    # 외부 입력 거부 시 MA_CommErrorReport 발행 (DEC-140, OPN-086, IMP-GW-051)
+    rbac_enforce: bool = False             # 외부 C2 RBAC 강제 적용 (DEC-141, IMP-GW-055). False면 MA_Authorization 수신 시 자동 활성
+    # 실행 중 합류 Gateway의 작업·승인 상태 조회 (O-54, DEC-141, IMP-GW-056)
+    agent_state_query_attempts: int = 3
+    agent_state_query_timeout_s: float = 1.0
+    agent_state_query_interval_s: float = 0.5
 
     def __post_init__(self) -> None:
         keys.check_entity_id(self.gcs)
@@ -136,8 +142,10 @@ class Gateway:
         self.clock = SimClock(config.sim_epoch)
         self.entities = KnownEntities(config.gcs)
         self.ctx = ConvContext(ids=self.ids, gcs=config.gcs, clock=self.clock,
-                               codes=config.codes.check(self.codec), entities=self.entities)
+                               codes=config.codes.check(self.codec), entities=self.entities,
+                               codec=self.codec, schema_version=config.schema_version)
         self.commands = CommandStateGate()   # 외부 명령 상태 상태 기계 (DEC-097)   # 외부 명령이 가리킬 수 있는 기체 (D-35)
+        self.rbac = RbacPolicy(enforce=config.rbac_enforce)   # 외부 C2 RBAC 정책 (DEC-141, IMP-GW-055)
         self.sink = sink
         self.system_uuid = OFFLINE_SYSTEM_UUID
         self.counters: Counter[str] = Counter()
@@ -155,6 +163,10 @@ class Gateway:
         self._scenario_seen = threading.Event()
         self._query_stop = threading.Event()
         self._query_thread: threading.Thread | None = None
+        self._agent_state_thread: threading.Thread | None = None
+        self._state_dedup_lock = threading.Lock()
+        self._seen_approvals: set[tuple[str, str]] = set()
+        self._seen_task_states: dict[tuple[str, str], int] = {}
         self.envelopes = Envelopes(self.codec, list(config.envelope_destinations))
         if config.envelope:
             self.retained.envelope_name = TX
@@ -207,6 +219,11 @@ class Gateway:
         """MA_Task·MA_TaskPlan 캐시 수신용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-139)"""
         mp = self.config.topic("mp")
         return (f"{TASK_UCI}@{mp}", f"{TASK_PLAN_UCI}@{mp}")
+
+    def rbac_cache_flows(self) -> tuple[str, ...]:
+        """MA_OperatorRole·MA_Authorization RBAC 캐시 수신용 LA-CAL `<이름>@<토픽>` (DEC-141)"""
+        c2 = self.config.topic("c2")
+        return tuple(f"{u}@{c2}" for u in RBAC_CACHE_UCIS)
 
     def comm_error_flow(self) -> str:
         """외부 입력 거부 보고용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-140, OPN-086)"""
@@ -265,11 +282,15 @@ class Gateway:
         log.info("gateway %s: subscribed %s; export %d UCI targets, import %s", self.config.gcs,
                  keys.rx_all(self.config.gcs), len(self.export_targets()), self.import_names())
         # 구독을 연 다음 조회한다 (DEC-109). get은 막을 수 있어 스레드에서 한다
+        self._query_stop.clear()
         if self.config.scenario_query_attempts > 0:
-            self._query_stop.clear()
             self._query_thread = threading.Thread(target=self.query_scenario, name="gateway-scenario-query",
                                                   daemon=True)
             self._query_thread.start()
+        if self.config.agent_state_query_attempts > 0:
+            self._agent_state_thread = threading.Thread(target=self.query_agent_state, name="gateway-agent-state-query",
+                                                        daemon=True)
+            self._agent_state_thread.start()
 
     def query_scenario(self) -> bool:
         """`sim/ctrl/scenario` 조회. 응답이나 구독으로 시나리오를 받으면 True (IMP-GW-035, DEC-109)"""
@@ -306,6 +327,72 @@ class Gateway:
         if self._query_thread is not None:
             self._query_thread.join(timeout)
 
+    def query_agent_state(self) -> int:
+        """`sim/ctrl/agent_state` 조회: 실행 중 합류 시 미결 승인·진행 작업 상태 복구 (O-54, DEC-141, IMP-GW-056)."""
+        cfg = self.config
+        applied = 0
+        for attempt in range(1, cfg.agent_state_query_attempts + 1):
+            if self._query_stop.is_set():
+                return applied
+            self.counters["agent_state_query"] += 1
+            try:
+                replies = self.bus.get(keys.SIM_CTRL_AGENT_STATE, cfg.agent_state_query_timeout_s)
+            except Exception as exc:
+                self.counters["agent_state_query_error"] += 1
+                log.warning("gateway: agent_state query %d failed: %s", attempt, exc)
+                replies = []
+            if replies:
+                for sample in replies:
+                    snap = sim_pb2.AgentStateSnapshot()
+                    try:
+                        snap.ParseFromString(sample.payload)
+                    except DecodeError:
+                        self.counters["agent_state_bad"] += 1
+                        continue
+                    for env in snap.envelopes:
+                        if env.dst and cfg.gcs not in env.dst:
+                            continue
+                        if self._is_duplicate_snapshot_envelope(env):
+                            self.counters["agent_state_duplicate"] += 1
+                            continue
+                        short = env.msg_type.rsplit(".", 1)[-1]
+                        rx_key = keys.rx(cfg.gcs, keys.Iface.C2, short)
+                        self.handle_rx(rx_key, env.SerializeToString())
+                        applied += 1
+                        self.counters["agent_state_applied"] += 1
+                log.info("gateway: agent_state snapshot applied %d envelope(s) (attempt %d/%d)",
+                         applied, attempt, cfg.agent_state_query_attempts)
+                return applied
+            if attempt < cfg.agent_state_query_attempts and self._query_stop.wait(cfg.agent_state_query_interval_s):
+                return applied
+        return applied
+
+    def _is_duplicate_snapshot_envelope(self, env: link_pb2.LinkEnvelope) -> bool:
+        """스냅샷 복구 시 이미 수신한 ApprovalRequest·동일 상태 TaskStatus의 중복 발행을 막는다."""
+        src = env.header.source
+        if env.msg_type == c2_pb2.ApprovalRequest.DESCRIPTOR.full_name:
+            req = c2_pb2.ApprovalRequest()
+            try:
+                req.ParseFromString(env.payload)
+            except DecodeError:
+                return False
+            with self._state_dedup_lock:
+                return (src or req.header.source, req.request_id) in self._seen_approvals
+        if env.msg_type == c2_pb2.TaskStatus.DESCRIPTOR.full_name:
+            ts = c2_pb2.TaskStatus()
+            try:
+                ts.ParseFromString(env.payload)
+            except DecodeError:
+                return False
+            with self._state_dedup_lock:
+                return self._seen_task_states.get((src or ts.header.source, ts.task_id)) == ts.state
+        return False
+
+    def wait_agent_state_query(self, timeout: float | None = None) -> None:
+        """시험용: agent_state 조회 스레드가 끝날 때까지 기다린다"""
+        if self._agent_state_thread is not None:
+            self._agent_state_thread.join(timeout)
+
     def close(self) -> None:
         self._query_stop.set()
         for s in self._subs:
@@ -324,8 +411,8 @@ class Gateway:
         }}
 
     def outbound(self, obj: dict) -> dict:
-        """전송 직전 모양. 봉투를 켜면 MA_TxDataPayloadCommand (DEC-111)"""
-        if not self.config.envelope:
+        """전송 직전 모양. 봉투를 켜면 MA_TxDataPayloadCommand (DEC-111). 이미 TX 봉투면 이중 래핑하지 않는다 (DEC-141)"""
+        if not self.config.envelope or next(iter(obj)) == TX:
             return obj
         env = self.envelopes.wrap(obj)
         self.counters["envelope_tx"] += 1
@@ -409,6 +496,12 @@ class Gateway:
                                         reason=f"bad payload: {exc}"))
         if not msg.header.source:
             msg.header.source = env.header.source
+        if isinstance(msg, c2_pb2.ApprovalRequest) and msg.request_id:
+            with self._state_dedup_lock:
+                self._seen_approvals.add((msg.header.source, msg.request_id))
+        elif isinstance(msg, c2_pb2.TaskStatus) and msg.task_id:
+            with self._state_dedup_lock:
+                self._seen_task_states[(msg.header.source, msg.task_id)] = msg.state
         # UCI 시각 = 메시지 모의 시각의 UTC (D-36). 메시지 머리가 비면 봉투 머리 시각
         at = self.clock.at(msg.header.sim_time_us or env.header.sim_time_us)
         ctx = replace(self.ctx, now=lambda: at)
@@ -436,31 +529,49 @@ class Gateway:
             return self._reject(Outcome("unmapped", proto=entry.full_name, uci_name=uci, key=key,
                                         reason="no converter"))
         try:
-            obj = self.envelope(uci, conv.to_uci(msg, ctx), at)
-            if self.config.envelope:   # 봉투 안 문자열은 ASCII (DEC-111). 공개 XSD 문자열 패턴도 [ -~]다
-                fixed = [0]
-                obj = to_ascii(obj, fixed)
-                if fixed[0]:
-                    self.counters["envelope_ascii_replaced"] += fixed[0]
-                    log.warning("gateway: %d non-ASCII strings replaced in %s", fixed[0], uci)
-            self.to_xml(obj)
+            raw = conv.to_uci(msg, ctx)
         except (ConversionError, InvalidMessage, ValueError, TypeError, KeyError) as exc:
             self.counters["invalid"] += 1
             return self._reject(Outcome("rejected", proto=entry.full_name, uci_name=uci, key=key,
                                         reason=f"{type(exc).__name__}: {exc}"))
-        ok, why = self.commands.admit(uci, obj, msg.header.source)
-        if not ok:   # 끝 상태를 낸 CommandID의 이후 상태, RECEIVED 반복 (DEC-097)
-            self.counters["skipped_command_state"] += 1
-            log.debug("gateway: %s %s from %s not sent: %s", uci, getattr(msg, "command_id", ""),
-                      msg.header.source, why)
-            return Outcome("skipped_command_state", proto=entry.full_name, uci_name=uci, key=key, reason=why)
+        items = raw if isinstance(raw, list) else [raw]
+        if not items:
+            return Outcome("skipped_empty", proto=entry.full_name, uci_name=uci, key=key, reason="empty list")
         topic = self.config.topic(entry.iface)
-        self.counters["exported"] += 1
-        self.counters[f"exported.{uci}"] += 1
-        self._emit(topic, obj)
-        self.retained.note(entry.full_name, uci, topic, msg, obj)
-        self.latest.note(entry.full_name, uci, topic, msg, obj)
-        return Outcome("exported", proto=entry.full_name, uci_name=uci, topic=topic, key=key, message=obj)
+        last_obj: dict | None = None
+        last_skip: Outcome | None = None
+        exported_any = False
+        for data in items:
+            try:
+                obj = self.envelope(uci, data, at)
+                if self.config.envelope:   # 봉투 안 문자열은 ASCII (DEC-111). 공개 XSD 문자열 패턴도 [ -~]다
+                    fixed = [0]
+                    obj = to_ascii(obj, fixed)
+                    if fixed[0]:
+                        self.counters["envelope_ascii_replaced"] += fixed[0]
+                        log.warning("gateway: %d non-ASCII strings replaced in %s", fixed[0], uci)
+                self.to_xml(obj)
+            except (ConversionError, InvalidMessage, ValueError, TypeError, KeyError) as exc:
+                self.counters["invalid"] += 1
+                return self._reject(Outcome("rejected", proto=entry.full_name, uci_name=uci, key=key,
+                                            reason=f"{type(exc).__name__}: {exc}"))
+            ok, why = self.commands.admit(uci, obj, msg.header.source)
+            if not ok:   # 끝 상태를 낸 CommandID의 이후 상태, RECEIVED 반복 (DEC-097)
+                self.counters["skipped_command_state"] += 1
+                log.debug("gateway: %s %s from %s not sent: %s", uci, getattr(msg, "command_id", ""),
+                          msg.header.source, why)
+                last_skip = Outcome("skipped_command_state", proto=entry.full_name, uci_name=uci, key=key, reason=why)
+                continue
+            self.counters["exported"] += 1
+            self.counters[f"exported.{uci}"] += 1
+            self._emit(topic, obj)
+            self.retained.note(entry.full_name, uci, topic, msg, obj)
+            self.latest.note(entry.full_name, uci, topic, msg, obj)
+            last_obj = obj
+            exported_any = True
+        if not exported_any and last_skip is not None:
+            return last_skip
+        return Outcome("exported", proto=entry.full_name, uci_name=uci, topic=topic, key=key, message=last_obj)
 
     def _emit(self, topic: str, obj: dict) -> None:
         if self._outbox is not None and self._loop is not None:
@@ -552,7 +663,8 @@ class Gateway:
         except EnvelopeError as exc:
             self.counters["envelope_invalid"] += 1
             return self._reject_external(Outcome("rejected", uci_name=RX, reason=str(exc)))
-        return self.handle_external(name, inner)
+        orig = str(((obj.get(RX) or {}).get("MessageData") or {}).get("DataPayloadOriginatorID", {}).get("UUID", ""))
+        return self.handle_external(name, inner, sender_uuid=orig)
 
     def handle_xml(self, body: bytes) -> Outcome:
         """UCI XML 문서 한 건(STOMP 본문, DEC-110). XSD 검증 → OMS JSON → handle_incoming"""
@@ -617,8 +729,36 @@ class Gateway:
         self.counters["ext_cached"] += 1
         return Outcome("cached", uci_name=uci_name)
 
-    def handle_external(self, uci_name: str, obj: dict) -> Outcome:
-        """LA-CAL에서 받은 외부 메시지. 검증 → 변환 → swarm/<gcs>/tx/<c2|mp>/<msg>"""
+    def _handle_rbac_cache(self, uci_name: str, obj: dict) -> Outcome:
+        """외부 MA_OperatorRole·MA_Authorization을 공개 XSD로 검증해 RBAC 정책 캐시에 반영한다 (DEC-141, IMP-GW-055)."""
+        self.counters["ext_rx"] += 1
+        try:
+            if set(obj) != {uci_name}:
+                raise InvalidMessage(f"message name mismatch: {sorted(obj)}")
+            self.codec.validate_xml(self.codec.json_to_xml(obj))
+            if uci_name == RBAC_ROLE_UCI:
+                self.rbac.update_role(obj)
+            else:
+                self.rbac.update_authorization(obj)
+        except (InvalidMessage, ValueError, TypeError, KeyError) as exc:
+            self.counters["ext_invalid"] += 1
+            return self._reject_external(Outcome("rejected", uci_name=uci_name, reason=f"invalid: {exc}"))
+        self.counters["rbac_cached"] += 1
+        return Outcome("cached", uci_name=uci_name)
+
+    def handle_external(self, uci_name: str, obj: dict, *, sender_uuid: str = "") -> Outcome:
+        """LA-CAL에서 받은 외부 메시지. 검증 → RBAC 인가 → 변환 → swarm/<gcs>/tx/<c2|mp>/<msg>"""
+        if uci_name in RBAC_CACHE_UCIS:   # 버스로 넘기지 않고 RBAC 캐시에 보관 (DEC-141)
+            return self._handle_rbac_cache(uci_name, obj)
+        if self.rbac.is_active:
+            eff_sender = sender_uuid or str(((obj.get(uci_name) or {}).get("MessageHeader") or {})
+                                            .get("SystemID", {}).get("UUID", ""))
+            allowed, why = self.rbac.authorize(eff_sender, uci_name, now=self.ctx.now())
+            if not allowed:
+                self.counters["ext_rx"] += 1
+                self.counters["rbac_denied"] += 1
+                self.counters["ext_rejected"] += 1
+                return self._reject_external(Outcome("rejected", uci_name=uci_name, reason=f"rbac denied: {why}"))
         if uci_name == QUERY:   # 버스로 넘기지 않고 Gateway가 답한다 (DEC-112)
             self.counters["ext_rx"] += 1
             return self.handle_query(obj)

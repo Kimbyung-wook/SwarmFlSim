@@ -163,10 +163,10 @@ def test_uci_time_follows_sim_time_across_pause_and_rate(bus, codec):
             m.header.sim_time_us = sim_s * 1_000_000
             n = len(sent)
             S.deliver(bus, m)
-            assert len(sent) == n + 2                                       # NavigationReport + PositionReport
+            assert len(sent) == n + 3                                       # NavigationReport + MA_PositionReport + PositionReport
             for obj in sent[n:]:
                 stamps = list(_iter_timestamps(obj))
-                assert len(stamps) >= (4 if "MA_PositionReport" in obj else 1)   # 머리 + 위치·속도·자세 시각
+                assert len(stamps) >= (4 if ("MA_PositionReport" in obj or "PositionReport" in obj) else 1)   # 머리 + 위치·속도·자세 시각
                 for _, ts in stamps:
                     offsets.add(_parse(ts) - dt.timedelta(seconds=sim_s))
     finally:
@@ -217,7 +217,7 @@ def test_external_c2_declares_every_gateway_flow(gateway):
     pub = {f"{u}@{gateway.config.topic(e.iface)}" for e, u in gateway.export_targets()
            if e.uci_name not in gateway.import_names()}
     ext = cfg["services"]["external_c2"]["declared"]
-    assert len(pub) == 21
+    assert len(pub) == 25
     pub.add(gateway.query_flows()[1])                                  # 조회 응답 (DEC-112)
     pub.add(gateway.comm_error_flow())                                 # 오류 보고 (DEC-140, OPN-086)
     assert set(ext["sub"]) == pub == set(cfg["services"]["swarm_gateway"]["declared"]["pub"])

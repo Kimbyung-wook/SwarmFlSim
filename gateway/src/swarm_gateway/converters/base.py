@@ -30,7 +30,7 @@ from swarm_api.keys import ENTITY_ID_RE
 from ..codes import CodeTable
 from ..entities import KnownEntities
 from ..ids import IdMap
-from ..lacal import uci_timestamp
+from ..lacal import SCHEMA_VERSION, OmsJsonCodec, uci_timestamp
 
 ENTRY_POINT_GROUP = "swarm_gateway.converters"
 
@@ -171,6 +171,8 @@ class ConvContext:
     approvals: BoundedStore = field(default_factory=BoundedStore)   # 내보낸 ApprovalRequest (request_id → 요청 기체)
     codes: CodeTable = field(default_factory=CodeTable)             # 운용자 6016 번호표 (IMP-GW-040, 기본 비어 있음)
     entities: KnownEntities | None = None                           # 알려진 기체·패키지 추적 (DEC-128)
+    codec: OmsJsonCodec | None = None                               # DMS 내부 XML 직렬화·검증용 (DEC-141)
+    schema_version: str = SCHEMA_VERSION                            # MessageHeader.SchemaVersion (DEC-141)
 
     def __post_init__(self) -> None:
         if self.now is None:

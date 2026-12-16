@@ -76,7 +76,11 @@ class RetainedReports:
         rule = self.rules.get(full_name)
         if rule is None:
             return
-        k = (uci, topic, full_name, msg.header.source, rule.key(msg))
+        sub_key = rule.key(msg)
+        if uci == "SubsystemStatus":
+            sub_uuid = obj.get(uci, {}).get("MessageData", {}).get("SubsystemID", {}).get("UUID", "")
+            sub_key = (*sub_key, sub_uuid)
+        k = (uci, topic, full_name, msg.header.source, sub_key)
         with self._lock:
             self._items.pop(k, None)
             if rule.terminal(msg):

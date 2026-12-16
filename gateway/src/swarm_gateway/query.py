@@ -46,7 +46,11 @@ class LatestValues:
 
     def note(self, full_name: str, uci: str, topic: str, msg: Message, obj: dict) -> None:
         rule = RETAINED.get(full_name)
-        k = (uci, topic, msg.header.source, full_name, rule.key(msg) if rule else ())
+        sub_key = rule.key(msg) if rule else ()
+        if uci == "SubsystemStatus":
+            sub_uuid = obj.get(uci, {}).get("MessageData", {}).get("SubsystemID", {}).get("UUID", "")
+            sub_key = (*sub_key, sub_uuid)
+        k = (uci, topic, msg.header.source, full_name, sub_key)
         with self._lock:
             self._items.pop(k, None)
             self._items[k] = (topic, obj)

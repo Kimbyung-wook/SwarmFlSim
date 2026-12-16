@@ -22,19 +22,19 @@ def test_uci_also_read_from_descriptor():
     t = MappingTable.from_descriptors()
     nav = t.by_full_name("swarm.v1.NavigationReport")
     peer = t.by_full_name("swarm.v1.PeerStatus")
-    assert nav.uci_also == ("MA_PositionReport",) and peer.uci_also == ("MA_PositionReport",)
-    assert nav.uci_targets == ("MA_NavigationReport", "MA_PositionReport")
+    assert nav.uci_also == ("MA_PositionReport", "PositionReport") and peer.uci_also == ("MA_PositionReport",)
+    assert nav.uci_targets == ("MA_NavigationReport", "MA_PositionReport", "PositionReport")
     assert {e.short_name for e in t.by_uci("MA_PositionReport")} == {"NavigationReport", "PeerStatus"}
     # descriptor 옵션 값과 시험 표본의 기대값이 같다
     for e in t.exportable():
         if e.uci_also:
             assert S.ALSO[e.uci_name] == e.uci_also
-    assert "| `NavigationReport` | `MA_NavigationReport` | `MA_PositionReport` | STD | vi |" in t.markdown()
+    assert "| `NavigationReport` | `MA_NavigationReport` | `MA_PositionReport`, `PositionReport` | STD | vi |" in t.markdown()
 
 
 def test_also_converters_are_bound_by_descriptor(gateway):
     convs = load_also_converters(include_entry_points=False)
-    assert set(convs) == {"MA_PositionReport"}
+    assert set(convs) == {"MA_PositionReport", "PositionReport", "MA_FlightCapabilityStatus", "SubsystemStatus"}
     assert all(isinstance(c, AlsoConverter) for c in convs.values())
     targets = {(e.short_name, u) for e, u in gateway.export_targets()}
     assert ("NavigationReport", "MA_PositionReport") in targets
@@ -49,7 +49,7 @@ def test_position_report_valid_and_content(gateway, bus, sent, xsd, make, iface)
     msg = make()
     S.deliver(bus, msg)
     names = [list(o)[0] for _, o in sent]
-    assert names[1] == "MA_PositionReport" and len(names) == 2
+    assert names[1] == "MA_PositionReport" and len(names) == (3 if make is S.nav else 2)
     topic, obj = sent[1]
     assert topic == f"swarm.{iface}"
     assert xsd.validate(etree.fromstring(gateway.to_xml(obj))), xsd.error_log
@@ -77,7 +77,7 @@ def test_position_failure_does_not_block_primary(gateway, bus, sent):
     no_pos.header.source = S.UAV
     S.deliver(bus, no_pos)
     assert [list(o)[0] for _, o in sent] == ["MA_NavigationReport"]
-    assert gateway.rejections[-1].uci_name == "MA_PositionReport"
+    assert {r.uci_name for r in list(gateway.rejections)[-2:]} == {"MA_PositionReport", "PositionReport"}
     assert "position is missing" in gateway.rejections[-1].reason
 
     sent.clear()

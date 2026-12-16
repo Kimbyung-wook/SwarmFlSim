@@ -90,6 +90,75 @@ def test_c1_xsd_and_registry_readers():
     assert "MA_TaskCommand" in xsd and len(xsd) > 500
     reg = static.registry_rows((confcommon.ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
     assert reg and all({"l1", "interaction", "candidates", "cls"} <= set(r) for r in reg)
+    # 7열 §5 표에서 proto 내부 메시지 이름이 UCI candidates로 오추출되지 않아야 한다
+    all_cands = {c for r in reg for c in r["candidates"]}
+    for proto_name in ("FlightCommand", "TaskCommand", "NavigationReport", "PeerStatus", "DataPayloadTx"):
+        assert proto_name not in all_cands, f"proto name leaked into candidates: {proto_name}"
+    for uci_name in ("MA_FlightCommand", "MA_TaskCommand", "PositionReport", "MA_FlightCapabilityStatus",
+                     "SubsystemStatus", "MA_OperatorRole", "MA_Authorization"):
+        assert uci_name in all_cands, f"expected UCI name missing from candidates: {uci_name}"
+    # 4열 형식 하위 호환 유지
+    legacy_md = "## 5. A-GRA 메시지 매핑\n| L1 | 상호작용 | 후보 | 구분 |\n|---|---|---|---|\n| C2 | 임무 | `MA_TaskCommand` | STD |\n"
+    legacy = static.registry_rows(legacy_md)
+    assert legacy == [{"l1": "C2", "interaction": "임무", "candidates": ["MA_TaskCommand"], "cls": "STD"}]
+
+
+def test_c1_rbac_cache_ucis_tracked_as_cache_rx():
+    """DEC-141: MA_OperatorRole·MA_Authorization RBAC 캐시 수신이 미구현이 아닌 수신(캐시)으로 집계"""
+    proto = [_proto("NavigationReport", "MA_NavigationReport")]
+    tr = {
+        "NavigationReport": {"imp": ["IMP-GW-001"], "tc": ["TC-GW-001"]},
+        "MA_OperatorRole": {"imp": ["IMP-GW-055"], "tc": ["TC-GW-090"]},
+        "MA_Authorization": {"imp": ["IMP-GW-055"], "tc": ["TC-GW-090"]},
+    }
+    reg = [{"l1": "C2", "interaction": "운용자 역할·인가(RBAC)",
+            "candidates": ["MA_OperatorRole", "MA_Authorization"], "cls": "STD"}]
+    xsd = XSD | {"MA_OperatorRole", "MA_Authorization"}
+    r = J.judge_c1(
+        proto, xsd, [_conv("NavigationReport")], [], reg, tr, [],
+        observed={"MA_NavigationReport", "MA_OperatorRole"},
+        rbac_cache_ucis=["MA_OperatorRole", "MA_Authorization"],
+    )
+    assert r["verdict"] == PASS, r["fail"]
+    by_uci = {row["uci"]: row for row in r["rows"]}
+    assert by_uci["MA_OperatorRole"]["dir"] == "수신(캐시)"
+    assert by_uci["MA_OperatorRole"]["status"] == "구현·시험됨"
+    assert by_uci["MA_Authorization"]["dir"] == "수신(캐시)"
+    assert by_uci["MA_Authorization"]["status"] == "부분"
+    assert r["summary"]["rbac_cache_uci"] == ["MA_Authorization", "MA_OperatorRole"]
+    assert r["summary"]["rbac_cache_observed"] == ["MA_OperatorRole"]
+
+
+def test_c1_query_ucis_tracked_as_direct_handler():
+    """DEC-112: QueryDataRequest·QueryDataRequestStatus 직접 처리 STD 메시지가 미구현이 아닌 직접 처리로 집계"""
+    proto = [_proto("NavigationReport", "MA_NavigationReport")]
+    tr = {
+        "NavigationReport": {"imp": ["IMP-GW-001"], "tc": ["TC-GW-001"]},
+        "QueryDataRequest": {"imp": ["IMP-GW-038", "IMP-GW-039"], "tc": ["TC-GW-062", "TC-GW-066"]},
+        "QueryDataRequestStatus": {"imp": ["IMP-GW-038", "IMP-GW-039"], "tc": ["TC-GW-062", "TC-GW-066"]},
+    }
+    reg = [{"l1": "C2", "interaction": "최신 상태 조회",
+            "candidates": ["QueryDataRequest", "QueryDataRequestStatus"], "cls": "STD"}]
+    xsd = XSD | {"QueryDataRequest", "QueryDataRequestStatus"}
+    r = J.judge_c1(
+        proto, xsd, [_conv("NavigationReport")], [], reg, tr, [],
+        observed={"MA_NavigationReport", "QueryDataRequest"},
+        query_ucis=["QueryDataRequest", "QueryDataRequestStatus"],
+    )
+    assert r["verdict"] == PASS, r["fail"]
+    by_uci = {row["uci"]: row for row in r["rows"]}
+    assert by_uci["QueryDataRequest"]["dir"] == "수신(직접)"
+    assert by_uci["QueryDataRequest"]["status"] == "구현·시험됨"
+    assert by_uci["QueryDataRequestStatus"]["dir"] == "송신(직접)"
+    assert by_uci["QueryDataRequestStatus"]["status"] == "부분"
+    assert r["summary"]["query_uci"] == ["QueryDataRequest", "QueryDataRequestStatus"]
+    assert r["summary"]["query_observed"] == ["QueryDataRequest"]
+
+    r_bad = J.judge_c1(
+        proto, XSD, [_conv("NavigationReport")], [], REG, tr, [],
+        query_ucis=["NoSuchQueryUci"],
+    )
+    assert r_bad["verdict"] == FAIL and any("직접 조회 NoSuchQueryUci" in t for t in r_bad["fail"])
 
 
 def test_c1_task_cache_ucis_tracked_separately_and_xsd_checked():

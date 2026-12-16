@@ -202,9 +202,9 @@ async def test_envelope_roundtrip_with_cal_server(cal_server, bus, codec):  # no
         await _wait(lambda: tx == ["task-5"])
         S.deliver(bus, S.nav())
         S.deliver(bus, S.task_status())
-        await _wait(lambda: len(got) >= 3)
+        await _wait(lambda: len(got) >= 4)
         names = sorted(gw.envelopes.open_tx(o)[0] for o in got)
-        assert names == ["MA_NavigationReport", "MA_PositionReport", "MA_TaskStatus"]
+        assert names == ["MA_NavigationReport", "MA_PositionReport", "MA_TaskStatus", "PositionReport"]
         assert all(o[TX]["MessageData"]["SpecificDestinationID"] == [{"UUID": C2}] for o in got)
         await ext.publish("swarm.c2", gw.envelopes.rx(_task_command(gw), C2, gw.system_uuid, [OTHER]))
         await _wait(lambda: gw.counters["envelope_not_addressed"] == 1)
@@ -220,7 +220,9 @@ def test_late_join_targets_use_envelope_name(bus, codec):
     try:
         S.deliver(bus, S.system_status())
         assert (TX, "swarm.vi") in gw.retained.targets()
-        assert [next(iter(o)) for o in gw.retained.latest(TX, "swarm.vi")] == ["SystemStatus"]   # 보낼 때 싼다
+        assert sorted(next(iter(o)) for o in gw.retained.latest(TX, "swarm.vi")) == [
+            "SubsystemStatus", "SubsystemStatus", "SystemStatus"
+        ]   # 보낼 때 싼다
     finally:
         gw.close()
 
@@ -241,6 +243,7 @@ def test_declared_flows_match_mode(codec, fname, envelope):
         pub.add(gw.comm_error_flow())                                  # 오류 보고 (DEC-140, OPN-086)
         sub.add(gw.query_flows()[0])
         sub.update(gw.task_cache_flows())                              # MA_Task·MA_TaskPlan 캐시 (DEC-139)
+        sub.update(gw.rbac_cache_flows())                              # MA_OperatorRole·MA_Authorization 캐시 (DEC-141)
     assert set(cfg["swarm_gateway"]["declared"]["pub"]) == pub == set(cfg["external_c2"]["declared"]["sub"])
     assert set(cfg["swarm_gateway"]["declared"]["sub"]) == sub == set(cfg["external_c2"]["declared"]["pub"])
 

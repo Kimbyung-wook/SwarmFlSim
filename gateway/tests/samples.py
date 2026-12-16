@@ -167,10 +167,12 @@ EXPORT_SAMPLES = {
 }
 
 
-# uci_also로 함께 나가는 UCI 메시지 (proto 옵션과 같아야 한다, DEC-072)
+# uci_also로 함께 나가는 UCI 메시지 (proto 옵션과 같아야 한다, DEC-072, DEC-141)
 ALSO = {
-    "MA_NavigationReport": ("MA_PositionReport",),
+    "MA_NavigationReport": ("MA_PositionReport", "PositionReport"),
     "MA_PackagePartnerStatusReport": ("MA_PositionReport",),
+    "MA_FlightCapability": ("MA_FlightCapabilityStatus",),
+    "SystemStatus": ("SubsystemStatus",),
 }
 
 

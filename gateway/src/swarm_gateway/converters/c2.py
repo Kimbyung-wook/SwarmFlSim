@@ -536,3 +536,67 @@ class SystemNotificationConverter(Converter):
         if narrative:
             out["NotificationNarrative"] = narrative
         return out
+
+
+@register
+class DataPayloadTxConverter(Converter):
+    """기체 측 DMS 데이터 전송 명령 변환기 (IMP-GW-054, DEC-141, MA_TxDataPayloadCommand)."""
+    proto = "swarm.v1.DataPayloadTx"
+
+    def to_uci(self, msg: c2_pb2.DataPayloadTx, ctx: ConvContext) -> dict:
+        source = msg.header.source
+        if not source:
+            raise ConversionError("DataPayloadTx header.source is empty")
+        if ctx.codec is None:
+            raise ConversionError("DataPayloadTx requires codec in ConvContext")
+        ts = ctx.ts()
+        parts: list[str] = []
+        if msg.summary:
+            parts.append(msg.summary)
+        if msg.content_type:
+            parts.append(f"[{msg.content_type}]")
+        if msg.payload:
+            decoded = msg.payload.decode("utf-8", errors="replace")
+            parts.append(decoded[:512])
+        narrative = _ascii_narrative(" ".join(parts) or "dms payload")
+        if not narrative:
+            narrative = "dms payload"
+        cmd_key = msg.command_id or f"{source}/dms/{msg.header.sim_time_us}"
+        inner_notif = {
+            "MA_SystemNotification": {
+                "SecurityInformation": {
+                    "Classification": "U",
+                    "OwnerProducer": [{"GovernmentIdentifier": "USA"}],
+                },
+                "MessageHeader": {
+                    "SystemID": ctx.system(source),
+                    "Timestamp": ts,
+                    "SchemaVersion": ctx.schema_version,
+                    "Mode": "SIMULATION",
+                },
+                "MessageData": {
+                    "NotificationID": ctx.ids.ref("notification", cmd_key),
+                    "NotificationState": "ACTIVE",
+                    "Timestamp": ts,
+                    "Source": {"SystemID": ctx.system(source)},
+                    "Severity": "INFORMATIONAL",
+                    "NotificationNarrative": narrative,
+                    "SystemSubjectIDs": {"SystemID": ctx.system(source)},
+                    "SystemPerspective": ["OTHER"],
+                },
+            }
+        }
+        xml_bytes = ctx.codec.to_xml_bytes(inner_notif)
+        out: dict = {
+            "CommandID": ctx.ids.ref("command", cmd_key),
+            "CommandState": "NEW",
+            "EncodedPayload": xml_bytes.hex().upper(),
+            "MessageType": "MA_SYSTEM_NOTIFICATION",
+            "Priority": {"Priority": 1, "PrecedenceWithinPriority": 1},
+            "Timestamp": ts,
+            "DestinationRouting": "TOPIC_AND_SPECIFIC_DESTINATION",
+        }
+        dests = [d for d in msg.destinations if d]
+        if dests:
+            out["SpecificDestinationID"] = [ctx.system(d) for d in dests]
+        return out

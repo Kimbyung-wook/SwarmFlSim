@@ -44,8 +44,13 @@ def registry_rows(md: str) -> list[dict]:
         c = [x.strip() for x in ln.strip().strip("|").split("|")]
         if len(c) < 4:
             continue
-        rows.append({"l1": c[0], "interaction": c[1], "candidates": re.findall(r"`([A-Za-z_]+)`", c[2]),
-                     "cls": c[3].split()[0] if c[3] else ""})
+        if len(c) >= 6:
+            cands = re.findall(r"`([A-Za-z_]+)`", c[3]) + re.findall(r"`([A-Za-z_]+)`", c[4])
+            cls = c[5].split()[0] if c[5] else ""
+        else:
+            cands = re.findall(r"`([A-Za-z_]+)`", c[2])
+            cls = c[3].split()[0] if c[3] else ""
+        rows.append({"l1": c[0], "interaction": c[1], "candidates": cands, "cls": cls})
     return rows
 
 

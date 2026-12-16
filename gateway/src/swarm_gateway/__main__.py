@@ -38,9 +38,33 @@ def _utc(text: str) -> dt.datetime:
     return t.astimezone(dt.timezone.utc)
 
 
+class _GatewayParser(argparse.ArgumentParser):
+    def parse_args(self, args=None, namespace=None):
+        return apply_lacal_profile(super().parse_args(args, namespace))
+
+
+def apply_lacal_profile(args: argparse.Namespace) -> argparse.Namespace:
+    """--lacal-profile 기본값 적용 (IMP-GW-052, DEC-141). 사용자가 명시한 CLI 인자는 덮어쓰지 않는다."""
+    if getattr(args, "lacal_profile", "default") == "oms-da-cal":
+        if args.envelope is None:
+            args.envelope = "on"
+        if args.inbound_topic is None:
+            args.inbound_topic = f"{args.topic_prefix}.c2.in"
+        if args.lacal_admin is None:
+            args.lacal_admin = "none"
+    else:
+        if args.envelope is None:
+            args.envelope = "on"
+        if args.inbound_topic is None:
+            args.inbound_topic = ""
+        if args.lacal_admin is None:
+            args.lacal_admin = ""
+    return args
+
+
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="python -m swarm_gateway",
-                                 description="A-GRA Gateway: swarm/<gcs>/rx/** <-> LA-CAL (DEC-068)")
+    ap = _GatewayParser(prog="python -m swarm_gateway",
+                        description="A-GRA Gateway: swarm/<gcs>/rx/** <-> LA-CAL (DEC-068)")
     ap.add_argument("--gcs", required=True, help="GCS 엔티티 ID (예: gcs-01)")
     ap.add_argument("--transport", choices=("lacal", "stomp"), default="lacal",
                     help="외부 전송 경로 (DEC-110): lacal은 CAL Server OWP, stomp는 A-GRA 시험 하네스 버스(ActiveMQ STOMP)")
@@ -56,15 +80,18 @@ def build_parser() -> argparse.ArgumentParser:
                          "--exclude 기본이 MA_NavigationReport·MA_Entity")
     ap.add_argument("--exclude", action="append", default=None, metavar="UCI",
                     help="내보내지 않을 UCI 메시지 (여러 번 가능). none이면 비운다")
-    ap.add_argument("--lacal-admin", default="",
+    ap.add_argument("--lacal-profile", choices=("default", "oms-da-cal"), default="default",
+                    help="LA-CAL 서버 호환 프로파일 (IMP-GW-052, DEC-141). oms-da-cal은 미지정 시 "
+                         "--envelope on, --inbound-topic <prefix>.c2.in, --lacal-admin none을 자동 적용한다")
+    ap.add_argument("--lacal-admin", default=None,
                     help="CAL Server 관리 주소. 새 외부 구독에 변화 보고 마지막 값을 다시 보낸다 (DEC-089). "
                          "기본은 --lacal 호스트의 8766, none이면 끈다")
     ap.add_argument("--sim-epoch", type=_utc, default=None,
                     help="모의 시각 0의 UTC 명시 재정의 (예: 2026-01-01T00:00:00Z, 재현 시험용). UCI 시각 = 이 값 + 모의 시각. "
                          "비우면 시나리오의 run.epoch_utc_us, 시나리오 전에는 첫 메시지 기준 (DEC-098)")
-    ap.add_argument("--envelope", choices=("on", "off"), default="on",
+    ap.add_argument("--envelope", choices=("on", "off"), default=None,
                     help="외부 교환 봉투 (DEC-111): on이면 MA_TxDataPayloadCommand로 보내고 MA_RxDataPayload를 받는다. "
-                         "off는 내부 UCI 메시지를 그대로 주고받는다(9차까지의 동작, 기본 %(default)s)")
+                         "off는 내부 UCI 메시지를 그대로 주고받는다(9차까지의 동작, 기본 on)")
     ap.add_argument("--envelope-dest", action="append", default=[], metavar="UUID", type=lambda v: str(uuid.UUID(v)),
                     help="송신 봉투의 SpecificDestinationID (외부 시스템 UUID, 여러 번 가능). 비우면 넣지 않는다")
     ap.add_argument("--scenario-query-attempts", type=int, default=5,
@@ -80,7 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="발행 참여자 ID. LinkEnvelope.publisher에 싣는다 (기본 %(default)s, DEC-077)")
     ap.add_argument("--service", default=DEFAULT_SERVICE, help="CAL Server 설정의 service_id")
     ap.add_argument("--topic-prefix", default="swarm", help="LA-CAL 토픽 접두어 (<prefix>.<iface>)")
-    ap.add_argument("--inbound-topic", default="", help="외부 C2 수신 토픽 (기본 <prefix>.c2, MP는 <prefix>.mp 고정)")
+    ap.add_argument("--inbound-topic", default=None, help="외부 C2 수신 토픽 (기본 <prefix>.c2, MP는 <prefix>.mp 고정)")
     ap.add_argument("--bus", choices=("zenoh", "memory"), default="zenoh",
                     help="버스 백엔드 (기본 zenoh). memory는 프로세스 안 버스라 시뮬레이터 메시지가 오지 않는다")
     ap.add_argument("--zenoh-config", default="")
@@ -91,6 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
                     help="Zenoh 멀티캐스트 스카우팅을 끈다 (같은 PC의 다른 버스와 섞이지 않게, --connect와 함께 쓴다)")
     ap.add_argument("--no-comm-error-report", action="store_true",
                     help="외부 입력 거부 시 MA_CommErrorReport 발행을 끈다 (DEC-140, OPN-086)")
+    ap.add_argument("--rbac-enforce", action="store_true",
+                    help="외부 C2 명령에 RBAC 인가를 강제 적용한다 (DEC-141, IMP-GW-055)")
     ap.add_argument("--stats-s", type=float, default=10.0, help="카운터 로그 주기(벽시계 s), 0이면 끔")
     ap.add_argument("--log", default="INFO")
     return ap
@@ -116,7 +145,8 @@ def gateway_config(args) -> GatewayConfig:
                          scenario_query_timeout_s=args.scenario_query_timeout,
                          schema_version=args.schema_version, exclude_messages=exclude_list(args),
                          codes=CodeTable.load(args.codes),
-                         emit_comm_error_report=not args.no_comm_error_report)
+                         emit_comm_error_report=not args.no_comm_error_report,
+                         rbac_enforce=bool(getattr(args, "rbac_enforce", False)))
 
 
 async def _run(args) -> None:

@@ -63,3 +63,10 @@ class PositionReportConverter(AlsoConverter):
             "CurrentOperatingDomain": "AIR",
             "InertialState": inertial,
         }
+
+
+@register_also
+class StandardPositionReportConverter(PositionReportConverter):
+    """표준 UCI PositionReport 변환기 (IMP-GW-053, DEC-141). NavigationReport에 uci_also로 붙는다."""
+    uci = "PositionReport"
+    protos = ("swarm.v1.NavigationReport",)
