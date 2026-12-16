@@ -246,3 +246,31 @@ message ApprovalResponse {
   string request_id = 2;
   bool approved = 3;
 }
+
+// 기체 측 DMS 데이터 전송 명령 (DEC-141)
+message DataPayloadTx {
+  option (uci_name) = "MA_TxDataPayloadCommand";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_C2;
+
+  Header header = 1;
+  string command_id = 2;
+  string content_type = 3;
+  bytes payload = 4;
+  repeated string destinations = 5;
+  string summary = 6;
+}
+
+// 기체 측 DMS 데이터 수신 페이로드 (DEC-141)
+message DataPayloadRx {
+  option (uci_name) = "MA_RxDataPayload";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_C2;
+
+  Header header = 1;
+  string payload_id = 2;
+  string originator = 3;
+  string content_type = 4;
+  bytes payload = 5;
+  string summary = 6;
+}

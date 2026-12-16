@@ -197,7 +197,7 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | DEC-120 | 상위 행동결정 BT/FSM 공용 틀 및 회피 경로 계획기(계약 변경 없음): 외부 무거운 의존성 없이 결정론적 경량 BT/FSM 빌더(`swarm_algorithms.bt`)와 격자 A* + Dubins 평활화 기반 회피 경로 계획기(`swarm_algorithms.planner`, `no_strike`·원형 위협 회피)를 공용 부품과 예제 MA로 제공한다 | PRP-BHV-001, PRP-BHV-003, docs/43 Q16, 사용자 답변: "경량 BT/FSM + A*·Dubins 회피 경로 계획기" | Confirmed |
 | DEC-121 | `flocking` 100대 성능 개선(계약 변경 없음): `flocking`의 `PeerStatus` 방송 주기를 MA 변수(`peer_broadcast_hz`, 기본 5–10 Hz)로 분리하고 이웃 계산을 NumPy 벡터화해 lockstep 결정성을 유지하면서 100대 실시간 이상(≥ 2배속)을 달성한다 | REQ-PRF-002, DEC-080, DEC-082, docs/43 Q14, 사용자 답변: "PeerStatus 주기 변수화 + NumPy 벡터화로 ≥2배" | Confirmed |
 | DEC-122 | 운용 사건 알림 `MA_SystemNotification`(계약 0.25.0): `c2.proto`에 `SystemNotification`(`uci_name = "MA_SystemNotification"`, `MAPPING_CLASS_STD`)을 추가한다. 공개 6.0a XSD 취지대로 일반 명령 Ack 용도를 배제하고 `SystemPerspective` 1:1 매핑표를 고정한다. Agent 런타임·기본 MA는 핵심 운용 사건 4종(링크 상실·복구, 작업 거부·취소, 고장, 리더 변경)을 발행하고 Gateway가 `MA_SystemNotification`으로 송출한다 | OPN-092, DEC-078, DEC-097, DEC-112, 사용자 답변: "SystemNotification STD proto + 핵심 4종 발행" | Confirmed |
-| DEC-123 | 실행 중 합류 Gateway의 작업·승인 상태 조회는 추가하지 않고 Gateway를 Core보다 먼저 기동하는 운용 규칙을 유지한다(계약 변경 없음). `DEC-109` 시나리오 조회는 그대로 둔다 | OPN-095, DEC-109, QA 39차 O-54, 사용자 답변: "운용 규칙 유지(Gateway 먼저 기동)" | Confirmed |
+| DEC-123 | 실행 중 합류 Gateway의 작업·승인 상태 조회는 추가하지 않고 Gateway를 Core보다 먼저 기동하는 운용 규칙을 유지한다(계약 변경 없음). `DEC-109` 시나리오 조회는 그대로 둔다 | OPN-095, DEC-109, QA 39차 O-54, 사용자 답변: "운용 규칙 유지(Gateway 먼저 기동)" | Superseded by DEC-141 |
 | DEC-124 | 발사 뒤 유도 객체 도달 예상 시각 보고(계약 0.25.0): `ms.proto` 현 `StrikeActivity`를 유지하고 `optional double time_to_impact_s`를 추가한다(`DEC-065` 유도 세부상태 미보고 유지, `MA_StrikeActivity` 확장 제외). Core/Payload가 비행 중 유도 객체의 도달 예상 시각을 1 Hz로 보고하고 Gateway가 `StrikeActivity.MunitionInFlight`로 송출한다 | OPN-096, DEC-013, DEC-019, DEC-065, DEC-068, 사용자 답변: "3번 A안 수용" | Confirmed |
 | DEC-125 | `gateway/`를 루트 `uv` 워크스페이스에 편입해 `uv.lock`을 단일화한다(`CR-GW-004`). 루트 `pytest`에서 `TC-AGT-158~163` 등 Gateway 연동 시험을 건너뜀 없이 통합 실행하고, `gateway/` `zenoh` 누락 의존성을 해소한다 | CR-GW-004, DEC-021, DEC-068, 사용자 답변: "gateway를 루트 uv 워크스페이스에 편입" | Confirmed |
 | DEC-126 | 6-DoF Aerosonde 동역학 및 유도제어법칙 모델(별도 세션 구현 후 추후 병합): Flight Envelope에 대해 두 제어법칙 아키텍처를 모두 구현하며, PID 제어기와 Three-Loop Topology 모두 anti-windup(및 bumpless transfer, `../bumpless` 폴더 참고)을 포함한다. (1) 고전 계층 제어기: 종축 고도(PI)→비행경로각(PI)→피치각(PI)→피치 각속도(P)→엘리베이터 & 속도(PI)→추력, 횡축 L1 제어기 명령 가속도 벡터를 동체축 YZ 평면에 투영해 롤 각 명령 생성→롤 각(PI)→롤 각속도(P)→에일러론, 방향축 wash-out 필터. (2) 가속도 추종 제어기: L1 또는 PNG/PN 유도→가속도 명령→Three-Loop Topology 가속도 제어→조종면 및 추력 명령 생성 | REQ-DYN-002, DEC-007, docs/43 Q7·Q8, 사용자 답변: "8번 상세 지정" | Confirmed |
@@ -205,7 +205,7 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | DEC-128 | Gateway `ApplicableToIDs`(`MA_PackageSystemType`) 4분기(`ALL`/`NON`/`PackageID`/`SystemID`) 일반화를 계약 `0.25.0`에 함께 반영한다(`CR-GW-009`). `ALL`은 시나리오 전체 아군 UAV, `PackageID`는 `DEC-118` 소속 그룹 멤버로 확장하고 `NON`은 무동작 수락한다 | CR-GW-009, DEC-118, DEC-096, 사용자 답변: "4번 권장안 수용" | Confirmed |
 | DEC-129 | UCI 정식 3단 작업 흐름(`MA_Task`/`MA_TaskPlan` → `MA_TaskCommand` → `MA_TaskStatus`, `CR-GW-007`)은 C-2 완료 직후 차기 단계로 배치한다. 그전까지 현 임시 Label 규칙(`DEC-076`)과 `MA_MissionPlan` 경로를 유지한다 | CR-GW-007, DEC-076, 사용자 답변: "5번 권장안 수용" | Confirmed |
 | DEC-130 | A-GRA 6.0a 오류·확인응답(`OPN-086`) 및 계획 변경 알림(`OPN-087`): (1) `OPN-086`은 C1/C5 문서·거부규칙 정렬 및 `DataRequest-2`/`ActionRequest-2` 터미널 불변식을 `qa/conformance`에 반영하되, 6.0a XSD 업스트림 버그(`RequestStatusBaseType` 오상속)가 있는 `MA_MessageAcknowledgmentConfigurationRequestMDT` 구현은 보류한다. (2) `OPN-087`은 `MA_PlanModificationRequest` 적용 대상을 `DEC-117`(`auto_retarget`) 및 링크 상실 선회 전환으로 확정하고 `0.25.0` 이후(또는 C-2 후반) 반영한다 | OPN-086, OPN-087, DEC-097, DEC-117, 사용자 답변: "6번 권장안 수용" | Confirmed |
-| DEC-131 | `OPN-084` 잔여 STD 후보 및 `OPN-088` 시험 하네스: (1) `OPN-084` 잔여(`MA_OperatorRole`/`MA_Authorization` RBAC, `StrikeConsentRequest`, `MA_FlightCapabilityStatus`, `SubsystemStatus`)는 시나리오 필요 시 점진 추가하고 RBAC는 UI `DEC-020` 확장 시점에 연동한다. (2) `OPN-088`은 5.0a 하네스 로컬 회귀 보조(`DEC-114`)를 유지하며 6.0a 정합성은 `qa/conformance`와 주기적 표준 검토 체계(`DEC-127`)로 보증한다 | OPN-084, OPN-088, DEC-020, DEC-114, DEC-127, 사용자 답변: "7번 권장안 수용" | Confirmed |
+| DEC-131 | `OPN-084` 잔여 STD 후보 및 `OPN-088` 시험 하네스: (1) `OPN-084` 잔여(`MA_OperatorRole`/`MA_Authorization` RBAC, `StrikeConsentRequest`, `MA_FlightCapabilityStatus`, `SubsystemStatus`)는 시나리오 필요 시 점진 추가하고 RBAC는 UI `DEC-020` 확장 시점에 연동한다(이 중 `MA_OperatorRole`/`MA_Authorization`/`MA_FlightCapabilityStatus`/`SubsystemStatus`는 `DEC-141` 계약 `0.28.0`에 반영 완료, `StrikeConsentRequest`만 잔여 보류). (2) `OPN-088`은 5.0a 하네스 로컬 회귀 보조(`DEC-114`)를 유지하며 6.0a 정합성은 `qa/conformance`와 주기적 표준 검토 체계(`DEC-127`)로 보증한다 | OPN-084, OPN-088, DEC-020, DEC-114, DEC-127, DEC-141, 사용자 답변: "7번 권장안 수용" | Confirmed |
 | DEC-132 | 중장기 UI·인프라·외부 연동 일정 확정: (1) GUI 시나리오 편집기(`REQ-CFG-001`, `Q11`)는 C-2 이후 P2 UI 전담 단계에 배치한다. (2) `OPN-032`(`ui/shared/`)는 UI 작업 시 점진 통합하고, `OPN-033`(브리지 v2)·`OPN-034`(수백 대 트래픽 관측)는 P4(300대 분산) 단계까지 보류한다. (3) `OPN-035`(HLA/DIS 외부 시뮬레이션 연동)는 연동 요구 확정 시 별도 WP로 개설할 때까지 중장기 보류한다 | REQ-CFG-001, OPN-032, OPN-033, OPN-034, OPN-035, docs/43 Q11, 사용자 답변: "9~11번 권장안 수용" | Confirmed |
 | DEC-133 | 6-DoF Aerosonde ISA 대기밀도 $\rho(h)$ C++/Python 정합 및 방식 B 비행영역 게인 스케줄링 채택: C++ 동역학(WP2)과 Python 제어기(WP3)에 공통 ISA 대기밀도 $\rho(h)$를 적용하고, 방식 B($\bar q$ 1D 보간 + $1/V_a$ 해석식 + LPF $\tau=0.3\ \mathrm{s}$)로 비행영역 게인 스케줄링을 수행한다. 41점(5×5+4×4) Bode 안정여유 검증을 완료해 전 비행영역 성능과 이득 연속성을 확보한다 | REQ-DYN-002, REQ-GNC-001, DEC-126, 사용자 답변: "D1 권장안 A 수용" | Confirmed |
 | DEC-134 | WP0 계약 0.26.0 항법 관성 가속도 추가: `entity.proto` `KinematicState`에 `Vec3 acceleration_ned_mps2 = 5`를, C++ `KinematicSample`에 `double acc_ned_mps2[3]`를 추가한다. Three-Loop 등 가속도 추종 제어기가 속도 수치 차분 잡음 없이 $\mathbf{a}^b=\mathbf{R}_{b/n}\mathbf{a}^n$으로 직접 좌표변환하도록 한다 | REQ-DYN-002, REQ-GNC-001, DEC-126, 사용자 답변: "D2 권장안 A 수용" | Confirmed |
@@ -215,6 +215,7 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | DEC-138 | 모기 발사 독립 FPV 에이전트(예약 슬롯 패턴, 계약 0.27.0): `PayloadSpec`에 `deployed_autonomy`·`deployed_link_profile`·`deployed_dynamics`·`deployed_airframe`·`deployed_payloads`를, `EntitySpec`에 `stowed`·`carrier_entity`·`carrier_payload_id`를 추가한다(`deployed_autonomy` 미설정 시 기존 fire-and-forget 100% 하위 호환). WP7 시나리오 변환기가 `deployed_autonomy`를 가진 FPV 수량만큼 `wpn-<carrier>-01..NN`(`stowed=true`) 예약 슬롯을 `Scenario.entities`에 결정론적으로 구체화한다. 실행 중 동적 참여 금지(DEC-037)·기체별 구독(DEC-100)·lockstep 결정성(DEC-044)·A-GRA MA 경계(DEC-013)를 훼손하지 않으며, Core는 발사 시 모기 상태 상속으로 예약 슬롯을 활성화(`SpawnEvent`·`LaunchEvent`)하고 초기 `MissionPlan`은 `onboard/<fpv>/MissionPlan`으로 전달한다 | REQ-CFG-001, REQ-PAY-001, DEC-013, DEC-037, DEC-044, DEC-050, DEC-100 | Confirmed |
 | DEC-139 | WP9 Gateway UCI 정식 3단 작업 흐름(`CR-GW-007`, `MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike 포함)` → `MA_TaskStatus`): `DEC-129`에 따라 `MA_Task`/`MA_TaskPlan`에 정의된 작업(위치·영역·표적·무장 종류 포함 `strike` 등)을 Gateway가 캐싱·참조 해석해 `MA_TaskCommand` 수신 시 내부 `TaskCommand`로 변환하고 `MA_TaskStatus`를 반환한다. 기존 임시 Label 규칙(`DEC-076`) 및 `MA_MissionPlan` 경로와 하위 호환한다 | CR-GW-007, DEC-068, DEC-076, DEC-097, DEC-129 | Confirmed |
 | DEC-140 | `OPN-086` 후속 — Gateway 경계 `MA_CommErrorReport` 도입 및 XSD 업스트림 버그 추적 고정: Gateway 경계에서 외부 입력 거부(`ext_rejected`) 시 공개 6.0a XSD 표준 메시지 `MA_CommErrorReport`를 `swarm.c2`로 발행한다(`IMP-GW-051`, `TC-GW-086`, 내부 계약 `0.27.0` 무변경, `--no-comm-error-report` 토글 지원). 반면 `MA_MessageAcknowledgmentConfigurationRequest`는 공개 6.0a XSD(`A-GRA_MessageDefinitions_v6_0_a.xsd` L56413/L56418)의 업스트림 오상속 버그(`uci:RequestStatusBaseType` 상속)로 보류 유지하며, 향후 A-GRA XSD 신규 버전 배포 시 `docs/55_open_arsenal_guide.md` 체크리스트에 따라 재검토한다 | OPN-086, DEC-097, DEC-130, 사용자 승인("OPN-086 A안 승인 + XSD 오상속 버그 영구 기록") | Confirmed |
+| DEC-141 | 계약 `0.28.0` 고정(기체 측 DMS·상태/능력 `uci_also`·Gateway RBAC·late-join `O-54` 복구·`oms-da-cal` 호환 프로파일): (1) `c2.proto`에 기체 측 DMS STD 메시지 `DataPayloadTx`(`MA_TxDataPayloadCommand`)·`DataPayloadRx`(`MA_RxDataPayload`)를 추가하고 `onboard/<id>/DataPayloadRx`는 기체 내부 전용(`DEC-094`)으로 둔다. (2) `vi.proto`의 `uci_also`를 확장해 `NavigationReport`→`PositionReport`, `FlightCapability`→`MA_FlightCapabilityStatus`, `SystemStatus`→`SubsystemStatus`를 함께 발행한다. (3) Gateway에서 `MA_OperatorRole`·`MA_Authorization` 기반 RBAC 캐시/인가를 지원한다. (4) 실행 중 합류 Gateway의 작업·승인 상태 복구(`OPN-095`, `O-54`)를 위해 `sim/ctrl/agent_state` 조회 키와 `sim.proto` `AgentStateSnapshot`을 추가한다(`DEC-123` 대체). (5) 이기종 LA-CAL 서버(`oms-da-cal`) 호환 프로파일을 반영한다 | REQ-STD-001, OPN-084, OPN-095, DEC-072, DEC-094, DEC-109, DEC-111, DEC-123, DEC-131 | Confirmed |
 
 ## 4. 미결정사항 (OPN)
 
@@ -317,7 +318,7 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | OPN-095 | 늦게 붙은 Gateway의 현재 작업 상태·승인 요청(QA O-54): 작업 상태 보고와 `ApprovalRequest`는 바뀔 때만 나오므로, 실행 중 합류한 Gateway는 합류 전에 시작한 작업의 현재 상태를 외부에 주지 못하고 합류 전 승인 요청에 외부가 답할 수 없다. DEC-109는 시나리오만 조회한다. 선택: (A) Gateway가 합류 때 기체별 최근 작업 상태·미결 승인 요청을 조회한다(Agent 또는 Core queryable, 계약 추가) (B) Agent가 작업 상태·미결 승인 요청을 주기적으로 재발행한다 (C) 지원하지 않고 Gateway를 Core보다 먼저 띄우는 운용 규칙으로 둔다. 제안: C, 필요해지면 A. 근거: 지금 운용과 적합성 시험은 Gateway를 먼저 띄우고, 실행 중 합류는 시험 구성에서만 나온다. A는 MA 포트에 조회 계약을 더하는 일이다 | Resolved by DEC-123 |
 | OPN-096 | 발사 뒤 유도 객체 상태의 외부 보고: 6.0a `MunitionInFlight`·`MA_MunitionActive`는 `TimeToImpact`가 필수인데 `StrikeActivity` proto에 도달 예상 시각이 없고 Gateway는 유도 객체 위치를 보지 않는다(DEC-013). 선택: (A) MA가 추정한 도달 예상 시각과 유도 객체 HSA를 `StrikeActivity`에 더한다(계약 변경), (B) 보고하지 않는다. WP9 무장 보고 보강에서 확인 | Resolved by DEC-124 |
 
-## 5. A-GRA 메시지 매핑 (계약 0.27.0, CR-GW-006 해소)
+## 5. A-GRA 메시지 매핑 (계약 0.28.0, CR-GW-006 해소)
 
 - 메시지명은 공개 XSD(`A-GRA_MessageDefinitions_v6_0_a.xsd`, Distribution A, 스키마 `006.0.ASK`)에서만 가져왔다.
 - 내부 메시지와 UCI 메시지의 기준은 `proto/swarm/v1/*.proto` 옵션(`uci_name`, `uci_also`, `mapping`, `l1`)이며, Gateway 자동 생성 표는 [gateway/TRACE.md](../gateway/TRACE.md)와 일치한다.
@@ -327,12 +328,9 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 |---|---|---|---|---|---|---|
 | VI | 비행 명령(HSA/Waypoint/Curve) | `FlightCommand` | `MA_FlightCommand` | — | STD | 기체 내부(`onboard/**`, DEC-094) |
 | VI | 비행 명령 수락·거부 | `FlightCommandStatus` | `MA_FlightCommandStatus` | — | STD | 발행 (Command-2 게이트, DEC-097) |
-| VI | 비행 성능 보고 | `FlightCapability` | `MA_FlightCapability` | — | STD | 발행 |
-| VI | 비행 성능 상태 조회 | — | `MA_FlightCapabilityStatus` | — | STD | 후보(미구현, DEC-131) |
-| VI | 기체 항법·위치 보고 | `NavigationReport` | `MA_NavigationReport` | `MA_PositionReport` | STD | 발행 (`uci_also`, DEC-072) |
-| VI | 일반 위치 보고 | — | `PositionReport` | — | STD | 후보(미구현) |
-| VI | 시스템 상태 보고 | `SystemStatus` | `SystemStatus` | — | STD | 발행 |
-| VI | 하위 시스템 상태 보고 | — | `SubsystemStatus` | — | STD | 후보(미구현, DEC-131) |
+| VI | 비행 성능 보고·상태 | `FlightCapability` | `MA_FlightCapability` | `MA_FlightCapabilityStatus` | STD | 발행 (`uci_also`, DEC-141) |
+| VI | 기체 항법·위치 보고 | `NavigationReport` | `MA_NavigationReport` | `MA_PositionReport`, `PositionReport` | STD | 발행 (`uci_also`, DEC-072·141) |
+| VI | 시스템·하위 시스템 상태 보고 | `SystemStatus` | `SystemStatus` | `SubsystemStatus` | STD | 발행 (`uci_also`, DEC-141) |
 | C2 | 임무 부여 (명령·상태) | `TaskCommand`, `TaskStatus` | `MA_TaskCommand`, `MA_TaskStatus` | — | STD | 수신 / 발행 (3단 작업 흐름, DEC-139) |
 | C2 | 작업·작업계획 정의 캐시 | `(Gateway 캐시)` | `MA_Task`, `MA_TaskPlan` | — | STD | 수신 캐시 (Strike/PO/EA, DEC-139) |
 | C2 | 팀(패키지) 구성 (명령·상태) | `GroupAssignment`, `GroupAssignmentStatus` | `MA_PackageManagementCommand`, `MA_PackageManagementCommandStatus` | — | STD | 양방향 수신 / 발행 (DEC-118) |
@@ -342,13 +340,13 @@ ID 규칙은 [01_id_convention.md](01_id_convention.md)를 따른다. 기준일�
 | C2 | 최신 상태 조회 | `(Gateway 직접 응답)` | `QueryDataRequest`, `QueryDataRequestStatus` | — | STD | 수신 / 발행 (DEC-112) |
 | C2 | 외부 입력 거부 오류 보고 | `(Gateway 경계 응답)` | `MA_CommErrorReport` | — | STD | 발행 (`swarm.c2`, DEC-140) |
 | C2 | 확인 응답 설정 | — | `MA_MessageAcknowledgmentConfigurationRequest` | — | STD | 보류 (6.0a XSD 오상속 버그, DEC-130·140) |
-| C2 | 운용자 역할(RBAC) | — | `MA_OperatorRole`, `MA_Authorization` | — | STD | 후보(미구현, DEC-131) |
+| C2 | 운용자 역할·인가(RBAC) | `(Gateway RBAC 캐시)` | `MA_OperatorRole`, `MA_Authorization` | — | STD | 수신 캐시·인가 (DEC-141) |
+| C2 | 기체 측 DMS 데이터 전송·수신 | `DataPayloadTx`, `DataPayloadRx` | `MA_TxDataPayloadCommand`, `MA_RxDataPayload` | — | STD | `DataPayloadTx` 발행 / `DataPayloadRx` 기체 내부(`onboard/**`, DEC-094) · 외부 봉투 래핑 (DEC-111·141) |
 | C2 | 편대 형태 지정·지상 하트비트·항로 작업 | `FormationCommand`, `GcsHeartbeat` (`RouteTask`) | — | — | EXT | 외부 비공개 (DEC-014) |
 | P2P | 리더 선출 (Raft · 리더 갱신) | `RaftVoteRequest`, `RaftVoteResponse`, `RaftAppendEntries`, `LeaderUpdate` | `MA_RaftVoteRequest`, `MA_RaftVoteRequestStatus`, `MA_RaftAppendEntriesRequest`, `MA_LeaderUpdateRequest` | — | STD | 발행 (DEC-115) |
 | P2P | 피어 상태·위치 공유 | `PeerStatus` | `MA_PackagePartnerStatusReport` | `MA_PositionReport` | STD | 발행 (`uci_also`, DEC-072) |
 | P2P | COP 탐지 공유 | `TrackShare` | `MA_Entity` | — | STD | 발행 (DEC-088) |
 | P2P | 알고리즘 자유 메시지 | `PeerAlgorithmMessage` | — | — | EXT | 외부 비공개 (DEC-014) |
-| MS | 데이터 전송 봉투(DMS) | `(Gateway 외부 봉투)` | `MA_TxDataPayloadCommand`, `MA_RxDataPayload` | — | STD | 외부 교환 봉투 래핑 (DEC-111, proto 미매핑) |
 | MS | 카메라 (명령·활동) | `SensorCommand`, `SensorActivity` | `PO_Command`, `PO_Activity` | — | STD | 기체 내부 / 발행 |
 | MS | 재밍 (명령·활동) | `JammerCommand`, `JammerActivity` | `EA_Command`, `EA_Activity` | — | STD | 기체 내부 / 발행 |
 | MS | 타격·무장·적재·교전영역 | `StrikeCommand`, `StrikeActivity`, `StoreLoadout`, `WeaponEngagementZone` | `StrikeCommand`, `StrikeActivity`, `StoreLoadoutConfiguration`, `MA_WEZ` | — | STD | `StrikeCommand` 기체 내부 / 나머지 발행 (DEC-119·124) |

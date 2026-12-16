@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.27.0
+- 계약 버전: 0.28.0
+  - 0.28.0: 기체 측 DMS STD 메시지(`DataPayloadTx`→`MA_TxDataPayloadCommand`, `DataPayloadRx`→`MA_RxDataPayload`, `onboard/<id>/DataPayloadRx` 기체 내부 전용), VI 상태/능력 `uci_also` 확장(`NavigationReport`→`PositionReport`, `FlightCapability`→`MA_FlightCapabilityStatus`, `SystemStatus`→`SubsystemStatus`), Gateway RBAC 캐시/인가(`MA_OperatorRole`/`MA_Authorization`), late-join `O-54` 복구용 `sim/ctrl/agent_state` 조회·`AgentStateSnapshot`, `oms-da-cal` 호환 프로파일 반영 (DEC-141)
   - 0.27.0: 모기 발사 독립 FPV 에이전트 예약 슬롯 계약(`PayloadSpec.deployed_autonomy`/`deployed_link_profile`/`deployed_dynamics`/`deployed_airframe`/`deployed_payloads`, `EntitySpec.stowed`/`carrier_entity`/`carrier_payload_id`, 초기 임무 `onboard/<fpv>/MissionPlan`, DEC-138) 및 WP9 Gateway 정식 3단 작업 흐름(`MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)` → `MA_TaskStatus`, DEC-139)
   - 0.26.0: `KinematicState.acceleration_ned_mps2`(항법 관성 가속도 NED [m/s²])·C++ `KinematicSample::acc_ned_mps2` 추가(DEC-134), 1 Hz `SystemStatus`(Core)·`GcsHeartbeat`(Datalink) 50프레임 분산 발행 기준(DEC-136)
   - 0.25.0: P2P 경량 Raft STD(`RaftVoteRequest`·`RaftVoteResponse`·`RaftAppendEntries`, DEC-115), `GroupAssignment` STD 승격(`MA_PackageManagementCommand`)·`GroupAssignmentStatus`(DEC-118), `WeaponEngagementZone`(`MA_WEZ`, DEC-119), `SystemNotification`(`MA_SystemNotification`, DEC-122), `StrikeActivity.time_to_impact_s`(DEC-124), `gateway/` 루트 `uv` 워크스페이스 통합(DEC-125), Gateway `ApplicableToIDs` 4분기 일반화(DEC-128)
@@ -96,10 +97,11 @@ flowchart LR
 | `sim/ctrl/cmd` | `SimCommand` | UI | Core, Agent 런타임 (`set_params`, §3.3) |
 | `sim/ctrl/status` | `SimStatus` | Core, MCAP 재생기(`replay`=true) | UI, Monitor |
 | `sim/ctrl/scenario` | `Scenario` | Core (발행·조회 응답, DEC-109) | Datalink, Agent 런타임, Logger, UI, Gateway(알려진 기체 목록, 읽기만, DEC-096) (늦게 붙는 참여자는 조회) |
+| `sim/ctrl/agent_state` | `AgentStateSnapshot` | Agent 런타임 (조회 응답, Queryable, DEC-141) | Gateway (실행 중 합류 시 최근 작업·승인 상태 조회, O-54) |
 | `sim/param/<entity>/<owner>` | `EntityParams` (`owner`: `dynamics`, `fa`, `ma`) | Core(`dynamics`), Agent 런타임(`fa`, `ma`) | UI, Monitor, Logger |
 | `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임, UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
 | `swarm/<dst>/rx/<iface>/<msg>` | `LinkEnvelope` | Datalink | 수신 엔티티의 Agent 런타임(맡은 기체마다 `swarm/<dst>/rx/**`로 따로 구독, 엔티티 자리 와일드카드 금지 DEC-100, DEC-044 개수 확인 단위), UI(GCS), Gateway(GCS 쪽) |
-| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `MissionPlan`(독립 FPV 초기 임무 전달, DEC-138), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
+| `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `MissionPlan`(독립 FPV 초기 임무 전달, DEC-138), `DataPayloadRx`(기체 내부 DMS 수신 전용, DEC-094·141), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
 | `onboard_batch/ControlBatch/<participant>` | `ControlBatch` (DEC-081) | Agent 런타임 | Core, Logger |
 | `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink | Monitor, Logger |

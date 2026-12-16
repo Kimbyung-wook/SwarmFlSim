@@ -83,6 +83,7 @@ message FlightCommandStatus {
 
 message FlightCapability {
   option (uci_name) = "MA_FlightCapability";
+  option (uci_also) = "MA_FlightCapabilityStatus";
   option (mapping) = MAPPING_CLASS_STD;
   option (l1) = L1_INTERFACE_VI;
 
@@ -101,6 +102,7 @@ message FlightCapability {
 message NavigationReport {
   option (uci_name) = "MA_NavigationReport";
   option (uci_also) = "MA_PositionReport";
+  option (uci_also) = "PositionReport";
   option (mapping) = MAPPING_CLASS_STD;
   option (l1) = L1_INTERFACE_VI;
 
@@ -132,6 +134,7 @@ message SubsystemStatus {
 
 message SystemStatus {
   option (uci_name) = "SystemStatus";
+  option (uci_also) = "SubsystemStatus";
   option (mapping) = MAPPING_CLASS_STD;
   option (l1) = L1_INTERFACE_VI;
 

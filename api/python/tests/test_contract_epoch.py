@@ -1,10 +1,10 @@
-"""TC-API-010/011/013/014: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.27.0 스키마 검증"""
+"""TC-API-010/011/013/014/015: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.28.0 스키마 검증"""
 import swarm_api
-from swarm.v1 import c2_pb2, entity_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, entity_pb2, link_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.27.0"
+    assert swarm_api.CONTRACT_VERSION == "0.28.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -101,3 +101,76 @@ def test_contract_027_deployed_fpv_and_stowed():
     assert slot_back.stowed is True
     assert slot_back.carrier_entity == "uav-001"
     assert slot_back.carrier_payload_id == "bay1"
+
+
+def test_contract_028_dms_uci_also_and_agent_state():
+    """TC-API-015: 계약 0.28.0 DMS·uci_also·AgentStateSnapshot·SIM_CTRL_AGENT_STATE 검증 (DEC-141)"""
+    assert swarm_api.keys.SIM_CTRL_AGENT_STATE == "sim/ctrl/agent_state"
+
+    # vi.proto uci_also 확장 확인
+    assert list(vi_pb2.NavigationReport.DESCRIPTOR.GetOptions().Extensions[options_pb2.uci_also]) == [
+        "MA_PositionReport",
+        "PositionReport",
+    ]
+    assert list(vi_pb2.FlightCapability.DESCRIPTOR.GetOptions().Extensions[options_pb2.uci_also]) == [
+        "MA_FlightCapabilityStatus",
+    ]
+    assert list(vi_pb2.SystemStatus.DESCRIPTOR.GetOptions().Extensions[options_pb2.uci_also]) == [
+        "SubsystemStatus",
+    ]
+
+    # c2.proto DataPayloadTx / DataPayloadRx 옵션 및 왕복 직렬화
+    for cls, uci_name in (
+        (c2_pb2.DataPayloadTx, "MA_TxDataPayloadCommand"),
+        (c2_pb2.DataPayloadRx, "MA_RxDataPayload"),
+    ):
+        opts = cls.DESCRIPTOR.GetOptions()
+        assert opts.Extensions[options_pb2.uci_name] == uci_name
+        assert opts.Extensions[options_pb2.mapping] == options_pb2.MAPPING_CLASS_STD
+        assert opts.Extensions[options_pb2.l1] == options_pb2.L1_INTERFACE_C2
+
+    dtx = c2_pb2.DataPayloadTx(
+        header=common_pb2.Header(source="uav-001", sim_time_us=1000, seq=1),
+        command_id="cmd-dms-1",
+        content_type="application/octet-stream",
+        payload=b"hello-dms",
+        destinations=["gcs-01"],
+        summary="status-blob",
+    )
+    dtx_back = c2_pb2.DataPayloadTx.FromString(dtx.SerializeToString())
+    assert dtx_back.command_id == "cmd-dms-1"
+    assert dtx_back.content_type == "application/octet-stream"
+    assert dtx_back.payload == b"hello-dms"
+    assert list(dtx_back.destinations) == ["gcs-01"]
+    assert dtx_back.summary == "status-blob"
+
+    drx = c2_pb2.DataPayloadRx(
+        header=common_pb2.Header(source="gcs-01", sim_time_us=2000, seq=2),
+        payload_id="pay-dms-1",
+        originator="gcs-01",
+        content_type="text/plain",
+        payload=b"ack",
+        summary="rx-blob",
+    )
+    drx_back = c2_pb2.DataPayloadRx.FromString(drx.SerializeToString())
+    assert drx_back.payload_id == "pay-dms-1"
+    assert drx_back.originator == "gcs-01"
+    assert drx_back.content_type == "text/plain"
+    assert drx_back.payload == b"ack"
+    assert drx_back.summary == "rx-blob"
+
+    # sim.proto AgentStateSnapshot 옵션 및 왕복 직렬화
+    snap_opts = sim_pb2.AgentStateSnapshot.DESCRIPTOR.GetOptions()
+    assert snap_opts.Extensions[options_pb2.mapping] == options_pb2.MAPPING_CLASS_SIM
+    snap = sim_pb2.AgentStateSnapshot(
+        envelopes=[
+            link_pb2.LinkEnvelope(
+                header=common_pb2.Header(source="uav-001", sim_time_us=3000, seq=3),
+                msg_type="swarm.v1.TaskStatus",
+            )
+        ]
+    )
+    snap_back = sim_pb2.AgentStateSnapshot.FromString(snap.SerializeToString())
+    assert len(snap_back.envelopes) == 1
+    assert snap_back.envelopes[0].header.source == "uav-001"
+    assert snap_back.envelopes[0].msg_type == "swarm.v1.TaskStatus"

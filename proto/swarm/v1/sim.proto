@@ -196,3 +196,10 @@ message FrameDone {
   // 이 FrameDone을 보내기 전까지 swarm/<e>/** 키에 발행한 샘플의 누적 수. swarm/**에 발행하지 않으면 비운다
   map<string, uint64> sent_count = 3;
 }
+
+// 실행 중 합류 참여자용 기체 최신 상태 스냅샷 (DEC-141, O-54)
+message AgentStateSnapshot {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  repeated LinkEnvelope envelopes = 1;
+}

@@ -26,6 +26,7 @@ CLOCK_TICK = "sim/clock/tick"
 SIM_CTRL_CMD = "sim/ctrl/cmd"
 SIM_CTRL_STATUS = "sim/ctrl/status"
 SIM_CTRL_SCENARIO = "sim/ctrl/scenario"
+SIM_CTRL_AGENT_STATE = "sim/ctrl/agent_state"
 
 
 def clock_done(participant: str) -> str:

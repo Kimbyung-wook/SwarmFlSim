@@ -8,8 +8,10 @@
 #include "swarm/api/dynamics.hpp"
 #include "swarm/api/keys.hpp"
 #include "swarm/api/plugin.hpp"
+#include "swarm/v1/c2.pb.h"
 #include "swarm/v1/entity.pb.h"
 #include "swarm/v1/link.pb.h"
+#include "swarm/v1/sim.pb.h"
 
 namespace {
 int g_failures = 0;
@@ -107,6 +109,47 @@ int main() {
   check(slot_back.ParseFromString(stowed_slot.SerializeAsString()), "EntitySpec stowed roundtrip parse");
   check(slot_back.stowed() && slot_back.carrier_entity() == "uav-001" && slot_back.carrier_payload_id() == "bay1",
         "EntitySpec stowed/carrier_* roundtrip");
+
+  // TC-API-015: 계약 0.28.0 kSimCtrlAgentState 및 DataPayloadTx/Rx·AgentStateSnapshot 왕복 (DEC-141)
+  check(std::string_view(keys::kSimCtrlAgentState) == "sim/ctrl/agent_state", "kSimCtrlAgentState key");
+
+  v1::DataPayloadTx dtx;
+  dtx.mutable_header()->set_source("uav-001");
+  dtx.set_command_id("cmd-dms-1");
+  dtx.set_content_type("application/octet-stream");
+  dtx.set_payload("hello-dms");
+  dtx.add_destinations("gcs-01");
+  dtx.set_summary("status-blob");
+  v1::DataPayloadTx dtx_back;
+  check(dtx_back.ParseFromString(dtx.SerializeAsString()), "DataPayloadTx roundtrip parse");
+  check(dtx_back.command_id() == "cmd-dms-1" && dtx_back.content_type() == "application/octet-stream" &&
+            dtx_back.payload() == "hello-dms" && dtx_back.destinations_size() == 1 &&
+            dtx_back.destinations(0) == "gcs-01" && dtx_back.summary() == "status-blob",
+        "DataPayloadTx roundtrip values");
+
+  v1::DataPayloadRx drx;
+  drx.mutable_header()->set_source("gcs-01");
+  drx.set_payload_id("pay-dms-1");
+  drx.set_originator("gcs-01");
+  drx.set_content_type("text/plain");
+  drx.set_payload("ack");
+  drx.set_summary("rx-blob");
+  v1::DataPayloadRx drx_back;
+  check(drx_back.ParseFromString(drx.SerializeAsString()), "DataPayloadRx roundtrip parse");
+  check(drx_back.payload_id() == "pay-dms-1" && drx_back.originator() == "gcs-01" &&
+            drx_back.content_type() == "text/plain" && drx_back.payload() == "ack" &&
+            drx_back.summary() == "rx-blob",
+        "DataPayloadRx roundtrip values");
+
+  v1::AgentStateSnapshot snap;
+  auto* snap_env = snap.add_envelopes();
+  snap_env->mutable_header()->set_source("uav-001");
+  snap_env->set_msg_type("swarm.v1.TaskStatus");
+  v1::AgentStateSnapshot snap_back;
+  check(snap_back.ParseFromString(snap.SerializeAsString()), "AgentStateSnapshot roundtrip parse");
+  check(snap_back.envelopes_size() == 1 && snap_back.envelopes(0).header().source() == "uav-001" &&
+            snap_back.envelopes(0).msg_type() == "swarm.v1.TaskStatus",
+        "AgentStateSnapshot roundtrip values");
 
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

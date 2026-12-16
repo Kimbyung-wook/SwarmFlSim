@@ -51,6 +51,7 @@ inline constexpr std::string_view kClockTick = "sim/clock/tick";
 inline constexpr std::string_view kSimCtrlCmd = "sim/ctrl/cmd";
 inline constexpr std::string_view kSimCtrlStatus = "sim/ctrl/status";
 inline constexpr std::string_view kSimCtrlScenario = "sim/ctrl/scenario";
+inline constexpr const char* kSimCtrlAgentState = "sim/ctrl/agent_state";
 inline constexpr std::string_view kTxAll = "swarm/*/tx/**";
 inline constexpr std::string_view kTruthState = "truth/state";
 
