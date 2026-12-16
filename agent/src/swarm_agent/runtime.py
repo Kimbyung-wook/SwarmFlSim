@@ -16,6 +16,7 @@ threaded면 모든 구독을 ordered로 열어 Core가 낸 순서대로 큐에 �
 import logging
 import os
 import queue
+import threading
 import time
 import traceback
 import zlib
@@ -148,6 +149,7 @@ class AgentRuntime:
         self._subs = [self._subscribe(keys.CLOCK_TICK), self._subscribe(keys.SIM_CTRL_CMD),
                       self._subscribe(keys.SIM_CTRL_SCENARIO)]
         self._vehicle_subs: list = []
+        self._state_lock = threading.Lock()
         self.scenario: sim_pb2.Scenario | None = None
         self.vehicles: dict[str, Vehicle] = {}
         self._order: list[Vehicle] = []
@@ -167,6 +169,10 @@ class AgentRuntime:
         self._prof: TickProfile | None = TickProfile(prof_path) if prof_path else None
         self._prof_tick_s = 0.0                     # handle() 안에서 틱 처리에 쓴 시간 (입력 처리 시간에서 뺀다)
         self.harness = None                         # 시험 하네스 어댑터 (harness_bridge.HarnessBridge, DEC-113). 기본 꺼짐
+        self._state_srv = (
+            self.bus.serve(keys.SIM_CTRL_AGENT_STATE, self._on_agent_state_query)
+            if hasattr(self.bus, "serve") else None
+        )
 
     # ---- 버스 입력 ----
 
@@ -238,10 +244,49 @@ class AgentRuntime:
     def close(self) -> None:
         if self._prof is not None:
             self._prof.flush()
+        if self._state_srv is not None:
+            self._state_srv.close()
+            self._state_srv = None
         self._teardown()
         for sub in self._subs:
             sub.close()
         self._subs = []
+
+    def _on_agent_state_query(self, _key: str) -> list[Sample]:
+        """O-54 (DEC-141, IMP-AGT-081): 실행 중 합류 참여자용 최신 TaskStatus·ApprovalRequest 스냅샷 응답."""
+        snap = sim_pb2.AgentStateSnapshot()
+        entries: list[tuple[str, list[str], Message]] = []
+        with self._state_lock:
+            order = list(self._order)
+            gcs_map = dict(self._gcs)
+            for v in order:
+                if v.dormant:
+                    continue
+                gcs = v.spec.controlling_gcs or gcs_map.get(v.entity_id, "")
+                dst = [gcs] if gcs else []
+                for tid in sorted(v.task_reports):
+                    msg = c2_pb2.TaskStatus()
+                    msg.CopyFrom(v.task_reports[tid])
+                    entries.append((v.entity_id, dst, msg))
+                for rid in sorted(v.pending_approvals):
+                    msg = c2_pb2.ApprovalRequest()
+                    msg.CopyFrom(v.pending_approvals[rid])
+                    entries.append((v.entity_id, dst, msg))
+        for eid, dst, msg in entries:
+            env = snap.envelopes.add(
+                dst=dst,
+                iface=options_pb2.L1_INTERFACE_C2,
+                msg_type=full_name(msg),
+                payload=msg.SerializeToString(),
+                priority=_PRIORITY["c2"],
+                rx_time_us=msg.header.sim_time_us,
+                publisher=self.config.participant,
+            )
+            env.header.source = eid
+            env.header.frame = msg.header.frame
+            env.header.sim_time_us = msg.header.sim_time_us
+            env.header.seq = msg.header.seq
+        return [Sample(keys.SIM_CTRL_AGENT_STATE, snap.SerializeToString(), encoding(snap))]
 
     # ---- sim/ctrl (런타임 전용) ----
 
@@ -279,18 +324,24 @@ class AgentRuntime:
         self._started = False
         plan = scenario.mission_plan if scenario.HasField("mission_plan") else None
         criteria = scenario.engagement_criteria if scenario.HasField("engagement_criteria") else None
+        new_vehicles: dict[str, Vehicle] = {}
         for spec in scenario.entities:
             if not self._hosts(spec):
                 continue
             v = self._make_vehicle(spec, plan, criteria)
             if v is not None:
-                self.vehicles[spec.id] = v
-        self._order = [self.vehicles[k] for k in sorted(self.vehicles)]
+                new_vehicles[spec.id] = v
+        new_order = [new_vehicles[k] for k in sorted(new_vehicles)]
         gcs_ids = sorted(e.id for e in scenario.entities if e.kind == entity_pb2.ENTITY_KIND_GCS)
-        for v in self._order:
+        new_gcs: dict[str, str] = {}
+        for v in new_order:
             gcs = v.spec.controlling_gcs or (gcs_ids[0] if gcs_ids else "")
             if gcs:
-                self._gcs[v.entity_id] = gcs
+                new_gcs[v.entity_id] = gcs
+        with self._state_lock:
+            self.vehicles = new_vehicles
+            self._order = new_order
+            self._gcs = new_gcs
         if self._order:
             self._vehicle_subs.append(self._subscribe(keys.NAVIGATION_BATCH))
         # 맡은 기체마다 따로 구독한다. 엔티티 자리 와일드카드는 쓰지 않는다: 실제 기체처럼 자기 앞 수신만 받는다
@@ -380,8 +431,10 @@ class AgentRuntime:
         for sub in self._vehicle_subs:
             sub.close()
         self._vehicle_subs = []
-        self.vehicles = {}
-        self._order = []
+        with self._state_lock:
+            self.vehicles = {}
+            self._order = []
+            self._gcs = {}
         self._batches = {}
         self._initialized = False
 
@@ -561,12 +614,35 @@ class AgentRuntime:
             self._rx_hold.setdefault(v.entity_id, []).append(
                 (env.rx_time_us, env.header.source, env.header.seq, iface, msg))
             return
-        self._deliver(v, iface, msg)
+        self._deliver(v, iface, msg, env.header.source)
 
-    def _deliver(self, v: Vehicle, iface: str, msg: Message) -> None:
+    def _deliver(self, v: Vehicle, iface: str, msg: Message, env_source: str = "") -> None:
+        if isinstance(msg, c2_pb2.DataPayloadTx) and iface in ("c2", "p2p"):
+            # IMP-AGT-080 (DEC-094, DEC-141): DMS 수신을 기체 내부 DataPayloadRx로 변환해 onboard 발행 + MA 포트 전달
+            rx = c2_pb2.DataPayloadRx(
+                originator=env_source or msg.header.source,
+                content_type=msg.content_type,
+                payload=msg.payload,
+                summary=msg.summary,
+            )
+            v.stamp(rx)
+            rx.payload_id = msg.command_id or f"rx-{rx.header.seq}"
+            if msg.header.correlation_id:
+                rx.header.correlation_id = msg.header.correlation_id
+            elif msg.command_id:
+                rx.header.correlation_id = msg.command_id
+            self.publish_onboard(v, rx)
+            if iface == "c2":
+                v.ports.c2.buffer.push(rx)
+            else:
+                v.ports.p2p.buffer.push(rx)
+            return
         if iface == "c2":
             if isinstance(msg, c2_pb2.GcsHeartbeat):
                 self._on_heartbeat(v)
+            elif isinstance(msg, c2_pb2.ApprovalResponse):
+                with self._state_lock:
+                    v.pending_approvals.pop(msg.request_id, None)
             if isinstance(msg, C2_INBOUND):
                 v.ports.c2.buffer.push(msg)
             else:
@@ -635,8 +711,8 @@ class AgentRuntime:
                 continue
             due = sorted((e for e in held if e[0] <= sim_time_us), key=lambda e: e[:3])
             self._rx_hold[v.entity_id] = [e for e in held if e[0] > sim_time_us]
-            for _, _, _, iface, msg in due:
-                self._deliver(v, iface, msg)
+            for _, src, _, iface, msg in due:
+                self._deliver(v, iface, msg, src)
 
     def _on_tick(self, tick: sim_pb2.ClockTick) -> None:
         # Zenoh는 키마다 다른 스레드에서 콜백을 부르므로 NavigationBatch(N)가 틱(N)보다 늦게 올 수 있다.

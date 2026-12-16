@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from google.protobuf.message import Message
 
-from swarm.v1 import entity_pb2, mp_pb2, vi_pb2
+from swarm.v1 import c2_pb2, entity_pb2, mp_pb2, vi_pb2
 from swarm_api import AgentContext, FlightAutonomy, MissionAutonomy
 
 from .messages import fill_header, full_name
@@ -48,9 +48,11 @@ class Vehicle:
         self.ms_reports = ChangeReporter()          # StoreLoadout: 시작할 때와 바뀔 때 (DEC-088)
         self.hb_last_us: int | None = None          # 마지막 GcsHeartbeat 수신 모의 시각 (DEC-089)
         self.resync = False                         # 링크 복구: 다음 보고 때 보고 상태 전체를 다시 보낸다
-        # 링크 복구 재보고 (DEC-101): 마지막 FlightCommandStatus와 진행 중(종료 상태 전) 작업별 마지막 TaskStatus
+        # 링크 복구 재보고 (DEC-101) 및 O-54 late-join 상태 스냅샷 (DEC-141):
+        # 마지막 FlightCommandStatus, 진행 중(종료 상태 전) 작업별 마지막 TaskStatus, 미응답 ApprovalRequest
         self.last_command_status: vi_pb2.FlightCommandStatus | None = None
         self.task_reports: dict[str, Message] = {}
+        self.pending_approvals: dict[str, c2_pb2.ApprovalRequest] = {}
         # 운용 사건 알림 (DEC-122): 고장 전이 시 틱 안에서 GCS로 보낸다
         self._fault_notif_seq = 0
         self._last_fault_sig: tuple[int, tuple[tuple[str, int], ...]] | None = None

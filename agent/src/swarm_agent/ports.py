@@ -62,18 +62,30 @@ class C2PortImpl:
         return self.buffer.take()
 
     def send(self, msg: Message) -> None:
-        gcs = self._v.spec.controlling_gcs
-        if not gcs:
-            self._v.warn("c2 send dropped: no controlling_gcs")
-            return
-        self._v.send_link("c2", msg, [gcs])
-        if isinstance(msg, c2_pb2.TaskStatus):        # 링크 복구 재보고용 (DEC-101)
-            if msg.state in COMMAND_TERMINAL:
-                self._v.task_reports.pop(msg.task_id, None)
-            else:
-                copy = c2_pb2.TaskStatus()
+        if isinstance(msg, c2_pb2.DataPayloadTx) and msg.destinations:
+            dst = list(msg.destinations)
+        else:
+            gcs = self._v.spec.controlling_gcs
+            if not gcs:
+                self._v.warn("c2 send dropped: no controlling_gcs")
+                return
+            dst = [gcs]
+        self._v.send_link("c2", msg, dst)
+        if isinstance(msg, c2_pb2.TaskStatus):        # 링크 복구 재보고(DEC-101) · O-54 상태 조회(DEC-141)
+            with self._v._rt._state_lock:
+                if msg.state in COMMAND_TERMINAL:
+                    self._v.task_reports.pop(msg.task_id, None)
+                    for rid in [r for r, req in self._v.pending_approvals.items() if req.task_id == msg.task_id]:
+                        self._v.pending_approvals.pop(rid, None)
+                else:
+                    copy = c2_pb2.TaskStatus()
+                    copy.CopyFrom(msg)
+                    self._v.task_reports[msg.task_id] = copy
+        elif isinstance(msg, c2_pb2.ApprovalRequest): # O-54 실행 중 합류 승인 상태 스냅샷(DEC-141)
+            with self._v._rt._state_lock:
+                copy = c2_pb2.ApprovalRequest()
                 copy.CopyFrom(msg)
-                self._v.task_reports[msg.task_id] = copy
+                self._v.pending_approvals[msg.request_id] = copy
 
 
 class VIPortImpl:
@@ -198,7 +210,13 @@ class P2PPortImpl:
         self.buffer = FrameBuffer()
 
     def send(self, msg: Message, to: Sequence[str] | None = None) -> None:
-        self._v.send_link("p2p", msg, list(to) if to else [])
+        if to is not None:
+            dst = list(to)
+        elif isinstance(msg, c2_pb2.DataPayloadTx) and msg.destinations:
+            dst = list(msg.destinations)
+        else:
+            dst = []
+        self._v.send_link("p2p", msg, dst)
 
     def inbox(self) -> Sequence[Message]:
         return self.buffer.take()
@@ -234,4 +252,4 @@ class PortsImpl:
 
 # c2 수신으로 받는 메시지 (그 밖의 것은 버린다)
 C2_INBOUND = (c2_pb2.TaskCommand, c2_pb2.FormationCommand, c2_pb2.GroupAssignment, c2_pb2.ApprovalResponse,
-              c2_pb2.GcsHeartbeat)
+              c2_pb2.GcsHeartbeat, c2_pb2.DataPayloadRx)

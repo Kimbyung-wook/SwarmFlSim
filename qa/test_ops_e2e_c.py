@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
@@ -120,10 +121,25 @@ def test_tc_qa_237_s6_multi_team(tmp_path: Path):
         f"s6-rtb-cmd ACCEPTED 미관측: {rtb_states}"
     )
 
+    # 5) S6-8 기체 DMS 탐색 결과 전송 (IMP-AGT-080, DEC-141): swarm/gcs-01/rx/c2/DataPayloadTx 검증
+    dms_msgs: list[tuple[str, c2_pb2.DataPayloadTx, dict]] = []
+    for ent, iface, short, src, payload in obs["swarm_rx"]:
+        if ent == "gcs-01" and iface == "c2" and short == "DataPayloadTx":
+            tx = c2_pb2.DataPayloadTx.FromString(payload)
+            assert tx.content_type == "application/vnd.swarm.search-result+json", f"예상 외 content_type: {tx.content_type}"
+            assert tx.summary and tx.summary.isascii(), f"ASCII summary 위반: {tx.summary!r}"
+            parsed = json.loads(tx.payload.decode("utf-8"))
+            assert isinstance(parsed, dict) and parsed.get("task_id") and parsed.get("entity_id") == src
+            dms_msgs.append((src, tx, parsed))
+    assert len(dms_msgs) >= 1, "gcs-01에서 DataPayloadTx(search-result) 미관측"
+    dms_tasks = {p["task_id"] for _s, _t, p in dms_msgs}
+    assert {"s6-search-a", "s6-search-b", "s6-search-c"} <= dms_tasks, f"일부 탐색 구역 DMS 보고 누락: {dms_tasks}"
+
     print(
         f"[TC-QA-237] frames={obs['last_frame_num']}, search_done=3/3, det_targets={sorted(detected_targets)}, "
         f"track_share_total={ts_count}(gcs={sorted(ts_gcs_targets)}), grp_status={grp_statuses}, "
-        f"track_b={statuses_by_task.get('s6-track-b')}, rtb={rtb_states}"
+        f"track_b={statuses_by_task.get('s6-track-b')}, rtb={rtb_states}, "
+        f"dms_tx={len(dms_msgs)}(tasks={sorted(dms_tasks)})"
     )
 
 

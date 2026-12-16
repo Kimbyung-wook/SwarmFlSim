@@ -4,6 +4,7 @@
 플러그인은 ctx.ports로만 송수신한다 (DEC-013). 여기 함수들도 ctx 밖의 상태를 보지 않는다.
 """
 
+import json
 import math
 from collections import deque
 from collections.abc import Iterable, Sequence
@@ -20,6 +21,7 @@ from swarm_api.racetrack import path_error
 S = common_pb2
 PILOT_TASKS = ("move_to", "hold", "return_to_base", "search_area", "route")
 MS_TASKS = ("track", "jam", "strike")          # PayloadTasker가 수행하는 작업 (DEC-106)
+SEARCH_RESULT_CONTENT_TYPE = "application/vnd.swarm.search-result+json"  # IMP-AGT-080 (DEC-141)
 
 # 링크 상실 행동 변수 (DEC-078). 내장 MA는 PARAMS에 이 묶음을 더한다
 LOST_LINK_POLICIES = {
@@ -93,6 +95,40 @@ def send_notification(ctx: AgentContext, kind: int, severity: int, message: str,
         message=ascii_msg,
         related_id=related_id,
     ))
+
+
+def send_search_result_payload(
+    ctx: AgentContext,
+    task: c2_pb2.TaskCommand,
+    event: str,
+    target_ids: Sequence[str],
+    seq: int,
+) -> None:
+    """IMP-AGT-080 (DEC-141): SearchArea 탐색 결과 요약을 DataPayloadTx(MA_TxDataPayloadCommand)로 GCS에 전송한다."""
+    lat, lon = area_centroid(task.search_area.area)
+    sorted_targets = sorted(dict.fromkeys(t for t in target_ids if t))
+    body = {
+        "area_center": {"lat_deg": round(lat, 6), "lon_deg": round(lon, 6)},
+        "detected_count": len(sorted_targets),
+        "entity_id": ctx.entity_id,
+        "event": event,
+        "frame": ctx.frame,
+        "sim_time_s": round(ctx.sim_time_s, 3),
+        "target_ids": sorted_targets,
+        "task_id": task.task_id,
+    }
+    raw = json.dumps(body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    summary = (
+        f"search {task.task_id} {event} by {ctx.entity_id}: {len(sorted_targets)} target(s)"
+    ).encode("ascii", "replace").decode("ascii")[:240]
+    tx = c2_pb2.DataPayloadTx(
+        command_id=f"{ctx.entity_id}-dms-{task.task_id}-{seq}",
+        content_type=SEARCH_RESULT_CONTENT_TYPE,
+        payload=raw,
+        summary=summary,
+    )
+    tx.header.correlation_id = task.task_id
+    ctx.ports.c2.send(tx)
 
 
 def apply_group_assignment(
@@ -955,6 +991,11 @@ class TaskPilot:
         self._station_s = 0.0               # 지금 orbit 구간에서 이미 채운 체류 시간(링크 상실로 중단된 분)
         self._angle = 0.0
         self._last_bearing: float | None = None
+        # IMP-AGT-080 (DEC-141): SearchArea DMS 탐색 결과 전송 추적
+        self._dms_seq = 0
+        self._search_task_id = ""
+        self._search_targets: set[str] = set()
+        self._search_reported_det = False
 
     @property
     def leg(self) -> Leg | None:
@@ -997,8 +1038,11 @@ class TaskPilot:
             self.tracker.changed = False
             self.legs, self.leg_i, self._cmd_id = [], 0, ""
             if self.tracker.current is not None:
+                self._sync_search_dms_state(self.tracker.current)
                 self.legs = self._plan(self.tracker.current, nav)
                 self._command(nav)
+            else:
+                self._sync_search_dms_state(None)
         elif action == "resume" and self.leg is not None:
             self._command(nav, resume=True)
         elif nav is not None and self.leg is not None and self.leg.kind == "orbit" and self._cmd_id:
@@ -1007,6 +1051,33 @@ class TaskPilot:
             self._restore_idle()
         if tasker is not None:
             tasker.step(nav)
+            self._maybe_report_search_detection()
+
+    def _sync_search_dms_state(self, task: c2_pb2.TaskCommand | None) -> None:
+        if task is not None and task.WhichOneof("task") == "search_area":
+            if self._search_task_id != task.task_id:
+                self._search_task_id = task.task_id
+                self._search_targets.clear()
+                self._search_reported_det = False
+        else:
+            self._search_task_id = ""
+            self._search_targets.clear()
+            self._search_reported_det = False
+
+    def _maybe_report_search_detection(self) -> None:
+        task = self.tracker.current
+        if task is None or task.WhichOneof("task") != "search_area" or self.tasker is None:
+            return
+        if self._search_task_id != task.task_id:
+            self._sync_search_dms_state(task)
+        found = [d.target_id for d in self.tasker.detections if d.target_id]
+        found.extend(tr.target_id for tr in self.tasker.cop.tracks() if tr.target_id)
+        if found:
+            self._search_targets.update(found)
+        if self._search_targets and not self._search_reported_det:
+            self._search_reported_det = True
+            self._dms_seq += 1
+            send_search_result_payload(self.ctx, task, "detection", sorted(self._search_targets), self._dms_seq)
 
     def set_legs(self, legs: list[Leg], nav: vi_pb2.NavigationReport) -> None:
         """지금 작업의 구간을 바꾸고 첫 구간을 바로 명령한다 (PayloadTasker가 표적 위치가 바뀔 때 쓴다)"""
@@ -1121,6 +1192,14 @@ class TaskPilot:
                 self.tracker.status(task, S.COMMAND_STATE_EXECUTING, 1.0)
                 self.leg_i = 0
             else:
+                if task is not None and task.WhichOneof("task") == "search_area":
+                    if self.tasker is not None:
+                        self._search_targets.update(tr.target_id for tr in self.tasker.cop.tracks() if tr.target_id)
+                    self._dms_seq += 1
+                    send_search_result_payload(
+                        self.ctx, task, "completed", sorted(self._search_targets), self._dms_seq
+                    )
+                    self._sync_search_dms_state(None)
                 self.legs, self.leg_i, self._cmd_id = [], 0, ""
                 self.tracker.finish(S.COMMAND_STATE_COMPLETED)
                 self.tracker.changed = False
