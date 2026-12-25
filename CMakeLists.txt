@@ -7,6 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(SWARM_BUILD_TESTS "Build tests" ON)
+option(SWARM_BUS_WITH_DDS "Enable optional Eclipse Cyclone DDS backend for A-GRA MA L1 (DEC-142)" OFF)
+if(SWARM_BUS_WITH_DDS)
+  enable_language(C)
+endif()
 
 if(MSVC)
   add_compile_options(/W4 /permissive- /utf-8)

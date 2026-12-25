@@ -132,3 +132,54 @@ jobs:
 
       - name: Run CTest (linux-debug)
         run: ctest --preset linux-debug --output-on-failure
+
+  dds-linux:
+    name: C++ & Python Cyclone DDS L1 Backend
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository with agra_lacal submodule
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install C++ and Cyclone DDS dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            cmake \
+            ninja-build \
+            libprotobuf-dev \
+            protobuf-compiler \
+            libeigen3-dev \
+            cyclonedds-dev \
+            cyclonedds-tools
+
+      - name: Configure and build C++ with SWARM_BUS_WITH_DDS=ON
+        run: |
+          cmake -B build/linux-dds -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSWARM_BUS_WITH_DDS=ON
+          cmake --build build/linux-dds --target swarm_bus_tests swarm_dds_interop_helper
+
+      - name: Run C++ DDS bus tests
+        run: ctest --test-dir build/linux-dds -R swarm_bus_tests --output-on-failure
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync workspace with optional dds extra and generate protos
+        env:
+          CYCLONEDDS_HOME: /usr
+        run: |
+          uv sync
+          uv pip install -e "api/python[dds]"
+          uv run python scripts/gen_proto.py
+
+      - name: Run Python DDS bus tests
+        run: uv run pytest api/python/tests/test_open_bus.py api/python/tests/test_dds_bus.py -v

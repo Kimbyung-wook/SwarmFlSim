@@ -1,16 +1,42 @@
 // IMP-API-007: open_bus (DEC-026)
+// IMP-API-031: 선택적 Cyclone DDS 백엔드 연결 (DEC-142)
 #include "swarm/bus/open_bus.hpp"
 
 #include <stdexcept>
+#include <string>
 
 #ifdef SWARM_BUS_WITH_ZENOH
 #include "swarm/bus/zenoh_bus.hpp"
 #endif
 
+#ifdef SWARM_BUS_WITH_DDS
+#include "swarm/bus/dds_bus.hpp"
+#endif
+
 namespace swarm::bus {
+
+namespace {
+
+std::string available_backends_list() {
+  std::string out;
+  if (zenoh_available()) out += "zenoh, ";
+  if (dds_available()) out += "dds, ";
+  out += "memory";
+  return out;
+}
+
+}  // namespace
 
 bool zenoh_available() {
 #ifdef SWARM_BUS_WITH_ZENOH
+  return true;
+#else
+  return false;
+#endif
+}
+
+bool dds_available() {
+#ifdef SWARM_BUS_WITH_DDS
   return true;
 #else
   return false;
@@ -33,8 +59,28 @@ std::unique_ptr<Bus> open_bus(const BusConfig& config) {
     return std::make_unique<ZenohBus>(o);
   }
 #endif
-  throw std::invalid_argument("unsupported bus backend: " + backend + " (available: " +
-                              (zenoh_available() ? "zenoh, memory" : "memory") + ")");
+  if (backend == "dds") {
+#ifdef SWARM_BUS_WITH_DDS
+    DdsOptions o;
+    o.domain = config.dds_domain;
+    o.config_file = config.dds_config_file;
+    o.peers = config.dds_peers;
+    o.partition_prefix = config.dds_partition_prefix;
+    o.wire_format = config.dds_wire_format;
+    o.multicast_scouting = config.multicast_scouting;
+    o.reliable_all = config.dds_reliable_all;
+    return std::make_unique<DdsBus>(o);
+#else
+    // DEC-142: 명시적 dds 요청 시 Silent fallback 금지
+    throw std::invalid_argument(
+        "bus backend 'dds' requested, but this binary was built with SWARM_BUS_WITH_DDS=OFF. "
+        "Rebuild with -DSWARM_BUS_WITH_DDS=ON (vcpkg feature 'dds' or apt cyclonedds-dev) "
+        "(available: " +
+        available_backends_list() + ")");
+#endif
+  }
+  throw std::invalid_argument("unsupported bus backend: " + backend + " (available: " + available_backends_list() +
+                              ")");
 }
 
 bool parse_bus_arg(BusConfig& config, std::string_view flag, const std::function<std::string()>& next) {
@@ -44,6 +90,11 @@ bool parse_bus_arg(BusConfig& config, std::string_view flag, const std::function
   else if (flag == "--connect") config.connect.push_back(next());
   else if (flag == "--listen") config.listen.push_back(next());
   else if (flag == "--no-multicast") config.multicast_scouting = false;
+  else if (flag == "--dds-domain") config.dds_domain = std::stoi(next());
+  else if (flag == "--dds-config") config.dds_config_file = next();
+  else if (flag == "--dds-peer") config.dds_peers.push_back(next());
+  else if (flag == "--dds-format") config.dds_wire_format = next();
+  else if (flag == "--dds-reliable-all") config.dds_reliable_all = true;
   else return false;
   return true;
 }

@@ -6,5 +6,13 @@
     "protobuf",
     "eigen3",
     "mcap"
-  ]
+  ],
+  "features": {
+    "dds": {
+      "description": "Optional Eclipse Cyclone DDS backend for A-GRA MA L1 (DEC-142)",
+      "dependencies": [
+        "cyclonedds"
+      ]
+    }
+  }
 }

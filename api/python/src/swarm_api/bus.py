@@ -221,14 +221,21 @@ class ZenohBus:
 
 @dataclass
 class BusConfig:
-    """C++ swarm::bus::BusConfig와 같은 항목 (DEC-026)"""
+    """C++ swarm::bus::BusConfig와 같은 항목 (DEC-026, DEC-142)"""
 
-    backend: str = ""  # "zenoh" | "memory". 비우면 default_backend()
+    backend: str = ""  # "zenoh" | "dds" | "memory". 비우면 default_backend()
     zenoh_config_file: str = ""
     zenoh_mode: str = ""  # peer | client | router
     connect: Sequence[str] = field(default_factory=list)
     listen: Sequence[str] = field(default_factory=list)
     multicast_scouting: bool = True
+    # 선택적 Cyclone DDS 백엔드 옵션 (DEC-142)
+    dds_domain: int = 0
+    dds_config_file: str = ""
+    dds_peers: Sequence[str] = field(default_factory=list)
+    dds_partition_prefix: str = "swarm"
+    dds_wire_format: str = "swarm"  # "swarm" | "cal"
+    dds_reliable_all: bool = False
 
 
 def zenoh_available() -> bool:
@@ -239,17 +246,55 @@ def zenoh_available() -> bool:
     return True
 
 
+def dds_available() -> bool:
+    """선택 의존성 cyclonedds(DEC-142)가 설치·적재 가능한지 반환한다."""
+    try:
+        import cyclonedds  # noqa: F401
+    except Exception:  # noqa: BLE001
+        return False
+    return True
+
+
+def _available_backends() -> str:
+    names: list[str] = []
+    if zenoh_available():
+        names.append("zenoh")
+    if dds_available():
+        names.append("dds")
+    names.append("memory")
+    return ", ".join(names)
+
+
 def default_backend() -> str:
     return "zenoh" if zenoh_available() else "memory"
 
 
 def open_bus(config: BusConfig | None = None) -> Bus:
-    """버스를 연다. 지원하지 않는 백엔드면 ValueError"""
+    """버스를 연다. 지원하지 않는 백엔드(또는 미설치 dds 명시 요청)면 ValueError (Silent fallback 금지)."""
     config = config or BusConfig()
     backend = config.backend or default_backend()
     if backend == "memory":
         return InMemoryBus()
     if backend == "zenoh" and zenoh_available():
         return ZenohBus(config)
-    available = "zenoh, memory" if zenoh_available() else "memory"
-    raise ValueError(f"unsupported bus backend: {backend} (available: {available})")
+    if backend == "dds":
+        if dds_available():
+            from .dds_bus import DdsBus
+
+            return DdsBus(config)
+        raise ValueError(
+            "bus backend 'dds' requested, but 'cyclonedds' is not installed. "
+            f"Install with: uv sync --extra dds (available: {_available_backends()})"
+        )
+    raise ValueError(f"unsupported bus backend: {backend} (available: {_available_backends()})")
+
+
+def open_l1_bus(sim_bus: Bus, l1_config: BusConfig | None = None) -> Bus:
+    """듀얼 버스(B안, DEC-142) 헬퍼.
+
+    l1_config가 None이거나 backend가 비어 있으면 기존 sim_bus를 그대로 재사용하고,
+    명시적 l1_config(예: backend='dds')가 주어지면 별도 버스를 연다.
+    """
+    if l1_config is None or not l1_config.backend:
+        return sim_bus
+    return open_bus(l1_config)

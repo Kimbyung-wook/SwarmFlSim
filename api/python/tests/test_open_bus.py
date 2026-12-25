@@ -5,7 +5,18 @@ import time
 
 import pytest
 
-from swarm_api import BusConfig, InMemoryBus, Sample, default_backend, keys, open_bus, protobuf_encoding, zenoh_available
+from swarm_api import (
+    BusConfig,
+    InMemoryBus,
+    Sample,
+    dds_available,
+    default_backend,
+    keys,
+    open_bus,
+    open_l1_bus,
+    protobuf_encoding,
+    zenoh_available,
+)
 from swarm_api.keys import Iface
 
 
@@ -15,11 +26,29 @@ def test_memory_backend():
 
 def test_unknown_backend():
     with pytest.raises(ValueError):
+        open_bus(BusConfig(backend="unknown_backend"))
+
+
+def test_open_l1_bus_reuse_and_split():
+    sim_bus = open_bus(BusConfig(backend="memory"))
+    assert open_l1_bus(sim_bus, None) is sim_bus
+    assert open_l1_bus(sim_bus, BusConfig()) is sim_bus
+    l1_bus = open_l1_bus(sim_bus, BusConfig(backend="memory"))
+    assert isinstance(l1_bus, InMemoryBus)
+    assert l1_bus is not sim_bus
+
+
+def test_dds_no_silent_fallback_when_unavailable(monkeypatch):
+    from swarm_api import bus as bus_mod
+
+    monkeypatch.setattr(bus_mod, "dds_available", lambda: False)
+    with pytest.raises(ValueError, match="uv sync --extra dds"):
         open_bus(BusConfig(backend="dds"))
 
 
 def test_default_backend():
     assert default_backend() == ("zenoh" if zenoh_available() else "memory")
+    assert isinstance(dds_available(), bool)
 
 
 @pytest.mark.skipif(not zenoh_available(), reason="eclipse-zenoh not installed")

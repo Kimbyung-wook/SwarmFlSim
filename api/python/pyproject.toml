@@ -11,6 +11,8 @@ dependencies = [
 [project.optional-dependencies]
 # 프로세스 간 버스 (DEC-026). C++ zenoh-c/zenoh-cpp와 같은 버전을 쓴다
 zenoh = ["eclipse-zenoh>=1.10,<1.11"]
+# A-GRA MA L1 선택적 Cyclone DDS 백엔드 (DEC-142, 기본 미설치; C++ Cyclone DDS 0.10.x와 XTypes 와이어 호환 유지)
+dds = ["cyclonedds>=0.10.5,<0.11"]
 
 [build-system]
 requires = ["hatchling"]

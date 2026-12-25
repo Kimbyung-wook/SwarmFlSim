@@ -1,8 +1,8 @@
 # A-GRA MA L1 Cyclone DDS 선택 백엔드(B안) 상세 설계서
 
-- 문서 상태: 설계 초안 (`OPN-097`, `Open` — Phase 1 착수 전 사용자 승인 대기)
+- 문서 상태: 확정 (`DEC-142` — `OPN-097` 해소, Phase 1 구현 착수 승인 `1-A, 2-A, 3-B, 4-A, 5-A`)
 - 기준 계약: `0.28.0` ([10_contracts.md](10_contracts.md))
-- 관련 결정·항목: `DEC-002`, `DEC-013`, `DEC-022`, `DEC-026`, `DEC-043`, `DEC-044`, `DEC-083`, `DEC-093`, `DEC-099`, `OPN-071`, `OPN-097` ([02_registry.md](02_registry.md))
+- 관련 결정·항목: `DEC-002`, `DEC-013`, `DEC-022`, `DEC-026`, `DEC-043`, `DEC-044`, `DEC-083`, `DEC-093`, `DEC-099`, `DEC-142`, `OPN-071`, `OPN-097` ([02_registry.md](02_registry.md))
 
 ---
 
@@ -158,9 +158,11 @@ Zenoh 키 `swarm/<entity>/<dir>/<iface>/<msg>`(예: `swarm/uav-001/rx/c2/TaskCom
 
 - **`lockstep` 강제 규칙**: `lockstep` 실행 중에는 `DEC-044` 개수 장벽(`sent_count`)이 단 1건의 샘플 유실도 허용하지 않으므로, 모든 L1 토픽을 `L1_RELIABLE` 경로로 고정한다.
 
-### 4.4 IDL / Protobuf 경계 (2단계 전략)
+### 4.4 IDL / Protobuf 경계 (병행 와이어 형식: 결정 3-B, `DEC-142`)
 
-- **Phase 1 — 경량 `SwarmEnvelope` CDR 래핑 (계약 무변경)**:
+`DEC-142`(결정 3-B)에 따라 Phase 1부터 `--dds-format <swarm|cal>` 옵션으로 두 와이어 형식을 병행 지원한다(`bus/idl/swarm_dds.idl`).
+
+- **`--dds-format swarm` (기본값) — 경량 `SwarmEnvelope` CDR 래핑 (계약 무변경)**:
   ```idl
   module swarm_dds {
     @final
@@ -171,10 +173,25 @@ Zenoh 키 `swarm/<entity>/<dir>/<iface>/<msg>`(예: `swarm/uav-001/rx/c2/TaskCom
     };
   };
   ```
-  - 장점: 기존 `proto/swarm/v1/*.proto`, `Datalink`, `Agent`, `Gateway`의 직렬화·변환기·XSD 검증 로직을 전혀 수정하지 않고 `Bus` 구현체(`DdsBus`)만 교체해 전송 계층 호환성·결정성·성능을 독립 검증할 수 있다.
-- **Phase 2/3 — 외부 DDS 상호운용 경계**:
-  - `third_party/agra_lacal`의 DDS 백엔드([backend_dds.py](../third_party/agra_lacal/server/backend_dds.py))는 `lacal::CalEnvelope`(OMS JSON 페이로드)를 사용하므로, `SwarmFlSim` 내부 L1 DDS(`SwarmEnvelope`)와 외부 CAL/OMS DDS(`CalEnvelope`)는 **`Gateway`를 경계로 명확히 분리**한다.
-  - 향후 공식 A-GRA UCI IDL(XSD→IDL 매핑)이 공개·입수되면 `Gateway` 외측(또는 별도 DDS 어댑터)에서 Protobuf ⇄ UCI CDR 타입 변환을 추가하며, 시뮬레이터 내부 `LinkEnvelope` 계약은 오염시키지 않는다.
+  - 기존 `proto/swarm/v1/*.proto`, `Datalink`, `Agent`, `Gateway`의 직렬화·변환기·XSD 검증 로직을 수정하지 않고 전송 계층(`DdsBus`)만 교체해 호환성·결정성·성능을 검증한다.
+- **`--dds-format cal` — `lacal::CalEnvelope` 병행 호환 (`agra_lacal` 와이어 호환)**:
+  ```idl
+  module lacal {
+    @final
+    struct CalEnvelope {
+      string message_name;
+      string cal_topic;
+      string src_system;
+      string src_service;
+      string server_id;
+      octet encoding;           // 1: OMS JSON (agra_lacal 호환), 2: Protobuf
+      sequence<octet> payload;
+    };
+  };
+  ```
+  - `cal/<cal_topic>/<message_name>` 키: [backend_dds.py](../third_party/agra_lacal/server/backend_dds.py)와 동일한 가역 이스케이프(`_`→`__`, `-`→`_h`, `.`→`/`)로 토픽 `cal/{r|b}/{escaped}`·기본 파티션(`""`)·`encoding=1`(OMS JSON)을 사용해 `agra_lacal` DDS 백엔드와 직접 와이어 호환된다.
+  - `swarm/<entity>/<dir>/<iface>/<msg>` 키: `cal_topic="swarm.<dir>.<iface>"`, `message_name=<msg>`, `src_system=<entity>`, `src_service=<원본 key>`, `server_id=<encoding 문자열>`(`encoding=2` Protobuf, JSON 시 `encoding=1`)과 `Partition("<prefix>.<entity>")`를 적용한다.
+- **Phase 3 확장**: 향후 공식 A-GRA UCI IDL(XSD→IDL 매핑)이 공개·입수되면 `Gateway` 외측 어댑터에서 Protobuf ⇄ UCI CDR 타입 변환을 추가하며, 시뮬레이터 내부 `LinkEnvelope` 계약은 오염시키지 않는다.
 
 ### 4.5 Python GIL 회피 `WaitSet` 스레드 모델
 
@@ -194,27 +211,35 @@ Zenoh 키 `swarm/<entity>/<dir>/<iface>/<msg>`(예: `swarm/uav-001/rx/c2/TaskCom
 | `--bus <zenoh\|memory>` | `zenoh` (`zenoh` 미설치 시 C++ `memory`, Gateway CLI는 `IMP-GW-018`에 따라 종료 코드 1) | 기존 시뮬레이션 내부 버스 선택 100% 하위 호환 유지 |
 | `--l1-bus <zenoh\|dds\|memory>` (신규 초안) | 미지정 시 `--bus`와 동일 (`zenoh` 단일 세션 공유) | `dds` 지정 시 L1 경계(`swarm/*/tx/**`, `swarm/*/rx/**`)만 별도 `DdsBus`로 열고, 그 외 키는 `--bus` 유지 |
 | 명시적 `dds` 미지원 시 폴백 금지 | **Silent fallback 금지** | `SWARM_BUS_WITH_DDS=OFF` 빌드(C++) 또는 `cyclonedds` 미설치 환경(Python)에서 `--l1-bus dds` / `--bus dds`를 명시 요청하면 조용히 Zenoh/memory로 폴백하지 않고 **명확한 오류 메시지와 설치·빌드 안내를 출력한 뒤 실패 종료** (`IMP-GW-018` 정책 일관성) |
-| 환경 변수·설정 오버라이드 | `--dds-domain <0..232>` (기본 `0`), `--dds-config <xml>` (`CYCLONEDDS_URI`), `--dds-peer <ip>` | `--no-multicast` 지정 시 자동으로 `AllowMulticast=false` + `ParticipantIndex=auto` + `MaxAutoParticipantIndex=64` + `Peers` XML 생성 |
+| 환경 변수·설정 오버라이드 | `--dds-domain <0..232>` (기본 `0`), `--dds-config <xml>` (`CYCLONEDDS_URI`), `--dds-peer <ip>`, `--dds-format <swarm\|cal>` (기본 `swarm`), `--dds-reliable-all` | `--no-multicast` 지정 시 자동으로 `AllowMulticast=false` + `ParticipantIndex=auto` + `MaxAutoParticipantIndex=64` + `Peers` XML 생성 |
 
 ---
 
-## 5. `open_bus` C++/Python 확장 초안 (`SWARM_BUS_WITH_DDS`)
+## 5. `open_bus` C++/Python 확장 사양 (`SWARM_BUS_WITH_DDS`, `DEC-142`)
 
-> 본 절은 Phase 1 착수 시 적용할 인터페이스 초안이며, 현재 저장소의 `bus/`, `api/`, `CMakeLists.txt`, `vcpkg.json`은 수정하지 않았다.
+> Phase 1 구현(`IMP-API-031`, `TC-API-016`)에 반영된 C++/Python 인터페이스 사양이다.
 
 ### 5.1 CMake 및 의존성 통합 (`DEC-022` 준수)
 
 - 루트 `CMakeLists.txt` 옵션 추가:
   ```cmake
-  option(SWARM_BUS_WITH_DDS "Enable optional Eclipse Cyclone DDS backend for A-GRA MA L1" OFF)
+  option(SWARM_BUS_WITH_DDS "Enable optional Eclipse Cyclone DDS backend for A-GRA MA L1 (DEC-142)" OFF)
+  if(SWARM_BUS_WITH_DDS)
+    enable_language(C)
+  endif()
   ```
 - `bus/CMakeLists.txt`는 `DEC-022`(툴체인 무관 `find_package` 전용)를 준수한다:
   ```cmake
   if(SWARM_BUS_WITH_DDS)
-    find_package(CycloneDDS REQUIRED)
-    target_sources(swarm_bus PRIVATE src/dds_bus.cpp ${CMAKE_CURRENT_BINARY_DIR}/SwarmEnvelope.c)
-    target_link_libraries(swarm_bus PRIVATE CycloneDDS::ddsc)
-    target_compile_definitions(swarm_bus PUBLIC SWARM_BUS_WITH_DDS=1)
+    find_package(CycloneDDS CONFIG REQUIRED)
+    idlc_generate(TARGET swarm_dds_idl_gen FILES "${CMAKE_CURRENT_SOURCE_DIR}/idl/swarm_dds.idl" DEFAULT_EXTENSIBILITY final)
+    add_library(swarm_dds_idl STATIC "${CMAKE_CURRENT_BINARY_DIR}/swarm_dds.c")
+    add_dependencies(swarm_dds_idl swarm_dds_idl_gen_generate)
+    target_include_directories(swarm_dds_idl PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(swarm_dds_idl PUBLIC CycloneDDS::ddsc)
+    target_sources(swarm_bus PRIVATE src/dds_bus.cpp)
+    target_link_libraries(swarm_bus PRIVATE swarm_dds_idl PUBLIC CycloneDDS::ddsc)
+    target_compile_definitions(swarm_bus PRIVATE SWARM_BUS_WITH_DDS=1)
   endif()
   ```
 - 3툴체인 조달 경로:
@@ -222,7 +247,7 @@ Zenoh 키 `swarm/<entity>/<dir>/<iface>/<msg>`(예: `swarm/uav-001/rx/c2/TaskCom
   - `linux-*` (Ubuntu 24.04): `apt install cyclonedds-dev cyclonedds-tools` 후 `find_package(CycloneDDS)` 자동 인식.
   - `mingw-*` (MSYS2 UCRT64): `SWARM_BUS_WITH_DDS=OFF` 기본 유지, 필요 시 소스 빌드 + `-DCMAKE_PREFIX_PATH` 주입.
 
-### 5.2 C++ `BusConfig` 및 `open_bus` 확장 초안 ([open_bus.hpp](../bus/include/swarm/bus/open_bus.hpp))
+### 5.2 C++ `BusConfig` 및 `open_bus` 확장 ([open_bus.hpp](../bus/include/swarm/bus/open_bus.hpp))
 
 ```cpp
 struct BusConfig {
@@ -233,30 +258,31 @@ struct BusConfig {
   std::vector<std::string> listen;
   bool multicast_scouting = true;
 
-  // Phase 1 추가 초안 (SWARM_BUS_WITH_DDS)
-  int dds_domain = 0;                        // --dds-domain <0..232>
-  std::string dds_config_file;               // --dds-config <xml> (CYCLONEDDS_URI)
-  std::vector<std::string> dds_peers;        // --dds-peer <ip> (유니캐스트)
-  std::string dds_partition_prefix = "swarm";// 파티션 접두어
-  bool dds_reliable_all = false;             // lockstep 시 true 강제
+  // Phase 1 (DEC-142, SWARM_BUS_WITH_DDS)
+  int dds_domain = 0;                          // --dds-domain <0..232>
+  std::string dds_config_file;                 // --dds-config <xml> (CYCLONEDDS_URI)
+  std::vector<std::string> dds_peers;          // --dds-peer <ip> (유니캐스트)
+  std::string dds_partition_prefix = "swarm";  // 파티션 접두어
+  std::string dds_wire_format = "swarm";       // --dds-format <swarm|cal>
+  bool dds_reliable_all = false;               // --dds-reliable-all (lockstep 강제)
 };
 
 bool dds_available();  // SWARM_BUS_WITH_DDS=1이면 true, 아니면 false
 ```
 
 - `DdsBus` (`bus/src/dds_bus.cpp`):
-  - `put(key, payload, encoding)`: 키 파싱 → `(dir, qos_cls, iface, entity)` 매핑 → 캐시된 `(Publisher[partition], DataWriter[topic])`로 `dds_write()`.
+  - `put(key, payload, encoding)`: 와이어 형식(`swarm` / `cal`)에 따라 키 파싱 → `(topic, partition, qos_cls)` 매핑 → 캐시된 `(Publisher[partition], DataWriter[topic])`로 `dds_write()`.
   - `subscribe(keyexpr, cb)`: 키 표현식 → 대상 토픽 집합 + `Partition` 패턴으로 `DataReader` 생성 후 내부 `WaitSet` 스레드에 `ReadCondition` 부착.
   - `serve()` / `get()`: DDS 백엔드에서는 지원하지 않음을 명시(`std::logic_error("dds backend does not support queryable; use zenoh for sim/ctrl/**")`), `SimCore`·`Gateway`의 조회는 §3.2에 따라 Zenoh 제어 평면에서만 수행.
 
-### 5.3 Python `BusConfig` 및 `DdsBus` 확장 초안 ([bus.py](../api/python/src/swarm_api/bus.py))
+### 5.3 Python `BusConfig` 및 `DdsBus` 확장 ([bus.py](../api/python/src/swarm_api/bus.py))
 
-- `pyproject.toml`: `[project.optional-dependencies]`에 `dds = ["cyclonedds>=0.10.5"]` 추가 (`uv sync --extra dds`로 선택 설치).
-- `api/python/src/swarm_api/bus.py`:
-  - `BusConfig`에 C++과 동일한 `dds_domain: int = 0`, `dds_config_file: str = ""`, `dds_peers: Sequence[str] = ()`, `dds_reliable_all: bool = False` 추가.
+- `api/python/pyproject.toml`: `[project.optional-dependencies]`에 `dds = ["cyclonedds>=0.10.5,<0.11"]` 추가 (`uv pip install -e "api/python[dds]"`로 선택 설치, 루트 `dev` 그룹에는 미포함; C++ Cyclone DDS `0.10.x`와 XTypes `TypeInfo` 와이어 호환을 위해 `<0.11` 상한 유지).
+- `api/python/src/swarm_api/bus.py` & `dds_bus.py`:
+  - `BusConfig`에 C++과 동일한 `dds_domain: int = 0`, `dds_config_file: str = ""`, `dds_peers: Sequence[str] = ()`, `dds_partition_prefix: str = "swarm"`, `dds_wire_format: str = "swarm"`, `dds_reliable_all: bool = False` 추가.
   - `dds_available() -> bool`: `import cyclonedds` 가용 여부 반환.
-  - `DdsBus`: §4.5의 단일 `WaitSet` + `GuardCondition` 수신 스레드 구현, `serve()`/`get()` 호출 시 `NotImplementedError` 발생.
-  - 듀얼 버스 헬퍼 `open_l1_bus(sim_bus, l1_cfg)`: `--l1-bus` 미지정(또는 `zenoh`)이면 `sim_bus`를 그대로 반환(세션 중복 생성 없음), `--l1-bus dds`이면 별도 `DdsBus` 반환.
+  - `DdsBus`: §4.5의 단일 `WaitSet` + `GuardCondition` 수신 스레드 구현(`SwarmEnvelope`·`CalEnvelope` 병행), `serve()`/`get()` 호출 시 `NotImplementedError` 발생.
+  - 듀얼 버스 헬퍼 `open_l1_bus(sim_bus, l1_config)`: `l1_config`가 `None`이거나 `backend`가 비어 있으면 `sim_bus`를 그대로 반환(세션 중복 생성 없음), `backend`가 지정되면 별도 `open_bus(l1_config)` 반환.
 
 ---
 
@@ -270,12 +296,12 @@ bool dds_available();  // SWARM_BUS_WITH_DDS=1이면 true, 아니면 false
 | **Phase 2: 듀얼 버스 실스택 연동** | `Datalink`, `Agent`, `Gateway`, `Logger`에 `--l1-bus dds` 옵션 연결 (`sim/**`·`truth/**`는 Zenoh 유지) | `lockstep` 비트 결정성(Zenoh vs DDS L1 결과 일치), `qa/conformance` C1~C6 통과, 50~100기 6-DoF/3-DoF 실스택 배속 회귀 | `datalink/`, `agent/`, `gateway/`, `logger/`, `qa/` |
 | **Phase 3: 외부 DDS·표준 정렬 (조건부)** | 공식 A-GRA L1 준수 문서·시험 도구 입수 후 공식 토픽·QoS 프로파일·UCI IDL 정렬 및 `Gateway` 외부 DDS 어댑터 연결 | 공식 L1 적합성 도구 실행 및 `DEC-099` 재판정 | `gateway/`, `docs/44_standards_conformance.md`, `COMPLIANCE.md` |
 
-### 6.2 Phase 1 착수 전 사용자 승인 체크리스트 (`OPN-097`)
+### 6.2 Phase 1 착수 전 사용자 승인 체크리스트 (`OPN-097` → `DEC-142` 확정 완료)
 
-Phase 1 코드 구현에 착수하기 전에 아래 5개 결정 항목에 대한 사용자 승인이 필요하다.
+사용자 승인(**`1-A, 2-A, 3-B, 4-A, 5-A`**)으로 `DEC-142`가 확정되었으며, `OPN-097`은 종결되었다.
 
-- [ ] **결정 1 (`DEC-002` 부분 완화)**: 시뮬레이션 내부 버스(`truth/**`, `sim/**`, `onboard/**`, `onboard_batch/**`, `link/**`)는 Zenoh를 유지하고, A-GRA MA L1 경계(`swarm/<id>/{tx,rx}/**`)에 한해 선택적 Cyclone DDS 백엔드를 허용할지 여부 (`OPN-097` → 신규 `DEC`).
-- [ ] **결정 2 (빌드·의존성 경계)**: `SWARM_BUS_WITH_DDS=OFF`를 기본값으로 두고 `vcpkg.json` 선택 feature(`dds`) 및 `uv --extra dds`로 격리할지, GitHub Actions CI에 DDS 빌드 잡(Linux `apt` 기반)을 선택 추가할지 여부.
-- [ ] **결정 3 (Phase 1 페이로드 형식)**: Phase 1에서 계약 무변경 `SwarmEnvelope`(CDR + Protobuf 바이트) 래핑을 선행할지, 아니면 `agra_lacal`의 `CalEnvelope`(OMS JSON) 호환을 초기부터 병행할지 여부.
-- [ ] **결정 4 (`lockstep` 정책 및 성능 기준)**: DDS L1 백엔드에서 `lockstep` 전 채널 `RELIABLE` 강제와 `DEC-044` 개수 장벽 유지를 채택하고, Phase 2 수용 기준(예: 100기 3-DoF `waypoint` ≥ 5×RT, 50기 6-DoF ≥ 1×RT, lockstep 결정성 100%)을 확정할지 여부.
-- [ ] **결정 5 (표준 적합성 표기 범위)**: 공식 A-GRA L1 준수 문서·도구 입수 전까지 `DEC-093`/`DEC-099`에 따라 [COMPLIANCE.md](../COMPLIANCE.md) 및 [45_standards_report.md](45_standards_report.md)의 L1 전면 준수 미주장 원칙을 유지하고 "선택적 DDS 전송 백엔드 지원"으로만 표기하는 것에 동의하는지 여부.
+- [x] **결정 1 (`1-A`, `DEC-002` 부분 완화)**: 시뮬레이션 내부 버스(`truth/**`, `sim/**`, `onboard/**`, `onboard_batch/**`, `link/**`)는 Zenoh를 유지하고, A-GRA MA L1 경계(`swarm/<id>/{tx,rx}/**`)에 한해 선택적 Cyclone DDS 백엔드를 허용한다(`DEC-142`).
+- [x] **결정 2 (`2-A`, 빌드·의존성 경계)**: `SWARM_BUS_WITH_DDS=OFF` 기본값 + `vcpkg.json` 선택 feature(`dds`) + `api/python` `uv --extra dds` + GitHub Actions Linux `apt` 선택 잡(`dds-linux`)으로 격리한다.
+- [x] **결정 3 (`3-B`, Phase 1 페이로드 형식)**: Phase 1부터 `SwarmEnvelope`(CDR+Protobuf)과 `lacal::CalEnvelope`(OMS JSON / `agra_lacal` 와이어 호환)을 `--dds-format <swarm|cal>`으로 병행 지원한다.
+- [x] **결정 4 (`4-A`, `lockstep` 정책 및 성능 기준)**: DDS L1 백엔드에서 `lockstep` 전 채널 `RELIABLE` + `KEEP_ALL`(4096) 강제와 `DEC-044` 개수 장벽을 유지하고, Phase 2 수용 기준(100기 3-DoF `waypoint` ≥ 5×RT, 50기 6-DoF ≥ 1×RT, lockstep 결정성 100%)을 적용한다.
+- [x] **결정 5 (`5-A`, 표준 적합성 표기 범위)**: 공식 A-GRA L1 준수 문서·도구 입수 전까지 `DEC-093`/`DEC-099`에 따라 [COMPLIANCE.md](../COMPLIANCE.md) 및 [45_standards_report.md](45_standards_report.md)의 L1 전면 준수 미주장 원칙을 유지하고 "선택적 DDS 전송 백엔드 지원"으로만 표기한다.

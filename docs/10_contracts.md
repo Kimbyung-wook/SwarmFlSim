@@ -41,7 +41,7 @@
 | ASB 버스 계약 + 인메모리 백엔드 | `api/python/src/swarm_api/bus.py`, `api/cpp/include/swarm/api/bus.hpp` | IMP-API-004 |
 | 플러그인 API (MA/FA, L1 포트) | `api/python/src/swarm_api/{ports,plugin}.py`, `api/cpp/include/swarm/api/plugin.hpp` | IMP-API-005 |
 | Core ⇄ 동역학 인터페이스 | `api/cpp/include/swarm/api/dynamics.hpp` | IMP-API-006 |
-| 공용 버스 라이브러리 (InMemory, Zenoh, `open_bus`) | `bus/` (C++ `swarm_bus`), `api/python/src/swarm_api/bus.py` | IMP-API-007 |
+| 공용 버스 라이브러리 (InMemory, Zenoh, 선택 Cyclone DDS, `open_bus`) | `bus/` (C++ `swarm_bus`), `api/python/src/swarm_api/{bus,dds_bus}.py` | IMP-API-007, IMP-API-031 |
 
 ## 2. 좌표와 단위
 
@@ -179,17 +179,21 @@ flowchart LR
   - `deployed_dynamics` 생략 시 `DYNAMICS_KIND_DOF3`, `deployed_airframe` 생략 시 `"skywalker_x8"`, `deployed_link_profile` 생략 시 `"fpv_default"`를 기본값으로 적용한다. `deployed_*` 필드는 `type == "fpv"`에만 허용되며 중첩 `deployed_payloads` 안에는 다시 `deployed_*`를 둘 수 없다. 예약 ID 길이는 32자 이하이며 기존 엔티티 ID와 충돌하지 않아야 한다(DEC-050).
   - 시작 시 `stowed=true` 슬롯은 Core·Datalink·Agent 모두 비활성(`alive=false`) 대기 상태로 시작해 기체별 구독(DEC-100)과 lockstep 장벽(DEC-037·DEC-044)을 사전 고정한다. 발사 시 Core가 모기의 위치·속도·자세를 상속해 슬롯을 활성화(`LaunchEvent`·`SpawnEvent`)하고, 발사 명령의 표적·조준점이 있으면 `onboard/<fpv>/MissionPlan`으로 초기 임무를 전달한다(DEC-013 준수).
 
-### 3.4 버스 열기 (DEC-026)
+### 3.4 버스 열기 (DEC-026, DEC-142)
 
 - 프로세스는 버스 구현을 직접 만들지 않고 `open_bus(BusConfig)`로 연다.
-  - C++: `swarm/bus/open_bus.hpp` (타깃 `swarm_bus`). Zenoh가 빌드에 없으면 memory만 된다.
-  - Python: `swarm_api.open_bus(BusConfig(...))`. Zenoh는 `swarm-api[zenoh]`(eclipse-zenoh 1.10)
-- `BusConfig`: `backend`(zenoh | memory, 비우면 Zenoh가 있으면 zenoh), `zenoh_config_file`, `zenoh_mode`, `connect`, `listen`, `multicast_scouting`
+  - C++: `swarm/bus/open_bus.hpp` (타깃 `swarm_bus`). Zenoh가 빌드에 없으면 memory만 되며, Cyclone DDS는 `-DSWARM_BUS_WITH_DDS=ON` 빌드 시 `dds_available() == true`로 활성화된다(`DEC-142`).
+  - Python: `swarm_api.open_bus(BusConfig(...))`, `swarm_api.open_l1_bus(sim_bus, l1_config)`. Zenoh는 `swarm-api[zenoh]`(eclipse-zenoh 1.10), 선택 Cyclone DDS는 `swarm-api[dds]`(`cyclonedds>=0.10.5,<0.11`, C++ 0.10.x 와이어 호환, `dds_available()`).
+- `BusConfig`:
+  - 공통/Zenoh: `backend`(`zenoh | dds | memory`, 비우면 Zenoh가 있으면 `zenoh`, 없으면 `memory`), `zenoh_config_file`, `zenoh_mode`, `connect`, `listen`, `multicast_scouting`
+  - 선택 Cyclone DDS(`DEC-142`, A-GRA MA L1 경계 전용): `dds_domain`(기본 `0`), `dds_config_file`, `dds_peers`, `dds_partition_prefix`(기본 `"swarm"`), `dds_wire_format`(`"swarm"` | `"cal"`, 기본 `"swarm"`), `dds_reliable_all`(기본 `false`; `lockstep` 시 `true`)
+- **Silent fallback 금지 (`DEC-142`)**: `dds` 백엔드를 명시적으로 요청했으나 `SWARM_BUS_WITH_DDS=OFF`(C++)이거나 `cyclonedds`가 미설치(Python)이면 Zenoh·memory로 조용히 폴백하지 않고 빌드/설치 안내와 함께 예외(`std::invalid_argument` / `ValueError`)를 발생시킨다.
+- **듀얼 버스 헬퍼 (`open_l1_bus`)**: Python `open_l1_bus(sim_bus, l1_config)`는 `l1_config`가 없거나 `backend`가 비어 있으면 기존 `sim_bus`를 그대로 반환하고, 명시적 `l1_config`가 있으면 별도 버스를 연다. `serve()`/`get()` 조회는 Zenoh 제어 평면(`sim/ctrl/**`) 전용이며 DDS 백엔드는 예외(`std::logic_error` / `NotImplementedError`)를 발생시킨다.
 - 구독 콜백 순서 (DEC-083)
   - C++ 버스의 구독 콜백은 수신 스레드에서 바로 불려 같은 링크로 온 메시지는 구독이 달라도 도착 순서대로 처리된다.
-  - Python `Bus.subscribe`는 기본값에서 구독마다 다른 스레드로 콜백을 부르므로 구독 간 순서를 보장하지 않는다. `ordered=True`로 연 구독끼리는 수신 스레드 하나에서 도착 순서대로 불린다.
+  - Python `Bus.subscribe`는 기본값에서 구독마다 다른 스레드로 콜백을 부르므로 구독 간 순서를 보장하지 않는다. `ordered=True`로 연 구독끼리는 수신 스레드 하나에서 도착 순서대로 불린다(Python `DdsBus`는 GIL 교착 방지를 위해 단일 `WaitSet` 스레드에서 순차 호출).
   - lockstep 틱과 그 프레임 입력의 순서에 의존하는 참여자(Agent 런타임)는 관련 구독을 모두 `ordered=True`로 연다. 콜백이 수신을 막으므로 큐에 넣기만 한다. Bridge·Gateway처럼 순서 의존이 없는 프로세스는 기본값을 쓴다.
-- 실행 파일의 명령행 옵션은 같은 이름을 쓴다: `--bus`, `--zenoh-config`, `--zenoh-mode`, `--connect`, `--listen`, `--no-multicast` (`parse_bus_arg`, `kBusUsage`)
+- 실행 파일의 명령행 옵션은 같은 이름을 쓴다: `--bus`, `--zenoh-config`, `--zenoh-mode`, `--connect`, `--listen`, `--no-multicast`, `--dds-domain`, `--dds-config`, `--dds-peer`, `--dds-format`, `--dds-reliable-all` (`parse_bus_arg`, `kBusUsage`)
 
 ### 3.5 브라우저 연동 (DEC-027)
 
@@ -408,6 +412,13 @@ curl -LO https://github.com/eclipse-zenoh/zenoh-cpp/releases/download/1.10.2/zen
 ```bash
 mkdir -p <prefix> && unzip -o <zip> -d <prefix> && unzip -o zenohcpp-1.10.2-standalone.zip -d <prefix>
 ```
+
+Cyclone DDS (선택, `DEC-142`, 기본 `SWARM_BUS_WITH_DDS=OFF`):
+
+- 기본 빌드와 기본 `uv sync`는 Cyclone DDS를 설치·링크하지 않는다. A-GRA MA L1 경계의 선택적 DDS 전송 백엔드를 활성화할 때만 아래 절차로 켠다.
+- **MSVC + vcpkg**: `vcpkg.json` 선택 feature `dds` 사용 (`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`).
+- **Ubuntu / WSL2**: `sudo apt install cyclonedds-dev cyclonedds-tools` 후 `-DSWARM_BUS_WITH_DDS=ON`으로 구성.
+- **Python**: `uv pip install -e "api/python[dds]"` (`api/python/pyproject.toml`의 `dds = ["cyclonedds>=0.10.5,<0.11"]`, Linux sdist 빌드 시 `CYCLONEDDS_HOME=/usr` 필요; C++ Cyclone DDS `0.10.x`와 XTypes 와이어 호환을 위해 `<0.11` 상한을 유지한다).
 
 ```bash
 export CMAKE_PREFIX_PATH=<prefix>
