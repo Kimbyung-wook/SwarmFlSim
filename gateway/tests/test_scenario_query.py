@@ -234,3 +234,89 @@ def test_override_still_wins_over_queried_scenario(bus, codec):
     finally:
         gw.close()
         srv.close()
+
+
+# ---------------------------------------------------------------- TC-GW-092 (IMP-GW-057, O-53)
+def test_tc_gw_092_on_demand_scenario_query_on_first_rx_memory(bus, codec):
+    """Gateway가 Core보다 먼저 기동돼 초기 조회가 끝난 뒤 Core가 기동해 첫 rx가 도착해도 1회 조회로 epoch_changed==0 유지."""
+    sent = []
+    gw = _gw(bus, codec, sent, scenario_query_attempts=2, scenario_query_timeout_s=0.1, scenario_query_interval_s=0.01)
+    gw.start()
+    srv = None
+    try:
+        gw.wait_scenario_query(2)
+        assert gw.counters["scenario_query_none"] == 1
+        assert gw.clock.source is None
+
+        # 이제 뒤늦게 Core가 기동해 sim/ctrl/scenario queryable을 열고, 구독보다 rx가 먼저 도착하는 O-53 상황 재현
+        srv, calls = _core(bus, S.scenario_bytes(S.UAV, "uav-002", epoch_utc_us=_us(E1)))
+        _nav_at(bus, 0.0)
+        assert len(calls) == 1
+        assert gw.counters["scenario_by_query"] == 1
+        assert gw.clock.source == "scenario" and gw.clock.epoch == E1
+        assert gw.counters["epoch_set"] == 1 and gw.counters["epoch_changed"] == 0
+        assert gw.entities.known("uav-002")
+
+        # 이후 rx가 더 와도 온디맨드 재조회는 하지 않음
+        _nav_at(bus, 1.0)
+        assert len(calls) == 1
+        assert gw.counters["epoch_changed"] == 0
+    finally:
+        gw.close()
+        if srv is not None:
+            srv.close()
+
+
+def test_tc_gw_092_on_demand_scenario_query_on_first_rx_zenoh(codec):
+    """실제 Zenoh 두 세션에서 _on_sample 콜백 스레드 안 bus.get()이 데드락·타임아웃 없이 시나리오를 복구한다."""
+    import socket
+    import threading
+    import time
+    import pytest
+    from swarm_api import BusConfig, open_bus
+    pytest.importorskip("zenoh")
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+
+    b_gw = open_bus(BusConfig(backend="zenoh", zenoh_mode="peer", listen=[f"tcp/127.0.0.1:{port}"],
+                              multicast_scouting=False))
+    b_core = open_bus(BusConfig(backend="zenoh", zenoh_mode="peer", connect=[f"tcp/127.0.0.1:{port}"],
+                                multicast_scouting=False))
+    got = threading.Event()
+    sent = []
+
+    def _sink(_t, o):
+        sent.append(o)
+        got.set()
+
+    gw = Gateway(
+        b_gw,
+        GatewayConfig(S.GCS, scenario_query_attempts=1, scenario_query_timeout_s=0.1,
+                      scenario_query_interval_s=0.01, agent_state_query_attempts=0),
+        codec=codec,
+        sink=_sink,
+    )
+    gw.clock.wall = FakeWall()
+    srv = None
+    try:
+        gw.start()
+        gw.wait_scenario_query(2)
+        assert gw.counters["scenario_query_none"] == 1
+
+        # Core 측에서 sim/ctrl/scenario queryable만 등록(구독 발행 없음) 후 rx를 먼저 전달
+        srv, calls = _core(b_core, S.scenario_bytes(S.UAV, "uav-002", epoch_utc_us=_us(E1)))
+        time.sleep(0.3)
+        _nav_at(b_core, 0.0)
+        assert got.wait(timeout=5.0), "Zenoh _on_sample 내 _ensure_scenario_once 데드락 또는 전달 실패"
+        assert len(calls) >= 1
+        assert gw.counters["scenario_by_query"] == 1
+        assert gw.clock.source == "scenario" and gw.clock.epoch == E1
+        assert gw.counters["epoch_set"] == 1 and gw.counters["epoch_changed"] == 0
+    finally:
+        gw.close()
+        if srv is not None:
+            srv.close()
+        b_core.close()
+        b_gw.close()

@@ -431,8 +431,11 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
     os.environ["PYTHONIOENCODING"] = "utf-8"
     os.environ["CONF_AGENT_PROBE"] = str(out / "agent_probe.json")
     os.environ["GW_PROBE_OUT"] = str(out / "gw1.json")
+    core_extra = ["--terrain-flat", "0"]
+    if not late_gw:
+        core_extra += ["--connect", f"tcp/127.0.0.1:{base_port + 30}"]
     st = ConfStack(out / "stack", sp, base_port=base_port, lockstep=True, rate=1.0, record=True, hz=HZ,
-                   core_extra=["--terrain-flat", "0"])
+                   core_extra=core_extra)
     extra: list = []
     marks: dict = {"t0_epoch": time.time(), "events": [], "envelope": envelope, "late_gw": late_gw}
     ncmd = [0]

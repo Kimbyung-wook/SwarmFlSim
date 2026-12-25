@@ -161,6 +161,8 @@ class Gateway:
         self._scenario_lock = threading.Lock()
         self._scenario_payload: bytes | None = None
         self._scenario_seen = threading.Event()
+        self._rx_scenario_queried = False
+        self._rx_query_lock = threading.Lock()
         self._query_stop = threading.Event()
         self._query_thread: threading.Thread | None = None
         self._agent_state_thread: threading.Thread | None = None
@@ -326,6 +328,24 @@ class Gateway:
         """시험용: 조회 스레드가 끝날 때까지 기다린다"""
         if self._query_thread is not None:
             self._query_thread.join(timeout)
+
+    def _ensure_scenario_once(self) -> None:
+        """시나리오 미수신 상태에서 첫 rx가 왔을 때 first_message 폴백 전에 동기 1회 조회한다 (IMP-GW-057, DEC-109, O-53)."""
+        if not self._subs or self.config.scenario_query_attempts <= 0 or self._scenario_seen.is_set():
+            return
+        with self._rx_query_lock:
+            if self._rx_scenario_queried or self._scenario_seen.is_set():
+                return
+            self._rx_scenario_queried = True
+            self.counters["scenario_query"] += 1
+            try:
+                replies = self.bus.get(keys.SIM_CTRL_SCENARIO, min(0.5, self.config.scenario_query_timeout_s))
+            except Exception as exc:
+                self.counters["scenario_query_error"] += 1
+                log.warning("gateway: on-demand scenario query failed: %s", exc)
+                return
+            for s in replies:
+                self._on_scenario(s, via="query")
 
     def query_agent_state(self) -> int:
         """`sim/ctrl/agent_state` 조회: 실행 중 합류 시 미결 승인·진행 작업 상태 복구 (O-54, DEC-141, IMP-GW-056)."""
@@ -502,6 +522,8 @@ class Gateway:
         elif isinstance(msg, c2_pb2.TaskStatus) and msg.task_id:
             with self._state_dedup_lock:
                 self._seen_task_states[(msg.header.source, msg.task_id)] = msg.state
+        # 시나리오 미수신 상태에서 첫 rx 도착 시 벽시계 폴백 전 1회 동기 조회 (IMP-GW-057, DEC-109, O-53)
+        self._ensure_scenario_once()
         # UCI 시각 = 메시지 모의 시각의 UTC (D-36). 메시지 머리가 비면 봉투 머리 시각
         at = self.clock.at(msg.header.sim_time_us or env.header.sim_time_us)
         ctx = replace(self.ctx, now=lambda: at)
