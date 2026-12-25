@@ -42,20 +42,25 @@ def _find_build_dir() -> Path | None:
     return None
 
 
-def _free_port_block() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        base = s.getsockname()[1]
-    return base if base < 60000 else 48200
+def _free_ports(count: int) -> list[int]:
+    socks = []
+    ports = []
+    try:
+        for _ in range(count):
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.bind(("127.0.0.1", 0))
+            socks.append(s)
+            ports.append(s.getsockname()[1])
+        return ports
+    finally:
+        for s in socks:
+            s.close()
 
 
 def _stop_procs(procs: list[subprocess.Popen]) -> None:
     for p in procs:
         if p.poll() is None:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-            else:
-                p.kill()
+            p.kill()
     for p in procs:
         try:
             p.wait(timeout=5)
@@ -64,13 +69,13 @@ def _stop_procs(procs: list[subprocess.Popen]) -> None:
 
 
 def _zenoh_loopback_ok() -> bool:
-    base = _free_port_block()
+    p1, p2 = _free_ports(2)
     try:
-        b1 = open_bus(BusConfig(backend="zenoh", listen=[f"tcp/127.0.0.1:{base}"], multicast_scouting=False))
+        b1 = open_bus(BusConfig(backend="zenoh", listen=[f"tcp/127.0.0.1:{p1}"], multicast_scouting=False))
         b2 = open_bus(BusConfig(
             backend="zenoh",
-            listen=[f"tcp/127.0.0.1:{base + 1}"],
-            connect=[f"tcp/127.0.0.1:{base}"],
+            listen=[f"tcp/127.0.0.1:{p2}"],
+            connect=[f"tcp/127.0.0.1:{p1}"],
             multicast_scouting=False,
         ))
     except Exception:
@@ -118,8 +123,7 @@ def _run_dof6_stack(
     pb_path = tmp_path / "scenario.pb"
     pb_path.write_bytes(sc_msg.SerializeToString())
 
-    base = _free_port_block()
-    p_obs, p_dl, p_ag, p_core = base, base + 1, base + 2, base + 3
+    p_obs, p_dl, p_ag, p_core = _free_ports(4)
 
     lock = threading.Lock()
     obs: dict = {
