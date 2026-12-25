@@ -72,6 +72,7 @@ flowchart LR
 | IMP-LNK-031 | `LinkEnvelope.priority` 반영: 틱 처리 정렬 키를 `(tx_time_us, priority, src, key, seq, arrival)`로 확장해 같은 `tx_time`의 고우선순위(낮은 `priority`) 메시지가 틱 상한·토큰 버킷·동일 도착 시각에서 먼저 라우팅된다(lockstep 결정성 유지) | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | PRP-LNK-002, DEC-005, DEC-039 |
 | IMP-LNK-032 | `GcsHeartbeat` 프레임 분산(DEC-136, O-43): `DEC-084`(`StatePlan`)와 같은 주기 창·슬롯 패턴(`HeartbeatPlan`)으로 정렬된 `(GCS, 기체)` 목록의 `i`번째 대상에 예정 시각 `start + floor(i·S/N)·dt`(`S = period_us / dt`)를 배정해 50 Hz·1 Hz 기본 설정에서 50프레임에 균등 분산 발행(틱당 최대 `ceil(N/S)`건). 창 전환 시 미발행 잔여분 1회 마감, `reset_locked`에서 계획 초기화, 정렬 순서 기반으로 `std::unordered_map` 비의존·lockstep 결정론 유지 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | REQ-PRF-002, DEC-136, DEC-084, DEC-078, DEC-005 |
 | IMP-LNK-033 | 모기 발사 독립 FPV 예약 슬롯(`stowed`): `Node::stowed`/`initial_stowed` 추가, `stowed` 중 `comm_node`·`emit_heartbeat_locked` 제외(브로드캐스트·`link/state`·`GcsHeartbeat` 0건), `on_truth`(`alive=true`)·`on_event`(`SpawnEvent`) 수신 시 활성화, `kReset` 시 `initial_stowed` 복원 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | DEC-138, DEC-078, DEC-084, REQ-LNK-002 |
+| IMP-LNK-034 | A-GRA MA L1 듀얼 버스 연동(`--l1-bus`, Phase 2): `Datalink(..., Bus* l1_bus = nullptr)` 추가(`l1_bus_`로 `swarm/*/tx/**` 구독 및 `swarm/**` 발행 분리, 내부 `sim/**`·`truth/**`·`link/**`는 `bus_` 유지), `swarm_datalink` CLI `open_l1_bus()` 연동 및 lockstep 시나리오 시 `dds_reliable_all=true` 자동 설정, 다중 토픽 DDS lockstep 인과 보장을 위한 프레임별 `peer_sent_` 및 미래 `tx_time_us` 제외 장벽 보강 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp`, `src/main.cpp` | DEC-142, DEC-044, REQ-NET-001, REQ-STD-001 |
 
 ## 시험 (TC)
 
@@ -118,6 +119,7 @@ flowchart LR
 | TC-LNK-039 | `LinkEnvelope.priority` 정렬: `max_routes_per_tick=1`에서 같은 `tx_time`의 `priority=0` C2가 먼저 도착·사전순 앞선 `priority=10` P2P보다 먼저 라우팅, 토큰 버킷 혼잡 시 고우선순위 우선 수용, `0→2→5` 전달 순서 및 도착 순서 반전 시 lockstep 결정성 일치 | `tests/test_datalink.cpp` | IMP-LNK-031, DEC-005, DEC-039 | 통과 (msvc-debug, 2026-12-03) |
 | TC-LNK-040 | `GcsHeartbeat` 50프레임 분산(DEC-136, O-43): 1 Hz·50 Hz(50프레임) 100대 3초 창마다 UAV당 정확히 1회·1 s 간격·단일 프레임 피크 `<= ceil(100/50)=2`, 53대(`<=2`)·12대(`<=1`)·비정수 `dt=30 ms`(33슬롯 50대 `<=2`), 시나리오 선언 순서 반전 시 결정론 일치, 틱 건너뜀 잔여 마감. TC-LNK-027을 분산(3개 창·2번째 기체 위상 오프셋)에 맞춤 | `tests/test_datalink.cpp` | IMP-LNK-032, DEC-136, DEC-084, DEC-078 | 통과 (msvc-debug/release, 2026-12-06) |
 | TC-LNK-041 | 모기 발사 독립 FPV 예약 슬롯(`stowed`): 미발사 중 `GcsHeartbeat`·`LinkOutcome`·`link/state` 0건 → `SpawnEvent` deploy 활성화(`GcsHeartbeat` seq 1부터·브로드캐스트·`link/state UP`) → `fpv_default` 재밍 구역 `JAMMED` 적용 → `Reset` 시 `stowed=true` 복원 | `tests/test_datalink.cpp` | IMP-LNK-033, DEC-138, DEC-078 | 통과 (msvc-debug/release, 2026-12-06) |
+| TC-LNK-042 | 분리된 `sim_bus`/`l1_bus` 격리 검증: `l1_bus` `swarm/*/tx/**`만 수신·`l1_bus` `swarm/*/rx/**`·`GcsHeartbeat` 발행, `sim_bus` `tx` 무시, `link/**`·`sim/clock/done/*`는 `sim_bus` 전용 | `tests/test_datalink.cpp` | IMP-LNK-034, DEC-142 | 통과 (msvc-release & Ubuntu 26.04, 2026-12-25) |
 
 ## 제약과 다음 단계
 

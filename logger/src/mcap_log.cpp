@@ -111,6 +111,7 @@ struct Recorder::Impl {
   std::uint64_t count = 0;
   std::uint64_t last_t = 0;
   std::unique_ptr<Subscription> sub;
+  std::unique_ptr<Subscription> l1_sub;
 
   // IMP-LOG-010: 쓰기 큐
   mutable std::mutex qmu;
@@ -241,7 +242,7 @@ struct Recorder::Impl {
   static constexpr std::size_t kCoalesceMessages = 256;
 };
 
-Recorder::Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions opts)
+Recorder::Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions opts, Bus* l1_bus)
     : impl_(std::make_unique<Impl>()) {
   ensure_swarm_descriptors();
   impl_->opts = std::move(opts);
@@ -255,11 +256,22 @@ Recorder::Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions 
   impl_->open = true;
   impl_->worker = std::thread([impl = impl_.get()] { impl->run(); });
   impl_->sub = bus.subscribe(impl_->opts.keyexpr, [impl = impl_.get()](const Sample& s) { impl->on_sample(s); });
+  if (l1_bus != nullptr && l1_bus != &bus) {
+    // IMP-LOG-015 (DEC-142): 별도 L1 버스 동시 구독. opts.keyexpr가 swarm/·cal/이면 그대로, 아니면 swarm/** 구독
+    const std::string l1_key =
+        (impl_->opts.keyexpr.starts_with("swarm/") || impl_->opts.keyexpr.starts_with("cal/"))
+            ? impl_->opts.keyexpr
+            : std::string("swarm/**");
+    impl_->l1_sub = l1_bus->subscribe(l1_key, [impl = impl_.get()](const Sample& s) {
+      if (keys::keyexpr_matches(impl->opts.keyexpr, s.key)) impl->on_sample(s);
+    });
+  }
 }
 
 Recorder::~Recorder() { close(); }
 
 void Recorder::close() {
+  impl_->l1_sub.reset();
   impl_->sub.reset();
   {
     std::lock_guard lock(impl_->qmu);
@@ -345,7 +357,8 @@ class Reader {
 };
 }  // namespace
 
-ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOptions& opts, std::stop_token stop) {
+ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOptions& opts, std::stop_token stop,
+                   Bus* l1_bus) {
   ReplayStats stats;
   Reader reader(path);
   std::map<mcap::ChannelId, std::string> encodings;
@@ -382,13 +395,16 @@ ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOpti
     const std::span<const std::uint8_t> data{reinterpret_cast<const std::uint8_t*>(mv.message.data),
                                              mv.message.dataSize};
     // IMP-LOG-008: 재생 중임을 SimStatus.replay로 알린다 (DEC-031)
+    // IMP-LOG-015: l1_bus가 있으면 swarm/·cal/ 키는 l1_bus로 발행한다 (DEC-142)
+    const bool is_l1 = std::string_view(ch.topic).starts_with("swarm/") || std::string_view(ch.topic).starts_with("cal/");
+    Bus& target = (l1_bus != nullptr && is_l1) ? *l1_bus : bus;
     v1::SimStatus status;
     if (ch.topic == keys::kSimCtrlStatus && status.ParseFromArray(data.data(), static_cast<int>(data.size()))) {
       status.set_replay(true);
       const auto bytes = status.SerializeAsString();
-      bus.put(ch.topic, {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()}, it->second);
+      target.put(ch.topic, {reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()}, it->second);
     } else {
-      bus.put(ch.topic, data, it->second);
+      target.put(ch.topic, data, it->second);
     }
     stats.log_span_ns = t - log0;
     ++stats.messages;

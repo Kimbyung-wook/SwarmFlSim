@@ -87,11 +87,15 @@ int cmd_info(const Args& a) {
 
 int cmd_record(const Args& a) {
   auto bus = swarm::bus::open_bus(a.bus);
+  auto l1_bus = swarm::bus::open_l1_bus(a.bus);
   swarm::logger::Recorder rec(*bus, a.file,
                               {.keyexpr = a.key,
                                .max_queue_messages = a.max_queue_messages,
-                               .max_queue_bytes = a.max_queue_mib << 20});
-  std::printf("recording %s -> %s (Ctrl+C to stop)\n", a.key.c_str(), a.file.c_str());
+                               .max_queue_bytes = a.max_queue_mib << 20},
+                              l1_bus.get());
+  std::printf("recording %s -> %s (l1_bus=%s, Ctrl+C to stop)\n", a.key.c_str(), a.file.c_str(),
+              l1_bus ? a.bus.l1_backend.c_str() : "(shared)");
+  std::fflush(stdout);
   auto next_report = std::chrono::steady_clock::now();
   std::uint64_t reported_drops = 0;
   while (!g_interrupted) {
@@ -120,6 +124,7 @@ int cmd_record(const Args& a) {
 
 int cmd_replay(const Args& a) {
   std::unique_ptr<swarm::Bus> bus;
+  std::unique_ptr<swarm::Bus> l1_bus;
   std::unique_ptr<swarm::Subscription> echo;
   if (a.dry_run) {
     bus = std::make_unique<swarm::InMemoryBus>();
@@ -128,6 +133,7 @@ int cmd_replay(const Args& a) {
     });
   } else {
     bus = swarm::bus::open_bus(a.bus);
+    l1_bus = swarm::bus::open_l1_bus(a.bus);
   }
   std::stop_source stop;
   std::jthread watch([&](std::stop_token st) {
@@ -135,7 +141,7 @@ int cmd_replay(const Args& a) {
     stop.request_stop();
   });
   const auto stats = swarm::logger::replay(*bus, a.file, {.rate = a.dry_run ? 0.0 : a.rate, .keyexpr = a.key},
-                                           stop.get_token());
+                                           stop.get_token(), l1_bus.get());
   watch.request_stop();
   std::printf("replayed %llu messages (skipped %llu)%s\n", static_cast<unsigned long long>(stats.messages),
               static_cast<unsigned long long>(stats.skipped), stats.stopped ? ", interrupted" : "");

@@ -438,6 +438,35 @@ void test_file_golden(const std::filesystem::path& path) {
   if (std::getenv("LOG_GOLDEN_PRINT")) std::printf("golden: messages=%llu fnv=%llu\n", static_cast<unsigned long long>(n), static_cast<unsigned long long>(h));
   check(h == kGolden, "golden: message content equal pre-IMP-LOG-012 output");
 }
+// TC-LOG-014: 듀얼 버스(sim_bus + l1_bus) 동시 기록 및 재생 라우팅 왕복 (IMP-LOG-015, DEC-142)
+void test_dual_bus_record_replay(const std::filesystem::path& path) {
+  std::uint64_t t = 1'000'000'000;
+  swarm::InMemoryBus sim_bus;
+  swarm::InMemoryBus l1_bus;
+  {
+    swarm::logger::Recorder rec(sim_bus, path, {.clock = [&] { return t += 1'000'000; }}, &l1_bus);
+    put(sim_bus, "truth/state", truth_frame(1));
+    const std::vector<std::uint8_t> env_bytes = {10, 20, 30};
+    l1_bus.put("swarm/uav-001/tx/c2/TaskStatus", env_bytes, "application/protobuf;swarm.v1.LinkEnvelope");
+    l1_bus.put("swarm/uav-001/rx/c2/TaskCommand", env_bytes, "application/protobuf;swarm.v1.LinkEnvelope");
+  }
+
+  const auto info = swarm::logger::inspect(path);
+  check(info.messages == 3 && info.channels.size() == 3, "dual-bus record: 3 messages on 3 channels");
+
+  swarm::InMemoryBus sim_out;
+  swarm::InMemoryBus l1_out;
+  std::vector<std::string> sim_got, l1_got;
+  auto s1 = sim_out.subscribe("**", [&](const swarm::Sample& s) { sim_got.push_back(s.key); });
+  auto s2 = l1_out.subscribe("**", [&](const swarm::Sample& s) { l1_got.push_back(s.key); });
+  const auto st = swarm::logger::replay(sim_out, path, {.rate = 0.0}, {}, &l1_out);
+  check(st.messages == 3, "dual-bus replay: 3 messages replayed");
+  check(sim_got.size() == 1 && sim_got[0] == "truth/state", "dual-bus replay: truth/state on sim_bus only");
+  check(l1_got.size() == 2 && l1_got[0] == "swarm/uav-001/tx/c2/TaskStatus" &&
+            l1_got[1] == "swarm/uav-001/rx/c2/TaskCommand",
+        "dual-bus replay: swarm/** on l1_bus only");
+}
+
 }  // namespace
 
 int main() {
@@ -454,6 +483,7 @@ int main() {
   test_queue_bound(dir / "queue.mcap");
   test_unindexed_order(dir / "order.mcap");
   test_file_golden(dir / "golden.mcap");
+  test_dual_bus_record_replay(dir / "dual_bus.mcap");
   test_memory_bounded(dir / "memory.mcap");
   check(swarm::logger::protobuf_type_of("application/protobuf;swarm.v1.X") == "swarm.v1.X", "type of");
   check(swarm::logger::protobuf_type_of("text/plain").empty(), "type of non-protobuf");

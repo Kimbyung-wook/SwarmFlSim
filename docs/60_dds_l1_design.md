@@ -1,6 +1,6 @@
 # A-GRA MA L1 Cyclone DDS 선택 백엔드(B안) 상세 설계서
 
-- 문서 상태: 확정 (`DEC-142` — `OPN-097` 해소, Phase 1 구현 착수 승인 `1-A, 2-A, 3-B, 4-A, 5-A`)
+- 문서 상태: 확정 (`DEC-142` — `OPN-097` 해소, Phase 1 `IMP-API-031` 완료, Phase 2 `IMP-LNK-034`/`IMP-AGT-083`/`IMP-GW-059`/`IMP-LOG-015`/`TC-QA-242` 완료)
 - 기준 계약: `0.28.0` ([10_contracts.md](10_contracts.md))
 - 관련 결정·항목: `DEC-002`, `DEC-013`, `DEC-022`, `DEC-026`, `DEC-043`, `DEC-044`, `DEC-083`, `DEC-093`, `DEC-099`, `DEC-142`, `OPN-071`, `OPN-097` ([02_registry.md](02_registry.md))
 
@@ -292,8 +292,8 @@ bool dds_available();  // SWARM_BUS_WITH_DDS=1이면 true, 아니면 false
 
 | 단계 | 목표 및 산출물 | 검증 게이트 | 예상 영향 범위 |
 |---|---|---|---|
-| **Phase 1: 전송 백엔드 PoC 및 `open_bus` 확장** | `SWARM_BUS_WITH_DDS=OFF` 기본으로 `bus/src/dds_bus.cpp`, `api/python/.../bus.py` `DdsBus`, `SwarmEnvelope.idl` 구현 | C++↔Python 양방향 DDS pub/sub·파티션 필터·`ordered` 순차성·`GuardCondition` 종료 무교착 단위 시험 (`TC-API`/`TC-BUS`), 기존 `SWARM_BUS_WITH_DDS=OFF` 회귀 100% | `bus/`, `api/python/`, `CMakeLists.txt`, `vcpkg.json` (선택 feature) |
-| **Phase 2: 듀얼 버스 실스택 연동** | `Datalink`, `Agent`, `Gateway`, `Logger`에 `--l1-bus dds` 옵션 연결 (`sim/**`·`truth/**`는 Zenoh 유지) | `lockstep` 비트 결정성(Zenoh vs DDS L1 결과 일치), `qa/conformance` C1~C6 통과, 50~100기 6-DoF/3-DoF 실스택 배속 회귀 | `datalink/`, `agent/`, `gateway/`, `logger/`, `qa/` |
+| **Phase 1: 전송 백엔드 PoC 및 `open_bus` 확장 (완료, `82b3852`)** | `SWARM_BUS_WITH_DDS=OFF` 기본으로 `bus/src/dds_bus.cpp`, `api/python/.../dds_bus.py`, `bus/idl/swarm_dds.idl` 구현 | C++↔Python 양방향 DDS pub/sub·파티션 필터·`ordered` 순차성·`GuardCondition` 종료 무교착 단위 시험 (`TC-API-016`), `agra_lacal` `CalEnvelope` 호환, 기존 `SWARM_BUS_WITH_DDS=OFF` 회귀 100% | `bus/`, `api/python/`, `CMakeLists.txt`, `vcpkg.json` (선택 feature) |
+| **Phase 2: 듀얼 버스 실스택 연동 (완료, `TC-QA-242`)** | `Datalink`(`IMP-LNK-034`), `Agent`(`IMP-AGT-083`), `Gateway`(`IMP-GW-059`), `Logger`(`IMP-LOG-015`)에 `--l1-bus dds` 연결 (`sim/**`·`truth/**`는 Zenoh 유지) | Ubuntu 26.04 LTS(`cyclonedds 0.10.5`) 실스택: `lockstep` 비트 결정성 100% 일치(`final_frame=150`, `tx=72`, `rx=103`), Gateway+LA-CAL 왕복 및 6.0a XSD 통과, 100기 3-DoF **9.99×RT** (≥ 5×RT)·50기 6-DoF **6.84×RT** (≥ 1×RT), `SWARM_BUS_WITH_DDS=OFF` 전수 회귀 통과 | `bus/`, `api/python/`, `datalink/`, `agent/`, `gateway/`, `logger/`, `qa/` |
 | **Phase 3: 외부 DDS·표준 정렬 (조건부)** | 공식 A-GRA L1 준수 문서·시험 도구 입수 후 공식 토픽·QoS 프로파일·UCI IDL 정렬 및 `Gateway` 외부 DDS 어댑터 연결 | 공식 L1 적합성 도구 실행 및 `DEC-099` 재판정 | `gateway/`, `docs/44_standards_conformance.md`, `COMPLIANCE.md` |
 
 ### 6.2 Phase 1 착수 전 사용자 승인 체크리스트 (`OPN-097` → `DEC-142` 확정 완료)
@@ -305,3 +305,14 @@ bool dds_available();  // SWARM_BUS_WITH_DDS=1이면 true, 아니면 false
 - [x] **결정 3 (`3-B`, Phase 1 페이로드 형식)**: Phase 1부터 `SwarmEnvelope`(CDR+Protobuf)과 `lacal::CalEnvelope`(OMS JSON / `agra_lacal` 와이어 호환)을 `--dds-format <swarm|cal>`으로 병행 지원한다.
 - [x] **결정 4 (`4-A`, `lockstep` 정책 및 성능 기준)**: DDS L1 백엔드에서 `lockstep` 전 채널 `RELIABLE` + `KEEP_ALL`(4096) 강제와 `DEC-044` 개수 장벽을 유지하고, Phase 2 수용 기준(100기 3-DoF `waypoint` ≥ 5×RT, 50기 6-DoF ≥ 1×RT, lockstep 결정성 100%)을 적용한다.
 - [x] **결정 5 (`5-A`, 표준 적합성 표기 범위)**: 공식 A-GRA L1 준수 문서·도구 입수 전까지 `DEC-093`/`DEC-099`에 따라 [COMPLIANCE.md](../COMPLIANCE.md) 및 [45_standards_report.md](45_standards_report.md)의 L1 전면 준수 미주장 원칙을 유지하고 "선택적 DDS 전송 백엔드 지원"으로만 표기한다.
+
+### 6.3 Phase 2 실스택 검증 수치 요약 (Ubuntu 26.04.1 LTS, `cyclonedds 0.10.5`, `TC-QA-242`)
+
+| 검증 항목 | 조건 | 실측 결과 | 기준 / 판정 |
+|---|---|---|---|
+| Lockstep 비트 결정성 | 6기 3-DoF `waypoint`, 50 Hz lockstep, 150프레임, `--l1-bus zenoh` vs `--l1-bus dds --dds-reliable-all` (`Core+Datalink+Agent+Logger`) | 최종 `TruthFrame` 직렬화 바이트(`1,127 B`) 및 MCAP `swarm/*/{tx,rx}/**` 41개 키(`tx=72`, `rx=103`) 건수·순서·페이로드 **100% 일치** | 100% 일치 (**통과**) |
+| Gateway + LA-CAL 풀스택 왕복 | `Core+Datalink+Agent+Gateway+agra_lacal` (`--l1-bus dds`, `external_c2` `MA_TaskCommand` 송신) | `MA_TaskStatus(matched)=2`, `MA_PositionReport=10`, 공개 A-GRA 6.0a XSD 검증 통과 | 왕복·XSD (**통과**) |
+| 100기 3-DoF `waypoint` 성능 | 50 Hz lockstep `--rate 0`, `K=4` Agent, `--l1-bus dds --dds-reliable-all`, 500프레임 | **9.99×RT** (`2.00 ms/frame`, 2차 반복 **9.28×RT** / `2.15 ms/frame`), 생존 `100/100`, NaN `0` | ≥ 5.0×RT (**통과**) |
+| 50기 6-DoF 성능 | `aerosonde` `dof6_pid`/`dof6_3loop` 50:50, 50 Hz lockstep `--rate 0`, `K=4` Agent, `--l1-bus dds --dds-reliable-all`, 400프레임 | **6.84×RT** (`2.92 ms/frame`, 2차 반복 **6.60×RT** / `3.03 ms/frame`), 생존 `50/50`, NaN `0` | ≥ 1.0×RT (**통과**) |
+
+> 상세 검증 기록 및 Windows `SWARM_BUS_WITH_DDS=OFF` 전수 회귀 결과는 [21_qa_report.md](21_qa_report.md) §55 참조. 본 결과는 `DEC-093`/`DEC-099`에 따라 "A-GRA MA L1 경계용 선택적 Cyclone DDS 전송 백엔드 지원"의 달성 증빙이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과는 구분된다.

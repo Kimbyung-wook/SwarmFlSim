@@ -6100,3 +6100,41 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 - 아직 열린 관찰은 **0건**이다.
 - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 **0**, 사용자 결정 필요 0.
 - **관찰 54건**: 해소 **29**, 결정됨 **25**, 아직 열림 **0**, 사용자 결정 필요 0.
+
+## 55. 46차 점검: Phase 2 `--l1-bus dds` 듀얼 버스 연동 및 Ubuntu 26.04 LTS 실스택 검증 (2026-12-25)
+
+대상: `wp0-contracts` 계약 `0.28.0`(`DEC-142` Phase 2: `IMP-LNK-034`, `IMP-AGT-083`, `IMP-GW-059`, `IMP-LOG-015`, `TC-QA-242`).
+목적: Ubuntu 26.04 LTS(`cyclonedds-dev 0.10.5`, `cyclonedds==0.10.5`, GCC 15.2.0, Zenoh 1.10.2) 환경에서 `Datalink`·`Agent`·`Gateway`·`Logger`의 `--l1-bus dds` 듀얼 버스 실스택 결정성·외부 표준 왕복·성능 수용 기준(`DEC-142` 결정 4-A)과 Windows 기본 빌드(`SWARM_BUS_WITH_DDS=OFF`) 전수 회귀를 검증한다.
+
+### 55.1 Ubuntu 26.04 LTS 기반 환경 및 Phase 1·2 C++/Python 검증
+
+- **OS 및 패키지**: Ubuntu 26.04.1 LTS (Resolute Raccoon), `g++ 15.2.0`, `cmake 4.2.3`, `libprotobuf-dev 3.21.12`, `cyclonedds-dev 0.10.5-1build1`, `cyclonedds-tools 0.10.5-1build1`, `libddsc0t64 0.10.5-1build1`, Zenoh `1.10.2`, MCAP `v2.2.0`, Python `3.12.16` + `cyclonedds==0.10.5` (`CYCLONEDDS_HOME` multiarch 접두 구성).
+- **Phase 1 확인 (`d3c78aa`)**: `/home/user/build-linux26-dds` (`-DSWARM_BUS_WITH_DDS=ON -DSWARM_REQUIRE_ZENOH=ON`) `ctest` **100/100 passed** (`5.24 s`), Python `test_open_bus.py`+`test_dds_bus.py` **20/20 passed** (`2.64 s`, `agra_lacal` `CalEnvelope` 양방향 와이어 호환 포함), C++↔Python 2-프로세스 교차 DDS 인터롭 **3/3 PASS** (`SwarmEnvelope`, `CalEnvelope`, `CalEnvelope+Partition`).
+- **Phase 2 C++ 단위 검증**: `ctest --test-dir /home/user/build-linux26-dds --output-on-failure` **101/101 passed** (`5.30 s`, `lnk.TC-LNK-042`, `swarm_logger_tests` `TC-LOG-014`, `swarm_bus_tests` `--l1-bus`/`open_l1_bus` 포함).
+
+### 55.2 Phase 2 실스택 통합 검증 (`qa/test_dds_l1_e2e.py`, `TC-QA-242`)
+
+실스택 검증 중 다중 토픽 DDS(`vi`/`c2`/`ms`)와 Zenoh 제어 평면 간 2건의 경계 레이스를 발견·조치했다:
+1. **`Datalink` 다중 토픽 lockstep 인과 장벽 (`datalink/src/emulator.cpp`)**: 프레임 1 `vi` 메시지가 프레임 0 `c2` 메시지보다 먼저 도착하거나 참여자가 다음 프레임 `FrameDone`을 먼저 송신할 때 `peer_sent_` 덮어쓰기 및 미래 `tx_time_us` 합산으로 발생하던 조기 해제/교착을 프레임별 `peer_sent_[participant][frame]` 보관 + `pending_` 내 `tx_time_us >= waiting_.sim_time_us()` 건수 제외로 근본 해소했다.
+2. **`Agent` / `Datalink` 프레임 0 `FrameDone` 선착 보존 (`agent/src/swarm_agent/runtime.py`, `datalink/src/emulator.cpp`)**: `Datalink`가 틱 0을 먼저 끝내고 보낸 실제 `FrameDone(frame=0, sent_count != empty)`가 `ClockTick(0)`보다 먼저 도착할 때 준비 신호로 오인해 버리지 않도록 `frame == 0 && sent_count.empty()`만 준비 신호로 필터링하도록 정정했다.
+
+조치 후 `qa/test_dds_l1_e2e.py` 전수 **3/3 passed** (`44.52 s`) 및 결정성·성능 2차 반복 **2/2 passed** (`20.14 s`)를 달성했다.
+
+| 시험 항목 | 조건 | 실측 결과 (1차 / 2차 반복) | 수용 기준 (`DEC-142` 4-A) | 판정 |
+|---|---|---|---|---|
+| **Lockstep 비트 결정성** | 6기 3-DoF `waypoint`, 50 Hz lockstep, 150프레임, `--l1-bus zenoh` vs `--l1-bus dds --dds-reliable-all` (`Core+Datalink+Agent+Logger`) | 최종 `TruthFrame`(`frame=150`, `1,127 B`) 및 MCAP `swarm/*/{tx,rx}/**` **41키(`tx=72`, `rx=103`) 100% 바이트 일치** (2/2 연속) | 100% 비트 일치 | **통과** |
+| **Gateway + LA-CAL DDS L1 왕복** | `Core+Datalink+Agent+Gateway+agra_lacal` (`--l1-bus dds`), 외부 `external_c2` `MA_TaskCommand(hold)` 송신 | `MA_TaskStatus(matched)=2`, `MA_PositionReport=10`, 수신 메시지 공개 A-GRA 6.0a XSD 검증 통과 | 양방향 왕복·XSD 통과 | **통과** |
+| **100기 3-DoF `waypoint` 성능** | 50 Hz lockstep `--rate 0`, `K=4` Agent, `--l1-bus dds --dds-reliable-all`, 500프레임 | **9.99×RT** (`2.00 ms/frame`) / **9.28×RT** (`2.15 ms/frame`), 생존 `100/100`, NaN `0` | ≥ 5.0×RT (≤ 4.0 ms/frame) | **통과** |
+| **50기 6-DoF 성능** | `aerosonde` `dof6_pid`/`dof6_3loop` 50:50, 50 Hz lockstep `--rate 0`, `K=4` Agent, `--l1-bus dds --dds-reliable-all`, 400프레임 | **6.84×RT** (`2.92 ms/frame`) / **6.60×RT** (`3.03 ms/frame`), 생존 `50/50`, NaN `0` | ≥ 1.0×RT (≤ 20.0 ms/frame) | **통과** |
+
+### 55.3 Windows 기본 빌드 (`SWARM_BUS_WITH_DDS=OFF`) 전수 회귀
+
+| 회귀 항목 | 실행 명령 | 결과 | 소요 시간 |
+|---|---|---|---|
+| C++ `msvc-release` | `cmake --build --preset msvc-release` + `ctest --preset msvc-release --output-on-failure` | **101/101 passed** (`lnk.TC-LNK-042`, `swarm_logger_tests` `TC-LOG-014` 포함) | `15.84 s` |
+| Python Core/Agent/Alg | `pytest api/python/tests agent/tests algorithms/tests -q` | **359 passed, 4 skipped** (`TC-AGT-191` 포함, 실 DDS 4건 정상 skip) | `209.05 s` |
+| Gateway | `pytest gateway/tests -q` | **247 passed, 1 skipped** (`TC-GW-094` 포함) | `27.99 s` |
+| Conformance | `pytest qa/conformance/tests -q` | **140 passed** (`0 failed`) | `16.39 s` |
+
+- `DEC-093`/`DEC-099` 비과장 원칙: 본 결과는 A-GRA MA L1 경계용 **선택적 Cyclone DDS 전송 백엔드 지원** 검증이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과 구분된다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.

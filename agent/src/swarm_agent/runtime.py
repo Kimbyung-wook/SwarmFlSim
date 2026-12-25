@@ -118,9 +118,11 @@ DATALINK_PREFIX = "datalink"  # run.participants 중 이 접두어로 시작하�
 
 class AgentRuntime:
     def __init__(self, bus: Bus, config: RuntimeConfig | None = None, registry: PluginRegistry | None = None,
-                 threaded: bool = False) -> None:
-        """threaded=True면 콜백은 큐에 넣기만 하고 run()이 처리한다(Zenoh). False면 콜백 안에서 바로 처리한다"""
+                 threaded: bool = False, *, l1_bus: Bus | None = None) -> None:
+        """threaded=True면 콜백은 큐에 넣기만 하고 run()이 처리한다(Zenoh). False면 콜백 안에서 바로 처리한다.
+        l1_bus가 주어지면 A-GRA MA L1 경계(swarm/<id>/{tx,rx}/**)만 l1_bus로 분리한다 (IMP-AGT-083, DEC-142)."""
         self.bus = bus
+        self.l1_bus = l1_bus if l1_bus is not None else bus
         self.config = config or RuntimeConfig()
         keys.check_entity_id(self.config.participant)
         self.registry = registry or PluginRegistry()
@@ -176,11 +178,12 @@ class AgentRuntime:
 
     # ---- 버스 입력 ----
 
-    def _subscribe(self, keyexpr: str):
+    def _subscribe(self, keyexpr: str, *, bus: Bus | None = None):
         """런타임의 구독은 모두 여기서 연다. Zenoh 기본 콜백은 구독마다 스레드가 달라 구독 간 순서가 깨지므로
         (D-33) threaded면 ordered로 열어 수신 스레드 하나에서 도착 순서대로 큐에 넣는다. 이때 콜백은 큐에 넣기만 한다.
         threaded가 아니면 콜백이 처리와 발행까지 하므로 수신 스레드를 막지 않게 ordered로 열지 않는다 (DEC-083)"""
-        return self.bus.subscribe(keyexpr, self._on_sample, ordered=self._queue is not None)
+        target = bus if bus is not None else self.bus
+        return target.subscribe(keyexpr, self._on_sample, ordered=self._queue is not None)
 
     def _on_sample(self, s: Sample) -> None:
         if self._queue is not None:
@@ -349,7 +352,7 @@ class AgentRuntime:
         for v in self._order:
             for name in sorted(ONBOARD_INBOUND):
                 self._vehicle_subs.append(self._subscribe(keys.onboard(v.entity_id, name)))
-            self._vehicle_subs.append(self._subscribe(keys.rx_all(v.entity_id)))
+            self._vehicle_subs.append(self._subscribe(keys.rx_all(v.entity_id), bus=self.l1_bus))
         self._lockstep = scenario.run.mode == sim_pb2.RUN_MODE_LOCKSTEP
         if self._lockstep:
             self._dl_names = tuple(p for p in scenario.run.participants if p.startswith(DATALINK_PREFIX))
@@ -679,7 +682,10 @@ class AgentRuntime:
         return True
 
     def _on_done(self, d: sim_pb2.FrameDone) -> None:
-        if d.participant not in self._dl_names or self._ticks_seen == 0:  # 첫 틱 전의 frame 0은 준비 신호다
+        if d.participant not in self._dl_names:
+            return
+        # 첫 틱 전의 빈 frame 0은 준비 신호다. frame > 0 이거나 sent_count가 있으면 실제 틱 완료이므로 보존한다.
+        if self._ticks_seen == 0 and d.frame == 0 and not d.sent_count:
             return
         self._dl_done[d.participant] = max(self._dl_done.get(d.participant, 0), d.frame + 1)
         sent = self._dl_sent.setdefault(d.participant, {})
@@ -928,7 +934,7 @@ class AgentRuntime:
         env.header.frame = v.frame
         env.header.sim_time_us = v.sim_time_us
         env.header.seq = seq
-        self.bus.put(key, env.SerializeToString(), encoding(env))
+        self.l1_bus.put(key, env.SerializeToString(), encoding(env))
 
     def warn(self, text: str) -> None:
         log.warning(text)

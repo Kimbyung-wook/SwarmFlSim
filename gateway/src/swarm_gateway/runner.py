@@ -110,7 +110,7 @@ class Running:
 async def start_gateway(bus: Bus, config: GatewayConfig, url: str, *, service_id: str = DEFAULT_SERVICE,
                         inbound_topic: str = "", codec: OmsJsonCodec | None = None,
                         admin_url: str | None = "", settle_s: float = DEFAULT_SETTLE_S,
-                        inbox_limit: int = DEFAULT_INBOX_LIMIT) -> Running:
+                        inbox_limit: int = DEFAULT_INBOX_LIMIT, l1_bus: Bus | None = None) -> Running:
     """admin_url: CAL Server 관리 주소(그래프 이벤트). ""이면 OWP 주소의 호스트와 기본 관리 포트, None이면 쓰지 않는다.
     settle_s: 준비 뒤 쌓인 외부 메시지를 처리하기 전 기다리는 시간(알려진 기체 모으기). 0이면 바로 처리한다"""
     t0 = time.monotonic()
@@ -140,7 +140,7 @@ async def start_gateway(bus: Bus, config: GatewayConfig, url: str, *, service_id
     sub_s = time.monotonic() - t0
     log.info("gateway: receiving external commands from +%.2f s; held until ready", sub_s)
     # 2) XSD 적재·매핑 생성. 이벤트 루프를 막지 않게 스레드에서 한다 (그동안 받은 메시지는 inbox로)
-    gw = await asyncio.to_thread(Gateway, bus, config, codec=codec, sink=client.publish)
+    gw = await asyncio.to_thread(Gateway, bus, config, codec=codec, sink=client.publish, l1_bus=l1_bus)
     log.info("gateway: XSD loaded, mapping built at +%.2f s", time.monotonic() - t0)
     importable = {e.uci_name for e in gw.import_entries()} | (
         {RX} if config.envelope else ({QUERY} | set(TASK_CACHE_UCIS) | set(RBAC_CACHE_UCIS))
@@ -184,7 +184,7 @@ def stomp_topic(uci_name: str) -> str:
 async def start_stomp_gateway(bus: Bus, config: GatewayConfig, host: str, port: int, *, system_uuid: str,
                               login: str = "", passcode: str = "", codec: OmsJsonCodec | None = None,
                               settle_s: float = DEFAULT_SETTLE_S, inbox_limit: int = DEFAULT_INBOX_LIMIT,
-                              signals: bool = True) -> Running:
+                              signals: bool = True, l1_bus: Bus | None = None) -> Running:
     """A-GRA 시험 하네스 버스(ActiveMQ STOMP)에 붙는다 (IMP-GW-037, DEC-110). LA-CAL 실행기와 같은 Gateway·변환기를 쓴다.
 
     - 받기: `/topic/MA_RxDataPayload`(봉투, DEC-111) 또는 봉투를 끄면 `/topic/<수신 UCI 이름>`. 본문은 UCI XML이다.
@@ -228,7 +228,7 @@ async def start_stomp_gateway(bus: Bus, config: GatewayConfig, host: str, port: 
         name = next(iter(obj))
         await client.send(stomp_topic(name), gw.to_xml(obj))
 
-    gw = await asyncio.to_thread(Gateway, bus, config, codec=codec, sink=sink)
+    gw = await asyncio.to_thread(Gateway, bus, config, codec=codec, sink=sink, l1_bus=l1_bus)
     log.info("gateway: XSD loaded, mapping built at +%.2f s", time.monotonic() - t0)
     gw.system_uuid = system_uuid
     inbox.gateway, inbox.handle = gw, (lambda dest, body: gw.handle_xml(body))

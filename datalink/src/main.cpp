@@ -100,8 +100,16 @@ int main(int argc, char** argv) {
   if (!quiet) cfg.log = [](const std::string& m) { std::fprintf(stderr, "[swarm_datalink] %s\n", m.c_str()); };
 
   try {
+    v1::Scenario initial_scenario;
+    const bool has_scenario = !scenario_file.empty();
+    if (has_scenario) {
+      initial_scenario = read_scenario(scenario_file);
+      if (initial_scenario.run().mode() == v1::RUN_MODE_LOCKSTEP) bus_cfg.dds_reliable_all = true;
+    }
     const std::string bus_kind = bus_cfg.backend.empty() ? bus::default_backend() : bus_cfg.backend;
     std::unique_ptr<Bus> bus = bus::open_bus(bus_cfg);
+    std::unique_ptr<Bus> l1_bus = bus::open_l1_bus(bus_cfg);
+    const std::string l1_kind = l1_bus ? bus_cfg.l1_backend : bus_kind;
     // IMP-LNK-029: --terrain-dem이면 RawDemLoader + GridTerrain을 쓰고, --terrain-flat과 동시 지정 시 DEM 우선 + 경고 (DEC-053, DEC-061)
     std::unique_ptr<dyn::Terrain> terrain;
     std::string terrain_desc = "off";
@@ -125,8 +133,8 @@ int main(int argc, char** argv) {
         terrain = std::make_unique<dyn::FlatTerrain>(terrain_flat_m);
       }
     }
-    lnk::Datalink link(*bus, terrain.get(), cfg);
-    if (!scenario_file.empty()) link.load(read_scenario(scenario_file));
+    lnk::Datalink link(*bus, terrain.get(), cfg, l1_bus.get());
+    if (has_scenario) link.load(initial_scenario);
 
     g_link = &link;
     std::signal(SIGINT, on_signal);
@@ -135,8 +143,8 @@ int main(int argc, char** argv) {
     // Windows: 별도 프로세스 그룹으로 띄운 경우 Ctrl+Break로 멈춘다 (IMP-LNK-011)
     std::signal(SIGBREAK, on_signal);
 #endif
-    std::fprintf(stderr, "[swarm_datalink] bus=%s, participant=%s, terrain=%s, waiting for sim/clock/tick\n",
-                 bus_kind.c_str(), cfg.participant_id.empty() ? "(none)" : cfg.participant_id.c_str(),
+    std::fprintf(stderr, "[swarm_datalink] bus=%s, l1_bus=%s, participant=%s, terrain=%s, waiting for sim/clock/tick\n",
+                 bus_kind.c_str(), l1_kind.c_str(), cfg.participant_id.empty() ? "(none)" : cfg.participant_id.c_str(),
                  terrain_desc.c_str());
     link.wait_shutdown();
     g_link = nullptr;

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <map>
@@ -17,6 +18,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -166,6 +168,7 @@ struct DdsBus::Impl {
     dds_entity_t cond = 0;
   };
   std::map<std::pair<std::string, std::string>, ReaderSlot> readers;
+  std::unordered_map<dds_attach_t, dds_entity_t> rc_to_reader;
   std::vector<std::shared_ptr<SubRecord>> subs;
   std::uint64_t next_sub_id = 1;
 
@@ -255,10 +258,13 @@ struct DdsBus::Impl {
     return pub;
   }
 
-  dds_entity_t ensure_writer_locked(const EndpointTarget& ep) {
+  dds_entity_t ensure_writer_locked(const EndpointTarget& ep, bool& created) {
     const auto wkey = std::make_pair(ep.topic, ep.partition);
     auto it = writers.find(wkey);
-    if (it != writers.end()) return it->second;
+    if (it != writers.end()) {
+      created = false;
+      return it->second;
+    }
     const dds_entity_t topic = ensure_topic_locked(ep.topic);
     const dds_entity_t pub = ensure_publisher_locked(ep.partition);
     dds_qos_t* qos = make_data_qos(ep.reliable, opt.reliable_all);
@@ -268,7 +274,18 @@ struct DdsBus::Impl {
       throw std::runtime_error("dds_create_writer failed: " + std::string(dds_strretcode(w)));
     }
     writers.emplace(wkey, w);
+    created = true;
     return w;
+  }
+
+  static void wait_publication_matched(dds_entity_t w) {
+    // lockstep 프레임 0 유실 방지 (DEC-142 Phase 2): 락 밖에서 최초 1회 SEDP 매칭 대기(최대 100 ms, 즉시 탈출)
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+    while (std::chrono::steady_clock::now() < deadline) {
+      dds_publication_matched_status_t st{};
+      if (dds_get_publication_matched_status(w, &st) == DDS_RETCODE_OK && st.current_count > 0) return;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   }
 
   dds_entity_t ensure_subscriber_locked(const std::string& partition) {
@@ -302,6 +319,7 @@ struct DdsBus::Impl {
     }
     dds_waitset_attach(waitset, rc, rc);
     readers.emplace(rkey, ReaderSlot{r, rc});
+    rc_to_reader.emplace(static_cast<dds_attach_t>(rc), r);
   }
 
   std::vector<EndpointTarget> resolve_subscribe_targets(std::string_view keyexpr) const {
@@ -389,12 +407,19 @@ struct DdsBus::Impl {
   }
 
   void rx_loop() {
-    std::array<dds_attach_t, 64> triggered{};
+    std::vector<dds_attach_t> triggered(64);
     constexpr int kBatch = 32;
     void* raw_samples[kBatch];
     dds_sample_info_t infos[kBatch];
 
     while (running.load(std::memory_order_acquire)) {
+      std::size_t expected = 64;
+      {
+        std::lock_guard lock(mu);
+        expected = std::max<std::size_t>(64, readers.size() + 2);
+      }
+      if (triggered.size() < expected) triggered.resize(expected);
+
       const dds_return_t ntrig = dds_waitset_wait(waitset, triggered.data(), triggered.size(), DDS_MSECS(100));
       dds_set_guardcondition(wakeup, false);
       if (!running.load(std::memory_order_acquire)) break;
@@ -404,10 +429,16 @@ struct DdsBus::Impl {
       std::vector<std::shared_ptr<SubRecord>> active_subs;
       {
         std::lock_guard lock(mu);
-        active_readers.reserve(readers.size());
-        for (const auto& [k, slot] : readers) active_readers.push_back(slot.reader);
+        active_readers.reserve(static_cast<std::size_t>(ntrig));
+        for (dds_return_t i = 0; i < ntrig; ++i) {
+          if (triggered[static_cast<std::size_t>(i)] == static_cast<dds_attach_t>(wakeup)) continue;
+          if (auto it = rc_to_reader.find(triggered[static_cast<std::size_t>(i)]); it != rc_to_reader.end()) {
+            active_readers.push_back(it->second);
+          }
+        }
         active_subs = subs;
       }
+      if (active_readers.empty()) continue;
 
       std::vector<Sample> batch;
       for (dds_entity_t r : active_readers) {
@@ -531,10 +562,12 @@ void DdsBus::put(std::string_view key, std::span<const std::uint8_t> payload, st
     env.payload._release = false;
 
     dds_entity_t w = 0;
+    bool created = false;
     {
       std::lock_guard lock(impl_->mu);
-      w = impl_->ensure_writer_locked(ep);
+      w = impl_->ensure_writer_locked(ep, created);
     }
+    if (created && impl_->opt.reliable_all) DdsBus::Impl::wait_publication_matched(w);
     const dds_return_t rc = dds_write(w, &env);
     if (rc < 0) throw std::runtime_error(std::string("dds_write(CalEnvelope) failed: ") + dds_strretcode(rc));
     return;
@@ -561,10 +594,12 @@ void DdsBus::put(std::string_view key, std::span<const std::uint8_t> payload, st
   env.payload._release = false;
 
   dds_entity_t w = 0;
+  bool created = false;
   {
     std::lock_guard lock(impl_->mu);
-    w = impl_->ensure_writer_locked(ep);
+    w = impl_->ensure_writer_locked(ep, created);
   }
+  if (created && impl_->opt.reliable_all) DdsBus::Impl::wait_publication_matched(w);
   const dds_return_t rc = dds_write(w, &env);
   if (rc < 0) throw std::runtime_error(std::string("dds_write(SwarmEnvelope) failed: ") + dds_strretcode(rc));
 }

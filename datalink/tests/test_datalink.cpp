@@ -2698,6 +2698,89 @@ void tc041() {
   check(!post_reset_fpv, "reset restores stowed state (zero rx/link_state for stowed FPV)");
 }
 
+// TC-LNK-042: 분리된 sim_bus / l1_bus 격리 검증 (IMP-LNK-034, DEC-142)
+void tc042() {
+  InMemoryBus sim_bus;
+  InMemoryBus l1_bus;
+
+  DatalinkConfig cfg;
+  cfg.participant_id = "datalink-0";
+  cfg.heartbeat_hz = 50.0;
+  cfg.state_period_s = 0.02;
+  LinkProfile clean = clean_profile();
+  clean.latency_ms = 0.0;
+  cfg.profiles["clean"] = clean;
+
+  Datalink link(sim_bus, nullptr, cfg, &l1_bus);
+
+  std::vector<std::string> sim_rx, l1_rx;
+  std::vector<std::string> sim_internal, l1_internal;
+  auto s1 = sim_bus.subscribe("swarm/*/rx/**", [&](const Sample& s) { sim_rx.push_back(s.key); });
+  auto s2 = l1_bus.subscribe("swarm/*/rx/**", [&](const Sample& s) { l1_rx.push_back(s.key); });
+  auto s3 = sim_bus.subscribe("link/**", [&](const Sample& s) { sim_internal.push_back(s.key); });
+  auto s4 = l1_bus.subscribe("link/**", [&](const Sample& s) { l1_internal.push_back(s.key); });
+  auto s5 = sim_bus.subscribe("sim/clock/done/*", [&](const Sample& s) { sim_internal.push_back(s.key); });
+  auto s6 = l1_bus.subscribe("sim/clock/done/*", [&](const Sample& s) { l1_internal.push_back(s.key); });
+
+  v1::Scenario sc;
+  sc.set_name("dual-bus");
+  sc.mutable_run()->set_mode(v1::RUN_MODE_LOCKSTEP);
+  sc.mutable_run()->set_seed(1);
+  auto add_ent = [&](const char* id, v1::EntityKind kind, double north_m, double alt_m) {
+    auto* e = sc.add_entities();
+    e->set_id(id);
+    e->set_kind(kind);
+    e->set_side(v1::SIDE_BLUE);
+    e->set_link_profile("clean");
+    e->mutable_initial()->mutable_position()->set_lat_deg(kLat0 + north_m / kMPerDegLat);
+    e->mutable_initial()->mutable_position()->set_lon_deg(kLon0);
+    e->mutable_initial()->mutable_position()->set_alt_m(alt_m);
+  };
+  add_ent("gcs-01", v1::ENTITY_KIND_GCS, 0.0, 0.0);
+  add_ent("uav-001", v1::ENTITY_KIND_UAV, 500.0, 100.0);
+  add_ent("uav-002", v1::ENTITY_KIND_UAV, 1000.0, 100.0);
+  link.load(sc);
+
+  auto tick = [&](std::uint64_t f) {
+    v1::ClockTick tk;
+    tk.set_frame(f);
+    tk.set_sim_time_us(f * 20000);
+    tk.set_dt_us(20000);
+    tk.set_mode(v1::RUN_MODE_LOCKSTEP);
+    put(sim_bus, std::string(keys::kClockTick), tk);
+  };
+
+  // sim_bus로 들어온 잘못된 tx는 무시되고, l1_bus로 들어온 tx만 처리된다
+  v1::LinkEnvelope env_bad;
+  env_bad.mutable_header()->set_source("uav-001");
+  env_bad.mutable_header()->set_sim_time_us(0);
+  env_bad.mutable_header()->set_seq(1);
+  env_bad.add_dst("uav-002");
+  env_bad.set_iface(v1::L1_INTERFACE_C2);
+  env_bad.set_msg_type("swarm.v1.TaskStatus");
+  env_bad.set_payload("from-sim-bus");
+  put(sim_bus, keys::tx("uav-001", kC2, "TaskStatus"), env_bad);
+
+  v1::LinkEnvelope env_ok = env_bad;
+  env_ok.set_payload("from-l1-bus");
+  put(l1_bus, keys::tx("uav-001", kC2, "TaskStatus"), env_ok);
+
+  tick(0);
+  tick(1);
+
+  check(sim_rx.empty(), "dual-bus: no swarm/*/rx/** published on sim_bus");
+  check(!l1_rx.empty(), "dual-bus: swarm/*/rx/** published on l1_bus");
+  bool saw_task_status = false, saw_hb = false;
+  for (const auto& k : l1_rx) {
+    if (k == keys::rx("uav-002", kC2, "TaskStatus")) saw_task_status = true;
+    if (k == keys::rx("uav-001", kC2, "GcsHeartbeat")) saw_hb = true;
+  }
+  check(saw_task_status, "dual-bus: l1_bus tx routed to l1_bus rx");
+  check(saw_hb, "dual-bus: GcsHeartbeat emitted on l1_bus");
+  check(!sim_internal.empty(), "dual-bus: link/** and sim/clock/done/* published on sim_bus");
+  check(l1_internal.empty(), "dual-bus: no link/** or sim/clock/done/* leaked on l1_bus");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -2714,7 +2797,7 @@ const Case kCases[] = {
     {"TC-LNK-027", tc027}, {"TC-LNK-028", tc028}, {"TC-LNK-029", tc029},
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
     {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
-    {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041},
+    {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041}, {"TC-LNK-042", tc042},
 };
 
 }  // namespace

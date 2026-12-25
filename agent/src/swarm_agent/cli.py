@@ -14,7 +14,7 @@ from pathlib import Path
 from google.protobuf import json_format
 
 from swarm.v1 import sim_pb2
-from swarm_api import BusConfig, open_bus
+from swarm_api import BusConfig, open_bus, open_l1_bus
 
 from .plugins import PluginRegistry
 from .runtime import AgentRuntime, RuntimeConfig
@@ -26,16 +26,42 @@ def add_bus_args(p: argparse.ArgumentParser) -> None:
     """공통 버스 옵션 (docs/10_contracts.md §3.4)"""
     g = p.add_argument_group("bus")
     g.add_argument("--bus", default="", help="zenoh | memory (기본: zenoh가 있으면 zenoh)")
+    g.add_argument("--l1-bus", default="", choices=("", "zenoh", "dds", "memory"),
+                   help="A-GRA MA L1 경계 백엔드 (비우면 --bus와 동일 세션 공유, DEC-142)")
     g.add_argument("--zenoh-config", default="", help="Zenoh 설정 파일")
     g.add_argument("--zenoh-mode", default="", help="peer | client | router")
     g.add_argument("--connect", action="append", default=[], help="연결 엔드포인트 (반복 가능)")
     g.add_argument("--listen", action="append", default=[], help="수신 엔드포인트 (반복 가능)")
     g.add_argument("--no-multicast", action="store_true", help="멀티캐스트 탐색을 끈다")
+    g.add_argument("--dds-domain", type=int, default=0, help="Cyclone DDS 도메인 ID (0..232, 기본 0)")
+    g.add_argument("--dds-config", default="", help="Cyclone DDS XML 설정 파일")
+    g.add_argument("--dds-peer", action="append", default=[], help="Cyclone DDS 유니캐스트 피어 IP (반복 가능)")
+    g.add_argument("--dds-format", choices=("swarm", "cal"), default="swarm", help="DDS 와이어 형식 (기본 swarm)")
+    g.add_argument("--dds-reliable-all", action="store_true", help="DDS 전 채널 RELIABLE 강제 (lockstep용)")
 
 
 def bus_config(a: argparse.Namespace) -> BusConfig:
     return BusConfig(backend=a.bus, zenoh_config_file=a.zenoh_config, zenoh_mode=a.zenoh_mode,
                      connect=a.connect, listen=a.listen, multicast_scouting=not a.no_multicast)
+
+
+def l1_bus_config(a: argparse.Namespace, *, lockstep: bool = False) -> BusConfig | None:
+    """--l1-bus가 지정되면 L1 전용 BusConfig를 반환한다 (IMP-AGT-083, DEC-142)."""
+    if not getattr(a, "l1_bus", ""):
+        return None
+    return BusConfig(
+        backend=a.l1_bus,
+        zenoh_config_file=a.zenoh_config,
+        zenoh_mode=a.zenoh_mode,
+        connect=a.connect,
+        listen=a.listen,
+        multicast_scouting=not a.no_multicast,
+        dds_domain=a.dds_domain,
+        dds_config_file=a.dds_config,
+        dds_peers=a.dds_peer,
+        dds_wire_format=a.dds_format,
+        dds_reliable_all=bool(a.dds_reliable_all or lockstep),
+    )
 
 
 def read_scenario(path: str) -> sim_pb2.Scenario:
@@ -109,14 +135,21 @@ def main(argv: list[str] | None = None) -> int:
         print("swarm.fa:", ", ".join(registry.names("swarm.fa")))
         return 0
     entities = {e for arg in a.entities for e in arg.split(",") if e} or None
+    initial_scenario = read_scenario(a.scenario) if a.scenario else None
+    is_lockstep = bool(initial_scenario is not None and initial_scenario.run.mode == sim_pb2.RUN_MODE_LOCKSTEP)
     bus = open_bus(bus_config(a))
+    try:
+        l1_bus = open_l1_bus(bus, l1_bus_config(a, lockstep=is_lockstep))
+    except Exception:
+        bus.close()
+        raise
     rt = AgentRuntime(bus, RuntimeConfig(participant=a.participant, entities=entities,
                                          activity_max_hz=a.activity_max_hz, vi_report_hz=a.vi_report_hz,
                                          profile=a.profile),
-                      registry, threaded=True)
+                      registry, threaded=True, l1_bus=l1_bus)
     harness = start_harness(a, rt)
-    if a.scenario:
-        rt.load(read_scenario(a.scenario))
+    if initial_scenario is not None:
+        rt.load(initial_scenario)
 
     stop = False
 
@@ -125,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
         stop = True
 
     signal.signal(signal.SIGINT, on_signal)
-    log.info("swarm-agent participant=%s ready", a.participant)
+    log.info("swarm-agent participant=%s l1_bus=%s ready", a.participant, a.l1_bus or "(shared)")
     t0 = time.perf_counter()
     try:
         rt.run(max_frames=a.frames, should_stop=lambda: stop)
@@ -141,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
         if harness is not None:
             log.info("harness counters %s", dict(harness.counters))
             harness.close()
+        if l1_bus is not bus:
+            l1_bus.close()
         bus.close()
     return 0
 

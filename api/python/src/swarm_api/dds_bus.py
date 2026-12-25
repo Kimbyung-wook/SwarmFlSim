@@ -9,6 +9,7 @@
 import logging
 import pathlib
 import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -242,6 +243,7 @@ class DdsBus:
     def __init__(self, config: "BusConfig"):
         from cyclonedds.core import (
             DDSException,
+            DDSStatus,
             GuardCondition,
             InstanceState,
             Policy,
@@ -270,6 +272,7 @@ class DdsBus:
         self._reliable_all = bool(config.dds_reliable_all)
 
         self._SwarmEnvelope, self._CalEnvelope = _idl_types()
+        self._DDSStatus = DDSStatus
         self._Policy = Policy
         self._Qos = Qos
         self._ReadCondition = ReadCondition
@@ -308,8 +311,10 @@ class DdsBus:
         self._writers: dict[tuple[str, str], Any] = {}
         self._subscribers: dict[str, Any] = {}
         self._readers: dict[tuple[str, str], Any] = {}
-        self._conds: list[Any] = []
+        self._cond_readers: list[tuple[Any, Any]] = []
         self._subs: list[_SubRecord] = []
+        self._rx_by_entity: dict[str, list[_SubRecord]] = {}
+        self._generic_subs: list[_SubRecord] = []
 
         self._running = True
         self._closed = False
@@ -346,15 +351,28 @@ class DdsBus:
             self._publishers[partition] = pub
         return pub
 
-    def _ensure_writer_locked(self, ep: EndpointTarget) -> Any:
+    def _ensure_writer_locked(self, ep: EndpointTarget) -> tuple[Any, bool]:
         wkey = (ep.topic, ep.partition)
         w = self._writers.get(wkey)
-        if w is None:
-            topic = self._ensure_topic_locked(ep.topic)
-            pub = self._ensure_publisher_locked(ep.partition)
-            w = self._DataWriter(pub, topic, qos=self._data_qos(ep.reliable))
-            self._writers[wkey] = w
-        return w
+        if w is not None:
+            return w, False
+        topic = self._ensure_topic_locked(ep.topic)
+        pub = self._ensure_publisher_locked(ep.partition)
+        w = self._DataWriter(pub, topic, qos=self._data_qos(ep.reliable))
+        self._writers[wkey] = w
+        return w, True
+
+    def _wait_publication_matched(self, writer: Any) -> None:
+        """lockstep 프레임 0 유실 방지 (DEC-142 Phase 2): 락 밖에서 최초 1회 SEDP 매칭 대기(최대 100 ms)."""
+        deadline = time.monotonic() + 0.1
+        pm_bit = self._DDSStatus.PublicationMatched
+        while time.monotonic() < deadline:
+            try:
+                if writer.get_status_changes() & pm_bit:
+                    return
+            except Exception:  # noqa: BLE001
+                return
+            time.sleep(0.001)
 
     def _ensure_subscriber_locked(self, partition: str) -> Any:
         sub = self._subscribers.get(partition)
@@ -376,7 +394,7 @@ class DdsBus:
         mask = self._SampleState.Any | self._ViewState.Any | self._InstanceState.Any
         cond = self._ReadCondition(reader, mask)
         self._readers[rkey] = reader
-        self._conds.append(cond)
+        self._cond_readers.append((cond, reader))
         self._waitset.attach(cond)
 
     def put(self, key: str, payload: bytes, encoding: str) -> None:
@@ -406,8 +424,19 @@ class DdsBus:
         with self._lock:
             if self._closed:
                 raise RuntimeError("DdsBus is closed")
-            writer = self._ensure_writer_locked(ep)
+            writer, created = self._ensure_writer_locked(ep)
+        if created and self._reliable_all:
+            self._wait_publication_matched(writer)
         writer.write(env)
+
+    @staticmethod
+    def _exact_rx_entity(keyexpr: str) -> str | None:
+        """``swarm/<eid>/rx/**`` 패턴이면 ``<eid>``를 반환(O(1) 엔티티별 디스패치용)."""
+        if keyexpr.startswith("swarm/") and keyexpr.endswith("/rx/**"):
+            eid = keyexpr[6:-6]
+            if eid and "/" not in eid and "*" not in eid:
+                return eid
+        return None
 
     def subscribe(self, keyexpr: str, callback: Callable[["Sample"], None], *, ordered: bool = False) -> "Subscription":
         # ordered=True 여부와 무관하게 단일 dds-rx-worker 스레드가 순차 전달한다 (DEC-083)
@@ -419,22 +448,42 @@ class DdsBus:
             reliable_all=self._reliable_all,
         )
         rec = _SubRecord(keyexpr, callback)
+        rx_eid = self._exact_rx_entity(keyexpr)
         with self._lock:
             if self._closed:
                 raise RuntimeError("DdsBus is closed")
             for ep in targets:
                 self._ensure_reader_locked(ep)
             self._subs.append(rec)
+            if rx_eid is not None:
+                self._rx_by_entity.setdefault(rx_eid, []).append(rec)
+            else:
+                self._generic_subs.append(rec)
             self._wakeup.set(True)
         return _DdsSubscription(self, rec)
 
     def _remove_sub(self, rec: _SubRecord) -> None:
+        rx_eid = self._exact_rx_entity(rec.keyexpr)
         with self._lock:
             rec.active = False
             try:
                 self._subs.remove(rec)
             except ValueError:
                 pass
+            if rx_eid is not None:
+                lst = self._rx_by_entity.get(rx_eid)
+                if lst is not None:
+                    try:
+                        lst.remove(rec)
+                    except ValueError:
+                        pass
+                    if not lst:
+                        del self._rx_by_entity[rx_eid]
+            else:
+                try:
+                    self._generic_subs.remove(rec)
+                except ValueError:
+                    pass
             if not self._closed and self._wakeup is not None:
                 self._wakeup.set(True)
 
@@ -473,11 +522,14 @@ class DdsBus:
                 break
 
             with self._lock:
-                readers = list(self._readers.values())
-                subs = list(self._subs)
+                cond_readers = list(self._cond_readers)
+                rx_by_entity = {k: list(v) for k, v in self._rx_by_entity.items()}
+                generic_subs = list(self._generic_subs)
 
             batch: list[Any] = []
-            for reader in readers:
+            for cond, reader in cond_readers:
+                if not cond.triggered:
+                    continue
                 while self._running:
                     try:
                         taken = reader.take(64)
@@ -493,14 +545,26 @@ class DdsBus:
                         break
 
             for sample in batch:
-                for sub in subs:
+                key = sample.key
+                if rx_by_entity and key.startswith("swarm/"):
+                    p1 = key.find("/", 6)
+                    if p1 != -1 and key.startswith("/rx/", p1):
+                        e_subs = rx_by_entity.get(key[6:p1])
+                        if e_subs:
+                            for sub in e_subs:
+                                if sub.active:
+                                    try:
+                                        sub.callback(sample)
+                                    except Exception:  # noqa: BLE001
+                                        log.exception("dds subscriber callback error on %s", key)
+                for sub in generic_subs:
                     if not sub.active:
                         continue
-                    if keyexpr_matches(sub.keyexpr, sample.key):
+                    if keyexpr_matches(sub.keyexpr, key):
                         try:
                             sub.callback(sample)
                         except Exception:  # noqa: BLE001
-                            log.exception("dds subscriber callback error on %s", sample.key)
+                            log.exception("dds subscriber callback error on %s", key)
 
     def close(self) -> None:
         with self._lock:
@@ -511,6 +575,8 @@ class DdsBus:
             for s in self._subs:
                 s.active = False
             self._subs.clear()
+            self._rx_by_entity.clear()
+            self._generic_subs.clear()
             if self._wakeup is not None:
                 self._wakeup.set(True)
 
@@ -518,7 +584,7 @@ class DdsBus:
             self._thread.join(timeout=2.0)
 
         with self._lock:
-            self._conds.clear()
+            self._cond_readers.clear()
             self._readers.clear()
             self._writers.clear()
             self._subscribers.clear()

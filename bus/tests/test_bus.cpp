@@ -99,14 +99,55 @@ int main() {
     }
     check(threw_dds && err_msg.find("SWARM_BUS_WITH_DDS=ON") != std::string::npos,
           "dds backend throws build hint without silent fallback when disabled");
+
+    bool threw_l1_dds = false;
+    try {
+      bus::BusConfig l1_dds;
+      l1_dds.backend = "memory";
+      l1_dds.l1_backend = "dds";
+      (void)bus::open_l1_bus(l1_dds);
+    } catch (const std::invalid_argument&) {
+      threw_l1_dds = true;
+    }
+    check(threw_l1_dds, "open_l1_bus(dds) throws without silent fallback when disabled");
+  }
+
+  // Phase 2: --l1-bus 파싱 및 open_l1_bus() 공유/분리 동작 (DEC-142)
+  {
+    bus::BusConfig parsed;
+    int idx = 0;
+    const std::vector<std::string> vals = {"dds"};
+    check(bus::parse_bus_arg(parsed, "--l1-bus", [&]() { return vals[static_cast<std::size_t>(idx++)]; }),
+          "parse --l1-bus");
+    check(parsed.l1_backend == "dds", "--l1-bus sets l1_backend");
+
+    bus::BusConfig same;
+    same.backend = "memory";
+    same.l1_backend = "";
+    check(bus::open_l1_bus(same) == nullptr, "open_l1_bus empty returns nullptr");
+    same.l1_backend = "memory";
+    check(bus::open_l1_bus(same) == nullptr, "open_l1_bus same as base returns nullptr");
+    if (bus::zenoh_available()) {
+      bus::BusConfig split;
+      split.backend = "zenoh";
+      split.l1_backend = "memory";
+      auto l1 = bus::open_l1_bus(split);
+      check(l1 != nullptr, "open_l1_bus different backend opens separate bus");
+    }
   }
 
   // Zenoh 백엔드: 멀티캐스트에 의존하지 않도록 한쪽이 듣고 다른 쪽이 접속한다
   if (bus::zenoh_available()) {
-    bus::BusConfig a{.backend = "zenoh", .zenoh_mode = "peer", .listen = {"tcp/127.0.0.1:17457"},
-                     .multicast_scouting = false};
-    bus::BusConfig b{.backend = "zenoh", .zenoh_mode = "peer", .connect = {"tcp/127.0.0.1:17457"},
-                     .multicast_scouting = false};
+    bus::BusConfig a;
+    a.backend = "zenoh";
+    a.zenoh_mode = "peer";
+    a.listen = {"tcp/127.0.0.1:17457"};
+    a.multicast_scouting = false;
+    bus::BusConfig b;
+    b.backend = "zenoh";
+    b.zenoh_mode = "peer";
+    b.connect = {"tcp/127.0.0.1:17457"};
+    b.multicast_scouting = false;
     auto za = bus::open_bus(a);
     auto zb = bus::open_bus(b);
     std::atomic<int> n{0};

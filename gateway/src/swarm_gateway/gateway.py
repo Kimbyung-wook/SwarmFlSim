@@ -134,8 +134,9 @@ class Gateway:
     def __init__(self, bus: Bus, config: GatewayConfig, *, table: MappingTable | None = None,
                  converters: dict[str, Converter] | None = None,
                  also_converters: dict[str, AlsoConverter] | None = None, codec: OmsJsonCodec | None = None,
-                 sink: Sink | None = None, ids: IdMap | None = None):
+                 sink: Sink | None = None, ids: IdMap | None = None, l1_bus: Bus | None = None):
         self.bus = bus
+        self.l1_bus = l1_bus if l1_bus is not None else bus
         self.config = config
         self.table = table or MappingTable.from_descriptors()
         self.converters = converters if converters is not None else load_converters()
@@ -166,7 +167,7 @@ class Gateway:
         self._scenario_seen = threading.Event()
         self._rx_scenario_queried = False
         self._rx_query_lock = threading.Lock()
-        self._rx_use_worker = (not isinstance(self.bus, InMemoryBus)) if config.rx_worker is None else bool(config.rx_worker)
+        self._rx_use_worker = (not isinstance(self.l1_bus, InMemoryBus)) if config.rx_worker is None else bool(config.rx_worker)
         self._rx_queue: queue.Queue[Sample | None] = queue.Queue()
         self._rx_thread: threading.Thread | None = None
         self._rx_closed = threading.Event()
@@ -290,7 +291,7 @@ class Gateway:
         if self._rx_use_worker and (self._rx_thread is None or not self._rx_thread.is_alive()):
             self._rx_thread = threading.Thread(target=self._rx_worker_loop, name="gateway-rx-worker", daemon=True)
             self._rx_thread.start()
-        self._subs.append(self.bus.subscribe(keys.rx_all(self.config.gcs), self._on_sample))
+        self._subs.append(self.l1_bus.subscribe(keys.rx_all(self.config.gcs), self._on_sample))
         self._subs.append(self.bus.subscribe(keys.SIM_CTRL_SCENARIO, self._on_scenario))
         log.info("gateway %s: subscribed %s; export %d UCI targets, import %s", self.config.gcs,
                  keys.rx_all(self.config.gcs), len(self.export_targets()), self.import_names())
@@ -878,7 +879,7 @@ class Gateway:
                                     payload=msg.SerializeToString(), priority=0, publisher=self.config.participant)
         env.header.source = self.config.gcs
         env.header.seq = seq
-        self.bus.put(key, env.SerializeToString(), protobuf_encoding(env.DESCRIPTOR.full_name))
+        self.l1_bus.put(key, env.SerializeToString(), protobuf_encoding(env.DESCRIPTOR.full_name))
         return key
 
     def _notify_rejected(self, msg, entities: list[str], reason: str) -> None:

@@ -54,8 +54,8 @@ JamArea to_jam_area(const v1::JamZoneEvent& jz) {
 
 }  // namespace
 
-Datalink::Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg)
-    : bus_(bus), terrain_(terrain), cfg_(std::move(cfg)) {
+Datalink::Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg, Bus* l1_bus)
+    : bus_(bus), l1_bus_(l1_bus ? *l1_bus : bus), terrain_(terrain), cfg_(std::move(cfg)) {
   if (!cfg_.participant_id.empty()) keys::check_entity_id(cfg_.participant_id);
   for (const auto& name : builtin_profile_names()) base_profiles_[name] = *find_builtin_profile(name);
   for (const auto& [name, p] : cfg_.profiles) {
@@ -65,7 +65,7 @@ Datalink::Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg)
   profiles_ = base_profiles_;
   seed_ = cfg_.seed;
 
-  subs_.push_back(bus_.subscribe(keys::kTxAll, [this](const Sample& s) { on_tx(s); }));
+  subs_.push_back(l1_bus_.subscribe(keys::kTxAll, [this](const Sample& s) { on_tx(s); }));
   subs_.push_back(bus_.subscribe(keys::kTruthState, [this](const Sample& s) { on_truth(s); }));
   subs_.push_back(bus_.subscribe("truth/event/*", [this](const Sample& s) { on_event(s); }));
   subs_.push_back(bus_.subscribe(keys::kSimCtrlCmd, [this](const Sample& s) { on_cmd(s); }));
@@ -348,10 +348,17 @@ void Datalink::on_done(const Sample& s) {
   if (!parse(s, d) || d.participant() == cfg_.participant_id) return;
   {
     std::lock_guard lock(mu_);
-    if (ticks_seen_ == 0) return;  // 첫 틱 전의 frame 0은 준비 신호다
+    // 첫 틱 전의 빈 frame 0은 준비 신호다. frame > 0 이거나 sent_count가 있으면 실제 틱 완료이므로 보존한다.
+    if (ticks_seen_ == 0 && d.frame() == 0 && d.sent_count().empty()) return;
     auto& f = done_frame_[d.participant()];
-    if (d.frame() + 1 >= f) {
-      peer_sent_[d.participant()] = {d.sent_count().begin(), d.sent_count().end()};
+    auto& by_frame = peer_sent_[d.participant()];
+    by_frame[d.frame()] = {d.sent_count().begin(), d.sent_count().end()};
+    if (d.frame() >= 2) {
+      const std::uint64_t keep_from = d.frame() - 1;
+      for (auto it = by_frame.begin(); it != by_frame.end();) {
+        if (it->first < keep_from) it = by_frame.erase(it);
+        else ++it;
+      }
     }
     f = std::max(f, d.frame() + 1);
   }
@@ -372,13 +379,32 @@ void Datalink::run_tick() {
     if (waiting_.mode() == v1::RUN_MODE_LOCKSTEP && waiting_.frame() > 0 && ticks_seen_ > 0) {
       for (const auto& p : required_)
         if (const auto it = done_frame_.find(p); it == done_frame_.end() || it->second < waiting_.frame()) return;
-      // 송신 개수 장벽 (DEC-044): 참여자들이 실은 e별 송신 수만큼 받은 뒤에 처리한다. sent_count가 없으면 조건이 없다
+      // 송신 개수 장벽 (DEC-044, DEC-142): 참여자들이 실은 e별 송신 수만큼(현재 틱 이전 시각 tx_time_us < waiting_.sim_time_us())
+      // 받은 뒤에 처리한다. 다중 토픽 DDS에서 다음 프레임 메시지가 다른 토픽의 이전 프레임 메시지보다 먼저 도착해도
+      // 장벽이 조기 해제되지 않도록 pending_ 안의 미래 시각(>= waiting_.sim_time_us()) 건수는 제외한다.
       std::map<std::string, std::uint64_t> need;
-      for (const auto& p : required_)
-        if (const auto it = peer_sent_.find(p); it != peer_sent_.end())
-          for (const auto& [e, n] : it->second) need[e] += n;
-      for (const auto& [e, n] : need)
-        if (const auto it = tx_recv_.find(e); (it == tx_recv_.end() ? 0 : it->second) < n) return;
+      const std::uint64_t prev_frame = waiting_.frame() - 1;
+      for (const auto& p : required_) {
+        if (const auto itp = peer_sent_.find(p); itp != peer_sent_.end()) {
+          if (const auto itf = itp->second.find(prev_frame); itf != itp->second.end()) {
+            for (const auto& [e, n] : itf->second) need[e] += n;
+          }
+        }
+      }
+      if (!need.empty()) {
+        std::map<std::string, std::uint64_t> future_tx;
+        for (const auto& p : pending_) {
+          if (p.tx_time_us >= waiting_.sim_time_us()) ++future_tx[p.src];
+        }
+        for (const auto& [e, n] : need) {
+          const auto it_r = tx_recv_.find(e);
+          const std::uint64_t total_r = (it_r == tx_recv_.end()) ? 0 : it_r->second;
+          const auto it_f = future_tx.find(e);
+          const std::uint64_t fut_r = (it_f == future_tx.end()) ? 0 : it_f->second;
+          const std::uint64_t ready_r = total_r >= fut_r ? (total_r - fut_r) : 0;
+          if (ready_r < n) return;
+        }
+      }
     }
     tick = waiting_;
     has_waiting_ = false;
@@ -941,8 +967,10 @@ void Datalink::publish(std::vector<Out>& out) {
         rx_sent_.emplace(std::string(e), 1);
     }
   }
-  for (const auto& o : out)
-    bus_.put(o.key, std::span(reinterpret_cast<const std::uint8_t*>(o.bytes.data()), o.bytes.size()), o.encoding);
+  for (const auto& o : out) {
+    Bus& target = std::string_view(o.key).starts_with("swarm/") ? l1_bus_ : bus_;
+    target.put(o.key, std::span(reinterpret_cast<const std::uint8_t*>(o.bytes.data()), o.bytes.size()), o.encoding);
+  }
 }
 
 }  // namespace swarm::lnk

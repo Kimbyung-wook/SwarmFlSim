@@ -61,8 +61,9 @@ struct PairState {
 
 class Datalink {
  public:
-  // terrain은 Datalink보다 오래 살아야 한다. nullptr이면 가시선 판정을 하지 않는다
-  Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg = {});
+  // terrain은 Datalink보다 오래 살아야 한다. nullptr이면 가시선 판정을 하지 않는다.
+  // l1_bus가 주어지면 A-GRA MA L1 경계(swarm/*/tx/**, swarm/*/rx/**)만 l1_bus로 분리한다 (IMP-LNK-034, DEC-142).
+  Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg = {}, Bus* l1_bus = nullptr);
   ~Datalink();
 
   Datalink(const Datalink&) = delete;
@@ -198,6 +199,7 @@ class Datalink {
   void send_ready(bool lockstep);
 
   Bus& bus_;
+  Bus& l1_bus_;
   const dyn::Terrain* terrain_;
   DatalinkConfig cfg_;
 
@@ -226,10 +228,10 @@ class Datalink {
   v1::ClockTick waiting_;
   bool has_waiting_ = false;
   std::uint64_t ticks_seen_ = 0;
-  // 송신 개수 장벽 (DEC-044)
+  // 송신 개수 장벽 (DEC-044, DEC-142): 참여자 → 프레임 → 엔티티별 누적 송신 수
   std::map<std::string, std::uint64_t> tx_recv_;  // 엔티티 → 받은 swarm/<e>/tx/** 누적 수
   std::map<std::string, std::uint64_t, std::less<>> rx_sent_;  // 엔티티 → 발행한 swarm/<e>/rx/** 누적 수
-  std::map<std::string, std::map<std::string, std::uint64_t>> peer_sent_;  // 참여자 → 마지막 FrameDone.sent_count
+  std::map<std::string, std::map<std::uint64_t, std::map<std::string, std::uint64_t>>> peer_sent_;
   // link/state 분산 발행 (DEC-084). 주기 창(now / 주기)마다 쌍 목록과 발행 예정 시각을 한 번 정한다
   struct StatePlan {
     bool valid = false;

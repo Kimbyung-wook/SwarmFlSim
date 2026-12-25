@@ -61,7 +61,8 @@ struct RecorderStats {
 // IMP-LOG-010: 콜백은 유한 큐에 넣기만 하고 쓰기 스레드가 MCAP에 쓴다 (배압 = 드롭 + 카운트)
 class Recorder {
  public:
-  Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions opts = {});
+  // l1_bus가 주어지고 &bus와 다르면 bus(opts.keyexpr)와 l1_bus(L1 경계)를 동시 구독해 단일 MCAP에 기록한다 (IMP-LOG-015, DEC-142).
+  Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions opts = {}, Bus* l1_bus = nullptr);
   ~Recorder();
   Recorder(const Recorder&) = delete;
   Recorder& operator=(const Recorder&) = delete;
@@ -91,9 +92,10 @@ struct ReplayStats {
   bool stopped = false;
 };
 
-// IMP-LOG-003: MCAP을 log_time 순서로 읽어 원래 간격 / rate 로 버스에 다시 발행한다
+// IMP-LOG-003, IMP-LOG-015: MCAP을 log_time 순서로 읽어 원래 간격 / rate 로 버스에 다시 발행한다.
+// l1_bus가 주어지면 swarm/·cal/ 키는 l1_bus, 그 외는 bus로 발행한다 (DEC-142).
 ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOptions& opts = {},
-                   std::stop_token stop = {});
+                   std::stop_token stop = {}, Bus* l1_bus = nullptr);
 
 struct ChannelInfo {
   std::string topic;

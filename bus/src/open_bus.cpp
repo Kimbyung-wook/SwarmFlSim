@@ -83,8 +83,18 @@ std::unique_ptr<Bus> open_bus(const BusConfig& config) {
                               ")");
 }
 
+std::unique_ptr<Bus> open_l1_bus(const BusConfig& config) {
+  if (config.l1_backend.empty()) return nullptr;
+  const std::string base = config.backend.empty() ? default_backend() : config.backend;
+  if (config.l1_backend == base) return nullptr;
+  BusConfig l1 = config;
+  l1.backend = config.l1_backend;
+  return open_bus(l1);
+}
+
 bool parse_bus_arg(BusConfig& config, std::string_view flag, const std::function<std::string()>& next) {
   if (flag == "--bus") config.backend = next();
+  else if (flag == "--l1-bus") config.l1_backend = next();
   else if (flag == "--zenoh-config") config.zenoh_config_file = next();
   else if (flag == "--zenoh-mode") config.zenoh_mode = next();
   else if (flag == "--connect") config.connect.push_back(next());
