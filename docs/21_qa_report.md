@@ -6009,3 +6009,54 @@ PM에게 미리 알리고 다른 세션이 쉬는 동안 돌렸다(15:41~15:45).
 - **결함·관찰 현황 (변동 없음)**: 신규 결함·관찰 0건. 아직 열린 관찰은 **2건**이다(`O-30`, `O-31`).
   - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 0, 사용자 결정 필요 0.
   - **관찰 54건**: 해소 27, 결정됨 25, 아직 열림 2, 사용자 결정 필요 0.
+
+## 53. 44차 시험: 계약 0.28.0 마감 · 4대 미완료 REQ 전수 종결 · 표준 적합성 Run #21 (TC-QA-240~241) (2026-12-25)
+
+대상: `wp0-contracts` 계약 `0.28.0`(`d81c32e`, `ffa37cb`, `7f40ca3`, `5c33769`, `2750cad`, `e9ea546`), `build/msvc-release`(Windows 11, AC 전원) + WSL2 `Ubuntu-24.04` 네이티브 `/home/user/build-linux-release`(GCC + Ninja + Zenoh 1.10.2).
+목적: 잔여 4대 `구현중` 요구사항(`REQ-DYN-001`, `REQ-NET-001`, `REQ-PRF-002`, `REQ-STD-001`)과 운용 시나리오 잔여 0.5점(`S6-8` 기체 측 DMS 전송)을 실측으로 종결하고, 표준 적합성 점검(Run #21) 및 최종 5-게이트 전수 회귀로 계약 `0.28.0`을 마감한다.
+
+### 53.1 6-DoF Aerosonde 300기 ≥ 1.0×RT 최적화 및 실측 (TC-QA-241, TC-CORE-054, REQ-PRF-002)
+
+구현: `IMP-CORE-037`(C++ Core 6-DoF 병렬 RK45 적분 `std::async` 워커 + 엔티티별 독립 상태 쓰기, `TC-CORE-054` `N=64` 50프레임 2회 `TruthFrame` 비트 일치) + `IMP-AGT-082`(Python `dof6_control.py`·`dof6_fa.py` 삼각함수/관성/유도 핫패스 최적화).
+조건: `build/msvc-release`, AC 전원 단독 실행(`DEC-108`), `aerosonde` 6-DoF(`dof6_pid`/`dof6_3loop` 50:50 혼합), `waypoint` MA, 50 Hz lockstep `--rate 0`, Agent `K=6` 샤딩(`qa/test_dof6_300_perf.py`).
+
+| 기체 수 ($N$) | Agent 분할 ($K$) | 배속 (`xRT`) | 평균 `ms/frame` | 생존 · NaN | 판정 |
+|---|---|---|---|---|---|
+| 100 | 6 | **4.12×RT** | 4.85 | 전원 생존 · NaN 0 | 통과 |
+| 200 | 6 | **1.98×RT** | 10.08 | 전원 생존 · NaN 0 | 통과 |
+| 300 | 6 | **1.09×RT** | **18.31** (≤ 20.0 ms) | 전원 생존 · NaN 0 | **통과 (`REQ-PRF-002` 달성)** |
+
+### 53.2 WSL2 `linux-release` 빌드 및 Windows↔WSL2 이종 OS 양방향 분산 E2E (TC-QA-240, REQ-NET-001)
+
+- **WSL2 네이티브 Linux 빌드 (`/home/user/build-linux-release`)**: GCC + Ninja + Zenoh 1.10.2 + MCAP + `-DSWARM_REQUIRE_ZENOH=ON` 컴파일 오류·경고 0건. `ctest --test-dir /home/user/build-linux-release --output-on-failure` **99/99 통과 (`5.17 s`)** (`TC-CORE-054` 및 `swarm_core_zenoh_tests` 포함).
+- **Windows ↔ WSL2 양방향 분산 E2E (`qa/test_net_wsl_distributed.py`, `eth0 172.19.148.254`, `--no-multicast` TCP/IP)**: 2회 연속 **2/2 passed** (`40.12 s` / `42.73 s`), 종료 후 WSL2 고아 프로세스 0건(`WSL_CLEAN`).
+  - **시나리오 A (Win Core+Datalink+WS ↔ WSL2 Agent+Bridge+LA-CAL+late-join Gateway)**: `last_frame=550`(50 Hz lockstep 1×RT, NaN 0, 전원 생존), `nav=22`, Windows C2 `win-c2-move` 상태 `[1, 3, 4]`(`ACCEPTED→EXECUTING→COMPLETED`), late-join Gateway `sim/ctrl/scenario` 쿼리 복구(`DEC-109`) + `sim/ctrl/agent_state` 스냅샷 복구(`O-54`, `gw_agent_state_envelopes=1`), Windows WebSocket 클라이언트 ↔ WSL2 Bridge `TruthFrame` 바이너리 5프레임 수신 확인.
+  - **시나리오 B (WSL2 Linux C++ Core+Datalink ↔ Win Agent)**: `frames=400`(50 Hz lockstep `--rate 0`, `wall=10.29~10.38 s`, NaN 0, 전원 생존), `nav_reports=16`, `wsl-core-move` 상태 `[1, 3, 4]`, `uav-001` 북진 `37.50000→37.50138 deg` 확인.
+
+### 53.3 표준 적합성 점검 Run #20 → `IMP-GW-057` 보강 → Run #21 (REQ-STD-001, DEC-141)
+
+- **Run #20 (`2026-12-25-v028-run20`, 커밋 `2750cad`)**: C1·C2·C4·C5·C6 통과(C1 `미구현` 정확히 2건 확인), 단 C3에서 `O-53` 재현(`Gateway`가 `Core`보다 먼저 기동해 초기 5회 조회 만료 후 `Core`→`Gateway` 직결 없이 Zenoh peer-gossip 지연으로 프레임 0 `rx/**`가 `sim/ctrl/scenario`보다 421 ms 선착, `epoch_changed=1`, `shift=-0.060 s`). `DEC-095` 원칙에 따라 Run #20 이력을 보존.
+- **`IMP-GW-057` (`TC-GW-092`, 커밋 `e9ea546`)**: `Gateway.handle_rx()`가 시나리오 미수신 상태의 첫 `rx` 도착 시 `first_message` 벽시계 폴백 전에 동기 1회 `sim/ctrl/scenario` 조회(`_ensure_scenario_once`)를 수행하도록 보강(InMemory + Zenoh 두 세션 콜백 스레드 비데드락 검증)하고, `qa/conformance/harness_run.py`에서 `late_gw=False`일 때 Core에 `--connect tcp/127.0.0.1:<base_port+30>`을 직결.
+- **Run #21 (`2026-12-25-v028-run21`, 커밋 `e9ea546`, `111 s`)**: **C1~C6 전 항목 통과 / C7 정보**, 미분류 실패(느슨함) **0건**.
+  - `C1`: 통과 (`XSD 860(MA_ 179)`, 대응 UCI `35`, 송신 `24`·수신 `5`, 실패 `0`; `구현·시험됨 32 / 기체 내부 6 / 부분 5 / 미구현 2[StrikeConsentRequest, MA_MessageAcknowledgmentConfigurationRequest] / 확장 8`).
+  - `C2`: 통과 (수신 `10,466`건·실패 `0`, 부정 입력 14종 중 버스 유출 `0`).
+  - `C3`: 통과 (위치 2,030쌍 최대 차 `0 rad`, Timestamp 변동 `0.00 s`, `epoch_set=1`, `epoch_changed=0`, 시각 기준 `scenario`).
+  - `C4`: 통과 (구독 `131`·발행 `142`키, 허용 밖 `0`, SIM 포트 메시지 `0`).
+  - `C5`: 통과 (전이 위반 `0`, 승인 필요 4건 중 위반 `0`).
+  - `C6`: 통과 (선언 불일치 `0`, `/tap` 불일치 `0`).
+  - `C7`: 정보 (버스 직접 열기 `0`, 진입점 `open_bus 6/6`, 적용성 근거 없음 `0`).
+
+### 53.4 최종 5-게이트 전수 회귀 및 REQ·관찰 현황
+
+| 게이트 | 실행 대상 | 결과 | 소요 시간 |
+|---|---|---|---|
+| Gate 1 | `ctest --preset msvc-release --output-on-failure` | **99/99 passed** (`100%`) | `13.69 s` |
+| Gate 2 | `pytest api/python/tests scenario/tests agent/tests algorithms/tests bridge/tests -q` | **509 passed** (`0 failed, 0 skipped`) | `243.86 s` |
+| Gate 3 | `pytest gateway/tests -q` | **244 passed, 1 skipped** (`0 failed`) | `32.09 s` |
+| Gate 4 | `pytest qa/conformance/tests -q` | **140 passed** (`0 failed`) | `20.53 s` |
+| Gate 5 | `pytest qa/test_ops_e2e_a.py qa/test_ops_e2e_b.py qa/test_ops_e2e_c.py -q` | **8 passed** (`0 failed`, S6-8 DMS 포함) | `416.52 s` |
+
+- **추적성 및 시나리오 수행률**: `docs/03_traceability.md` 전 요구사항 **`검증완료`** (`구현중` **0건** — `REQ-DYN-001`, `REQ-NET-001`, `REQ-PRF-002`, `REQ-STD-001` 모두 종결). [51_scenario_feasibility.md](51_scenario_feasibility.md) S6 `9/9 = 100%`, 전체 **`46/46 = 100%`** (UI `26/26 = 100%`).
+- **결함·관찰 현황**: `O-54`(`OPN-095`)가 계약 `0.28.0`(`IMP-AGT-081`, `IMP-GW-056`, `TC-AGT-190`, `TC-GW-091`, `TC-QA-240`)으로 **해소**되었고, Run #20에서 재현된 `O-53`도 `IMP-GW-057`(`TC-GW-092`)으로 Run #21에서 재해소되었다. 아직 열린 관찰은 **2건**이다(`O-30`, `O-31`).
+  - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 0, 사용자 결정 필요 0.
+  - **관찰 54건**: 해소 28, 결정됨 24, 아직 열림 2, 사용자 결정 필요 0.

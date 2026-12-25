@@ -2,7 +2,7 @@
 
 - **문서 성격**: `OMS Standard v2.5` (`OMSC-STD-001 RevM`) 및 `Service Contract Template` (`OMSC-TMP-003 RevM`, 2026-01-22, Distribution Statement A) 구조에 맞춘 `SwarmFlSim` 외부 연동 서비스 계약서
 - **서비스 식별자 (`Service ID`)**: `swarm_gateway` (UUID: `6c0b0f8e-3d2a-4f1b-8e47-91a3c5d7e201`, 설정 파일 [gateway/config/lacal_server.yaml](../gateway/config/lacal_server.yaml))
-- **계약 버전**: `0.27.0` (`swarm_api.CONTRACT_VERSION`, 기준일 2026-12-15)
+- **계약 버전**: `0.28.0` (`swarm_api.CONTRACT_VERSION`, 기준일 2026-12-25, `DEC-141`)
 - **적용 표준**: OMS v2.5 (`OMSC-SPC-013 RevB`, OWP 1.0 & OMS JSON), A-GRA 6.0a 공개 XSD (`006.0.ASK`), UCI v2.5 패턴(`UNIS`)
 - **관련 문서**: [COMPLIANCE.md](../COMPLIANCE.md) · [02_registry.md](02_registry.md) · [44_standards_conformance.md](44_standards_conformance.md) · [45_standards_report.md](45_standards_report.md) · [55_open_arsenal_guide.md](55_open_arsenal_guide.md) · [42_user/09_gateway.md](42_user/09_gateway.md)
 
@@ -16,7 +16,7 @@
 ### 1.1 서비스 목적 및 경계
 `swarm_gateway`는 `SwarmFlSim` 내부 Zenoh 버스(`open_bus`, `DEC-026`)와 외부 OMS Language-Agnostic CAL(LA-CAL) 서버(`third_party/agra_lacal`, `DEC-068`·`DEC-069`) 사이를 중계하는 **단일 외부 표준 경계 서비스**다.
 
-- **내부 경계 (SwarmFlSim)**: `swarm/<gcs>/rx/**` 구독(보고 수신), `swarm/<gcs>/tx/c2/**`·`tx/mp/**` 발행(외부 명령 전달), `sim/ctrl/scenario` 읽기 전용 구독·조회(`DEC-096`·`DEC-109`). `truth/**` 및 `onboard/**`에는 일체 접근하지 않는다(`DEC-013`).
+- **내부 경계 (SwarmFlSim)**: `swarm/<gcs>/rx/**` 구독(보고 수신), `swarm/<gcs>/tx/c2/**`·`tx/mp/**` 발행(외부 명령 전달), `sim/ctrl/scenario` 읽기 전용 구독·조회(`DEC-096`·`DEC-109`·`IMP-GW-057`), `sim/ctrl/agent_state` 조회(`O-54`, `DEC-141`, `IMP-GW-056`). `truth/**` 및 `onboard/**`에는 일체 접근하지 않는다(`DEC-013`).
 - **외부 경계 (OMS LA-CAL)**: `OMSC-SPC-013 RevB` OWP 1.0 WebSocket(`ws://127.0.0.1:8765`, 서브프로토콜 `owp`) + OMS JSON으로 `A-GRA_MessageDefinitions_v6_0_a.xsd`(`006.0.ASK`) 검증을 통과한 **STD 메시지만** 양방향 교환한다. 내부 `EXT`·`SIM` 메시지는 외부로 내보내지 않는다(`DEC-014`).
 
 ### 1.2 참조 문서 (`OMSC-TMP-003` §1.1)
@@ -37,10 +37,10 @@
 | **전송 프로토콜** | WebSocket (`Sec-WebSocket-Protocol: owp`), OWP `1.0` | `gateway/config/lacal_server.yaml` |
 | **기본 포트** | OWP `127.0.0.1:8765`, CAL Server 관리(그래프) `127.0.0.1:8766` | `lacal_server.yaml`, `DEC-089` |
 | **직렬화 포맷** | OMS JSON (공개 XSD `006.0.ASK` 양방향 검증) | `OmsJsonCodec` (`IMP-GW-001`) |
-| **외부 교환 봉투** | 기본 켬(`--envelope on`, `DEC-111`): 송신 `MA_TxDataPayloadCommand`, 수신 `MA_RxDataPayload` (ASCII + `hexBinary` XML, `SpecificDestinationID` 필터링). 끔(`--envelope off`) 시 `lacal_server_raw.yaml` 사용 | `IMP-GW-036`, `DEC-111` |
+| **외부 교환 봉투** | 기본 켬(`--envelope on`, `DEC-111`): 송신 `MA_TxDataPayloadCommand`, 수신 `MA_RxDataPayload` (ASCII + `hexBinary` XML, `SpecificDestinationID` 필터링). 끔(`--envelope off`) 시 `lacal_server_raw.yaml` 사용. 이기종 서버(`oms-da-cal`)용 단축 프로파일 `--lacal-profile oms-da-cal`(`IMP-GW-052`) 제공 | `IMP-GW-036`, `IMP-GW-052`, `DEC-111`, `DEC-141` |
 | **허용 토픽 네임스페이스** | `swarm.*` (`swarm.vi`, `swarm.c2`, `swarm.p2p`, `swarm.ms`, `swarm.mp`) | `allowed_topics: ["swarm.*"]` |
 | **비-OMS 데이터 전송 / 특수 신호** | 해당 없음 (대용량 비-OMS 파일 전송·하드웨어 이산 신호 미사용) | `OMSC-CHK-005` N/A |
-| **알려진 제약 (`Known Limitations`)** | ① DDS 미사용(`DEC-099`) ② 재기동 시 약 1.1 s 구간(SUB 전) 외부 PUB 손실 가능(외부 C2 재송신 책임, `O-13`) ③ `MA_MessageAcknowledgmentConfigurationRequest` 6.0a XSD 오상속 버그로 보류(`DEC-130`·`DEC-140`) | [COMPLIANCE.md](../COMPLIANCE.md) §3 |
+| **알려진 제약 (`Known Limitations`)** | ① DDS 미사용(`DEC-099`) ② 재기동 시 약 1.1 s 구간(SUB 전) 외부 PUB 손실 가능(외부 C2 재송신 책임, `O-13`) ③ 잔여 미구현 STD 2종: `StrikeConsentRequest` 및 `MA_MessageAcknowledgmentConfigurationRequest`(6.0a XSD 오상속 버그로 보류, `DEC-130`·`DEC-140`) | [COMPLIANCE.md](../COMPLIANCE.md) §3 |
 
 ---
 
@@ -49,9 +49,9 @@
 | 단계 | 동작 규격 | 근거 |
 |---|---|---|
 | **배포 (`Packaging`)** | Python 3.12 (`uv` 워크스페이스 통합, `DEC-125`), 진입점 `uv run python -m swarm_gateway` | `IMP-GW-012`, `DEC-125` |
-| **초기화 (`Initialization`)** | ① `open_bus` 연결 → ② LA-CAL OWP `INIT` 핸드셰이크 → ③ XSD 적재 **전** 외부 명령 `SUB` 선등록 + `PreReadyInbox`(최대 256건) 보관(`IMP-GW-034`) → ④ `A-GRA_MessageDefinitions_v6_0_a.xsd` 적재 → ⑤ Core `sim/ctrl/scenario` 조회(`DEC-109`, 기본 5회)로 알려진 기체·UCI 기준 시각(`epoch_utc_us`, `DEC-098`) 확정 → ⑥ `1.5 s` settle 후 `ready` | `IMP-GW-033`~`035` |
-| **늦은 구독 복구 (`Late-Join`)** | 변화 보고(기체 상태·비행 능력·장비 활동·적재·작업 상태) 마지막 값을 최대 4,096건 보관하고, CAL Server 관리 포트 `/graph/events`로 새 외부 구독 감지 시 1회 재발행(`DEC-089`). 주기 보고·사건성 메시지·`MA_FlightCommandStatus`는 제외 | `IMP-GW-024`, `IMP-GW-025`, `IMP-GW-032` |
-| **재시작 / 종료 (`Restart/Shutdown`)** | 정상 종료 시 WebSocket·버스 핸들 해제. 재기동 시 메모리 캐시(`RetainedReports`, `CommandStateGate`, `MA_Task`/`MA_RoutePlan` 캐시)는 초기화되며, 시나리오 조회(`DEC-109`)로 기준 시각·알려진 기체를 자동 복구 | `DEC-109`, `O-13` |
+| **초기화 (`Initialization`)** | ① `open_bus` 연결 → ② LA-CAL OWP `INIT` 핸드셰이크 → ③ XSD 적재 **전** 외부 명령 `SUB` 선등록 + `PreReadyInbox`(최대 256건) 보관(`IMP-GW-034`) → ④ `A-GRA_MessageDefinitions_v6_0_a.xsd` 적재 → ⑤ Core `sim/ctrl/scenario` 조회(`DEC-109`, 기본 5회 + 미수신 첫 `rx` 시 온디맨드 1회 조회 `IMP-GW-057`)로 알려진 기체·UCI 기준 시각(`epoch_utc_us`, `DEC-098`) 확정 및 Agent `sim/ctrl/agent_state` 조회(`O-54`, `IMP-GW-056`)로 미결 승인·진행 작업 상태 스냅샷 복구 → ⑥ `1.5 s` settle 후 `ready` | `IMP-GW-033`~`035`, `IMP-GW-056`~`057` |
+| **늦은 구독 복구 (`Late-Join`)** | 변화 보고(기체 상태·하위시스템 상태·비행 능력/상태·장비 활동·적재·작업 상태) 마지막 값을 최대 4,096건 보관하고, CAL Server 관리 포트 `/graph/events`로 새 외부 구독 감지 시 1회 재발행(`DEC-089`). 또한 실행 중 합류한 Gateway는 `sim/ctrl/agent_state` 조회(`O-54`, `DEC-141`, `IMP-GW-056`)로 합류 전 진행 중 `TaskStatus`·미결 `ApprovalRequest`를 복구한다 | `IMP-GW-024`, `IMP-GW-025`, `IMP-GW-032`, `IMP-GW-056` |
+| **재시작 / 종료 (`Restart/Shutdown`)** | 정상 종료 시 WebSocket·버스 핸들 해제. 재기동 시 메모리 캐시(`RetainedReports`, `CommandStateGate`, `MA_Task`/`MA_RoutePlan`/`RbacPolicy` 캐시)는 초기화되며, 시나리오 조회(`DEC-109`) 및 에이전트 상태 스냅샷 조회(`O-54`, `DEC-141`)로 기준 시각·알려진 기체·진행 작업/승인 상태를 자동 복구 | `DEC-109`, `DEC-141`, `O-13` |
 
 ---
 
@@ -60,23 +60,27 @@
 ### 3.1 봉투 모드 (`--envelope on`, 기본 — `gateway/config/lacal_server.yaml`)
 | 방향 | 선언 토픽 (`declared`) | 봉투 메시지 | 내부 적재 UCI 메시지 |
 |---|---|---|---|
-| **PUB (`swarm_gateway` → 외부)** | `swarm.vi`, `swarm.c2`, `swarm.p2p`, `swarm.ms` | `MA_TxDataPayloadCommand` | 아래 §3.2의 23개 발행 흐름 전체 (`MessageType` + 대문자 `hexBinary` ASCII XML) |
-| **SUB (외부 → `swarm_gateway`)** | `swarm.c2`, `swarm.mp` | `MA_RxDataPayload` | 아래 §3.3의 8개 수신 흐름 전체 (`SpecificDestinationID` 비어 있거나 Gateway UUID 포함 시 처리) |
+| **PUB (`swarm_gateway` → 외부)** | `swarm.vi`, `swarm.c2`, `swarm.p2p`, `swarm.ms` | `MA_TxDataPayloadCommand` | 아래 §3.2의 27개 발행 흐름 전체 (`MessageType` + 대문자 `hexBinary` ASCII XML; 기체 측 `DataPayloadTx`는 이중 래핑 방지) |
+| **SUB (외부 → `swarm_gateway`)** | `swarm.c2`, `swarm.mp` | `MA_RxDataPayload` | 아래 §3.3의 10개 수신 흐름 전체 (`SpecificDestinationID` 비어 있거나 Gateway UUID 포함 시 처리) |
 
-### 3.2 발행 메시지 계약 (`PUB`, 23흐름 — `gateway/config/lacal_server_raw.yaml`)
+### 3.2 발행 메시지 계약 (`PUB`, 27흐름 — `gateway/config/lacal_server_raw.yaml`)
 | L1 토픽 | UCI 메시지명 (`006.0.ASK`) | 내부 원천 (`proto` / 경계) | UCI 패턴 | 비고 |
 |---|---|---|---|---|
 | `swarm.vi` | `MA_NavigationReport` | `NavigationReport` | Data-1 | 모의 시각 UTC (`DEC-098`) |
 | `swarm.vi` | `MA_PositionReport` | `NavigationReport` (`uci_also`) | Data-1 | 위치(rad·MSL)·속도(NED)·자세(NED→FRD, `DEC-072`) |
+| `swarm.vi` | `PositionReport` | `NavigationReport` (`uci_also`) | Data-1 | 표준 위치 보고(`DEC-141`, `IMP-GW-053`) |
 | `swarm.vi` | `SystemStatus` | `SystemStatus` | Status-1 | 변화 보고 보관(`DEC-089`) |
+| `swarm.vi` | `SubsystemStatus` | `SystemStatus` (`uci_also`) | Status-1 | 하위시스템별 개별 발행·보관(`DEC-141`, `IMP-GW-053`) |
 | `swarm.vi` | `MA_FlightCommandStatus` | `FlightCommandStatus` | Command-2 | 터미널 상태 게이트(`DEC-097`) |
 | `swarm.vi` | `MA_FlightCapability` | `FlightCapability` | Data-1 | 변화 보고 보관 |
+| `swarm.vi` | `MA_FlightCapabilityStatus` | `FlightCapability` (`uci_also`) | Status-1 | 비행 능력 가용 상태 보고(`DEC-141`, `IMP-GW-053`) |
 | `swarm.c2` | `MA_TaskStatus` | `TaskStatus` | Status-1 | 미지 기체 거부 시 `DROPPED` 통지(`D-35`) |
 | `swarm.c2` | `MA_ApprovalRequest` | `ApprovalRequest` | ActionRequest-2 | `RespondBy` = 보고 시각 + 대기 창 |
 | `swarm.c2` | `MA_PackageManagementCommandStatus` | `GroupAssignmentStatus` | Command-2 | 터미널 게이트 적용(`DEC-118`) |
 | `swarm.c2` | `MA_SystemNotification` | `SystemNotification` | Data-1 | 운용 사건 알림 전용(`DEC-122`) |
+| `swarm.c2` | `MA_TxDataPayloadCommand` | `DataPayloadTx` | Data-1 | 기체 측 DMS 데이터 전송(`DEC-141`, `IMP-GW-054`, 이중 래핑 방지) |
 | `swarm.c2` | `QueryDataRequestStatus` | `(Gateway 직접 응답)` | DataRequest-2 | `PROCESSING`→`COMPLETED` / `REJECTED`(`DEC-112`) |
-| `swarm.c2` | `MA_CommErrorReport` | `(Gateway 경계 오류 보고)` | Data-1 | 외부 입력 거부 시 발행(`DEC-140`, `--no-comm-error-report` 토글) |
+| `swarm.c2` | `MA_CommErrorReport` | `(Gateway 경계 오류 보고)` | Data-1 | 외부 입력 거부·RBAC 미인가 시 발행(`DEC-140`·`141`, `--no-comm-error-report` 토글) |
 | `swarm.p2p` | `MA_PackagePartnerStatusReport` | `PeerStatus` | Data-1 | 피어 상태 보고 |
 | `swarm.p2p` | `MA_PositionReport` | `PeerStatus` (`uci_also`) | Data-1 | 피어 운동 상태(`DEC-072`) |
 | `swarm.p2p` | `MA_LeaderUpdateRequest` | `LeaderUpdate` | ActionRequest-2 | 리더 변경 보고 |
@@ -90,13 +94,15 @@
 | `swarm.ms` | `StoreLoadoutConfiguration` | `StoreLoadout` | Data-1 | 무장 잔량(`--codes` Hardpoint 지원, `IMP-GW-040`) |
 | `swarm.ms` | `MA_WEZ` | `WeaponEngagementZone` | Data-1 | 6종 사거리·`TimeToRelease`(`DEC-119`) |
 
-### 3.3 수신 메시지 계약 (`SUB`, 8흐름 — `gateway/config/lacal_server_raw.yaml`)
+### 3.3 수신 메시지 계약 (`SUB`, 10흐름 — `gateway/config/lacal_server_raw.yaml`)
 | L1 토픽 | UCI 메시지명 (`006.0.ASK`) | 내부 전달 / 처리 | 비고 |
 |---|---|---|---|
 | `swarm.c2` | `MA_TaskCommand` | `tx/c2/TaskCommand` | 캐시된 `MA_Task`(Strike/PO/EA) 해석 + `hold`/`return_to_base`/취소 하위 호환(`DEC-139`) |
 | `swarm.c2` | `MA_ApprovalRequestStatus` | `tx/c2/ApprovalResponse` | `COMPLETED`의 `APPROVED`/`REJECTED`만 수락(`DEC-075`) |
 | `swarm.c2` | `MA_PackageManagementCommand` | `tx/c2/GroupAssignment` | 5종 `ChangeType`, 미지 기체 시 `REJECTED` 통지(`DEC-118`) |
 | `swarm.c2` | `QueryDataRequest` | `(Gateway 내부 처리)` | 최신 캐시 조회 응답, 내부 버스 미발행(`DEC-112`) |
+| `swarm.c2` | `MA_OperatorRole` | `(Gateway RBAC 캐시)` | 운용자 역할 정의 캐시(`DEC-141`, `IMP-GW-055`, 버스 미발행) |
+| `swarm.c2` | `MA_Authorization` | `(Gateway RBAC 캐시)` | 역할·패키지·시간창 인가 규칙(`--rbac-enforce`, `DEC-141`, `IMP-GW-055`, 버스 미발행) |
 | `swarm.mp` | `MA_MissionPlan` | `tx/mp/MissionPlan` | `RoutePlanID` + `SubPlans.TaskPlanID` 전개, `ApplicableToIDs` 4분기(`ALL`/`NON`/`PackageID`/`SystemID`, `DEC-128`·`139`) |
 | `swarm.mp` | `MA_RoutePlan` | `tx/mp/RoutePlan` | rad→도 변환, `NextPathSegment` 순서 유지, 최근 1,024건 캐시(`DEC-076`) |
 | `swarm.mp` | `MA_Task` | `(Gateway 내부 캐시)` | Strike·PO·EA 작업 정의 캐시(`DEC-139`, 버스 미발행) |
@@ -117,8 +123,9 @@
    - `DataRequest-2` / `ActionRequest-2` (`QueryDataRequestStatus`, `MA_RaftVoteRequestStatus` 등): `{COMPLETED, FAILED, CANCELED, REJECTED}` 이후 동일 `RequestID` 상태 재송신 금지(`qa/conformance/judges.py` C5 검증).
 4. **비-OMS 메시지 (`OMSC-TMP-003` §4)**:
    - 외부 LA-CAL 경계로 송출되는 비-OMS 메시지는 **0건**(`TC-GW-004`·`TC-GW-006`, C2 검증). 내부 시뮬레이션 `EXT`/`SIM` 메시지는 Zenoh 내부 버스에만 머무른다.
-5. **사이버보안·분류 표기 (`OMSC-TMP-003` §6)**:
+5. **사이버보안·RBAC·분류 표기 (`OMSC-TMP-003` §6)**:
    - 공개 XSD 필수 `SecurityInformation`은 모의 연구 기본값(`U`, `USA`)을 사용하며 `GatewayConfig.classification`/`owner_producer`로 설정 가능. 로컬 테스트 환경 기본 바인딩은 `127.0.0.1` 루프백 한정.
+   - 계약 `0.28.0`(`DEC-141`, `IMP-GW-055`)부터 `MA_OperatorRole`·`MA_Authorization` 기반 Gateway RBAC 캐시·인가(`--rbac-enforce`, 미인가 시 `rbac_denied` + `MA_CommErrorReport`)를 지원한다.
 
 ---
 
@@ -130,9 +137,9 @@ OMS v2.5 공식 체크리스트 5종 중 `swarm_gateway`에 직접 해당하는 
 |---|---|---|---|
 | `STD-000042` | Service Contract 문서화 (`OMSC-TMP-003`) | **충족** | 본 문서(`docs/56_oms_service_contract.md`) 및 [gateway/README.md](../gateway/README.md) |
 | `STD-000043` | OMS CAL 사용 (송수신) | **충족** | `OMSC-SPC-013 RevB` LA-CAL (`third_party/agra_lacal`, `IMP-GW-001`·`011`, `C6` 통과) |
-| `STD-000044` | Tier 1 MMS 메시지 세트 구현 | **부분** | 외부 경계 STD 30 + 캐시 2 + 오류 1종 XSD 검증 통과(`C1` 29/0, `C2` 9,415건 실패 0). 단 항공 탑재 하드웨어 서비스 전용 MMS는 시뮬레이터 범위 밖 |
+| `STD-000044` | Tier 1 MMS 메시지 세트 구현 | **부분** | 외부 경계 대응 UCI 35 + 캐시 4 + 오류 1종 XSD 검증 통과(Run #21 `C1` 구현·시험됨 32 / 미구현 2, `C2` 10,466건 실패 0). 단 항공 탑재 하드웨어 서비스 전용 MMS는 시뮬레이터 범위 밖 |
 | `STD-004998`~`005001`, `010122` | 데이터 전송 포맷·프로토콜·URI 규격 | **해당없음** | 비-OMS 대용량 데이터 전송(영상 스트림/파일 전송) 미사용 |
-| `STD-000319` | 상태 보고 (`SystemStatus` 등) | **충족** | `SystemStatus`, `MA_TaskStatus`, `MA_FlightCommandStatus`, `MA_CommErrorReport` 발행 (`IMP-GW-005`·`006`·`051`) |
+| `STD-000319` | 상태 보고 (`SystemStatus` 등) | **충족** | `SystemStatus`, `SubsystemStatus`, `MA_FlightCapabilityStatus`, `PositionReport`, `MA_TaskStatus`, `MA_FlightCommandStatus`, `MA_CommErrorReport` 발행 (`IMP-GW-005`·`006`·`051`·`053`) |
 | `STD-000320`~`000321` | 설정 가능한 보고 주기 | **부분** | 시나리오/Core 주기 설정(`50–100 Hz`, 1 Hz 상태 50프레임 분산 `DEC-136`) 및 변화 보고(`DEC-089`) 지원; 런타임 동적 주기 변경 명령(`MA_MessageAcknowledgmentConfigurationRequest`)은 6.0a XSD 버그로 보류(`DEC-140`) |
 | `STD-000872`~`000873` | `NORMAL` 상태 및 OMS 허용 상태 전이 준수 | **충족** | `SystemStatus` `NOMINAL` 보고 및 UCI 6대 Primitive·터미널 상태 전이 불변식 검증(`C5` 위반 0, `DEC-097`·`DEC-130`) |
 | `STD-009708` | 사이버보안 태세 문서화 | **충족 (연구 범위)** | 본 문서 §4.5 및 `accept_unknown_services: false`, `SpecificDestinationID` 필터링, 루프백 기본 바인딩 문서화 (실전 암호화/인증은 연구 시뮬레이터 범위 밖) |
@@ -164,9 +171,10 @@ OMS v2.5 공식 체크리스트 5종 중 `swarm_gateway`에 직접 해당하는 
 자체 `agra_lacal` 서버 외에 정부 공개 Go 기반 LA-CAL 서버 **`open-arsenal/oms-da-cal`** (`v1.0.0`, `0223a297`, 내장 NATS)과 `SwarmFlSim Gateway`를 **`gateway/` 코드 수정 `0`건**으로 직접 연동해 OWP 1.0 이기종 상호운용성을 검증했다 (2026-12-15).
 
 - **XSD 적재 및 서버 기동**: `oms-da-cal/xsd2jsons` (`gradle:8-jdk21`)로 공개 `third_party/agra_lacal/schema/A-GRA_MessageDefinitions_v6_0_a.xsd` (`006.0.ASK`, `860`종)를 JSON Schema Draft-07(`schema.json`, `4,004,447 B`, `109,387`줄)로 무오류 변환(`exit 0`, `12 s`) 후 `golang:1.25` 컨테이너(`ws://127.0.0.1:18765`)로 기동(`0.92 s`).
-- **권장 연결 옵션**:
+- **권장 연결 옵션** (`0.28.0`부터 `--lacal-profile oms-da-cal` 단축 프로파일 지원, `IMP-GW-052`):
   ```powershell
-  uv run --no-sync python -m swarm_gateway --lacal ws://127.0.0.1:18765 --envelope on --inbound-topic swarm.c2.in --lacal-admin none
+  uv run --no-sync python -m swarm_gateway --lacal ws://127.0.0.1:18765 --lacal-profile oms-da-cal
+  # (명시 전개 동일: --envelope on --inbound-topic swarm.c2.in --lacal-admin none)
   ```
 - **왕복 검증 결과**:
   - 핸드셰이크: `INIT +OK` / `INFO` (`006.0.ASK`), `SUB` 4토픽 `+OK`.

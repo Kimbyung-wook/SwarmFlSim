@@ -315,8 +315,7 @@ def test_real_history_finding_causes():
     assert rows["D-38"][6] == "기준 변경(DEC-094 `9538a3e`)"
     assert rows["O-47"][6] == "기준 변경(DEC-097 `da9287c`)"
     assert rows["O-53"][6].startswith("제품 변경(")
-    for imp in ("IMP-GW-035", "IMP-CORE-032", "IMP-API-026"):
-        assert imp in rows["O-53"][6]
+    assert "IMP-GW-057" in rows["O-53"][6]
     for fid in ("D-35", "D-36", "D-37", "D-39", "O-48", "O-49"):
         assert rows[fid][6].startswith("제품 변경")
 

@@ -90,7 +90,7 @@ FINDINGS = [
                "시작 때 기준이 바뀐 결과라 이 관찰로 묶는다(적합성 실행은 실행 중 시나리오를 다시 적재하지 않는다).",
      "resolution": "DEC-109(계약 0.24.0), IMP-API-026(17d2016)·IMP-CORE-032(5152a42)·IMP-GW-035(cc774d6): "
                    "Core가 sim/ctrl/scenario 조회에 답하고 Gateway가 시작 때 조회한다. 39차 17회 실행(봉투 켬·끔·늦게 붙음, "
-                   "TC-QA-215·216) 모두 시각 기준 = 시나리오로 해소"},
+                   "TC-QA-215·216) 모두 시각 기준 = 시나리오로 해소; 44차 Run #20 재현 뒤 IMP-GW-057(e9ea546) 첫 rx 온디맨드 조회·직결 보강으로 Run #21 해소"},
     {"id": "O-45", "item": "C6", "wp": "WP3", "level": "낮음 (28차)",
      "match": ["StrikeActivity", "선언했지만 교환되지 않음"],
      "title": "기본 MA에 무장 경로가 없어 StrikeActivity는 시험 전용 주입으로만 나온다 (기존 O-45)",
@@ -103,7 +103,9 @@ FINDINGS = [
      "title": "늦게 붙은 Gateway가 합류 전 작업 상태·미결 승인 요청을 외부에 주지 못한다 (OPN-095)",
      "detail": "작업 상태 보고와 ApprovalRequest는 바뀔 때만 나온다. 실행 중 합류(late_gw)한 Gateway는 합류 전에 "
                "시작한 작업의 현재 상태를 외부에 주지 못하고, 합류 전 ApprovalRequest에 외부가 답할 수 없다. "
-               "DEC-109는 시나리오만 조회한다. 합류 시점 상태 복구 수단이 필요한지는 OPN-095에서 정한다."},
+               "DEC-109는 시나리오만 조회한다. 합류 시점 상태 복구 수단이 필요한지는 OPN-095에서 정한다.",
+     "resolution": "DEC-141(계약 0.28.0), IMP-API-030·IMP-AGT-081·IMP-GW-056: sim/ctrl/agent_state Queryable 및 "
+                   "late-join Gateway 스냅샷 복구(TC-AGT-190, TC-GW-091, TC-QA-240)로 해소"},
 ]
 
 

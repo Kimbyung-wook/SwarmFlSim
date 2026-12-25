@@ -4,6 +4,7 @@
 - 기준: `wp0-contracts` 06c8f79, 계약 0.24.0. 시나리오 문서는 계약 0.23.0 시점에 쓰였으므로 그 뒤 들어온 DEC-106 구현(IMP-AGT-060, 기본 MA의 Track·Jam·Strike·센서 지향)과 DEC-107(재머 소유 기체 수신 면제)을 반영해 다시 판정했다.
 - 갱신(0.25.0): `wp0-contracts` 계약 `0.25.0` (C-2 완료, `DEC-115`~`125`·`128`). `OPN-080`~`083`·`MA_WEZ`·`MA_SystemNotification`·`StrikeActivity.time_to_impact_s` 구현 및 실행용 시나리오 JSON 8종(`qa/scenarios/ops_*.json`, `qa/test_ops_scenarios.py`, `qa/test_dec106_107.py`) 실기동 검증 결과를 반영해 다시 판정했다.
 - 갱신(0.27.0): `wp0-contracts` 계약 `0.27.0` (`165d6a4` + 43차 QA). `IMP-AGT-079`(`RouteTask.ReconAction` 정찰 선회 중 자동 센서 지향·해제, `TC-AGT-187`) 반영과 운용 시나리오 8종(`ops_s1~s6`, `ops_red_ma`, `ops_multi_gcs`) 풀스택 E2E 완주 검증(`qa/test_ops_e2e_{a,b,c}.py`, `TC-QA-232~239`) 결과를 반영했다.
+- 갱신(0.28.0): `wp0-contracts` 계약 `0.28.0` (`DEC-141`, `7f40ca3`·`ffa37cb` + 44차 QA). S6-8 기체 측 DMS 탐색 결과 전송(`IMP-AGT-080`, `IMP-GW-054`, `TC-AGT-188~189`, `TC-GW-089`, `TC-QA-237`) 및 `SubsystemStatus`·RBAC(`IMP-GW-053`·`055`) 반영 결과를 반영해 **전체 46/46 = 100%** 를 달성했다.
 - 방법: 정적 대조 + 실행 JSON(`qa/scenarios/ops_*.json`) 정합 검증 + 풀스택(`swarm_core`+`swarm_datalink`+`swarm_agent`, S3은 `agra_lacal`+`swarm_gateway` 포함) E2E 실기동 완주 검증(`TC-QA-232~239`). 단계마다 필요한 명령·동작을 UI 코드(`ui/src/model/commands.ts`, 임무 창·명령 패널), 기본 MA(`algorithms/`), Gateway 수신 규칙(`gateway/`), 시나리오 형식(`docs/42_user/03_scenario.md`), 시험 도구(`qa/inject_fault.py`)와 대조했다.
 
 ## 1. 판정 기준
@@ -40,14 +41,13 @@
 | S3 승인 기반 타격 | 8 | 8/8 = **100%** | 4 | 4/4 = 100% | (`DEC-119` 동적 `MA_WEZ`·`DEC-124` `time_to_impact_s` 반영, `TC-QA-234`) |
 | S4 링크 상실·복구 | 7 | 7/7 = **100%** | 5 | 5/5 = 100% | (`DEC-122` `MA_SystemNotification` 반영, `TC-QA-235`) |
 | S5 리더 상실·편대 재구성 | 7 | 7/7 = **100%** | 5 | 5/5 = 100% | (`DEC-115` Raft 리더 재선출·`DEC-118` 패키지 상태 해소, `TC-QA-236`) |
-| S6 다편대 영역 분할 탐색 | 9 | 8.5/9 = **94%** | 5 | 5/5 = 100% | 기체 쪽 DMS 전송 없음 (`DEC-116`·`117`·`118` 해소, `TC-QA-237`) |
-| **계** | 46 | 45.5/46 = **99%** | 26 | 26/26 = **100%** | |
+| S6 다편대 영역 분할 탐색 | 9 | 9/9 = **100%** | 5 | 5/5 = 100% | (`IMP-AGT-080`·`IMP-GW-054` 기체 측 DMS 전송·`DEC-116`·`117`·`118` 해소, `TC-QA-237`) |
+| **계** | 46 | 46/46 = **100%** | 26 | 26/26 = **100%** | |
 
-- 이전 판정(계약 0.25.0)은 시스템 45.0/46 = 98%, UI 26/26 = 100%였다. `IMP-AGT-079`(`ReconAction` 정찰 선회 중 센서 자동 지향·해제) 반영으로 S1-3 공백 0.5점이 해소돼 **45.5/46 (99%)**에 도달했다.
+- 이전 판정(계약 0.27.0)은 시스템 45.5/46 = 99%, UI 26/26 = 100%였다. 계약 `0.28.0`(`DEC-141`)에서 S6-8 기체 측 DMS 데이터 전송(`DataPayloadTx` → `MA_TxDataPayloadCommand`, `IMP-AGT-080`, `IMP-GW-054`, `TC-QA-237`)이 반영돼 잔여 공백 0.5점이 해소되어 **시스템 46/46 (100%), UI 26/26 (100%)** 에 도달했다.
 
-- 시나리오 6개(`ops_s1~s6_*.json`) 및 적 MA·다중 GCS 확장 시나리오(`ops_red_ma.json`, `ops_multi_gcs.json`) 8종 전원이 43차 풀스택 E2E 완주 검증(`qa/test_ops_e2e_{a,b,c}.py`, `TC-QA-232~239`, [21_qa_report.md](21_qa_report.md) §52)을 통과했다.
-- 시나리오 의도를 끝까지 내는 것은 S1·S2·S3·S4·S5이며, S6(94%)도 핵심 자율·군집 동작(Lawnmower 분할 탐색, COP 융합·자율 재배정, 동적 패키지 구성)이 모두 구현·검증되었다.
-- 남은 잔여 항목 1건(0.5점): S6-8 기체 쪽 DMS 전송(`OPN-084`, `DEC-131` 점진 추가).
+- 시나리오 6개(`ops_s1~s6_*.json`) 및 적 MA·다중 GCS 확장 시나리오(`ops_red_ma.json`, `ops_multi_gcs.json`) 8종 전원이 풀스택 E2E 완주 검증(`qa/test_ops_e2e_{a,b,c}.py`, `TC-QA-232~239`, [21_qa_report.md](21_qa_report.md) §52~53)을 통과했다.
+- 시나리오 S1~S6 전 단계의 의도 동작이 구현·검증되었다. (참고: 타격 승인 경로의 `StrikeConsentRequest`는 미구현이나 기존 `MA_ApprovalRequest`/`MA_ApprovalRequestStatus`로 S3-6·S3-7을 충족한다.)
 
 ## 3. 시나리오별 판정
 
@@ -87,7 +87,7 @@
 | 3 | 정찰·탐지 | 가능 | UI | 임무 창 정찰(원), 탐지 공유는 S1과 같다 |
 | 4 | 타격 임무 부여 | 가능 | UI | 임무 창 타격 지정(적 위면 표적 ID) |
 | 5 | 접근·교전 기준 확인 | 가능 | 자동 | 기본 MA가 동적 `WeaponEngagementZone`(`MA_WEZ`, `DEC-119`, `IMP-AGT-069`·`075`) 및 교전 기준(`weapons_free`·`no_strike`, `DEC-106`)을 확인한다(`TC-QA-234`) |
-| 6 | 승인 요청 | 가능 | UI(매개변수) 또는 사전 | MA 변수 `approval_tasks`에 `strike`. `StrikeConsentRequest`·운용자 권한은 없다(OPN-084) |
+| 6 | 승인 요청 | 가능 | UI(매개변수) 또는 사전 | MA 변수 `approval_tasks`에 `strike`. 외부 RBAC(`MA_OperatorRole`·`MA_Authorization`)은 Gateway에 구현됨(`DEC-141`, `IMP-GW-055`). `StrikeConsentRequest`만 미구현 |
 | 7 | 승인 | 가능 | UI 또는 외부 | 승인 패널의 승인·거부(IMP-UI-086). 외부 C2가 Gateway로 보내도 되고, 먼저 온 응답만 처리된다 |
 | 8 | 발사·결과 | 가능 | 자동 | `StrikeActivity`, UI가 발사·도달 사건을 그린다 |
 
@@ -114,12 +114,12 @@
 | 1 | 편대 구성·항로 | 가능 | UI | |
 | 2 | 리더 상실 | 가능 | UI 또는 도구 | 고장 주입 메뉴 KILL 또는 `qa/inject_fault.py --kind KILL` |
 | 3 | 추종기 반응 | 가능 | 자동 | `formation` MA가 리더 타임아웃 시 경량 Raft 투표(`MA_RaftVoteRequest`/`Status`, `MA_RaftAppendEntriesRequest`)로 새 리더 자동 재선출·`LeaderUpdate`·`LEADER_CHANGED` 알림 발행(DEC-115, DEC-122, IMP-AGT-065) |
-| 4 | GCS 상황 판단 | 가능 | UI | 지도·선택 패널(`SystemStatus` 고장 하위시스템 표시 `IMP-UI-096`). `SubsystemStatus` 독립 메시지는 점진 추가(DEC-131) |
+| 4 | GCS 상황 판단 | 가능 | UI | 지도·선택 패널(`SystemStatus` 고장 하위시스템 표시 `IMP-UI-096`). 외부 경계 `SubsystemStatus` 개별 보고도 `DEC-141`(`IMP-GW-053`, `TC-GW-088`)으로 구현 |
 | 5 | 수동 재구성 | 가능 | UI | 생존 4대를 `uav-002`부터 선택해 편대 지정 또는 `GroupAssignment`(`MA_PackageManagementCommand`) 동적 편성 |
 | 6 | 패키지 상태 확인 | 가능 | UI / 외부 | UI 선택 패널 표시(`IMP-UI-090`) + `GroupAssignmentStatus`(`MA_PackageManagementCommandStatus`, DEC-118, IMP-AGT-068, IMP-GW-042) |
 | 7 | 항로 지속 | 가능 | 자동 | |
 
-### S6. 다편대 영역 분할 탐색 — 94%
+### S6. 다편대 영역 분할 탐색 — 100%
 
 | # | 단계 | 판정 | 수단 | 근거 |
 |---|---|---|---|---|
@@ -130,7 +130,7 @@
 | 5 | 탐지 공유 | 가능 | 자동 | DEC-032. UI 지도가 받은 트랙을 그린다(S1과 같다) |
 | 6 | COP 구성 | 가능 | 자동 | 공용 `CopFusion`(Detection + TrackShare 융합·만료) 및 `auto_retarget` 자율 재배정(DEC-117, IMP-AGT-067) |
 | 7 | 추적 재배정 | 가능 | UI / 자동 | GCS 임무 창 추적 탭(`IMP-UI-085`) 또는 `auto_retarget` 자율 전환(DEC-117) |
-| 8 | 탐색 결과 전송 | 부분 | 자동 | 기체 쪽 DMS 전송은 없고 GCS가 받은 `TrackShare`로 대신한다(DEC-131) |
+| 8 | 탐색 결과 전송 | 가능 | 자동 | 기본 MA(`TaskPilot`)가 `SearchArea` 최초 탐지·구역 완료 시 기체 측 DMS `DataPayloadTx`(`MA_TxDataPayloadCommand`, JSON 요약)를 C2 포트로 GCS에 전송하고 Gateway가 6.0a XSD 검증된 외부 봉투로 내보낸다(DEC-141, IMP-AGT-080, IMP-GW-054, TC-AGT-188~189, TC-GW-089, TC-QA-237) |
 | 9 | 귀환 | 가능 | UI | |
 
 ## 4. UI 보완 후보
@@ -159,4 +159,4 @@
 - `JammerCommand`가 부분에서 구현됨으로 바뀌었다.
 - 링크 상실 중 발사 금지와 재밍 유지 규칙(DEC-106(6))이 구현됐다. 그래서 S4 "미구현 기능 요약"의 OPN-079 항목이 해소됐다.
 - 재밍 판정에 재머 소유 기체 면제가 추가됐다(DEC-107).
-- `MA_TxDataPayloadCommand`·`MA_RxDataPayload`는 Gateway 외부 교환 봉투로 쓰인다(DEC-111). 기체 쪽 데이터 전송(DMS)은 여전히 없다.
+- `MA_TxDataPayloadCommand`·`MA_RxDataPayload`는 Gateway 외부 교환 봉투(`DEC-111`)뿐 아니라 계약 `0.28.0`(`DEC-141`)에서 기체 측 DMS(`DataPayloadTx`/`DataPayloadRx`, `IMP-AGT-080`, `IMP-GW-054`)로도 구현되어 S6-8 탐색 결과 전송에 사용된다.
