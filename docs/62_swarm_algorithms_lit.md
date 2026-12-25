@@ -137,16 +137,35 @@
 
 ---
 
-## 5. 2단계 `algorithms/` (`swarm.ma`) 정식 편입 설계 초안
+## 5. 2단계 `algorithms/` (`swarm.ma`) 정식 편입 완료 및 실스택 검증 (`IMP-AGT-084~087`)
 
-1. **플러그인 분리 및 엔트리 포인트 (`algorithms/pyproject.toml`)**:
-   - `swarm.ma` 그룹에 신규 MA 플러그인 등록:
-     - `cbba_strike`: `CbbaSolver` + `PayloadTasker` + `CopFusion` 결합 (기존 `coop_strike`의 1라운드 경매를 다중 라운드 번들 경매로 확장, `P2P` `PeerAlgorithmMessage` 토픽 `"cbba_bid"` 사용)
-     - `hybrid_flocking`: Hybrid ACS + APF/ORCA/CBF 안전 필터 + VFG 경로추종 결합 (기존 `flocking`의 고정익 안전·경로 추종 고도화)
-   - 충돌회피기(`orca`, `apf`, `cbf`) 및 경로추종기(`vfg`)는 `algorithms/src/swarm_algorithms/common/` 공용 부품으로 배치해 여러 MA가 `PARAMS` 선택지(`ca_mode`: `none|apf|orca|cbf`)로 교체 사용한다.
-2. **매개변수 및 런타임 변경 (`DEC-035`, `DEC-036`)**:
-   - 모든 핵심 파라미터(`max_bundle`, `discount`, `ca_mode`, `safe_radius_m`, `vfg_k_path`, `cs_beta` 등)를 `ParamDef`로 선언해 시나리오 JSON과 UI 실행 중 `SetParams`로 조정 가능하게 한다.
-3. **lockstep 결정성 및 100대 성능 보증 (`DEC-005`, `DEC-121`, `DEC-136`)**:
-   - `CbbaSolver`의 동점 처리(`agent_id`/`task_id` 오름차순) 및 이웃 순회 순서를 결정론적으로 고정해 동일 시드 lockstep 바이트 일치를 유지한다.
-   - `hybrid_flocking`·`orca`·`cbf` 이웃 거리 계산은 NumPy 벡터화를 유지하고 `peer_broadcast_hz <= 1.0 Hz`(`DEC-136`)와 양립하도록 이웃 상태 외삽(constant-velocity dead reckoning)을 적용한다.
-   - `algorithms/` 내 모든 신규 모듈은 `swarm_api`와 `swarm.v1`만 import하여 `qa/conformance` C4(MA 경계 격리)를 100% 통과한다.
+2026-12-25 기준 1단계 실험실 검증 알고리즘을 본 프로젝트 `algorithms/` 패키지 및 실스택 E2E 시나리오로 정식 편입 완료했다.
+
+### 5.1 편입 구성 및 엔트리 포인트 (`algorithms/pyproject.toml`)
+- **신규 등록 `swarm.ma` 엔트리 포인트 4종**:
+  - `cbba_strike` (`swarm_algorithms.cbba_strike:CbbaStrike`, `IMP-AGT-084`): `cbba_core.py` + `PayloadTasker` + `CopFusion` 결합, `P2P` `PeerAlgorithmMessage`(토픽 `"cbba_bid"`) 기반 다중 라운드 분산 번들 경매 및 `SearchArea` 중 합의 완료 시 `StrikeTask` 자율 전환.
+  - `hybrid_flocking` (`swarm_algorithms.hybrid_flocking:HybridFlocking`, `IMP-AGT-086`): Reynolds·Olfati-Saber α-lattice·Cucker-Smale·한국형 Hybrid ACS + 공용 CA 3종(`apf`/`orca`/`cbf`) + 공용 VFG 3종(`straight`/`orbit`/`racetrack`) + ADD 마할라노비스 비등방 거리(`mahalanobis`) 통합 일괄 MA.
+  - `olfati_flocking` (`swarm_algorithms.hybrid_flocking:OlfatiFlocking`, `IMP-AGT-086`): `flocking_model="olfati_saber"` 프리셋 MA.
+  - `acs_flocking` (`swarm_algorithms.hybrid_flocking:AcsFlocking`, `IMP-AGT-086`): `flocking_model="hybrid_acs"` 프리셋 MA.
+- **공용 부품 (`IMP-AGT-085`) 및 기존 MA 연동 (`IMP-AGT-087`)**:
+  - `algorithms/src/swarm_algorithms/collision_avoidance.py`: NED 평면 공용 CA 3종(`ORCA`·`APF`·`CBF QP`) 및 `avoid`/`avoid_swarm`.
+  - `algorithms/src/swarm_algorithms/vector_field.py`: NED + `swarm_api.geo` 연동 공용 VFG 3종(`straight_line_vf[_geo]`·`circular_orbit_vf[_geo]`·`racetrack_vf[_geo]`).
+  - `algorithms/src/swarm_algorithms/flocking.py`: 기존 기본값 `ca_mode="none"`(100% 하위 호환) + `ca_mode ∈ ("none", "apf", "orca", "cbf")` 선택 연동.
+- **예제 시나리오 및 A-GRA L1 경계**:
+  - `scenario/examples/swarm_cbba_hybrid_demo.json`: `alpha` 6기 `hybrid_flocking` + `bravo` 4기 `cbba_strike` + 표적 6개 + `no_strike` 1개 통합 시나리오.
+  - `qa/conformance` C4 정적 점검 결과 `algorithms/src/swarm_algorithms/` 16개 파일 99개 import 중 금지 모듈·내부 버스 키 리터럴 **0건**.
+
+### 5.2 하네스 단위 시험(`TC-AGT-192~196`, 37/37 PASS) 및 실스택 실측(`TC-QA-244`, 7/7 PASS)
+
+| 검증 구분 | 시나리오 / 조건 | 실측 핵심 지표 | 판정 |
+|---|---|---|---|
+| `TC-AGT-192` (`cbba_strike`, 7건) | 4기+6표적, 링 부분연결, 단절→복구, 공중/지상 무장, `no_strike`/`require_approval`, 결정성 | 중복 할당 **0건**, 링크 복구 재합의 100%, L1 경계 위반 0건 | **PASS** |
+| `TC-AGT-193` (`hybrid_flocking` 10기 대향 교차+합류) | `orca` / `apf` / `cbf` (5 vs 5, 44 m/s 대향) | `min_sep` **43.19 / 29.07 / 36.96 m**, 충돌 **0건**, `Φ` **0.9983 / 0.9961 / 0.9994** | **PASS** |
+| `TC-AGT-194` (Flocking 4종 + 마할라노비스 + 프리셋) | 10기 무작위 초기 기수(`Φ_0=0.000`, 1 Hz P2P) | `Φ` **0.9688~0.9996**, `min_sep` **35.86~53.42 m**, 충돌 **0건**, P2P 차단 시 `neighbors=0` | **PASS** |
+| `TC-AGT-195` (VFG 3종 + `no_strike` + `SetParams` + 결정성) | 직선·원형 CW/CCW·레이스트랙, `no_strike` `R=180 m`, `SetParams`, 2회 lockstep | 오차 **0.00 / 11.05 / 5.58 m**, `no_strike` 여유 **+10.97 / +77.97 / +82.71 m** 완주, 바이트 100% 일치 | **PASS** |
+| `TC-AGT-196` (`flocking.py` `ca_mode` 연동, 5건) | `none` 하위 호환 + `apf`/`orca`/`cbf` 8기 대향·합류 | `none` 바이트 일치, `min_sep` **74.36 / 72.04 / 72.05 m**, 충돌 **0건**, `Φ` ≥ **0.9976** | **PASS** |
+| **`TC-QA-244` 실스택 `cbba_strike`** | `Core+Datalink+Agent` 3-DoF 4기 + 표적 4개 | 발사 **4**, 분담 표적 **4/4**(중복 0건), 격파 **4/4**, `min_sep=392.88 m`, 생존 4/4, `NaN=0` | **PASS** |
+| **`TC-QA-244` 실스택 3-DoF CA 3종** | `hybrid_flocking` 대향·합류 (`orca` / `apf` / `cbf`) | `min_sep` **73.59 / 87.09 / 72.99 m**, 충돌 **0건**, 정렬 **0.9983 / 0.9981 / 0.9981**, `NaN=0` | **PASS** |
+| **`TC-QA-244` 실스택 6-DoF Aerosonde (`orbit`)** | `acs_flocking` (`mahalanobis=True`, `dof6_pid`) 4기 | `min_sep` **82.12 m**, 충돌 **0건**, 고도 **`[998.6, 1000.5] m`**, 속도 `[18.9, 26.8] m/s`, `NaN=0` | **PASS** |
+| **`TC-QA-244` 실스택 6-DoF Aerosonde (`racetrack`)** | `acs_flocking` (`mahalanobis=True`, `dof6_pid`) 4기 | `min_sep` **91.01 m**, 충돌 **0건**, 고도 **`[998.6, 1001.6] m`**, 속도 `[16.8, 26.1] m/s`, `NaN=0` | **PASS** |
+| **`TC-QA-244` 실스택 Lockstep 결정성** | `swarm_cbba_hybrid_demo.json` 동일 시드 2회 (`frame=400`) | 21엔티티 `TruthFrame` **2,655 B** 100% 바이트·좌표 일치 | **PASS** |

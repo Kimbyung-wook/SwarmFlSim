@@ -29,11 +29,12 @@ from swarm_api import AgentContext, BatchMissionAutonomy, NavBatch, ParamDef, Pa
 from swarm_api.geo import ned_offset
 from swarm_api.racetrack import path_error, vector_field_course
 
+from .collision_avoidance import CA_MODES, CAParams, avoid_swarm
 from .common import (APPROVAL_PARAMS, LOST_LINK_PARAMS, TRACK_SHARE_PARAMS, Goal, LostLinkGuard, TaskTracker, TrackSharer,
                      apply_group_assignment, every, peer_status)
 
 S = common_pb2
-_B, _D = ParamLayer.BEHAVIOR, ParamLayer.DECISION
+_B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
 PARAMS = (
     ParamDef("cruise_mps", 22.0, _B, "m/s", 1.0, 500.0, "순항 속력(목표 방향 가중)"),
     ParamDef("neighbor_radius_m", 600.0, _B, "m", 1.0, 1e6, "이웃 인식 반경"),
@@ -41,6 +42,8 @@ PARAMS = (
     ParamDef("w_sep", 1.5, _B, "", 0.0, 100.0, "분리 가중"),
     ParamDef("w_align", 0.5, _B, "", 0.0, 100.0, "정렬 가중"),
     ParamDef("w_coh", 0.02, _B, "", 0.0, 100.0, "응집 가중"),
+    ParamDef("ca_mode", "none", _G, description="선택 충돌 회피 안전 필터 (IMP-AGT-087)", choices=CA_MODES),
+    ParamDef("safe_radius_m", 34.0, _G, "m", 5.0, 5000.0, "충돌 회피 기준 안전 이격 반경"),
     ParamDef("peer_hz", 5.0, _B, "Hz", 0.1, 100.0, "PeerStatus 송신 주기"),
     ParamDef("peer_broadcast_hz", 5.0, _B, "Hz", 0.1, 100.0, "PeerStatus 브로드캐스트 주기 (DEC-121)"),
     ParamDef("stale_s", 2.0, _D, "s", 0.1, 600.0, "이웃 정보 유효 시간"),
@@ -64,6 +67,7 @@ class _Agent:
         if self.p["peer_broadcast_hz"] == 5.0 and self.p["peer_hz"] != 5.0:
             self.p["peer_broadcast_hz"] = self.p["peer_hz"]
         self.group = str(ctx.params.get("group", ""))
+        self.ca_mode = str(ctx.params.get("ca_mode", "none"))
         self.members: list[str] = []
         self.tracker = TaskTracker(ctx, _SUPPORTED)
         # DEC-121: protobuf 속성 반복 조회 대신 수치 튜플 (lat, lon, vn, ve, t_us)로 캐시
@@ -97,6 +101,8 @@ class Flocking(BatchMissionAutonomy):
                 a.p[k] = float(changed[k])
         if "peer_hz" in changed and "peer_broadcast_hz" not in changed:
             a.p["peer_broadcast_hz"] = a.p["peer_hz"]
+        if "ca_mode" in changed:
+            a.ca_mode = str(changed["ca_mode"])
         self._param_dirty = True
 
     def on_step_batch(self, ctxs: Sequence[AgentContext], nav: NavBatch) -> None:
@@ -226,6 +232,21 @@ class Flocking(BatchMissionAutonomy):
         goal_v *= cruise
 
         want = goal_v + w_al * align + w_coh * coh + w_sep * sep
+        if any(a.ca_mode != "none" for a in agents):
+            rel_ne = np.stack((rn, re), axis=2)
+            nbr_vel_ne = np.stack((vn, ve), axis=2)
+            ca_mask = mask & (dist > 1e-3)
+            ca_params = [
+                CAParams(
+                    safe_radius_m=float(a.p["safe_radius_m"]),
+                    v_min_mps=max(10.0, float(a.p["cruise_mps"]) * 0.68),
+                    v_max_mps=max(30.0, float(a.p["cruise_mps"]) * 1.36),
+                    v_nom_mps=float(a.p["cruise_mps"]),
+                )
+                for a in agents
+            ]
+            ca_methods = [a.ca_mode for a in agents]
+            want = avoid_swarm(own_v, want, rel_ne, nbr_vel_ne, ca_mask, params=ca_params, method=ca_methods)
         want_hdg = np.degrees(np.arctan2(want[:, 1], want[:, 0]))
         want_spd = np.hypot(want[:, 0], want[:, 1])
 

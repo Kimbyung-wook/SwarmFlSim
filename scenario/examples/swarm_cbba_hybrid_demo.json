@@ -1,0 +1,438 @@
+{
+  "schema_version": "0.1",
+  "name": "swarm-cbba-hybrid-demo",
+  "description": "2단계 군집 알고리즘 통합 데모: alpha 6기 hybrid_flocking(ACS+ORCA+VFG 원형/직선 임무) + bravo 4기 cbba_strike(분산 경매 타격, 표적 6개, no_strike 1개) + GCS 1기",
+  "map": {
+    "origin": {
+      "lat_deg": 37.50,
+      "lon_deg": 128.45,
+      "alt_m": 0.0
+    },
+    "extent": {
+      "south_deg": 37.20,
+      "north_deg": 37.80,
+      "west_deg": 128.10,
+      "east_deg": 128.80
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261225,
+    "rate": 10.0,
+    "duration_s": 240.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 100.0 }
+      },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "uav-a-01",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.430, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-a-02",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.501, "lon_deg": 128.432, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-a-03",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.499, "lon_deg": 128.432, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-a-04",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.428, "alt_m": 1020.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-a-05",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.502, "lon_deg": 128.430, "alt_m": 1020.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-a-06",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.498, "lon_deg": 128.430, "alt_m": 1020.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+      ],
+      "autonomy": {
+        "ma_plugin": "hybrid_flocking",
+        "ma_params": {
+          "flocking_model": "hybrid_acs",
+          "ca_mode": "orca",
+          "mahalanobis": true,
+          "vfg_mode": "orbit",
+          "safe_radius_m": 35.0,
+          "v_min_mps": 18.0,
+          "v_max_mps": 35.0,
+          "cruise_speed_mps": 25.0,
+          "cs_beta": 0.4,
+          "vfg_k_path": 0.015,
+          "vfg_k_orbit": 2.5,
+          "peer_broadcast_hz": 5.0,
+          "group": "alpha"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-b-01",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.460, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 12000.0 } },
+        { "id": "sta1", "type": "agm_short", "profile": "agm_generic", "count": 2 }
+      ],
+      "autonomy": {
+        "ma_plugin": "cbba_strike",
+        "ma_params": {
+          "max_bundle": 2,
+          "discount": 0.99,
+          "cbba_hz": 2.0,
+          "comm_range_m": 15000.0,
+          "peer_hz": 2.0,
+          "track_share_hz": 1.0,
+          "group": "bravo"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-b-02",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.470, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 12000.0 } },
+        { "id": "sta1", "type": "agm_short", "profile": "agm_generic", "count": 2 }
+      ],
+      "autonomy": {
+        "ma_plugin": "cbba_strike",
+        "ma_params": {
+          "max_bundle": 2,
+          "discount": 0.99,
+          "cbba_hz": 2.0,
+          "comm_range_m": 15000.0,
+          "peer_hz": 2.0,
+          "track_share_hz": 1.0,
+          "group": "bravo"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-b-03",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.480, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 12000.0 } },
+        { "id": "sta1", "type": "agm_short", "profile": "agm_generic", "count": 2 }
+      ],
+      "autonomy": {
+        "ma_plugin": "cbba_strike",
+        "ma_params": {
+          "max_bundle": 2,
+          "discount": 0.99,
+          "cbba_hz": 2.0,
+          "comm_range_m": 15000.0,
+          "peer_hz": 2.0,
+          "track_share_hz": 1.0,
+          "group": "bravo"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-b-04",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.490, "alt_m": 1000.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 12000.0 } },
+        { "id": "sta1", "type": "agm_short", "profile": "agm_generic", "count": 2 }
+      ],
+      "autonomy": {
+        "ma_plugin": "cbba_strike",
+        "ma_params": {
+          "max_bundle": 2,
+          "discount": 0.99,
+          "cbba_hz": 2.0,
+          "comm_range_m": 15000.0,
+          "peer_hz": 2.0,
+          "track_share_hz": 1.0,
+          "group": "bravo"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "tgt-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.522, "lon_deg": 128.458, "alt_m": 0.0 } }
+    },
+    {
+      "id": "tgt-002",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.522, "lon_deg": 128.468, "alt_m": 0.0 } }
+    },
+    {
+      "id": "tgt-003",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.522, "lon_deg": 128.478, "alt_m": 0.0 } }
+    },
+    {
+      "id": "tgt-004",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.522, "lon_deg": 128.488, "alt_m": 0.0 } }
+    },
+    {
+      "id": "tgt-005",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.530, "lon_deg": 128.465, "alt_m": 0.0 } }
+    },
+    {
+      "id": "tgt-006",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.530, "lon_deg": 128.482, "alt_m": 0.0 } }
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-swarm-cbba-hybrid",
+    "tasks": [
+      {
+        "task_id": "task-alpha-orbit",
+        "assignees": ["uav-a-01", "uav-a-02", "uav-a-03", "uav-a-04", "uav-a-05", "uav-a-06"],
+        "hold": {
+          "center": { "lat_deg": 37.515, "lon_deg": 128.430, "alt_m": 1000.0 },
+          "radius_m": 600.0,
+          "duration_s": 0.0,
+          "direction": "cw"
+        }
+      },
+      {
+        "task_id": "task-bravo-search",
+        "assignees": ["uav-b-01", "uav-b-02", "uav-b-03", "uav-b-04"],
+        "search_area": {
+          "area": {
+            "circle": {
+              "center": { "lat_deg": 37.525, "lon_deg": 128.475, "alt_m": 1000.0 },
+              "radius_m": 3500.0
+            }
+          }
+        }
+      }
+    ]
+  },
+  "engagement_criteria": {
+    "hostile_sides": ["red"],
+    "require_approval": false,
+    "no_strike": [
+      {
+        "circle": {
+          "center": { "lat_deg": 37.512, "lon_deg": 128.473, "alt_m": 0.0 },
+          "radius_m": 400.0
+        }
+      }
+    ]
+  }
+}

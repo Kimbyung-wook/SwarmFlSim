@@ -6138,3 +6138,32 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 
 - `DEC-093`/`DEC-099` 비과장 원칙: 본 결과는 A-GRA MA L1 경계용 **선택적 Cyclone DDS 전송 백엔드 지원** 검증이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과 구분된다.
 - 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 56. 47차 점검: 2단계 신규 편입 군집 알고리즘 실스택(3·6-DoF)·회귀·C4 경계 검증 (2026-12-25)
+
+대상: `wp0-contracts` 계약 `0.28.0` (`IMP-AGT-084~087`, `TC-AGT-192~196`, `TC-QA-244`), `build/msvc-release`.
+목적: 1단계 독립 실험실(`experiments/swarm_alg_lab/`)에서 검증한 CBBA·충돌회피 3종(ORCA·APF·CBF)·VFG 3종·Olfati-Saber·한국형 Hybrid ACS+APF+VFG(+ADD 마할라노비스) 알고리즘을 본 프로젝트 `algorithms/` (`swarm.ma`) 정식 플러그인으로 편입한 뒤, 실제 프로세스(`swarm_core` + `swarm_datalink` + `swarm-agent`) 3-DoF/6-DoF 실스택 E2E·전체 회귀·C4 경계 적합성을 검증한다.
+
+### 56.1 실스택 E2E 검증 (`qa/test_swarm_algs_e2e.py`, `TC-QA-244` — 7/7 PASS, `46.67 s`)
+
+| 시험 항목 | 동역학 / 제어 | 실측 결과 | 판정 |
+|---|---|---|---|
+| `cbba_strike` 4기 + 표적 4개 | 3-DoF `skywalker_x8` (`lockstep`, 3,000프레임) | 발사 **4**, 분담 표적 **4/4** (`tgt-001~004`, 중복 교전 **0건**), 격파 **4/4**, `min_sep = 392.88 m`, 생존 4/4, `NaN = 0` | **통과** |
+| `hybrid_flocking` 대향·합류 (`ca_mode=orca`) | 3-DoF `skywalker_x8` (1,500프레임) | `min_sep = 73.59 m`, 충돌 **0건**, 정렬도 **0.9983**, 생존 4/4, `NaN = 0` | **통과** |
+| `hybrid_flocking` 대향·합류 (`ca_mode=apf`) | 3-DoF `skywalker_x8` (1,500프레임) | `min_sep = 87.09 m`, 충돌 **0건**, 정렬도 **0.9981**, 생존 4/4, `NaN = 0` | **통과** |
+| `hybrid_flocking` 대향·합류 (`ca_mode=cbf`) | 3-DoF `skywalker_x8` (1,500프레임) | `min_sep = 72.99 m`, 충돌 **0건**, 정렬도 **0.9981**, 생존 4/4, `NaN = 0` | **통과** |
+| `acs_flocking` (`mahalanobis=True`, `orbit`) | **6-DoF Aerosonde (`dof6_pid`)** (1,500프레임) | `min_sep = 82.12 m`, 충돌 **0건**, 고도 **`[998.6, 1000.5] m`**, 속도 `[18.9, 26.8] m/s`, 생존 4/4, `NaN = 0` | **통과** |
+| `acs_flocking` (`mahalanobis=True`, `racetrack`) | **6-DoF Aerosonde (`dof6_pid`)** (1,500프레임) | `min_sep = 91.01 m`, 충돌 **0건**, 고도 **`[998.6, 1001.6] m`**, 속도 `[16.8, 26.1] m/s`, 생존 4/4, `NaN = 0` | **통과** |
+| `swarm_cbba_hybrid_demo.json` 2회 lockstep | 3-DoF 21엔티티 (`frame = 400`) | 최종 `TruthFrame` **2,655 B** 100% 바이트·위치 일치 | **통과** |
+
+### 56.2 개별·패키지 회귀 및 C4 경계 적합성
+
+| 검증 게이트 | 실행 대상 | 결과 | 소요 시간 |
+|---|---|---|---|
+| 신규 알고리즘 개별 시험 | `pytest algorithms/tests/test_alg_{cbba_strike,hybrid_flocking,flocking_ca}.py -v` | **37 passed** (`TC-AGT-192~196`, 0 failed) | `90.00 s` |
+| 전체 패키지 회귀 | `pytest algorithms/tests agent/tests scenario/tests -q` | **473 passed** (0 failed, 0 skipped) | `248.55 s` |
+| 표준 적합성 단위 시험 | `pytest qa/conformance/tests -q` | **140 passed** (0 failed) | `11.91 s` |
+| C4 MA 경계 정적 점검 | `qa/conformance/static.py` (`ma_imports`, `ma_key_literals`) + `judges.judge_c4` | `algorithms/src/swarm_algorithms/` **16개 파일 99개 import** 중 금지 모듈·런타임 내부 참조·버스 키 리터럴 **0건** | `< 1 s` |
+
+- 통합 검증 중 확인·조치 사항: `cbba_strike.py`가 `SearchArea` 수행 중 합의 안정화 시 `StrikeTask`로 자동 전환하도록 보완해 실스택 `SearchArea→CBBA 경매→Strike` 4/4 완주를 달성했다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.

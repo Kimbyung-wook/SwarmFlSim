@@ -25,6 +25,12 @@ bt_mission = "swarm_algorithms.bt_mission:BtMission"
 fpv_terminal = "swarm_algorithms.fpv_terminal:FpvTerminal"
 # 협동 군집 동적 표적 할당·SEAD/타격 MA (IMP-AGT-078)
 coop_strike = "swarm_algorithms.coop_strike:CoopStrike"
+# 분산 경매 CBBA 타격 할당 MA (IMP-AGT-084)
+cbba_strike = "swarm_algorithms.cbba_strike:CbbaStrike"
+# 한국형 Hybrid ACS+APF+VFG 및 Olfati-Saber/C-S/Reynolds 통합 MA (IMP-AGT-086)
+hybrid_flocking = "swarm_algorithms.hybrid_flocking:HybridFlocking"
+olfati_flocking = "swarm_algorithms.hybrid_flocking:OlfatiFlocking"
+acs_flocking = "swarm_algorithms.hybrid_flocking:AcsFlocking"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }
