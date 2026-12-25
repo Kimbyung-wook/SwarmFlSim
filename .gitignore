@@ -40,6 +40,10 @@ data/s2composite/
 docs/gnc/*.pdf
 docs/gnc/*.png
 
+# 로컬 환경 설정 (개인 PC 경로, scripts/env_setup.py 생성물 — IMP-API-032)
+swarm.env
+CMakeUserPresets.json
+
 # 에이전트 분석·다이어그램 도구 산출물
 .archify/
 graphify-out/

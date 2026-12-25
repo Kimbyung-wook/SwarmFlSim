@@ -35,33 +35,19 @@ from swarm_api.geo import offset_geo
 from swarm_scenario import from_dict, to_proto
 
 ROOT = Path(__file__).resolve().parents[1]
-AGRA_LACAL = ROOT / "third_party" / "agra_lacal"
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from swarm_env import load_swarm_env, resolve_dds_build_dir, zenoh_lib_dirs
+
+load_swarm_env(ROOT)
+_ENV_AGRA_LACAL = os.environ.get("SWARM_AGRA_LACAL", "").strip()
+AGRA_LACAL = Path(_ENV_AGRA_LACAL) if _ENV_AGRA_LACAL else (ROOT / "third_party" / "agra_lacal")
 XSD_PATH = AGRA_LACAL / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
 
 
 def _find_dds_build_dir() -> Path | None:
-    env_dir = os.environ.get("SWARM_DDS_BUILD_DIR", "")
-    candidates = []
-    if env_dir:
-        candidates.append(Path(env_dir))
-    candidates.extend([
-        Path("/home/user/build-linux26-dds"),
-        Path("/home/user/build-linux-dds"),
-        ROOT / "build" / "linux-dds",
-        ROOT / "build" / "linux-release",
-        ROOT / "build" / "msvc-release",
-    ])
-    ext = ".exe" if os.name == "nt" else ""
-    for cand in candidates:
-        core = cand / "core" / f"swarm_core{ext}"
-        dl = cand / "datalink" / f"swarm_datalink{ext}"
-        lg = cand / "logger" / f"swarm_logger{ext}"
-        if core.is_file() and dl.is_file() and lg.is_file():
-            # C++ 빌드에 SWARM_BUS_WITH_DDS=ON 포함 여부를 CMakeCache.txt로 확인
-            cache = cand / "CMakeCache.txt"
-            if cache.is_file() and "SWARM_BUS_WITH_DDS:BOOL=ON" in cache.read_text(encoding="utf-8", errors="ignore"):
-                return cand
-    return None
+    load_swarm_env(ROOT)
+    return resolve_dds_build_dir(ROOT)
 
 
 def _require_dds_stack() -> Path:
@@ -69,17 +55,20 @@ def _require_dds_stack() -> Path:
         pytest.skip("cyclonedds Python 패키지가 설치되지 않았습니다 (api/python[dds])")
     bd = _find_dds_build_dir()
     if bd is None:
-        pytest.skip("SWARM_BUS_WITH_DDS=ON C++ 빌드가 없습니다 (SWARM_DDS_BUILD_DIR 설정 필요)")
+        pytest.skip("SWARM_BUS_WITH_DDS=ON C++ 빌드가 없습니다 (SWARM_DDS_BUILD_DIR 또는 swarm.env 설정 필요)")
     return bd
 
 
 def _cpp_env() -> dict[str, str]:
+    load_swarm_env(ROOT)
     env = os.environ.copy()
-    z_lib = "/home/user/zenoh/lib"
-    if os.path.isdir(z_lib):
-        cur = env.get("LD_LIBRARY_PATH", "")
-        if z_lib not in cur.split(":"):
-            env["LD_LIBRARY_PATH"] = f"{z_lib}:{cur}" if cur else z_lib
+    dirs = [str(d) for d in zenoh_lib_dirs(env)]
+    if dirs:
+        var = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
+        cur_parts = [p for p in env.get(var, "").split(os.pathsep) if p]
+        add = [d for d in dirs if d not in cur_parts]
+        if add:
+            env[var] = os.pathsep.join(add + cur_parts)
     return env
 
 

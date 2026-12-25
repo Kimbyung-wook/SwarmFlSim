@@ -25,6 +25,11 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from swarm_env import load_swarm_env, resolve_build_dir
+
+load_swarm_env(ROOT)
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
 DEFAULT_SCENARIO = ROOT / "scenario" / "examples" / "p0_demo_20.json"
@@ -588,7 +593,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def common(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--build-dir", default=str(ROOT / "build" / "msvc-debug"))
+        p.add_argument("--build-dir", default=str(resolve_build_dir(ROOT, default_rel="build/msvc-debug")))
         p.add_argument("--out", default="", help="로그·기록 디렉터리 (기본 out/p0_demo/<모드>-<시각>)")
         p.add_argument("--base-port", type=int, default=17600, help="Zenoh 대기 포트 시작값")
         p.add_argument("--bridge-port", type=int, default=8765)

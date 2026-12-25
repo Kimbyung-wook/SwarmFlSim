@@ -1,6 +1,6 @@
 """TC-QA-240: REQ-NET-001 Windows ↔ WSL2 이종 OS 양방향 분산 연산 E2E 검증 (DEC-010, DEC-027, DEC-109, DEC-141).
 
-실제 Windows(msvc-release)와 WSL2 Ubuntu-24.04(linux-release 네이티브 C++ 및 Linux Python venv) 프로세스를
+실제 Windows(msvc-release)와 WSL2 Ubuntu(26.04/24.04 LTS, linux 네이티브 C++ 및 Linux Python venv) 프로세스를
 TCP/IP 경계(`tcp/<wsl_ip>:<port>`, `--no-multicast`)로 연결해 양방향 분산 실행을 검증한다:
 - 시나리오 A: Windows(Core + Datalink + C2/WS 클라이언트) ↔ WSL2(Agent + Bridge + LA-CAL + late-join Gateway)
   · lockstep 완료(전원 생존, NaN=0)
@@ -34,11 +34,109 @@ from swarm_bridge.frame import decode_frame
 from swarm_scenario import from_dict, to_proto
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT / "scripts") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts"))
+from swarm_env import load_swarm_env, resolve_build_dir
+
+load_swarm_env(ROOT)
 S = common_pb2
 
-WSL_DISTRO = os.environ.get("SWARM_WSL_DISTRO", "Ubuntu-24.04")
-WSL_VENV_PY = os.environ.get("SWARM_WSL_PY", "/home/user/swarm_wsl_venv/bin/python")
-WSL_BUILD_DIR = os.environ.get("SWARM_WSL_BUILD", "/home/user/build-linux-release")
+_WSL_CFG_CACHE: tuple[str, str, str] | None = None
+
+
+def _list_wsl_distros() -> list[str]:
+    """설치된 WSL2 배포판 목록을 조회한다(UTF-16LE/ASCII 출력 모두 대응)."""
+    try:
+        res = subprocess.run(["wsl", "--list", "--quiet"], capture_output=True, timeout=10)
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return []
+    if res.returncode != 0:
+        return []
+    raw = res.stdout
+    if b"\x00" in raw:
+        text = raw.decode("utf-16-le", errors="ignore")
+    else:
+        text = raw.decode("utf-8", errors="ignore")
+    return [line.strip().lstrip("\ufeff") for line in text.splitlines() if line.strip().lstrip("\ufeff")]
+
+
+def _pick_wsl_distro() -> str | None:
+    load_swarm_env(ROOT)
+    configured = os.environ.get("SWARM_WSL_DISTRO", "").strip()
+    if configured:
+        return configured
+    distros = _list_wsl_distros()
+    for preferred in ("Ubuntu-26.04", "Ubuntu-24.04"):
+        if preferred in distros:
+            return preferred
+    for d in distros:
+        if d.lower().startswith("ubuntu"):
+            return d
+    return distros[0] if distros else None
+
+
+def _resolve_wsl_config() -> tuple[str, str, str]:
+    """(distro, wsl_venv_py, wsl_build_dir)를 환경 변수 > swarm.env > 자동 탐지 순으로 해석한다."""
+    global _WSL_CFG_CACHE
+    if _WSL_CFG_CACHE is not None:
+        return _WSL_CFG_CACHE
+
+    load_swarm_env(ROOT)
+    distro = _pick_wsl_distro()
+    if not distro:
+        pytest.skip("사용 가능한 WSL2 배포판이 없습니다 (SWARM_WSL_DISTRO 설정 필요)")
+
+    env_py = os.environ.get("SWARM_WSL_PY", "").strip()
+    env_build = os.environ.get("SWARM_WSL_BUILD", "").strip()
+    wsl_repo = _win_to_wsl_path(ROOT)
+
+    if env_py and env_build:
+        _WSL_CFG_CACHE = (distro, env_py, env_build)
+        return _WSL_CFG_CACHE
+
+    detect_script = (
+        f'PY="{env_py}"; '
+        'if [ -z "$PY" ]; then '
+        '  for c in "$HOME/swarm_wsl26_venv/bin/python" "$HOME/swarm_wsl_venv/bin/python" '
+        f'"{wsl_repo}/.venv-linux/bin/python" "{wsl_repo}/.venv/bin/python"; do '
+        '    if [ -x "$c" ]; then PY="$c"; break; fi; '
+        '  done; '
+        'fi; '
+        f'BD="{env_build}"; '
+        'if [ -z "$BD" ]; then '
+        '  for c in "$HOME/build-linux26-dds" "$HOME/build-linux-release" '
+        f'"{wsl_repo}/build/linux-release" "{wsl_repo}/build/linux-debug"; do '
+        '    if [ -x "$c/core/swarm_core" ] && [ -x "$c/datalink/swarm_datalink" ]; then BD="$c"; break; fi; '
+        '  done; '
+        'fi; '
+        'printf "PY=%s\nBD=%s\n" "$PY" "$BD"'
+    )
+    try:
+        res = subprocess.run(
+            ["wsl", "-d", distro, "--", "bash", "-lc", detect_script],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        pytest.skip(f"WSL2({distro})를 실행할 수 없습니다")
+    if res.returncode != 0:
+        pytest.skip(f"WSL2({distro}) 경로 탐지 실패: {res.stderr.strip()}")
+
+    found: dict[str, str] = {}
+    for line in res.stdout.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            found[k.strip()] = v.strip()
+    wsl_py = found.get("PY", "")
+    wsl_build = found.get("BD", "")
+    if not wsl_py or not wsl_build:
+        pytest.skip(
+            f"WSL2({distro}) Python venv 또는 Linux 빌드를 찾지 못했습니다 "
+            f"(SWARM_WSL_PY={wsl_py!r}, SWARM_WSL_BUILD={wsl_build!r}; swarm.env 확인)"
+        )
+    _WSL_CFG_CACHE = (distro, wsl_py, wsl_build)
+    return _WSL_CFG_CACHE
 
 
 def _win_to_wsl_path(p: Path) -> str:
@@ -66,6 +164,7 @@ def _free_ports(count: int) -> list[int]:
 
 def _wsl_free_ports(count: int) -> list[int]:
     """WSL2 내부에서 동시 바인딩으로 충돌 없는 포트 count개를 확보한다."""
+    wsl_distro, wsl_py, _ = _resolve_wsl_config()
     code = (
         "import socket, json; "
         f"ss=[socket.socket() for _ in range({count})]; "
@@ -75,7 +174,7 @@ def _wsl_free_ports(count: int) -> list[int]:
         "print(json.dumps(ps))"
     )
     out = subprocess.check_output(
-        ["wsl", "-d", WSL_DISTRO, "--", WSL_VENV_PY, "-c", code],
+        ["wsl", "-d", wsl_distro, "--", wsl_py, "-c", code],
         text=True,
         timeout=15,
     )
@@ -83,36 +182,36 @@ def _wsl_free_ports(count: int) -> list[int]:
 
 
 def _detect_win_wsl_env() -> tuple[Path, str]:
-    """Windows 빌드·WSL2 Ubuntu-24.04·Linux 빌드·eth0 IP 존재를 확인하고 (win_build_dir, wsl_ip)를 돌려준다."""
+    """Windows 빌드·WSL2 배포판·Linux 빌드·eth0 IP 존재를 확인하고 (win_build_dir, wsl_ip)를 돌려준다."""
     if os.name != "nt":
         pytest.skip("Windows 호스트 전용 Win↔WSL2 분산 E2E 시험")
 
-    win_bd = None
-    for name in ("msvc-release", "msvc-debug"):
-        cand = ROOT / "build" / name
-        if (cand / "core" / "swarm_core.exe").is_file() and (cand / "datalink" / "swarm_datalink.exe").is_file():
-            win_bd = cand
-            break
-    if win_bd is None:
+    load_swarm_env(ROOT)
+    win_bd = resolve_build_dir(ROOT, default_rel="build/msvc-release")
+    if not (
+        (win_bd / "core" / "swarm_core.exe").is_file()
+        and (win_bd / "datalink" / "swarm_datalink.exe").is_file()
+    ):
         pytest.skip("Windows swarm_core.exe / swarm_datalink.exe 빌드가 없습니다")
 
+    wsl_distro, wsl_py, wsl_build = _resolve_wsl_config()
     probe_cmd = (
-        f"test -x {WSL_BUILD_DIR}/core/swarm_core && "
-        f"test -x {WSL_BUILD_DIR}/datalink/swarm_datalink && "
-        f"test -x {WSL_VENV_PY} && "
+        f"test -x {wsl_build}/core/swarm_core && "
+        f"test -x {wsl_build}/datalink/swarm_datalink && "
+        f"test -x {wsl_py} && "
         "ip -4 -o addr show dev eth0"
     )
     try:
         res = subprocess.run(
-            ["wsl", "-d", WSL_DISTRO, "--", "bash", "-lc", probe_cmd],
+            ["wsl", "-d", wsl_distro, "--", "bash", "-lc", probe_cmd],
             capture_output=True,
             text=True,
             timeout=15,
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
-        pytest.skip(f"WSL2({WSL_DISTRO})를 실행할 수 없습니다")
+        pytest.skip(f"WSL2({wsl_distro})를 실행할 수 없습니다")
     if res.returncode != 0:
-        pytest.skip(f"WSL2({WSL_DISTRO}) Linux 빌드/venv/eth0 미구성: {res.stderr.strip()}")
+        pytest.skip(f"WSL2({wsl_distro}) Linux 빌드/venv/eth0 미구성: {res.stderr.strip()}")
 
     m = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)/", res.stdout)
     if not m:
@@ -136,22 +235,25 @@ def _stop_win_procs(procs: list[subprocess.Popen]) -> None:
 
 def _stop_wsl_run(wsl_tmp: str, wsl_procs: list[subprocess.Popen]) -> None:
     """WSL2 측 기록된 PID 전체를 SIGKILL 정리하고 임시 디렉터리를 삭제한다."""
+    wsl_distro, _, _ = _resolve_wsl_config()
     cleanup = (
         f"if [ -f {wsl_tmp}/pids ]; then "
         f"xargs -r kill -9 < {wsl_tmp}/pids 2>/dev/null || true; "
         f"fi; rm -rf {wsl_tmp}"
     )
-    subprocess.run(["wsl", "-d", WSL_DISTRO, "--", "bash", "-lc", cleanup], capture_output=True, timeout=15)
+    subprocess.run(["wsl", "-d", wsl_distro, "--", "bash", "-lc", cleanup], capture_output=True, timeout=15)
     _stop_win_procs(wsl_procs)
 
 
 def _spawn_wsl(wsl_tmp: str, log_path: Path, cmd_body: str, cwd_wsl: str | None = None) -> subprocess.Popen:
     """WSL2 프로세스를 실행하고 Linux PID를 wsl_tmp/pids에 기록한다."""
+    wsl_distro, _, _ = _resolve_wsl_config()
     cd_part = f"cd {cwd_wsl} && " if cwd_wsl else ""
-    script = f"mkdir -p {wsl_tmp} && echo $$ >> {wsl_tmp}/pids && {cd_part}exec {cmd_body}"
+    ld_part = 'if [ -d "$HOME/zenoh/lib" ]; then export LD_LIBRARY_PATH="$HOME/zenoh/lib:${LD_LIBRARY_PATH:-}"; fi; '
+    script = f"{ld_part}mkdir -p {wsl_tmp} && echo $$ >> {wsl_tmp}/pids && {cd_part}exec {cmd_body}"
     log_f = open(log_path, "wb")
     proc = subprocess.Popen(
-        ["wsl", "-d", WSL_DISTRO, "--", "bash", "-lc", script],
+        ["wsl", "-d", wsl_distro, "--", "bash", "-lc", script],
         stdin=subprocess.DEVNULL,
         stdout=log_f,
         stderr=subprocess.STDOUT,
@@ -162,6 +264,7 @@ def _spawn_wsl(wsl_tmp: str, log_path: Path, cmd_body: str, cwd_wsl: str | None 
 
 def _spawn_wsl_router(wsl_tmp: str, log_path: Path, listen_port: int) -> subprocess.Popen:
     """WSL2 측 Zenoh Router 프로세스 기동 (tcp/0.0.0.0:<listen_port>, --no-multicast)."""
+    wsl_distro, wsl_py, _ = _resolve_wsl_config()
     router_py = (
         "import signal, time; "
         "from swarm_api import BusConfig, open_bus; "
@@ -175,11 +278,11 @@ def _spawn_wsl_router(wsl_tmp: str, log_path: Path, listen_port: int) -> subproc
     )
     script_path = f"{wsl_tmp}/router.py"
     subprocess.run(
-        ["wsl", "-d", WSL_DISTRO, "--", "bash", "-lc", f"mkdir -p {wsl_tmp} && cat <<'EOF' > {script_path}\n{router_py}EOF"],
+        ["wsl", "-d", wsl_distro, "--", "bash", "-lc", f"mkdir -p {wsl_tmp} && cat <<'EOF' > {script_path}\n{router_py}EOF"],
         check=True,
         timeout=15,
     )
-    return _spawn_wsl(wsl_tmp, log_path, f"{WSL_VENV_PY} {script_path}")
+    return _spawn_wsl(wsl_tmp, log_path, f"{wsl_py} {script_path}")
 
 
 def _wait_tcp(host: str, port: int, timeout_s: float = 15.0) -> None:
@@ -308,6 +411,7 @@ async def _ws_collect_truth(ws_url: str, target_count: int = 5, timeout_s: float
 def test_tc_qa_240_win_core_wsl_agent_bridge_gateway(tmp_path: Path):
     """TC-QA-240 (A): Windows Core/Datalink ↔ WSL2 Agent/Bridge/LA-CAL/late-join Gateway 양방향 분산 E2E."""
     win_bd, wsl_ip = _detect_win_wsl_env()
+    _, wsl_py, _ = _resolve_wsl_config()
     core_exe = str(win_bd / "core" / "swarm_core.exe")
     dl_exe = str(win_bd / "datalink" / "swarm_datalink.exe")
 
@@ -377,15 +481,15 @@ def test_tc_qa_240_win_core_wsl_agent_bridge_gateway(tmp_path: Path):
         # 2) WSL2 Agent, Bridge, LA-CAL Server 기동
         wsl_procs.append(_spawn_wsl(
             wsl_tmp, tmp_path / "wsl_agent.log",
-            f"{WSL_VENV_PY} -u -m swarm_agent.cli --participant agent-0 --no-multicast --connect tcp/127.0.0.1:{p_router}",
+            f"{wsl_py} -u -m swarm_agent.cli --participant agent-0 --no-multicast --connect tcp/127.0.0.1:{p_router}",
         ))
         wsl_procs.append(_spawn_wsl(
             wsl_tmp, tmp_path / "wsl_bridge.log",
-            f"{WSL_VENV_PY} -u -m swarm_bridge.cli --host 0.0.0.0 --port {p_ws} --no-multicast --connect tcp/127.0.0.1:{p_router}",
+            f"{wsl_py} -u -m swarm_bridge.cli --host 0.0.0.0 --port {p_ws} --no-multicast --connect tcp/127.0.0.1:{p_router}",
         ))
         wsl_procs.append(_spawn_wsl(
             wsl_tmp, tmp_path / "wsl_lacal.log",
-            f"{WSL_VENV_PY} -u -m swarm_gateway.lacal_server --config {lacal_cfg_wsl}",
+            f"{wsl_py} -u -m swarm_gateway.lacal_server --config {lacal_cfg_wsl}",
             cwd_wsl=wsl_lacal_root,
         ))
         _wait_tcp(wsl_ip, p_ws, timeout_s=15.0)
@@ -485,7 +589,7 @@ def test_tc_qa_240_win_core_wsl_agent_bridge_gateway(tmp_path: Path):
         # WSL2 late-join Gateway 기동 → Windows Core sim/ctrl/scenario(DEC-109) + WSL2 Agent sim/ctrl/agent_state(O-54) 조회
         wsl_procs.append(_spawn_wsl(
             wsl_tmp, tmp_path / "wsl_gateway.log",
-            f"{WSL_VENV_PY} -m swarm_gateway --transport lacal --gcs gcs-01 "
+            f"{wsl_py} -m swarm_gateway --transport lacal --gcs gcs-01 "
             f"--lacal ws://127.0.0.1:{p_lacal_ws} --lacal-admin http://127.0.0.1:{p_lacal_adm} "
             f"--no-multicast --connect tcp/127.0.0.1:{p_router} "
             f"--scenario-query-attempts 10 --scenario-query-interval 0.5",
@@ -551,6 +655,7 @@ def test_tc_qa_240_win_core_wsl_agent_bridge_gateway(tmp_path: Path):
 def test_tc_qa_240_wsl_core_datalink_win_agent(tmp_path: Path):
     """TC-QA-240 (B): WSL2 Linux C++ Core/Datalink ↔ Windows Agent 역방향 이종 OS 분산 E2E."""
     _, wsl_ip = _detect_win_wsl_env()
+    _, _, wsl_build = _resolve_wsl_config()
 
     (p_router,) = _wsl_free_ports(1)
     _ = _free_ports(1)
@@ -639,7 +744,7 @@ def test_tc_qa_240_wsl_core_datalink_win_agent(tmp_path: Path):
         # 3) WSL2 네이티브 Linux C++ Datalink + Windows Python Agent 기동
         wsl_procs.append(_spawn_wsl(
             wsl_tmp, tmp_path / "wsl_datalink.log",
-            f"{WSL_BUILD_DIR}/datalink/swarm_datalink --participant datalink-0 --no-multicast --connect tcp/127.0.0.1:{p_router}",
+            f"{wsl_build}/datalink/swarm_datalink --participant datalink-0 --no-multicast --connect tcp/127.0.0.1:{p_router}",
         ))
         ag_log = open(tmp_path / "win_agent.log", "wb")
         win_logs.append(ag_log)
@@ -661,7 +766,7 @@ def test_tc_qa_240_wsl_core_datalink_win_agent(tmp_path: Path):
         t0 = time.perf_counter()
         wsl_core_proc = _spawn_wsl(
             wsl_tmp, tmp_path / "wsl_core.log",
-            f"{WSL_BUILD_DIR}/core/swarm_core --scenario {pb_wsl} "
+            f"{wsl_build}/core/swarm_core --scenario {pb_wsl} "
             f"--autostart --mode lockstep --rate 0 --frames 400 "
             f"--no-multicast --connect tcp/127.0.0.1:{p_router}",
         )

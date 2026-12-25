@@ -46,10 +46,20 @@ SwarmFlSim은 **공중 기체 자율(MA/FA) ↔ 불완전 데이터링크·공�
 
 ## 3. 빠른 시작 (Quick Start)
 
-상세 설치 절차(vcpkg / MSYS2 / Linux 패키지)는 [계약 §7 빌드 환경과 시험](docs/10_contracts.md#7-빌드-환경과-시험-dec-022)과 [개발자 매뉴얼 1장](docs/41_dev/01_setup.md)을 참고하세요.
+상세 설치 절차(vcpkg / MSYS2 / Linux / WSL2)는 [타 PC·OS 이식 설치 가이드](docs/61_portable_setup.md), [계약 §7 빌드 환경과 시험](docs/10_contracts.md#7-빌드-환경과-시험-dec-022), [개발자 매뉴얼 1장](docs/41_dev/01_setup.md)을 참고하세요.
+
+### 0) 로컬 환경 자동 점검 및 설정 (`swarm.env` · `CMakeUserPresets.json`)
+
+새 PC·다른 OS에서는 먼저 대표 경로 자동 탐색 도구로 누락 항목만 입력해 로컬 설정 파일을 생성합니다(`.gitignore` 대상):
+
+```bash
+python scripts/env_setup.py check                  # 필수/선택 도구·의존성 10종 점검
+python scripts/env_setup.py init --write-presets   # 자동 탐색 → 미발견 항목만 질의 → swarm.env & CMakeUserPresets.json 생성
+python scripts/env_setup.py gui                    # tkinter 설정 창 (데스크톱 환경)
+```
 
 ### 1) C++ 코어·데이터링크·로거 빌드 및 시험
-CMake 프리셋은 `msvc-*`(Windows vcpkg), `mingw-*`(MSYS2 UCRT64), `linux-*`를 지원합니다 (`DEC-022`).
+CMake 프리셋은 `msvc-*`(Windows vcpkg), `mingw-*`(MSYS2 UCRT64), `linux-*` 및 로컬 생성 `local-*`를 지원합니다 (`DEC-022`).
 
 ```bash
 cmake --preset msvc-debug

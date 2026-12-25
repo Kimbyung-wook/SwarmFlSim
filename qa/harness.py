@@ -16,13 +16,16 @@ from pathlib import Path
 QA = Path(__file__).resolve().parent
 ROOT = QA.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+from swarm_env import load_swarm_env, resolve_build_dir
+
+load_swarm_env(ROOT)
 _spec = importlib.util.spec_from_file_location("run_p0_demo", ROOT / "scripts" / "run_p0_demo.py")
 p0 = importlib.util.module_from_spec(_spec)
 sys.modules["run_p0_demo"] = p0
 _spec.loader.exec_module(p0)
 
 GCS = "gcs-01"
-BUILD = Path(__file__).resolve().parent.parent / "build" / "msvc-debug"
+BUILD = resolve_build_dir(ROOT, default_rel="build/msvc-debug")
 BASE_PORT = 47980
 M_PER_DEG = 111_320.0
 CT = "application/protobuf;swarm.v1."

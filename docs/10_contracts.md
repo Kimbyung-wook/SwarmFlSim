@@ -434,7 +434,9 @@ winget install astral-sh.uv
 
 ### 7.3 빌드와 시험
 
-`<preset>` 자리에 7.1의 프리셋 이름을 넣는다.
+`<preset>` 자리에 7.1의 프리셋 이름(또는 `scripts/env_setup.py init --write-presets`가 생성한 `local-msvc-*` / `local-linux-*`)을 넣는다.
+
+로컬 PC별 외부 의존성 경로(`VCPKG_ROOT`, `SWARM_ZENOH_PREFIX`, `SWARM_MCAP_PREFIX`, `SWARM_CYCLONEDDS_PREFIX`, `SWARM_BUILD_DIR` 등)는 저장소 루트 `swarm.env`(`swarm.env.example` 참고, `.gitignore`)와 `CMakeUserPresets.json`(`.gitignore`)으로 분리한다(`IMP-API-032`). 우선순위는 **OS 환경 변수 > `swarm.env` > 자동 탐지 기본값**이며, 자동 탐색·미발견 항목 질의 및 GUI 설정 창(`scripts/env_setup.py check|init|gui`) 절차는 [61_portable_setup.md](61_portable_setup.md)에 있다.
 
 ```bash
 cmake --preset <preset>
