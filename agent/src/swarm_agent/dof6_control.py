@@ -160,6 +160,29 @@ def quat_to_euler(q: tuple[float, float, float, float] | np.ndarray) -> tuple[fl
     return phi, theta, psi
 
 
+def quat_to_euler_and_rot(
+    q: tuple[float, float, float, float] | np.ndarray,
+) -> tuple[float, float, float, float, float, float, float, float, float, float, float, float]:
+    """IMP-AGT-082: 단위 쿼터니언 (w,x,y,z) → (phi, theta, psi, r00..r22) 순수 스칼라 1회 계산."""
+    e0, e1, e2, e3 = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    n = math.sqrt(e0 * e0 + e1 * e1 + e2 * e2 + e3 * e3)
+    if n > 1e-12:
+        inv = 1.0 / n
+        e0, e1, e2, e3 = e0 * inv, e1 * inv, e2 * inv, e3 * inv
+    e00, e11, e22, e33 = e0 * e0, e1 * e1, e2 * e2, e3 * e3
+    e01, e02, e03 = e0 * e1, e0 * e2, e0 * e3
+    e12, e13, e23 = e1 * e2, e1 * e3, e2 * e3
+    phi = math.atan2(2.0 * (e01 + e23), e00 + e33 - e11 - e22)
+    theta = math.asin(_clamp(2.0 * (e02 - e13), -1.0, 1.0))
+    psi = math.atan2(2.0 * (e03 + e12), e00 + e11 - e22 - e33)
+    return (
+        phi, theta, psi,
+        e11 + e00 - e22 - e33, 2.0 * (e12 - e03), 2.0 * (e13 + e02),
+        2.0 * (e12 + e03), e22 + e00 - e11 - e33, 2.0 * (e23 - e01),
+        2.0 * (e13 - e02), 2.0 * (e23 + e01), e33 + e00 - e11 - e22,
+    )
+
+
 def quat_to_rot(q: tuple[float, float, float, float] | np.ndarray) -> np.ndarray:
     """FRD(동체) → NED(관성) 3×3 회전행렬."""
     e0, e1, e2, e3 = float(q[0]), float(q[1]), float(q[2]), float(q[3])
@@ -352,11 +375,16 @@ def isa_rho(h_m: float) -> float:
     return RHO_STD * ((1.0 - 2.25577e-5 * h_c) ** 4.25588)
 
 
+@functools.lru_cache(maxsize=256)
+def _trim_quantized(va_q: float, h_q: float) -> dict[str, float]:
+    return compute_trim_6dof(va_q, 0.0, rho=isa_rho(h_q))
+
+
 def trim_for_speed(va_mps: float, h_m: float = 0.0) -> dict[str, float]:
     """속도 0.5 m/s, 고도 250 m 격자로 캐시된 ISA 트림 조회."""
     va_q = round(_clamp(va_mps, 15.0, 40.0) * 2.0) / 2.0
     h_q = round(_clamp(h_m, 0.0, 6000.0) / 250.0) * 250.0
-    return compute_trim_6dof(va_q, 0.0, rho=isa_rho(h_q))
+    return _trim_quantized(va_q, h_q)
 
 
 # ================================================================== 기본 제어 블록 (Anti-windup + Bumpless)
@@ -390,38 +418,46 @@ class PidState:
     sat: int = 0  # -1 / 0 / +1
 
 
+def _pid_step(
+    s: PidState, kp: float, ki: float, kd: float, trim: float,
+    u_min: float, u_max: float, aw_enable: bool, aw_tt: float,
+    r: float, y: float, dydt: float, dt: float, bump: bool, u_prev: float,
+) -> float:
+    """IMP-AGT-082: 데이터클래스 할당 없는 PID 1스텝 스칼라 연산 (pid_update와 수치 동일)."""
+    dT = dt if (math.isfinite(dt) and dt > 0.0) else 0.0
+    e = r - y
+    P = kp * e
+    D = -kd * dydt
+    if bump:
+        s.I = u_prev - (P + trim)
+    else:
+        s.I += ki * e * dT
+    v = P + s.I + trim
+    s.sat = 0
+    if aw_enable:
+        if v > u_max:
+            s.sat = 1
+            if aw_tt > 0.0 and dT > 0.0:
+                s.I += (1.0 - math.exp(-dT / aw_tt)) * (u_max - v)
+            else:
+                s.I = u_max - P - trim
+        elif v < u_min:
+            s.sat = -1
+            if aw_tt > 0.0 and dT > 0.0:
+                s.I += (1.0 - math.exp(-dT / aw_tt)) * (u_min - v)
+            else:
+                s.I = u_min - P - trim
+    u = P + s.I + D + trim
+    s.u = u_min if u < u_min else (u_max if u > u_max else u)
+    return s.u
+
+
 def pid_update(s: PidState, p: PidParam, inp: PidInput) -> float:
     """PID 1스텝 연산: 비례·미분(측정값 미분) → 적분 / 무충돌 전환 → Anti-windup(D 제외) → 포화."""
-    dT = inp.dT if (math.isfinite(inp.dT) and inp.dT > 0.0) else 0.0
-    e = inp.r - inp.y
-    P = p.Kp * e
-    D = -p.Kd * inp.dydt
-
-    if inp.bump:
-        s.I = inp.u_prev - (P + p.Trim)
-    else:
-        s.I += p.Ki * e * dT
-
-    # Anti-windup: D항 제외 (../bumpless/claude_work/ANTI_WINDUP.md §3.1)
-    v = P + s.I + p.Trim
-    s.sat = 0
-    if p.aw_enable:
-        if v > p.u_max:
-            s.sat = +1
-            if p.aw_tt > 0.0 and dT > 0.0:
-                s.I += (1.0 - math.exp(-dT / p.aw_tt)) * (p.u_max - v)
-            else:
-                s.I = p.u_max - P - p.Trim
-        elif v < p.u_min:
-            s.sat = -1
-            if p.aw_tt > 0.0 and dT > 0.0:
-                s.I += (1.0 - math.exp(-dT / p.aw_tt)) * (p.u_min - v)
-            else:
-                s.I = p.u_min - P - p.Trim
-
-    u = P + s.I + D + p.Trim
-    s.u = _clamp(u, p.u_min, p.u_max)
-    return s.u
+    return _pid_step(
+        s, p.Kp, p.Ki, p.Kd, p.Trim, p.u_min, p.u_max, p.aw_enable, p.aw_tt,
+        inp.r, inp.y, inp.dydt, inp.dT, inp.bump, inp.u_prev,
+    )
 
 
 @dataclass
@@ -454,42 +490,46 @@ class AutopilotState:
     sat: int = 0
 
 
+def _ap3_step(
+    s: AutopilotState, kdc: float, kacc: float, ksyn: float, krate: float,
+    u_min: float, u_max: float, aw_enable: bool, aw_tt: float,
+    acc_cmd: float, acc: float, rate: float, dt: float, bump: bool, u_prev: float,
+) -> float:
+    """IMP-AGT-082: 데이터클래스 할당 없는 Three-Loop 1스텝 스칼라 연산 (autopilot_update와 수치 동일)."""
+    dT = dt if (math.isfinite(dt) and dt > 0.0) else 0.0
+    u_acc = kacc * (kdc * acc_cmd - acc)
+    if bump:
+        s.I = u_prev / krate + rate
+    else:
+        s.I += ksyn * (u_acc - rate) * dT
+    u_rate = krate * (s.I - rate)
+    s.sat = 0
+    if aw_enable:
+        if u_rate > u_max:
+            s.sat = 1
+            i_lim = u_max / krate + rate
+            if aw_tt > 0.0 and dT > 0.0:
+                s.I += (1.0 - math.exp(-dT / aw_tt)) * (i_lim - s.I)
+            else:
+                s.I = i_lim
+        elif u_rate < u_min:
+            s.sat = -1
+            i_lim = u_min / krate + rate
+            if aw_tt > 0.0 and dT > 0.0:
+                s.I += (1.0 - math.exp(-dT / aw_tt)) * (i_lim - s.I)
+            else:
+                s.I = i_lim
+    u_rate = krate * (s.I - rate)
+    s.u = u_min if u_rate < u_min else (u_max if u_rate > u_max else u_rate)
+    return s.u
+
+
 def autopilot_update(s: AutopilotState, p: AutopilotParam, inp: AutopilotInput) -> float:
     """Three-Loop Topology 1스텝: 가속도 루프 → 합성 안정 적분기 → 각속도 루프 + Anti-windup + Bumpless."""
-    dT = inp.dT if (math.isfinite(inp.dT) and inp.dT > 0.0) else 0.0
-
-    # 1. 가속도 루프
-    e_acc = p.Kdc * inp.acc_cmd - inp.acc
-    u_acc = p.Kacc * e_acc
-
-    # 2. 합성 안정 적분기 / 무충돌 전환
-    if inp.bump:
-        s.I = inp.u_prev / p.Krate + inp.rate
-    else:
-        s.I += p.Ksyn * (u_acc - inp.rate) * dT
-
-    # 3. 각속도 루프 및 Anti-windup
-    u_rate = p.Krate * (s.I - inp.rate)
-    s.sat = 0
-    if p.aw_enable:
-        if u_rate > p.u_max:
-            s.sat = +1
-            i_lim = p.u_max / p.Krate + inp.rate
-            if p.aw_tt > 0.0 and dT > 0.0:
-                s.I += (1.0 - math.exp(-dT / p.aw_tt)) * (i_lim - s.I)
-            else:
-                s.I = i_lim
-        elif u_rate < p.u_min:
-            s.sat = -1
-            i_lim = p.u_min / p.Krate + inp.rate
-            if p.aw_tt > 0.0 and dT > 0.0:
-                s.I += (1.0 - math.exp(-dT / p.aw_tt)) * (i_lim - s.I)
-            else:
-                s.I = i_lim
-
-    u_rate = p.Krate * (s.I - inp.rate)
-    s.u = _clamp(u_rate, p.u_min, p.u_max)
-    return s.u
+    return _ap3_step(
+        s, p.Kdc, p.Kacc, p.Ksyn, p.Krate, p.u_min, p.u_max, p.aw_enable, p.aw_tt,
+        inp.acc_cmd, inp.acc, inp.rate, inp.dT, inp.bump, inp.u_prev,
+    )
 
 
 @dataclass
@@ -517,12 +557,8 @@ class WashoutYawDamper:
         return _clamp(dr, -self.dr_lim, self.dr_lim)
 
 
-def bank_angle_error(f_b: np.ndarray, f_min: float = 0.2 * G_MPS2) -> tuple[float, float]:
-    """명령 비력 벡터 f_b의 동체 YZ 평면 투영과 양력축(−ẑ_b) 사이 각도 φ̃ (../bumpless/ap3_turn.py).
-
-    반환: (φ̃ [rad], ‖f_yz‖ [m/s²]). 양의 φ̃는 오른쪽 뱅크 증가 방향(+p).
-    """
-    fy, fz = float(f_b[1]), float(f_b[2])
+def bank_angle_error_s(fy: float, fz: float, f_min: float = 0.2 * G_MPS2) -> tuple[float, float]:
+    """IMP-AGT-082: 순수 스칼라 bank_angle_error (NumPy 배열 할당 없음)."""
     nyz = math.hypot(fy, fz)
     if nyz < 1e-9:
         return 0.0, nyz
@@ -532,6 +568,14 @@ def bank_angle_error(f_b: np.ndarray, f_min: float = 0.2 * G_MPS2) -> tuple[floa
     if c < 0.0:  # 양극 접기: |φ̃| ≤ 90°
         ph -= sg * math.pi
     return ph * min(1.0, nyz / max(f_min, 1e-6)), nyz
+
+
+def bank_angle_error(f_b: np.ndarray, f_min: float = 0.2 * G_MPS2) -> tuple[float, float]:
+    """명령 비력 벡터 f_b의 동체 YZ 평면 투영과 양력축(−ẑ_b) 사이 각도 φ̃ (../bumpless/ap3_turn.py).
+
+    반환: (φ̃ [rad], ‖f_yz‖ [m/s²]). 양의 φ̃는 오른쪽 뱅크 증가 방향(+p).
+    """
+    return bank_angle_error_s(float(f_b[1]), float(f_b[2]), f_min)
 
 
 # ================================================================== 유도 법칙 (L1, PN, PNG)
@@ -675,22 +719,88 @@ _LAW2_QBAR_TABLE: dict[str, np.ndarray] = {
 }
 
 
+_QBAR_KNOTS_T = (210.0, 250.0, 300.0, 360.0, 430.0, 520.0, 627.0)
+_LAW1_QBAR_T: dict[str, tuple[float, ...]] = {k: tuple(float(v) for v in arr) for k, arr in _LAW1_QBAR_TABLE.items()}
+_LAW2_QBAR_T: dict[str, tuple[float, ...]] = {k: tuple(float(v) for v in arr) for k, arr in _LAW2_QBAR_TABLE.items()}
+_L1_KQ = _LAW1_QBAR_T["kq"]
+_L1_KP_TH = _LAW1_QBAR_T["kp_th"]
+_L1_KI_TH = _LAW1_QBAR_T["ki_th"]
+_L1_KP_G = _LAW1_QBAR_T["kp_g"]
+_L1_KI_G = _LAW1_QBAR_T["ki_g"]
+_L1_KP_V = _LAW1_QBAR_T["kp_v"]
+_L1_KI_V = _LAW1_QBAR_T["ki_v"]
+_L1_KP_PHI = _LAW1_QBAR_T["kp_phi"]
+_L1_KI_PHI = _LAW1_QBAR_T["ki_phi"]
+_L1_KR_WO = _LAW1_QBAR_T["kr_wo"]
+_L2_KQ = _LAW2_QBAR_T["kq"]
+_L2_KW_P = _LAW2_QBAR_T["kw_p"]
+_L2_KA_P = _LAW2_QBAR_T["ka_p"]
+_L2_KR = _LAW2_QBAR_T["kr"]
+_L2_KW_Y = _LAW2_QBAR_T["kw_y"]
+_L2_KA_Y = _LAW2_QBAR_T["ka_y"]
+_L2_KP_PHI = _LAW2_QBAR_T["kp_phi"]
+_L2_KI_PHI = _LAW2_QBAR_T["ki_phi"]
+_L2_KD_PHI = _LAW2_QBAR_T["kd_phi"]
+_L2_KP_H = _LAW2_QBAR_T["kp_h"]
+_L2_KI_H = _LAW2_QBAR_T["ki_h"]
+_L2_KD_H = _LAW2_QBAR_T["kd_h"]
+
+_ROLL_CPP = AEROSONDE.Gamma3 * AEROSONDE.C_ell_p + AEROSONDE.Gamma4 * AEROSONDE.C_n_p
+_ROLL_CPDA = AEROSONDE.Gamma3 * AEROSONDE.C_ell_da + AEROSONDE.Gamma4 * AEROSONDE.C_n_da
+_ROLL_BS = AEROSONDE.S_wing * AEROSONDE.b
+
+
+def _qbar_seg(qbar_pa: float) -> tuple[int, int, float]:
+    """IMP-AGT-082: 7-knot _QBAR_KNOTS_T 1D 선형 보간 구간 (i0, i1, t) 스칼라 탐색 (np.interp 대체)."""
+    if qbar_pa <= 210.0:
+        return 0, 0, 0.0
+    if qbar_pa >= 627.0:
+        return 6, 6, 0.0
+    if qbar_pa < 360.0:
+        if qbar_pa < 250.0:
+            return 0, 1, (qbar_pa - 210.0) / 40.0
+        if qbar_pa < 300.0:
+            return 1, 2, (qbar_pa - 250.0) / 50.0
+        return 2, 3, (qbar_pa - 300.0) / 60.0
+    if qbar_pa < 430.0:
+        return 3, 4, (qbar_pa - 360.0) / 70.0
+    if qbar_pa < 520.0:
+        return 4, 5, (qbar_pa - 430.0) / 90.0
+    return 5, 6, (qbar_pa - 520.0) / 107.0
+
+
+def _roll_inner_pmax(va_ref: float, rho: float, da_lim: float, zeta: float = 0.65) -> tuple[float, float]:
+    """IMP-AGT-082: roll_pip_gains 중 (kp_inner, p_max) 스칼라 계산 (dict 할당 없음)."""
+    va_s = 15.0 if va_ref < 15.0 else (40.0 if va_ref > 40.0 else va_ref)
+    qSb = 0.5 * rho * va_s * va_s * _ROLL_BS
+    a1 = -qSb * _ROLL_CPP * AEROSONDE.b / (2.0 * va_s)
+    a2 = qSb * _ROLL_CPDA
+    w_n = (a1 + ACT_BW_DEFAULT) / (2.0 * zeta)
+    kp_inner = (w_n * w_n / ACT_BW_DEFAULT - a1) / a2
+    if kp_inner < 0.03:
+        kp_inner = 0.03
+    p_max = 0.25 * (a2 / a1) * da_lim
+    return kp_inner, p_max
+
+
 def schedule_law1_gains(qbar_pa: float, va_mps: float, rho: float = RHO_STD,
                         da_lim: float = SURF_LIM_RAD) -> dict[str, float]:
     """Law 1 방식 B 물리변수 게인 스케줄링: 공력 루프(동압 q̄ 1D 보간) + 고도 루프(1/Va 해석식)."""
-    g = {k: float(np.interp(qbar_pa, _QBAR_KNOTS, arr)) for k, arr in _LAW1_QBAR_TABLE.items()}
+    i0, i1, t = _qbar_seg(qbar_pa)
+    g = {k: arr[i0] + t * (arr[i1] - arr[i0]) for k, arr in _LAW1_QBAR_T.items()}
     va_ref = max(va_mps, 15.0)
     g["kp_h"] = _LAW1_ALT_CPH / va_ref
     g["ki_h"] = _LAW1_ALT_CIH / va_ref
-    rg = roll_pip_gains(va_ref, w_act=ACT_BW_DEFAULT, zeta=0.65, da_lim=da_lim, rho=rho)
-    g["kp_p"] = rg["kp_inner"]
-    g["p_max"] = rg["p_max"]
+    kp_p, p_max = _roll_inner_pmax(va_ref, rho, da_lim, zeta=0.65)
+    g["kp_p"] = kp_p
+    g["p_max"] = p_max
     return g
 
 
 def schedule_law2_gains(qbar_pa: float, va_mps: float) -> dict[str, float]:
     """Law 2 방식 B 물리변수 게인 스케줄링: 공력 루프(동압 q̄ 1D 보간) + K_DC(1 + 1/(Va·K_A) 해석식)."""
-    g = {k: float(np.interp(qbar_pa, _QBAR_KNOTS, arr)) for k, arr in _LAW2_QBAR_TABLE.items()}
+    i0, i1, t = _qbar_seg(qbar_pa)
+    g = {k: arr[i0] + t * (arr[i1] - arr[i0]) for k, arr in _LAW2_QBAR_T.items()}
     va_ref = max(va_mps, 15.0)
     g["kdc_p"] = 1.0 + 1.0 / (va_ref * g["ka_p"])
     g["kdc_y"] = 1.0 + 1.0 / (va_ref * g["ka_y"])
@@ -767,13 +877,15 @@ class CascadePidController:
                quat: tuple[float, float, float, float], p_rate: float, q_rate: float, r_rate: float,
                h_cmd: float, va_cmd: float, a_lat_cmd: float, dt: float,
                delta_prev: tuple[float, float, float, float] | None = None,
-               a_lat_meas: float = 0.0, rho: float | None = None) -> tuple[float, float, float, float]:
+               a_lat_meas: float = 0.0, rho: float | None = None,
+               _euler_rot: tuple[float, ...] | None = None) -> tuple[float, float, float, float]:
         """1스텝 연산 → (aileron, elevator, rudder, throttle)."""
         vh = math.hypot(vn, ve)
         va = math.sqrt(vh * vh + vd * vd)
         gamma = math.asin(_clamp(-vd / max(va, 1e-6), -1.0, 1.0)) if va > 1e-3 else 0.0
-        phi, theta, _ = quat_to_euler(quat)
-        R = quat_to_rot(quat)
+        er = quat_to_euler_and_rot(quat) if _euler_rot is None else _euler_rot
+        phi, theta = er[0], er[1]
+        r01, r02, r11, r12, r21, r22 = er[4], er[5], er[7], er[8], er[10], er[11]
         rho_eff = isa_rho(h) if rho is None else float(rho)
         tr = trim_for_speed(va_cmd, h_m=h if rho is None else 0.0)
 
@@ -792,13 +904,21 @@ class CascadePidController:
             self._va_lp = va_raw
 
         if self.gain_schedule:
-            gs = schedule_law1_gains(self._qbar_lp, self._va_lp, rho=rho_eff, da_lim=self.da_lim)
-            kp_h, ki_h = gs["kp_h"], gs["ki_h"]
-            kp_g, ki_g = gs["kp_g"], gs["ki_g"]
-            kpo_th, kio_th, kq_th = gs["kp_th"], gs["ki_th"], gs["kq"]
-            kp_v, ki_v = gs["kp_v"], gs["ki_v"]
-            kp_p, k_phit, k_iphit, p_max_roll = gs["kp_p"], gs["kp_phi"], gs["ki_phi"], gs["p_max"]
-            kr_wo = gs["kr_wo"]
+            i0, i1, t = _qbar_seg(self._qbar_lp)
+            va_ref = max(self._va_lp, 15.0)
+            kp_h = _LAW1_ALT_CPH / va_ref
+            ki_h = _LAW1_ALT_CIH / va_ref
+            kp_g = _L1_KP_G[i0] + t * (_L1_KP_G[i1] - _L1_KP_G[i0])
+            ki_g = _L1_KI_G[i0] + t * (_L1_KI_G[i1] - _L1_KI_G[i0])
+            kpo_th = _L1_KP_TH[i0] + t * (_L1_KP_TH[i1] - _L1_KP_TH[i0])
+            kio_th = _L1_KI_TH[i0] + t * (_L1_KI_TH[i1] - _L1_KI_TH[i0])
+            kq_th = _L1_KQ[i0] + t * (_L1_KQ[i1] - _L1_KQ[i0])
+            kp_v = _L1_KP_V[i0] + t * (_L1_KP_V[i1] - _L1_KP_V[i0])
+            ki_v = _L1_KI_V[i0] + t * (_L1_KI_V[i1] - _L1_KI_V[i0])
+            k_phit = _L1_KP_PHI[i0] + t * (_L1_KP_PHI[i1] - _L1_KP_PHI[i0])
+            k_iphit = _L1_KI_PHI[i0] + t * (_L1_KI_PHI[i1] - _L1_KI_PHI[i0])
+            kr_wo = _L1_KR_WO[i0] + t * (_L1_KR_WO[i1] - _L1_KR_WO[i0])
+            kp_p, p_max_roll = _roll_inner_pmax(va_ref, rho_eff, self.da_lim, zeta=0.65)
         else:
             kp_h, ki_h = self.kp_h, self.ki_h
             kp_g, ki_g = self.kp_g, self.ki_g
@@ -810,47 +930,41 @@ class CascadePidController:
 
         bump = not self._engaged
         self._engaged = True
+        tr_da, tr_de, tr_dr, tr_dt, tr_th = tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"], tr["theta"]
         if delta_prev is None:
-            delta_prev = (tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"])
-        da_prev, de_prev, dr_prev, dt_prev = delta_prev
+            da_prev, de_prev, dr_prev, dt_prev = tr_da, tr_de, tr_dr, tr_dt
+        else:
+            da_prev, de_prev, dr_prev, dt_prev = delta_prev
+
+        aw_en, aw_tt = self.aw_enable, self.aw_tt
 
         # ---- 1. 종축 캐스케이드: 고도(PI) → γ(PI) → θ(PI) → q(P) → δe
-        p_alt = PidParam(kp_h, ki_h, 0.0, Trim=0.0,
-                         u_min=-self.gamma_max, u_max=self.gamma_max,
-                         aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        gam_c = pid_update(self._s_alt, p_alt,
-                           PidInput(h_cmd, h, 0.0, dt, bump=bump, u_prev=gamma + self._seed_dgam))
+        gam_c = _pid_step(self._s_alt, kp_h, ki_h, 0.0, 0.0, -self.gamma_max, self.gamma_max,
+                          aw_en, aw_tt, h_cmd, h, 0.0, dt, bump, gamma + self._seed_dgam)
         self._seed_dgam = 0.0
         self._gamma_cmd = gam_c
 
-        p_gam = PidParam(kp_g, ki_g, 0.0, Trim=tr["theta"],
-                         u_min=-self.theta_max, u_max=self.theta_max,
-                         aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        th_c = pid_update(self._s_gam, p_gam,
-                          PidInput(gam_c, gamma, 0.0, dt, bump=bump, u_prev=theta + self._seed_dth))
+        th_c = _pid_step(self._s_gam, kp_g, ki_g, 0.0, tr_th, -self.theta_max, self.theta_max,
+                         aw_en, aw_tt, gam_c, gamma, 0.0, dt, bump, theta + self._seed_dth)
         self._seed_dth = 0.0
         self._theta_cmd = th_c
 
         # 피치각(PI) → q_cmd → 피치각속도(P) → δe = δe_trim − K_q·(q_cmd − q)
-        # 엘리베이터 포화(±de_lim)를 q_cmd 동적 한계에 반영해 조종면 포화 시 피치 적분기 와인드업 차단
-        q_lo_act = q_rate + (tr["elevator"] - self.de_lim) / kq_th
-        q_hi_act = q_rate + (tr["elevator"] + self.de_lim) / kq_th
+        q_lo_act = q_rate + (tr_de - self.de_lim) / kq_th
+        q_hi_act = q_rate + (tr_de + self.de_lim) / kq_th
         q_min = max(-self.q_max, q_lo_act)
         q_max = min(self.q_max, q_hi_act)
         if q_min > q_max:
             q_min, q_max = -self.q_max, self.q_max
-        # 무충돌 전환: δe_prev = δe_trim − K_q·(q_c_prev − q) ⇒ q_c_prev = q + (δe_trim − δe_prev)/K_q
-        q_prev_eq = q_rate + (tr["elevator"] - de_prev) / kq_th
-        p_th = PidParam(kpo_th, kio_th, 0.0, Trim=0.0,
-                        u_min=q_min, u_max=q_max, aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        q_c = pid_update(self._s_th, p_th, PidInput(th_c, theta, 0.0, dt, bump=bump, u_prev=q_prev_eq))
+        q_prev_eq = q_rate + (tr_de - de_prev) / kq_th
+        q_c = _pid_step(self._s_th, kpo_th, kio_th, 0.0, 0.0, q_min, q_max,
+                        aw_en, aw_tt, th_c, theta, 0.0, dt, bump, q_prev_eq)
         self._q_cmd = q_c
-        de = _clamp(tr["elevator"] + PITCH_SIGN * kq_th * (q_c - q_rate), -self.de_lim, self.de_lim)
+        de = _clamp(tr_de + PITCH_SIGN * kq_th * (q_c - q_rate), -self.de_lim, self.de_lim)
 
         # ---- 2. 속도(PI) → 추력(δt)
-        p_spd = PidParam(kp_v, ki_v, 0.0, Trim=tr["throttle"],
-                         u_min=0.0, u_max=1.0, aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        d_thr = pid_update(self._s_spd, p_spd, PidInput(va_cmd, va, 0.0, dt, bump=bump, u_prev=dt_prev))
+        d_thr = _pid_step(self._s_spd, kp_v, ki_v, 0.0, tr_dt, 0.0, 1.0,
+                          aw_en, aw_tt, va_cmd, va, 0.0, dt, bump, dt_prev)
 
         # ---- 3. 횡축: L1 횡가속도 명령 → 저크 제한 → 동체 YZ 평면 투영 φ̃ → 롤각(PI) → 롤각속도(P) → δa
         if not math.isfinite(self._a_f):
@@ -858,32 +972,32 @@ class CascadePidController:
         step_a = self.jerk_lim * dt if dt > 0.0 else math.inf
         self._a_f += _clamp(a_lat_cmd - self._a_f, -step_a, step_a)
 
-        # 명령 비력 벡터 f_c = a_f · n_R − g · e_D (NED) → 동체축 R^T · f_c → YZ 평면 투영
+        # 명령 비력 벡터 f_c = a_f · n_R − g · e_D (NED) → 동체축 R^T · f_c (YZ 성분 스칼라 계산)
         if vh > 1e-3:
             nr_n, nr_e = -ve / vh, vn / vh
         else:
             nr_n, nr_e = 0.0, 1.0
-        f_c_ned = np.array([self._a_f * nr_n, self._a_f * nr_e, -G_MPS2], dtype=float)
-        f_cb = R.T @ f_c_ned
-        phit_raw, _ = bank_angle_error(f_cb)
+        fcn, fce, fcd = self._a_f * nr_n, self._a_f * nr_e, -G_MPS2
+        f_cb_y = r01 * fcn + r11 * fce + r21 * fcd
+        f_cb_z = r02 * fcn + r12 * fce + r22 * fcd
+        phit_raw, _ = bank_angle_error_s(f_cb_y, f_cb_z)
         phit = _clamp(phit_raw, -self.phi_max - phi, self.phi_max - phi)
         self._phi_tilde = phit
 
-        p_lo_act = p_rate + (-self.da_lim - tr["aileron"]) / kp_p
-        p_hi_act = p_rate + (self.da_lim - tr["aileron"]) / kp_p
+        p_lo_act = p_rate + (-self.da_lim - tr_da) / kp_p
+        p_hi_act = p_rate + (self.da_lim - tr_da) / kp_p
         p_min = max(-p_max_roll, p_lo_act)
         p_max = min(p_max_roll, p_hi_act)
         if p_min > p_max:
             p_min, p_max = -p_max_roll, p_max_roll
-        p_prev_eq = p_rate + (da_prev - tr["aileron"]) / kp_p
-        p_roll = PidParam(k_phit, k_iphit, 0.0, Trim=0.0,
-                          u_min=p_min, u_max=p_max, aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        p_c = pid_update(self._s_roll, p_roll, PidInput(phit, 0.0, 0.0, dt, bump=bump, u_prev=p_prev_eq))
+        p_prev_eq = p_rate + (da_prev - tr_da) / kp_p
+        p_c = _pid_step(self._s_roll, k_phit, k_iphit, 0.0, 0.0, p_min, p_max,
+                        aw_en, aw_tt, phit, 0.0, 0.0, dt, bump, p_prev_eq)
         self._p_cmd = p_c
-        da = _clamp(tr["aileron"] + kp_p * (p_c - p_rate), -self.da_lim, self.da_lim)
+        da = _clamp(tr_da + kp_p * (p_c - p_rate), -self.da_lim, self.da_lim)
 
         # ---- 4. 방향축: 요 각속도 wash-out 필터 → δr
-        self._yaw.dr_trim = tr["rudder"]
+        self._yaw.dr_trim = tr_dr
         self._yaw.k_r = kr_wo
         self._yaw.tau_wo = self.tau_wo
         self._yaw.dr_lim = self.dr_lim
@@ -960,13 +1074,15 @@ class ThreeLoopController:
                a_body: tuple[float, float, float],
                h_cmd: float, va_cmd: float, a_lat_cmd: float, dt: float,
                delta_prev: tuple[float, float, float, float] | None = None,
-               a_lat_meas: float = 0.0, rho: float | None = None) -> tuple[float, float, float, float]:
+               a_lat_meas: float = 0.0, rho: float | None = None,
+               _euler_rot: tuple[float, ...] | None = None) -> tuple[float, float, float, float]:
         """1스텝 연산 → (aileron, elevator, rudder, throttle). a_body = 운동학적 가속도 f/m (동체 FRD)."""
         vh = math.hypot(vn, ve)
         va = math.sqrt(vh * vh + vd * vd)
         hdot = -vd
-        phi, _, _ = quat_to_euler(quat)
-        R = quat_to_rot(quat)
+        er = quat_to_euler_and_rot(quat) if _euler_rot is None else _euler_rot
+        phi = er[0]
+        r01, r02, r11, r12, r21, r22 = er[4], er[5], er[7], er[8], er[10], er[11]
         rho_eff = isa_rho(h) if rho is None else float(rho)
         tr = trim_for_speed(va_cmd, h_m=h if rho is None else 0.0)
 
@@ -986,13 +1102,23 @@ class ThreeLoopController:
         va_ref = max(self._va_lp, 15.0)
 
         if self.gain_schedule:
-            gs2 = schedule_law2_gains(self._qbar_lp, self._va_lp)
-            gs1 = schedule_law1_gains(self._qbar_lp, self._va_lp, rho=rho_eff, da_lim=self.da_lim)
-            kq_p, kw_p, ka_p, kdc_p = gs2["kq"], gs2["kw_p"], gs2["ka_p"], gs2["kdc_p"]
-            kr_y, kw_y, ka_y, kdc_y = gs2["kr"], gs2["kw_y"], gs2["ka_y"], gs2["kdc_y"]
-            kp_phi, ki_phi, kd_phi = gs2["kp_phi"], gs2["ki_phi"], gs2["kd_phi"]
-            kp_h, ki_h, kd_h = gs2["kp_h"], gs2["ki_h"], gs2["kd_h"]
-            kp_v, ki_v = gs1["kp_v"], gs1["ki_v"]
+            i0, i1, t = _qbar_seg(self._qbar_lp)
+            kq_p = _L2_KQ[i0] + t * (_L2_KQ[i1] - _L2_KQ[i0])
+            kw_p = _L2_KW_P[i0] + t * (_L2_KW_P[i1] - _L2_KW_P[i0])
+            ka_p = _L2_KA_P[i0] + t * (_L2_KA_P[i1] - _L2_KA_P[i0])
+            kdc_p = 1.0 + 1.0 / (va_ref * ka_p)
+            kr_y = _L2_KR[i0] + t * (_L2_KR[i1] - _L2_KR[i0])
+            kw_y = _L2_KW_Y[i0] + t * (_L2_KW_Y[i1] - _L2_KW_Y[i0])
+            ka_y = _L2_KA_Y[i0] + t * (_L2_KA_Y[i1] - _L2_KA_Y[i0])
+            kdc_y = 1.0 + 1.0 / (va_ref * ka_y)
+            kp_phi = _L2_KP_PHI[i0] + t * (_L2_KP_PHI[i1] - _L2_KP_PHI[i0])
+            ki_phi = _L2_KI_PHI[i0] + t * (_L2_KI_PHI[i1] - _L2_KI_PHI[i0])
+            kd_phi = _L2_KD_PHI[i0] + t * (_L2_KD_PHI[i1] - _L2_KD_PHI[i0])
+            kp_h = _L2_KP_H[i0] + t * (_L2_KP_H[i1] - _L2_KP_H[i0])
+            ki_h = _L2_KI_H[i0] + t * (_L2_KI_H[i1] - _L2_KI_H[i0])
+            kd_h = _L2_KD_H[i0] + t * (_L2_KD_H[i1] - _L2_KD_H[i0])
+            kp_v = _L1_KP_V[i0] + t * (_L1_KP_V[i1] - _L1_KP_V[i0])
+            ki_v = _L1_KI_V[i0] + t * (_L1_KI_V[i1] - _L1_KI_V[i0])
         else:
             kq_p, kw_p, ka_p = self.kq_pitch, self.kw_pitch, self.ka_pitch
             kdc_p = 1.0 + 1.0 / (va_ref * ka_p)
@@ -1004,9 +1130,13 @@ class ThreeLoopController:
 
         bump = not self._engaged
         self._engaged = True
+        tr_da, tr_de, tr_dr, tr_dt = tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"]
         if delta_prev is None:
-            delta_prev = (tr["aileron"], tr["elevator"], tr["rudder"], tr["throttle"])
-        da_prev, de_prev, dr_prev, dt_prev = delta_prev
+            da_prev, de_prev, dr_prev, dt_prev = tr_da, tr_de, tr_dr, tr_dt
+        else:
+            da_prev, de_prev, dr_prev, dt_prev = delta_prev
+
+        aw_en, aw_tt = self.aw_enable, self.aw_tt
 
         # 횡가속도 명령 저크 제한
         if not math.isfinite(self._a_f):
@@ -1016,61 +1146,48 @@ class ThreeLoopController:
         a_lat = self._a_f
 
         # 고도 PID → 상향 가속도 명령 a_up (D on hdot)
-        p_alt = PidParam(kp_h, ki_h, kd_h, Trim=0.0,
-                         u_min=-self.a_up_lim, u_max=self.a_up_lim,
-                         aw_enable=self.aw_enable, aw_tt=self.aw_tt)
         u0_alt = (self._seed_a_up + kd_h * hdot) if bump else 0.0
-        a_up = pid_update(self._s_alt, p_alt, PidInput(h_cmd, h, hdot, dt, bump=bump, u_prev=u0_alt))
+        a_up = _pid_step(self._s_alt, kp_h, ki_h, kd_h, 0.0, -self.a_up_lim, self.a_up_lim,
+                         aw_en, aw_tt, h_cmd, h, hdot, dt, bump, u0_alt)
         if bump:
             self._seed_a_up = 0.0
         self._a_up_cmd = a_up
 
-        # NED 가속도 명령 → 동체축 투영
+        # NED 가속도 명령 → 동체축 투영 (순수 스칼라 R^T · a_c, R^T · f_c)
         if vh > 1e-3:
             nr_n, nr_e = -ve / vh, vn / vh
         else:
             nr_n, nr_e = 0.0, 1.0
-        a_c = np.array([a_lat * nr_n, a_lat * nr_e, -a_up], dtype=float)
-        f_c = a_c - np.array([0.0, 0.0, G_MPS2], dtype=float)
-        a_cb = R.T @ a_c
-        f_cb = R.T @ f_c
-        an_c = float(-a_cb[2])
+        ac_n, ac_e, ac_d = a_lat * nr_n, a_lat * nr_e, -a_up
+        a_cb_y = r01 * ac_n + r11 * ac_e + r21 * ac_d
+        a_cb_z = r02 * ac_n + r12 * ac_e + r22 * ac_d
+        an_c = -a_cb_z
         if self.turn_mode == "flat":
             phi_c = 0.0
-            ay_c = _clamp(float(a_cb[1]), -self.a_flat_max, self.a_flat_max)
+            ay_c = _clamp(a_cb_y, -self.a_flat_max, self.a_flat_max)
         else:
             # 뱅크 선회(BTT): 롤은 협조선회 각, 요 채널은 동체 y 비력 0 (g_b,y) 추종
+            f_cb_y = r01 * ac_n + r11 * ac_e + r21 * (ac_d - G_MPS2)
             phi_c = _clamp(math.atan2(a_lat, G_MPS2), -self.phi_max, self.phi_max)
-            ay_c = float(a_cb[1] - f_cb[1])
+            ay_c = a_cb_y - f_cb_y
         self._an_cmd, self._ay_cmd = an_c, ay_c
 
         # ---- 1. 롤 채널 (롤 PID → δa)
-        p_roll = PidParam(kp_phi, ki_phi, kd_phi, Trim=tr["aileron"],
-                          u_min=-self.da_lim, u_max=self.da_lim,
-                          aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        da = pid_update(self._s_roll, p_roll, PidInput(phi_c, phi, p_rate, dt, bump=bump, u_prev=da_prev))
+        da = _pid_step(self._s_roll, kp_phi, ki_phi, kd_phi, tr_da, -self.da_lim, self.da_lim,
+                       aw_en, aw_tt, phi_c, phi, p_rate, dt, bump, da_prev)
 
         # ---- 2. 종 채널 Three-Loop (a_n → q → δe)
-        ap_p = AutopilotParam(kdc_p, ka_p, kw_p, kq_p,
-                              u_min=-self.de_lim, u_max=self.de_lim,
-                              aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        u_p = autopilot_update(self._s_p, ap_p,
-                               AutopilotInput(an_c, -a_body[2], q_rate, dt, bump=bump,
-                                              u_prev=PITCH_SIGN * de_prev))
+        u_p = _ap3_step(self._s_p, kdc_p, ka_p, kw_p, kq_p, -self.de_lim, self.de_lim,
+                        aw_en, aw_tt, an_c, -a_body[2], q_rate, dt, bump, PITCH_SIGN * de_prev)
         de = PITCH_SIGN * u_p
 
         # ---- 3. 요 채널 Three-Loop (a_y → r → δr)
-        ap_y = AutopilotParam(kdc_y, ka_y, kw_y, kr_y,
-                              u_min=-self.dr_lim, u_max=self.dr_lim,
-                              aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        u_y = autopilot_update(self._s_y, ap_y,
-                               AutopilotInput(ay_c, a_body[1], r_rate, dt, bump=bump,
-                                              u_prev=YAW_SIGN * dr_prev))
+        u_y = _ap3_step(self._s_y, kdc_y, ka_y, kw_y, kr_y, -self.dr_lim, self.dr_lim,
+                        aw_en, aw_tt, ay_c, a_body[1], r_rate, dt, bump, YAW_SIGN * dr_prev)
         dr = YAW_SIGN * u_y
 
         # ---- 4. 속도 PI → δt
-        p_spd = PidParam(kp_v, ki_v, 0.0, Trim=tr["throttle"],
-                         u_min=0.0, u_max=1.0, aw_enable=self.aw_enable, aw_tt=self.aw_tt)
-        d_thr = pid_update(self._s_spd, p_spd, PidInput(va_cmd, va, 0.0, dt, bump=bump, u_prev=dt_prev))
+        d_thr = _pid_step(self._s_spd, kp_v, ki_v, 0.0, tr_dt, 0.0, 1.0,
+                          aw_en, aw_tt, va_cmd, va, 0.0, dt, bump, dt_prev)
 
         return da, de, dr, d_thr

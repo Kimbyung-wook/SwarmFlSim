@@ -9,9 +9,12 @@
 // IMP-CORE-033: onboard/<id>/WeaponEngagementZone 발행 및 StrikeActivity.time_to_impact_s 전달 (DEC-119, DEC-124)
 // IMP-CORE-034: KinematicState.acceleration_ned_mps2 채움 (DEC-134)
 // IMP-CORE-035: 1 Hz SystemStatus 50프레임 위상 분산 발행 (DEC-136, O-44)
+// IMP-CORE-037: 엔티티 동역학 적분 정적 블록 분할 병렬화 (REQ-PRF-002, DEC-005 결정성 보존)
 #include "swarm/core/sim_core.hpp"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <cstdio>
@@ -52,6 +55,98 @@ std::string onboard_entity(const std::string& key) {
 std::string state_name(v1::SimRunState s) { return v1::SimRunState_Name(s); }
 
 }  // namespace
+
+// IMP-CORE-037 (REQ-PRF-002): 엔티티 동역학 적분용 상주 워커 스레드풀.
+// 정적 블록 분할로 워커별 독립 엔티티·버퍼를 적분하고, 메인 스레드가 인덱스 오름차순으로 결과를 반영해
+// lockstep 비트 단위 결정성(DEC-005)을 보존한다.
+class SimCore::DynWorkerPool {
+ public:
+  explicit DynWorkerPool(std::size_t total_threads) : total_threads_(std::max<std::size_t>(1, total_threads)) {
+    const std::size_t bg = total_threads_ > 1 ? total_threads_ - 1 : 0;
+    workers_.reserve(bg);
+    for (std::size_t w = 1; w <= bg; ++w) {
+      workers_.emplace_back([this, w] { worker_loop(w); });
+    }
+  }
+
+  ~DynWorkerPool() {
+    {
+      std::lock_guard lock(mu_);
+      stop_ = true;
+    }
+    cv_start_.notify_all();
+    for (auto& t : workers_) {
+      if (t.joinable()) t.join();
+    }
+  }
+
+  std::size_t max_threads() const { return total_threads_; }
+
+  template <class Fn>
+  void run(std::size_t active_threads, Fn&& fn) {
+    const std::size_t n = std::clamp<std::size_t>(active_threads, 1, total_threads_);
+    if (n <= 1) {
+      fn(0, 1);
+      return;
+    }
+    std::function<void(std::size_t, std::size_t)> job = std::ref(fn);
+    {
+      std::lock_guard lock(mu_);
+      job_ = &job;
+      active_ = n;
+      remaining_.store(n - 1, std::memory_order_release);
+      ++gen_;
+    }
+    cv_start_.notify_all();
+    fn(0, n);
+    if (remaining_.load(std::memory_order_acquire) != 0) {
+      std::unique_lock lock(mu_);
+      cv_done_.wait(lock, [this] { return remaining_.load(std::memory_order_acquire) == 0; });
+    }
+    {
+      std::lock_guard lock(mu_);
+      job_ = nullptr;
+      active_ = 0;
+    }
+  }
+
+ private:
+  void worker_loop(std::size_t worker_id) {
+    std::uint64_t seen = 0;
+    for (;;) {
+      const std::function<void(std::size_t, std::size_t)>* job = nullptr;
+      std::size_t active = 0;
+      {
+        std::unique_lock lock(mu_);
+        cv_start_.wait(lock, [this, seen] { return stop_ || gen_ != seen; });
+        if (stop_) return;
+        seen = gen_;
+        if (worker_id < active_) {
+          job = job_;
+          active = active_;
+        }
+      }
+      if (job) {
+        (*job)(worker_id, active);
+        if (remaining_.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+          std::lock_guard lock(mu_);
+          cv_done_.notify_one();
+        }
+      }
+    }
+  }
+
+  std::size_t total_threads_ = 1;
+  std::vector<std::thread> workers_;
+  std::mutex mu_;
+  std::condition_variable cv_start_;
+  std::condition_variable cv_done_;
+  std::uint64_t gen_ = 0;
+  std::size_t active_ = 0;
+  const std::function<void(std::size_t, std::size_t)>* job_ = nullptr;
+  std::atomic<std::size_t> remaining_{0};
+  bool stop_ = false;
+};
 
 SimCore::SimCore(Bus& bus, DynamicsProvider provider, CoreConfig cfg)
     : bus_(bus), provider_(std::move(provider)), cfg_(std::move(cfg)) {
@@ -650,25 +745,80 @@ void SimCore::integrate_frame() {
       step_payload(std::move(sensor_cmds), std::move(jammer_cmds), std::move(strike_cmds));
   for (const auto& id : killed)
     if (const auto idx = store_.find(id)) store_.set_alive(*idx, false);  // KillEvent는 payload가 냈다
-  std::vector<payload::GroundImpact> ground_impacts;
-  for (std::size_t i = 0; i < store_.size(); ++i) {
-    const auto* model = store_.model(i);
-    if (!model || store_.stowed(i) || !store_.alive(i)) continue;
-    std::span<const double> u = store_.u(i);
-    if (fault_active(i, v1::FAULT_KIND_ENGINE)) {
-      // 명령은 그대로 두고 적분 입력만 바꾼다. 고장이 풀리면 마지막 명령으로 돌아간다
-      u_scratch_.assign(u.begin(), u.end());
-      provider_.engine_out(*model, u_scratch_);
-      u = u_scratch_;
+  // IMP-CORE-037 (REQ-PRF-002): 엔티티 동역학 적분을 정적 블록 분할 워커 풀로 병렬 수행하고,
+  // 지면 충돌·kill·가속도 반영은 메인 스레드에서 엔티티 인덱스 0..N-1 오름차순으로 결정론적 처리한다.
+  const std::size_t n_entities = store_.size();
+  active_indices_.clear();
+  active_indices_.reserve(n_entities);
+  engine_fault_.assign(n_entities, 0);
+  for (std::size_t i = 0; i < n_entities; ++i) {
+    if (!store_.model(i) || store_.stowed(i) || !store_.alive(i)) continue;
+    active_indices_.push_back(i);
+    if (fault_active(i, v1::FAULT_KIND_ENGINE)) engine_fault_[i] = 1;
+  }
+
+  const std::size_t n_active = active_indices_.size();
+  step_out_.resize(n_active);
+
+  auto run_range = [&](std::size_t begin, std::size_t end, std::vector<double>& u_buf) {
+    for (std::size_t k = begin; k < end; ++k) {
+      const std::size_t i = active_indices_[k];
+      const auto* model = store_.model(i);
+      std::span<const double> u = store_.u(i);
+      if (engine_fault_[i]) {
+        // 명령은 그대로 두고 적분 입력만 바꾼다. 고장이 풀리면 마지막 명령으로 돌아간다
+        u_buf.assign(u.begin(), u.end());
+        provider_.engine_out(*model, u_buf);
+        u = u_buf;
+      }
+      // 프레임 시작에 지면 위에 있을 때만 이벤트를 건다. 지상 엔티티는 지형 높이에 있어 제외되고,
+      // DEM 아래에서 시작한 공중 엔티티는 위에서 이미 kill했다 (DEC-060). 평지 아래 시작은 제외로 남는다
+      const auto& ground = ground_events_[i];
+      const dyn::EventFn* event = ground && ground(t0, store_.x(i)) > 0.0 ? &ground : nullptr;
+      const auto r = integrators_[i]->step(*model, t0, dt, store_.x(i), u, provider_.env, event);
+      auto& out = step_out_[k];
+      out.event = r.event;
+      out.t_end = r.t_end;
+      out.has_acc = false;
+      if (!r.event && provider_.compute_acc_ned) {
+        double acc[3]{0.0, 0.0, 0.0};
+        if (provider_.compute_acc_ned(*model, store_.x(i), u, provider_.env, acc)) {
+          out.has_acc = true;
+          out.acc_ned = {acc[0], acc[1], acc[2]};
+        }
+      }
     }
-    // 프레임 시작에 지면 위에 있을 때만 이벤트를 건다. 지상 엔티티는 지형 높이에 있어 제외되고,
-    // DEM 아래에서 시작한 공중 엔티티는 위에서 이미 kill했다 (DEC-060). 평지 아래 시작은 제외로 남는다
-    const auto& ground = ground_events_[i];
-    const dyn::EventFn* event = ground && ground(t0, store_.x(i)) > 0.0 ? &ground : nullptr;
-    const auto r = integrators_[i]->step(*model, t0, dt, store_.x(i), u, provider_.env, event);
+  };
+
+  constexpr std::size_t kParallelMinEntities = 48;
+  if (n_active >= kParallelMinEntities) {
+    if (!dyn_pool_) {
+      const unsigned hw = std::thread::hardware_concurrency();
+      const std::size_t pool_threads = std::clamp<std::size_t>(hw ? hw : 4, 1, 6);
+      dyn_pool_ = std::make_unique<DynWorkerPool>(pool_threads);
+    }
+    const std::size_t want_threads = std::min(dyn_pool_->max_threads(), std::max<std::size_t>(1, n_active / 32));
+    if (want_threads > 1) {
+      if (worker_u_scratch_.size() < want_threads) worker_u_scratch_.resize(want_threads);
+      dyn_pool_->run(want_threads, [&](std::size_t wid, std::size_t n_workers) {
+        const std::size_t beg = (n_active * wid) / n_workers;
+        const std::size_t end = (n_active * (wid + 1)) / n_workers;
+        run_range(beg, end, worker_u_scratch_[wid]);
+      });
+    } else {
+      run_range(0, n_active, u_scratch_);
+    }
+  } else {
+    run_range(0, n_active, u_scratch_);
+  }
+
+  std::vector<payload::GroundImpact> ground_impacts;
+  for (std::size_t k = 0; k < n_active; ++k) {
+    const std::size_t i = active_indices_[k];
+    const auto& out = step_out_[k];
     // 교차 시점 상태에서 멈춘다. 이벤트 프레임은 엔티티가 죽은 채 처음 발행되는 프레임(N+1)이다
-    if (r.event) {
-      const std::uint64_t at_us = static_cast<std::uint64_t>(std::llround(r.t_end * 1e6));
+    if (out.event) {
+      const std::uint64_t at_us = static_cast<std::uint64_t>(std::llround(out.t_end * 1e6));
       if (payload_ && payload_->is_armed_external(store_.id(i))) {
         // IMP-CORE-036 (DEC-138): 무장 비행 중인 독립 FPV의 지면 교차는 외부 탄두 판정으로 넘긴다
         v1::KinematicState ks;
@@ -678,28 +828,38 @@ void SimCore::integrate_frame() {
       } else {
         kill(i, "ground", at_us, frame_ + 1);
       }
-    } else if (provider_.compute_acc_ned) {
-      double acc[3]{0.0, 0.0, 0.0};
-      if (provider_.compute_acc_ned(*model, store_.x(i), u, provider_.env, acc))
-        store_.set_acc_ned(i, {acc[0], acc[1], acc[2]});
+    } else if (out.has_acc) {
+      store_.set_acc_ned(i, out.acc_ned);
     }
   }
-  // IMP-CORE-036 (DEC-138): 적분 직후 독립 FPV 외부 탄두 근접신관·지면충돌·만료·1 Hz TTI 판정
+  // IMP-CORE-036 (DEC-138): 적분 직후 독립 FPV 외부 탄두 근접신관·지면충돌·만료·1 Hz TTI 판정.
+  // 비행 중인 외부 탄두와 지면 충돌이 없으면 300+ 엔티티 상태 복사를 건너뛴다 (IMP-CORE-037).
   if (payload_) {
-    std::vector<payload::EntityInput> post_entities;
-    post_entities.reserve(store_.size());
-    for (std::size_t i = 0; i < store_.size(); ++i) {
-      if (store_.stowed(i)) continue;
-      auto& ei = post_entities.emplace_back();
-      store_.fill_state(i, ei.state);
-      ei.sensor_fault = fault_active(i, v1::FAULT_KIND_SENSOR);
+    bool any_armed_external = !ground_impacts.empty();
+    if (!any_armed_external) {
+      for (std::size_t i = 0; i < n_entities; ++i) {
+        if (!store_.stowed(i) && payload_->is_armed_external(store_.id(i))) {
+          any_armed_external = true;
+          break;
+        }
+      }
     }
-    auto ext = payload_->step_external_warheads(post_entities, ground_impacts, sim_time_us_ + dt_us_, frame_, dt);
-    emit_payload_output(ext);
-    for (const auto& id : ext.killed) {
-      if (const auto idx = store_.find(id)) {
-        store_.set_alive(*idx, false);
-        store_.set_acc_ned(*idx, {0.0, 0.0, 0.0});
+    if (any_armed_external) {
+      std::vector<payload::EntityInput> post_entities;
+      post_entities.reserve(n_entities);
+      for (std::size_t i = 0; i < n_entities; ++i) {
+        if (store_.stowed(i)) continue;
+        auto& ei = post_entities.emplace_back();
+        store_.fill_state(i, ei.state);
+        ei.sensor_fault = fault_active(i, v1::FAULT_KIND_SENSOR);
+      }
+      auto ext = payload_->step_external_warheads(post_entities, ground_impacts, sim_time_us_ + dt_us_, frame_, dt);
+      emit_payload_output(ext);
+      for (const auto& id : ext.killed) {
+        if (const auto idx = store_.find(id)) {
+          store_.set_alive(*idx, false);
+          store_.set_acc_ned(*idx, {0.0, 0.0, 0.0});
+        }
       }
     }
   }
@@ -891,6 +1051,7 @@ void SimCore::publish_system_status() {
 
 void SimCore::publish_truth() {
   v1::TruthFrame tf;
+  tf.mutable_entities()->Reserve(static_cast<int>(store_.size() + weapons_.size()));
   auto* h = tf.mutable_header();
   h->set_sim_time_us(sim_time_us_);
   h->set_frame(frame_);
@@ -910,6 +1071,7 @@ void SimCore::publish_frame() {
   // IMP-CORE-029: 프레임당 1건, 기체 ID 순. 대상이 없어도 빈 배치를 낸다 (DEC-081).
   // 잡음 난수도 ID 순으로 뽑아 시나리오의 엔티티 나열 순서와 무관하다
   v1::NavigationBatch batch;
+  batch.mutable_reports()->Reserve(static_cast<int>(id_order_.size()));
   auto* bh = batch.mutable_header();
   bh->set_sim_time_us(sim_time_us_);
   bh->set_frame(frame_);

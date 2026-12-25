@@ -15,8 +15,6 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-import numpy as np
-
 from swarm.v1 import common_pb2, fa_pb2, vi_pb2
 from swarm_api import FlightAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import G_MPS2, ned_offset_s, wrap_pi_s
@@ -31,7 +29,7 @@ from .dof6_control import (
     l1_point_accel,
     pn_accel,
     png_accel,
-    quat_to_rot,
+    quat_to_euler_and_rot,
     trim_for_speed,
 )
 
@@ -482,24 +480,30 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
         p_rate = k.angular_rate_frd_rps.x
         q_rate = k.angular_rate_frd_rps.y
         r_rate = k.angular_rate_frd_rps.z
-        R = quat_to_rot(quat)
+        # IMP-AGT-082: 오일러각·회전행렬을 순수 스칼라로 1회 계산해 컨트롤러에 재사용 (NumPy 배열 할당 제거)
+        er = quat_to_euler_and_rot(quat)
+        r00, r01, r02, r10, r11, r12, r20, r21, r22 = er[3], er[4], er[5], er[6], er[7], er[8], er[9], er[10], er[11]
 
         # 항법 관성 가속도 직접 좌표변환 (DEC-134: a_b = R^T·a_ned); 미설정 구형 입력만 Δv_ned/Δt 폴백
         if k.HasField("acceleration_ned_mps2"):
             ax_n = k.acceleration_ned_mps2.x
             ay_n = k.acceleration_ned_mps2.y
             az_n = k.acceleration_ned_mps2.z
-            a_ned = np.array([ax_n, ay_n, az_n], dtype=float)
-            a_b = R.T @ a_ned
-            self._a_body_meas = (float(a_b[0]), float(a_b[1]), float(a_b[2]))
+            self._a_body_meas = (
+                r00 * ax_n + r10 * ay_n + r20 * az_n,
+                r01 * ax_n + r11 * ay_n + r21 * az_n,
+                r02 * ax_n + r12 * ay_n + r22 * az_n,
+            )
             self._a_lat_meas = (vn * ay_n - ve * ax_n) / max(vh, 1e-3)
         elif self._prev_v_ned is not None and dt_s > 1e-6:
             ax_n = (vn - self._prev_v_ned[0]) / dt_s
             ay_n = (ve - self._prev_v_ned[1]) / dt_s
             az_n = (vd - self._prev_v_ned[2]) / dt_s
-            a_ned = np.array([ax_n, ay_n, az_n], dtype=float)
-            a_b = R.T @ a_ned
-            self._a_body_meas = (float(a_b[0]), float(a_b[1]), float(a_b[2]))
+            self._a_body_meas = (
+                r00 * ax_n + r10 * ay_n + r20 * az_n,
+                r01 * ax_n + r11 * ay_n + r21 * az_n,
+                r02 * ax_n + r12 * ay_n + r22 * az_n,
+            )
             self._a_lat_meas = (vn * ay_n - ve * ax_n) / max(vh, 1e-3)
         else:
             self._a_body_meas = (0.0, 0.0, 0.0)
@@ -527,12 +531,14 @@ class _Dof6FlightAutonomyBase(FlightAutonomy):
                 alt, vn, ve, vd, quat, p_rate, q_rate, r_rate,
                 self._a_body_meas, h_d, v_d, a_lat_cmd, dt_s,
                 delta_prev=self._prev_delta, a_lat_meas=self._a_lat_meas,
+                _euler_rot=er,
             )
         else:
             da, de, dr, d_thr = self.pid_ctrl.update(
                 alt, vn, ve, vd, quat, p_rate, q_rate, r_rate,
                 h_d, v_d, a_lat_cmd, dt_s,
                 delta_prev=self._prev_delta, a_lat_meas=self._a_lat_meas,
+                _euler_rot=er,
             )
 
         da = max(-SURF_LIM_RAD, min(SURF_LIM_RAD, da))

@@ -3157,6 +3157,61 @@ void test_deployed_fpv_reserved_slot() {
   CHECK(!has_entity_in_truth(rec.truths.back(), "wpn-uav-001-01"));
 }
 
+// TC-CORE-054 (IMP-CORE-037): 6-DoF 대규모 엔티티(N=64) 병렬 적분이 반복 실행에서 비트 단위 동일 TruthFrame을 내고
+// ENGINE 고장·지면 충돌을 엔티티 인덱스 순서대로 결정론적 처리한다 (DEC-005, REQ-PRF-002).
+void test_parallel_dof6_determinism() {
+  auto make_64 = []() {
+    core::Scenario sc;
+    sc.name = "parallel-dof6-64";
+    sc.mode = v1::RUN_MODE_FREERUN;
+    sc.frame_hz = 50;
+    sc.seed = 20261217;
+    for (int i = 0; i < 64; ++i) {
+      v1::EntitySpec e;
+      char buf[32];
+      std::snprintf(buf, sizeof(buf), "uav-%03d", i + 1);
+      e.set_id(buf);
+      e.set_kind(v1::ENTITY_KIND_UAV);
+      e.set_side(v1::SIDE_BLUE);
+      e.set_dynamics(v1::DYNAMICS_KIND_DOF6);
+      e.set_airframe("aerosonde");
+      auto* p = e.mutable_initial()->mutable_position();
+      p->set_lat_deg(37.50 + 0.001 * (i / 8));
+      p->set_lon_deg(128.45 + 0.001 * (i % 8));
+      p->set_alt_m(1000.0);
+      auto* v = e.mutable_initial()->mutable_velocity_ned_mps();
+      v->set_x(25.0);
+      v->set_y(0.0);
+      v->set_z(0.0);
+      sc.entities.push_back(std::move(e));
+    }
+    return sc;
+  };
+  auto run_once = [&]() {
+    InMemoryBus bus;
+    Recorder rec(bus);
+    core::SimCore sim(bus, core::wp2_provider(), quiet());
+    CHECK(sim.load(make_64()));
+    sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+    run_frames(sim, 25);
+    // 중간에 엔진 고장 주입 후 25프레임 더 진행
+    v1::SimCommand fc;
+    fc.set_issuer("test");
+    auto* f = fc.mutable_fault();
+    f->set_entity_id("uav-007");
+    f->set_fault(v1::FAULT_KIND_ENGINE);
+    f->set_duration_s(5.0);
+    sim.submit(fc);
+    run_frames(sim, 25);
+    CHECK(sim.frame() == 50);
+    CHECK(!rec.truth_bytes.empty());
+    return rec.truth_bytes.back();
+  };
+  const std::string run_a = run_once();
+  const std::string run_b = run_once();
+  CHECK(run_a == run_b && !run_a.empty());
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -3231,6 +3286,7 @@ int main(int argc, char** argv) {
   test_acceleration_ned();
   test_system_status_dispersion();
   test_deployed_fpv_reserved_slot();
+  test_parallel_dof6_determinism();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

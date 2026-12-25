@@ -172,7 +172,19 @@ class SimCore {
     double alt_m, terrain_m;
   };
   std::vector<BelowStart> below_start_;
+  class DynWorkerPool;
+  struct DynStepOut {
+    bool event = false;
+    double t_end = 0.0;
+    bool has_acc = false;
+    std::array<double, 3> acc_ned{0.0, 0.0, 0.0};
+  };
+  std::unique_ptr<DynWorkerPool> dyn_pool_;       // IMP-CORE-037: 엔티티 동역학 병렬 적분 스레드풀
   std::vector<double> u_scratch_;
+  std::vector<std::vector<double>> worker_u_scratch_;
+  std::vector<std::size_t> active_indices_;
+  std::vector<std::uint8_t> engine_fault_;
+  std::vector<DynStepOut> step_out_;
   std::vector<std::uint32_t> nav_seq_;
   std::uint32_t nav_batch_seq_ = 0;
   std::int64_t epoch_utc_us_ = 0;  // IMP-CORE-031
