@@ -354,7 +354,7 @@ MSYS2 UCRT64 (MSYS2 설치 후 UCRT64 셸에서):
 pacman -S --needed mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-protobuf mingw-w64-ucrt-x86_64-eigen3
 ```
 
-Ubuntu / WSL2:
+Ubuntu / WSL2 (기본 Linux LTS 기준: Ubuntu 26.04 LTS, Ubuntu 24.04 LTS 호환 유지):
 
 ```bash
 sudo apt install build-essential cmake ninja-build libprotobuf-dev protobuf-compiler libeigen3-dev
@@ -417,8 +417,8 @@ Cyclone DDS (선택, `DEC-142`, 기본 `SWARM_BUS_WITH_DDS=OFF`):
 
 - 기본 빌드와 기본 `uv sync`는 Cyclone DDS를 설치·링크하지 않는다. A-GRA MA L1 경계의 선택적 DDS 전송 백엔드를 활성화할 때만 아래 절차로 켠다.
 - **MSVC + vcpkg**: `vcpkg.json` 선택 feature `dds` 사용 (`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`).
-- **Ubuntu / WSL2**: `sudo apt install cyclonedds-dev cyclonedds-tools` 후 `-DSWARM_BUS_WITH_DDS=ON`으로 구성.
-- **Python**: `uv pip install -e "api/python[dds]"` (`api/python/pyproject.toml`의 `dds = ["cyclonedds>=0.10.5,<0.11"]`, Linux sdist 빌드 시 `CYCLONEDDS_HOME=/usr` 필요; C++ Cyclone DDS `0.10.x`와 XTypes 와이어 호환을 위해 `<0.11` 상한을 유지한다).
+- **Ubuntu / WSL2 (기준: Ubuntu 26.04 LTS `cyclonedds-dev 0.10.5`, 24.04 LTS `0.10.4` 호환 유지)**: `sudo apt install cyclonedds-dev cyclonedds-tools` 후 `-DSWARM_BUS_WITH_DDS=ON`으로 구성.
+- **Python**: `uv pip install -e "api/python[dds]"` (`api/python/pyproject.toml`의 `dds = ["cyclonedds>=0.10.5,<0.11"]`; Ubuntu multiarch에서 sdist 빌드 시 `CYCLONEDDS_HOME`에 `include -> /usr/include`, `bin -> /usr/bin`, `lib -> /usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)` 접두 디렉터리를 지정한다. C++ Cyclone DDS `0.10.x`와 XTypes 와이어 호환을 위해 `<0.11` 상한을 유지한다).
 
 ```bash
 export CMAKE_PREFIX_PATH=<prefix>

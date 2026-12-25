@@ -34,7 +34,7 @@
 | 조회(`serve`/`get`) | Queryable 네이티브 지원 (`DEC-109`, `sim/ctrl/scenario`, `sim/ctrl/agent_state`) | 기본 Pub/Sub 중심 (RPC/Request-Reply 별도 토픽 쌍 필요) | `sim/ctrl/**` 조회 채널은 Zenoh 전용 유지 |
 | QoS 체계 | Priority + `CongestionControl(BLOCK/DROP)` (`DEC-043`) | OMG DDS 표준 QoS (`Reliability`, `Durability`, `History`, `Liveliness`, `Partition`, `UserData`) | A-GRA DMS 계층 요구와 구조적 정합 |
 | 라이선스 | EPL-2.0 / Apache-2.0 | `cyclonedds`: EPL-2.0 OR BSD-3-Clause / `cyclonedds-cxx`: EPL-2.0 | 저장소·외부 연동 모두 호환 |
-| 3툴체인 호환 (`DEC-022`) | Windows MSVC/MinGW + Linux prebuilt/source | Windows `vcpkg`(`0.10.5`)·Ubuntu `apt`(`0.10.4`)·PyPI(`>=0.10.5`) | 선택 옵션(`SWARM_BUS_WITH_DDS=OFF`)으로 빌드 부담 격리 |
+| 3툴체인 호환 (`DEC-022`) | Windows MSVC/MinGW + Linux prebuilt/source | Windows `vcpkg`(`0.10.5`)·Ubuntu 26.04 `apt`(`0.10.5`, 24.04 `0.10.4` 호환)·PyPI(`>=0.10.5,<0.11`) | 선택 옵션(`SWARM_BUS_WITH_DDS=OFF`)으로 빌드 부담 격리 |
 
 ### 2.2 패키지 가용성 실측 (2026-12-25, 저장소 무수정)
 
@@ -244,7 +244,7 @@ Zenoh 키 `swarm/<entity>/<dir>/<iface>/<msg>`(예: `swarm/uav-001/rx/c2/TaskCom
   ```
 - 3툴체인 조달 경로:
   - `msvc-*` (Windows vcpkg): `vcpkg.json`에 선택 feature `"dds": { "dependencies": ["cyclonedds"] }` 추가(기본 설치 부담 0).
-  - `linux-*` (Ubuntu 24.04): `apt install cyclonedds-dev cyclonedds-tools` 후 `find_package(CycloneDDS)` 자동 인식.
+  - `linux-*` (기준: Ubuntu 26.04 LTS `cyclonedds-dev 0.10.5`, 24.04 LTS `0.10.4` 호환 유지): `apt install cyclonedds-dev cyclonedds-tools` 후 `find_package(CycloneDDS)` 자동 인식.
   - `mingw-*` (MSYS2 UCRT64): `SWARM_BUS_WITH_DDS=OFF` 기본 유지, 필요 시 소스 빌드 + `-DCMAKE_PREFIX_PATH` 주입.
 
 ### 5.2 C++ `BusConfig` 및 `open_bus` 확장 ([open_bus.hpp](../bus/include/swarm/bus/open_bus.hpp))

@@ -15,7 +15,7 @@ concurrency:
 jobs:
   python-test:
     name: Python Workspace & Conformance Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -47,7 +47,7 @@ jobs:
 
   gateway-test:
     name: Gateway Tests (Zenoh + agra_lacal)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository with agra_lacal submodule
         uses: actions/checkout@v4
@@ -74,7 +74,7 @@ jobs:
 
   ui-test:
     name: UI & Traffic Monitor Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,7 +108,7 @@ jobs:
 
   cpp-linux:
     name: C++ Linux Build & Test
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -135,7 +135,7 @@ jobs:
 
   dds-linux:
     name: C++ & Python Cyclone DDS L1 Backend
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - name: Checkout repository with agra_lacal submodule
         uses: actions/checkout@v4
@@ -174,9 +174,12 @@ jobs:
           enable-cache: true
 
       - name: Sync workspace with optional dds extra and generate protos
-        env:
-          CYCLONEDDS_HOME: /usr
         run: |
+          mkdir -p "$HOME/.local/cyclonedds"
+          ln -sfn /usr/include "$HOME/.local/cyclonedds/include"
+          ln -sfn /usr/bin "$HOME/.local/cyclonedds/bin"
+          ln -sfn "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" "$HOME/.local/cyclonedds/lib"
+          export CYCLONEDDS_HOME="$HOME/.local/cyclonedds"
           uv sync
           uv pip install -e "api/python[dds]"
           uv run python scripts/gen_proto.py
