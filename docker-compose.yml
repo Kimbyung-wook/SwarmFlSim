@@ -1,0 +1,150 @@
+# SwarmFlSim Docker Compose 오케스트레이션 (Ubuntu 26.04 LTS 이미지 기반)
+# 기본 스택: docker compose up -d
+# DDS L1 전환: SWARM_L1_BUS=dds docker compose up -d
+# Gateway 포함: docker compose --profile gateway up -d
+# UI 포함: docker compose --profile ui up -d
+
+services:
+  datalink:
+    image: swarmflsim:ubuntu26.04
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        exec /app/build/linux-dds/datalink/swarm_datalink
+        --no-frame-done
+        $$L1_ARG
+        --no-multicast
+        --listen tcp/0.0.0.0:17450
+
+  agent:
+    image: swarmflsim:ubuntu26.04
+    depends_on:
+      - datalink
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 1 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        exec uv run --no-sync python -m swarm_agent.cli
+        $$L1_ARG
+        --no-multicast
+        --listen tcp/0.0.0.0:17451
+        --connect tcp/datalink:17450
+
+  bridge:
+    image: swarmflsim:ubuntu26.04
+    depends_on:
+      - datalink
+      - agent
+    ports:
+      - "8765:8765"
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 1 &&
+        exec uv run --no-sync python -m swarm_bridge.cli
+        --host 0.0.0.0
+        --port 8765
+        --no-multicast
+        --listen tcp/0.0.0.0:17452
+        --connect tcp/datalink:17450
+        --connect tcp/agent:17451
+
+  core:
+    image: swarmflsim:ubuntu26.04
+    depends_on:
+      - datalink
+      - agent
+      - bridge
+    environment:
+      SWARM_SCENARIO: ${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 2 &&
+        uv run --no-sync swarm-scenario export "${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}" --out /tmp/scenario.pb &&
+        exec /app/build/linux-dds/core/swarm_core
+        --scenario /tmp/scenario.pb
+        --autostart
+        --mode realtime
+        --no-multicast
+        --listen tcp/0.0.0.0:17453
+        --connect tcp/datalink:17450
+        --connect tcp/agent:17451
+        --connect tcp/bridge:17452
+
+  # ── 선택 프로필: gateway (A-GRA Gateway + LA-CAL 서버) ──
+  lacal-server:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["gateway"]
+    ports:
+      - "18765:18765"
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        exec uv run --no-sync python -m swarm_gateway.lacal_server
+        --host 0.0.0.0
+        --port 18765
+
+  gateway:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["gateway"]
+    depends_on:
+      - datalink
+      - core
+      - lacal-server
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 3 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        exec uv run --no-sync python -m swarm_gateway
+        --gcs gcs-01
+        --lacal ws://lacal-server:18765
+        $$L1_ARG
+        --no-multicast
+        --connect tcp/datalink:17450
+        --connect tcp/core:17453
+
+  # ── 선택 프로필: ui (GCS 3D UI + Traffic Monitor) ──
+  ui:
+    image: node:20-alpine
+    profiles: ["ui"]
+    working_dir: /ui
+    volumes:
+      - ./ui:/ui
+    ports:
+      - "5173:5173"
+    command:
+      - /bin/sh
+      - -lc
+      - "npm install && npm run dev -- --host 0.0.0.0 --port 5173"
+
+  monitor:
+    image: node:20-alpine
+    profiles: ["ui"]
+    working_dir: /ui/monitor
+    volumes:
+      - ./ui:/ui
+    ports:
+      - "5174:5174"
+    command:
+      - /bin/sh
+      - -lc
+      - "npm install && npm run dev -- --host 0.0.0.0 --port 5174"

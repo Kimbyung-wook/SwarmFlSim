@@ -190,3 +190,44 @@ CYCLONEDDS_HOME="$HOME/.local/cyclonedds" uv pip install -e "api/python[dds]"
 
 - **Windows MSVC**: `local-msvc-dds` 프리셋(`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`)을 사용합니다.
 - **와이어 호환 주의**: C++ `0.10.x`와 XTypes 호환을 위해 Python `cyclonedds` 버전은 `<0.11` 상한을 유지합니다.
+
+---
+
+## 5. Docker 패키징 및 원클릭 실행 (Ubuntu 26.04 LTS, `IMP-API-034`)
+
+로컬 C++/Python/DDS 의존성 설치 없이 **Ubuntu 26.04 LTS** 멀티스테이지 이미지(`swarmflsim:ubuntu26.04`, 약 `3.6GB`)로 Zenoh `1.10.2`·Eclipse Cyclone DDS `0.10.5`·MCAP `v2.2.0`·Python `3.12` 환경을 즉시 재현할 수 있습니다.
+
+- 구성 파일: [`.dockerignore`](../.dockerignore), [`Dockerfile`](../Dockerfile), [`docker-compose.yml`](../docker-compose.yml)
+
+### 5.1 이미지 빌드 및 Compose 스택 실행
+
+```bash
+# 1) 멀티스테이지 이미지 빌드 (Release + Zenoh + Cyclone DDS + 테스트 바이너리)
+docker build -t swarmflsim:ubuntu26.04 .
+
+# 2) 기본 스택 기동 (datalink + agent + bridge:8765 + core)
+docker compose up -d
+
+# 3) A-GRA L1 Cyclone DDS 모드 전환
+SWARM_L1_BUS=dds docker compose up -d
+
+# 4) 선택 프로필: A-GRA Gateway + LA-CAL 서버(:18765) / 브라우저 UI(:5173, :5174)
+docker compose --profile gateway up -d
+docker compose --profile ui up -d
+
+# 5) 종료 및 정리
+docker compose down -v
+```
+
+### 5.2 컨테이너 내부 검증 명령 (`TC-API-018`)
+
+```bash
+# C++20 CTest (Zenoh + Cyclone DDS 포함, 101/101)
+docker run --rm swarmflsim:ubuntu26.04 ctest --test-dir /app/build/linux-dds --output-on-failure
+
+# Python 버스·DDS 단위 테스트 (20/20, 0 skipped)
+docker run --rm swarmflsim:ubuntu26.04 uv run --no-sync pytest api/python/tests/test_open_bus.py api/python/tests/test_dds_bus.py -v
+
+# DDS L1 Lockstep 비트 결정성 실스택 E2E
+docker run --rm swarmflsim:ubuntu26.04 uv run --no-sync pytest qa/test_dds_l1_e2e.py -k "determinism" -v
+```

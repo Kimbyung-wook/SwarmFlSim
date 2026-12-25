@@ -1,0 +1,35 @@
+# 빌드·실행 산출물 및 로컬 환경
+build/
+out/
+vcpkg_installed/
+.venv/
+node_modules/
+ui/node_modules/
+ui/monitor/node_modules/
+ui/dist/
+ui/monitor/dist/
+qa/out/
+
+# 대용량 지형·영상 타일 및 로그
+data/dem/
+data/tiles/
+data/s2composite/
+*.mcap
+
+# 버전 관리·에이전트·로컬 설정·실험 디렉터리
+.git/
+.archify/
+graphify-out/
+swarm.env
+CMakeUserPresets.json
+docs/gnc/*.pdf
+CLAUDE.md
+GEMINI.md
+AGENTS.md
+.agents/
+experiments/
+
+# Python 캐시
+**/__pycache__/
+*.pyc
+.pytest_cache/

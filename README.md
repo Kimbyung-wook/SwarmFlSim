@@ -58,6 +58,15 @@ python scripts/env_setup.py init --write-presets   # 자동 탐색 → 미발견
 python scripts/env_setup.py gui                    # tkinter 설정 창 (데스크톱 환경)
 ```
 
+### 0) Docker 원클릭 실행 (Ubuntu 26.04 LTS · Zenoh + Cyclone DDS 포함)
+로컬 의존성 설치 없이 컨테이너로 바로 실행·검증하려면 아래 3줄을 사용하세요 (상세·프로필 옵션은 [이식 설치 매뉴얼 §5](docs/61_portable_setup.md#5-docker-패키징-및-원클릭-실행-ubuntu-2604-lts-imp-api-034)).
+
+```bash
+docker build -t swarmflsim:ubuntu26.04 .
+docker compose up -d                               # 기본 스택 (SWARM_L1_BUS=dds / --profile gateway / --profile ui 지원)
+docker compose down -v
+```
+
 ### 1) C++ 코어·데이터링크·로거 빌드 및 시험
 CMake 프리셋은 `msvc-*`(Windows vcpkg), `mingw-*`(MSYS2 UCRT64), `linux-*` 및 로컬 생성 `local-*`를 지원합니다 (`DEC-022`).
 
