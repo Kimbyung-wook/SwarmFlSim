@@ -167,7 +167,11 @@ class Observer:
 
     def __init__(self, endpoints: list[str], jump_m: float = 400.0):
         from swarm_api import BusConfig, open_bus
-        self.bus = open_bus(BusConfig(connect=endpoints, multicast_scouting=False))
+        loopback_only = bool(endpoints) and all(
+            ep.startswith(("tcp/127.0.0.1:", "tcp/localhost:")) for ep in endpoints
+        )
+        listen = ["tcp/127.0.0.1:0"] if loopback_only else []
+        self.bus = open_bus(BusConfig(listen=listen, connect=endpoints, multicast_scouting=False))
         self.lock = threading.Lock()
         self.findings: list[Finding] = []
         self.counts: Counter = Counter()

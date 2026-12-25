@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import datetime as dt
 import logging
+import queue
 import threading
 import uuid
 from collections import Counter, deque
@@ -22,7 +23,7 @@ from google.protobuf.message import DecodeError
 from lxml import etree
 from swarm.v1 import c2_pb2, common_pb2, link_pb2, mp_pb2, options_pb2, sim_pb2
 from swarm_api import keys
-from swarm_api.bus import Bus, Sample, protobuf_encoding
+from swarm_api.bus import Bus, InMemoryBus, Sample, protobuf_encoding
 
 from .converters import (AlsoConverter, ConvContext, ConversionError, Converter, NoOp, load_also_converters,
                          load_converters, resolve_applicable)
@@ -105,6 +106,8 @@ class GatewayConfig:
     agent_state_query_attempts: int = 3
     agent_state_query_timeout_s: float = 1.0
     agent_state_query_interval_s: float = 0.5
+    # 비블로킹 RX 워커 스레드 (IMP-GW-058, O-31): None이면 InMemoryBus 외 백엔드(Zenoh 등)에서 자동 활성
+    rx_worker: bool | None = None
 
     def __post_init__(self) -> None:
         keys.check_entity_id(self.gcs)
@@ -163,6 +166,10 @@ class Gateway:
         self._scenario_seen = threading.Event()
         self._rx_scenario_queried = False
         self._rx_query_lock = threading.Lock()
+        self._rx_use_worker = (not isinstance(self.bus, InMemoryBus)) if config.rx_worker is None else bool(config.rx_worker)
+        self._rx_queue: queue.Queue[Sample | None] = queue.Queue()
+        self._rx_thread: threading.Thread | None = None
+        self._rx_closed = threading.Event()
         self._query_stop = threading.Event()
         self._query_thread: threading.Thread | None = None
         self._agent_state_thread: threading.Thread | None = None
@@ -279,6 +286,10 @@ class Gateway:
             self._outbox = asyncio.Queue()
         except RuntimeError:
             self._loop = None
+        self._rx_closed.clear()
+        if self._rx_use_worker and (self._rx_thread is None or not self._rx_thread.is_alive()):
+            self._rx_thread = threading.Thread(target=self._rx_worker_loop, name="gateway-rx-worker", daemon=True)
+            self._rx_thread.start()
         self._subs.append(self.bus.subscribe(keys.rx_all(self.config.gcs), self._on_sample))
         self._subs.append(self.bus.subscribe(keys.SIM_CTRL_SCENARIO, self._on_scenario))
         log.info("gateway %s: subscribed %s; export %d UCI targets, import %s", self.config.gcs,
@@ -415,9 +426,15 @@ class Gateway:
 
     def close(self) -> None:
         self._query_stop.set()
+        self._rx_closed.set()
         for s in self._subs:
             s.close()
         self._subs.clear()
+        if self._rx_thread is not None:
+            if self._rx_thread.is_alive():
+                self._rx_queue.put_nowait(None)
+                self._rx_thread.join(timeout=2.0)
+            self._rx_thread = None
 
     # ------------------------------------------------------------------ UCI 봉투·검증
     def envelope(self, uci_name: str, data: dict, at: dt.datetime | None = None) -> dict:
@@ -448,11 +465,29 @@ class Gateway:
 
     # ------------------------------------------------------------------ 1단계: 발행
     def _on_sample(self, sample: Sample) -> None:
+        if self._rx_use_worker:
+            if self._rx_closed.is_set():
+                return
+            self._rx_queue.put_nowait(sample)
+            return
+        self._process_sample(sample)
+
+    def _process_sample(self, sample: Sample) -> None:
         try:
             self.handle_rx(sample.key, sample.payload)
         except Exception:  # 어떤 입력에도 Gateway는 계속 동작한다
             self.counters["internal_error"] += 1
             log.exception("gateway: unexpected error on %s", sample.key)
+
+    def _rx_worker_loop(self) -> None:
+        while True:
+            sample = self._rx_queue.get()
+            try:
+                if sample is None:
+                    return
+                self._process_sample(sample)
+            finally:
+                self._rx_queue.task_done()
 
     def _on_scenario(self, sample: Sample, via: str = "subscription") -> None:
         """구독(버스 스레드)과 조회(조회 스레드)에서 온다. 같은 내용은 한 번만 반영한다 (DEC-109 멱등)"""
@@ -624,7 +659,11 @@ class Gateway:
                 self._reject(Outcome("send_failed", uci_name=next(iter(obj)), topic=topic, reason=str(exc)))
 
     async def drain(self) -> None:
-        """시험용: outbox가 빌 때까지 기다린다"""
+        """시험용: RX 워커 큐와 outbox가 모두 빌 때까지 기다린다"""
+        if self._rx_use_worker:
+            while self._rx_queue.unfinished_tasks > 0:
+                await asyncio.sleep(0.01)
+            await asyncio.sleep(0)
         if self._outbox is None:
             return
         while not self._outbox.empty():

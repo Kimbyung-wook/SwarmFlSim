@@ -630,6 +630,7 @@ bool SimCore::poll(Clock::time_point now) {
       return false;
     }
     clear_waiting(now);
+    if (frame_ == 0) anchor(now);
     publish_frame();
   }
   if (mode_ == v1::RUN_MODE_LOCKSTEP && !barrier_ok()) {

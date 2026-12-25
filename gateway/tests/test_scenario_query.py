@@ -320,3 +320,52 @@ def test_tc_gw_092_on_demand_scenario_query_on_first_rx_zenoh(codec):
             srv.close()
         b_core.close()
         b_gw.close()
+
+
+# ---------------------------------------------------------------- TC-GW-093 (IMP-GW-058, O-31)
+async def test_tc_gw_093_rx_worker_nonblocking_fifo_and_drain(bus, codec):
+    """지연된 handle_rx(150 ms)에서도 _on_sample이 즉시(<20 ms) 반환되고 FIFO 순서·drain·close가 정상 동작한다."""
+    import threading
+    import time
+
+    seen_order: list[int] = []
+    worker_threads: set[str] = set()
+    gw = Gateway(
+        bus,
+        GatewayConfig(S.GCS, scenario_query_attempts=0, agent_state_query_attempts=0, rx_worker=True),
+        codec=codec,
+    )
+    orig_handle_rx = gw.handle_rx
+
+    def _slow_handle_rx(key: str, payload: bytes):
+        worker_threads.add(threading.current_thread().name)
+        time.sleep(0.15)
+        out = orig_handle_rx(key, payload)
+        seen_order.append(int(key.rsplit("/", 1)[-1]))
+        return out
+
+    gw.handle_rx = _slow_handle_rx  # type: ignore[method-assign]
+    gw.start()
+    try:
+        assert gw._rx_thread is not None and gw._rx_thread.is_alive()
+        assert gw._rx_thread.name == "gateway-rx-worker"
+
+        # 3건을 연속 투입해도 _on_sample 호출 자체는 매 건 < 20 ms 이내에 즉시 반환되어야 한다
+        for seq in (1, 2, 3):
+            t0 = time.perf_counter()
+            gw._on_sample(Sample(f"swarm/{S.GCS}/rx/vi/{seq}", b"not-valid-envelope", ""))
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            assert elapsed_ms < 20.0, f"_on_sample blocked for {elapsed_ms:.2f} ms"
+
+        # drain()은 워커 큐의 모든 항목(현재 처리 중 포함)이 끝날 때까지 대기한다
+        await gw.drain()
+        assert seen_order == [1, 2, 3], f"FIFO 순서 불일치: {seen_order}"
+        assert worker_threads == {"gateway-rx-worker"}
+    finally:
+        rx_t = gw._rx_thread
+        gw.close()
+        assert gw._rx_thread is None
+        assert rx_t is not None and not rx_t.is_alive()
+        # close() 이후 _on_sample 호출은 안전하게 무시된다
+        gw._on_sample(Sample(f"swarm/{S.GCS}/rx/vi/99", b"after-close", ""))
+        assert seen_order == [1, 2, 3]

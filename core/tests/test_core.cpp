@@ -3212,6 +3212,58 @@ void test_parallel_dof6_determinism() {
   CHECK(run_a == run_b && !run_a.empty());
 }
 
+// TC-CORE-055 (IMP-CORE-038, O-31): paced lockstep(rate=1.0, 50 Hz)에서 프레임 0 준비 신호가 300 ms 늦게 도착해도
+// 준비 장벽 통과 시점 기준으로 anchor를 재설정해 초기 허위 overrun=0을 유지하고,
+// 이후 정상 실행 중 실제 지연(60 ms)에서는 overrun=1이 정상 계수됨을 검증한다.
+void test_lockstep_ready_anchor_no_spurious_overrun() {
+  InMemoryBus bus;
+  Recorder rec(bus);
+  core::SimCore sim(bus, core::mock::provider(), quiet());
+  core::Scenario sc = one_uav();
+  sc.mode = v1::RUN_MODE_LOCKSTEP;
+  sc.rate = 1.0;
+  sc.frame_hz = 50;
+  sc.participants = {"agent-0"};
+  CHECK(sim.load(sc));
+
+  auto send_done = [&](std::uint64_t f) {
+    v1::FrameDone d;
+    d.set_participant("agent-0");
+    d.set_frame(f);
+    put(bus, keys::clock_done("agent-0"), d);
+  };
+
+  const auto t0 = Clock::now();
+  sim.submit(start_cmd(v1::RUN_MODE_LOCKSTEP, 1.0, 50));
+  CHECK(!sim.poll(t0));
+  CHECK(sim.state() == v1::SIM_RUN_STATE_RUNNING && sim.frame() == 0);
+
+  // 300 ms 뒤에 참여자 준비 신호 도착 → ready 장벽 통과 시 anchor(t1) 재설정, frame 0 발행
+  const auto t1 = t0 + std::chrono::milliseconds(300);
+  ready(bus, "agent-0");
+  CHECK(!sim.poll(t1));
+  CHECK(rec.ticks.size() == 1 && rec.ticks[0].frame() == 0);
+  CHECK(sim.frame_overruns() == 0);
+
+  // 프레임 0 완료 신호 후 정상 주기(+20 ms) 진행 → overrun 0 유지
+  send_done(0);
+  const auto t2 = t1 + std::chrono::milliseconds(20);
+  CHECK(sim.poll(t2));
+  CHECK(sim.frame() == 1 && sim.frame_overruns() == 0);
+
+  // 프레임 1도 정상 주기(+20 ms) 진행 → overrun 0 유지
+  send_done(1);
+  const auto t3 = t2 + std::chrono::milliseconds(20);
+  CHECK(sim.poll(t3));
+  CHECK(sim.frame() == 2 && sim.frame_overruns() == 0);
+
+  // 정상 실행 중 실제 지연(+60 ms, 기한 +20 ms 대비 +40 ms > dt 20 ms) → overrun 1 정상 계수
+  send_done(2);
+  const auto t4 = t3 + std::chrono::milliseconds(60);
+  CHECK(sim.poll(t4));
+  CHECK(sim.frame() == 3 && sim.frame_overruns() == 1);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -3236,6 +3288,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-053") == 0) {
     test_deployed_fpv_reserved_slot();
     if (g_failures == 0) std::puts("TC-CORE-053: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-055") == 0) {
+    test_lockstep_ready_anchor_no_spurious_overrun();
+    if (g_failures == 0) std::puts("TC-CORE-055: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -3287,6 +3344,7 @@ int main(int argc, char** argv) {
   test_system_status_dispersion();
   test_deployed_fpv_reserved_slot();
   test_parallel_dof6_determinism();
+  test_lockstep_ready_anchor_no_spurious_overrun();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

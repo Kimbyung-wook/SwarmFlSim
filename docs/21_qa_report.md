@@ -6060,3 +6060,43 @@ PM에게 미리 알리고 다른 세션이 쉬는 동안 돌렸다(15:41~15:45).
 - **결함·관찰 현황**: `O-54`(`OPN-095`)가 계약 `0.28.0`(`IMP-AGT-081`, `IMP-GW-056`, `TC-AGT-190`, `TC-GW-091`, `TC-QA-240`)으로 **해소**되었고, Run #20에서 재현된 `O-53`도 `IMP-GW-057`(`TC-GW-092`)으로 Run #21에서 재해소되었다. 아직 열린 관찰은 **2건**이다(`O-30`, `O-31`).
   - **결함 40건**: 해소 31, 결정됨 9, 아직 열림 0, 사용자 결정 필요 0.
   - **관찰 54건**: 해소 28, 결정됨 24, 아직 열림 2, 사용자 결정 필요 0.
+
+## 54. 45차 점검: `O-31` 3중 원인 근본 해소 및 열린 QA 관찰 0건 마감 (2026-12-25)
+
+대상: `wp0-contracts` 계약 `0.28.0`(`IMP-CORE-038`, `IMP-GW-058`, `qa/harness.py`), `build/msvc-release`.
+목적: 잔여 열린 QA 관찰 2건(`O-31` lockstep 초기 overrun, `O-30` realtime 시작 지연 간헐 관찰)을 근본 원인과 실스택 풀구성(`--full`) 재검증으로 종결한다.
+
+### 54.1 `O-31` 3중 원인 분석 및 조치
+
+MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full`)에서 발생하던 초기 overrun의 3가지 독립 원인을 모두 규명·조치했다.
+
+1. **1차 원인 — Core lockstep 프레임 0 기준 시각(`IMP-CORE-038`, `TC-CORE-055`)**: `SimCore::poll()`이 참여자 준비 장벽(`ready_`) 대기 전 시점의 `anchor_wall_`을 유지한 채 첫 틱을 발행해, 준비 대기 시간이 첫 프레임 `overruns`로 허위 집계되었다. `core/src/sim_core.cpp`에서 `ready_` 장벽 통과 직후(`if (frame_ == 0) anchor(now);`) 기준 시각을 재설정해 제거했다.
+2. **2차 원인 — Gateway Zenoh RX 콜백 스레드 블로킹(`IMP-GW-058`, `TC-GW-093`)**: `DEC-043`(`swarm/**` `Z_CONGESTION_CONTROL_BLOCK`) 환경에서 Gateway가 Zenoh RX 콜백 스레드 안에서 동기 `sim/ctrl/scenario` 조회(`bus.get`)와 XSD 직렬화를 직접 수행해 Datalink→Gateway 송신 역압 위험이 존재했다. `GatewayConfig.rx_worker`(`InMemoryBus` 외 기본 활성)로 `_on_sample()`을 비블로킹 `queue.Queue` 적재와 전용 `"gateway-rx-worker"` 스레드 FIFO 처리로 분리했다.
+3. **3차 원인 — `qa/harness.py` `Observer`의 미지정 `listen` 다중 NIC gossip 정지**: `Observer.__init__`만 `listen` 없이 Zenoh peer 세션을 열어(`tcp/[::]:0`), Windows의 비루프백/IPv6 인터페이스 로케이터가 gossip autoconnect로 `Core`에 전파되며 초기 ~450–510 ms 전송 정지를 유발했다(대조 실험: `listen=[]` 5/8 overrun vs `listen=["tcp/127.0.0.1:<port>"]` 0/8 overrun, `no_observer` 13/13 overrun 0). `qa/harness.py:170`에서 루프백 엔드포인트 연결 시 `listen=["tcp/127.0.0.1:0"]`을 명시하도록 수정했다.
+
+### 54.2 단위·적합성·풀스택 재검증 결과 (`qa/out/o30_after_o31_final`)
+
+- 단위·적합성 회귀: `ctest --preset msvc-release` **100/100 passed** (`core.TC-CORE-055` 포함), `pytest gateway/tests -q` **245 passed, 1 skipped** (`TC-GW-092`·`TC-GW-093` 포함), `pytest qa/conformance/tests -q` **140 passed**.
+- 풀스택 검증: `qa/run_release.py qa/o30_start.py --out qa/out/o30_after_o31_final --rt 3 --ls 3 --full` (CAL Server·Logger·Datalink·Agent·Bridge·Gateway·외부 CAL Client·Core·Observer 전 구성).
+
+| Run | Mode | `first_frame` | `max_first_tx_frame` | `snapshot(4.0 s)` `last_frame` | `snapshot(4.0 s)` `gap_frames` | `snapshot(4.0 s)` `overruns` | `core.log` 최종 `overruns` (참고: 종료 구간 `ob.close()`) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| r01 | realtime | 0 | 0 | 200 | 0 | **0** | 0 (`frame 329`) |
+| r02 | realtime | 0 | 0 | 200 | 0 | **0** | 0 (`frame 328`) |
+| r03 | realtime | 0 | 0 | 200 | 0 | **0** | 0 (`frame 328`) |
+| r04 | lockstep | 0 | 0 | 200 | 0 | **0** | 1 (`frame 322`) |
+| r05 | lockstep | 0 | 0 | 200 | 0 | **0** | 1 (`frame 318`) |
+| r06 | lockstep | 0 | 0 | 200 | 0 | **0** | 1 (`frame 320`) |
+
+> 참고: lockstep `core.log` 최종 시점(`6.36~6.44 s`, `frame 318~322`)의 `overruns 1`은 `o30_start.py:102`가 `snapshot(4.0 s)` 채취 직후 Core가 계속 주행하는 상태에서 `ob.close()`를 호출하며 발생하는 테스트 종료 구간 Zenoh 피어 연결 해제 아티팩트이며, 본 실행 구간(`snapshot(4.0 s)`) 기준 rt 3/3·ls 3/3 모두 `first_frame=0`, `max_first_tx_frame=0`, `gap_frames=0`, **`overruns=0`**이다.
+
+### 54.3 결함·관찰 현황 (열린 QA 관찰 0건 마감)
+
+| ID | 이전 | 이후 | 근거 |
+|---|---|---|---|
+| O-31 | 아직 열림 | **해소** | `IMP-CORE-038`(`TC-CORE-055`) + `IMP-GW-058`(`TC-GW-093`) + `qa/harness.py` `Observer` 루프백 `listen` 명시로 `o30_after_o31_final` `--full` `snapshot(4.0 s)` rt 3/3·ls 3/3 전수 `overruns=0`, `gap_frames=0` |
+| O-30 | 아직 열림 | **결정됨** | 미재현 마감: 38차 1/34 간헐 발생 이후 41차 경량 5/5 + 44차 후속 `--full` 5/5 + 45차 `--full` rt 3/3·ls 3/3(`o30_after_o31_final`) 모두 `first_frame=0`, `max_first_tx_frame=0`으로 미재현. 잔여 확률은 realtime 시작 시 동시 부팅 순서 특성으로 수용하고 마감 |
+
+- 아직 열린 관찰은 **0건**이다.
+- **결함 40건**: 해소 31, 결정됨 9, 아직 열림 **0**, 사용자 결정 필요 0.
+- **관찰 54건**: 해소 **29**, 결정됨 **25**, 아직 열림 **0**, 사용자 결정 필요 0.
