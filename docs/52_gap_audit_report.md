@@ -28,6 +28,20 @@ flowchart LR
 | **QA 결함·관찰** | 결함 `D-1`~`D-40` 열림 **0건** / 관찰 `O-1`~`O-54` 열림 **5건** (`O-30`, `O-31`, `O-43`, `O-44`, `O-54`) | `qa/run_qa.py`·`qa/conformance/run.py` 실패 시 종료코드 `0` 반환 → P0에서 수정 |
 | **운용 시나리오 (`S1`~`S6`)** | 정적 판정: 시스템 **89%(41.0/46)**, UI **100%(26/26)** / 실제 실행 JSON **0건**, 적 MA 시나리오 **0건**, 다중 GCS **0건** | 핵심 공백: `OPN-080`(리더 재선출), `OPN-081`(탐색 패턴), `OPN-082`(COP 융합), `OPN-083`(패키지) |
 
+### 0.1 2026-12-26 계약 `0.29.0` 기준 후속 해소 현황
+
+> 아래 §1~§4는 `0.24.0`(2026-12-02) 전수 검토 원문을 기록 보존한 것이며, 이후 `0.25.0`~`0.29.0` 개발을 통해 해소된 항목과 잔여 보류 항목을 아래와 같이 구분한다.
+
+| 구분 | `0.24.0` 당시 미결·미구현 항목 | `0.29.0` (2026-12-26) 기준 상태 | 해소 근거 |
+|---|---|---|---|
+| **공식 `OPN` 해소** | `OPN-080`~`083`, `OPN-084`(RBAC·능력·상태), `OPN-086`(`MA_CommErrorReport`), `OPN-087`(`MA_PlanModificationRequest`), `OPN-092`, `OPN-095`, `OPN-096`, `OPN-097`(DDS L1), `OPN-032`(`ui/shared/`) | **해소 완료** | `DEC-115`~`142`, `IMP-API-027`~`035`, `IMP-GW-051`~`061`, `IMP-AGT-064`~`089`, `IMP-UI-099`~`104`, `IMP-MON-031` |
+| **로드맵 `P3` · `P5` · `P6`** | 6-DoF 미구현, 무장·S1~S6 실기동 JSON 부재, 3단 작업 흐름(`CR-GW-007`)·`ApplicableToIDs`(`CR-GW-009`)·C1 부분 미해소 | **완료** (`5-DoF`는 `DEC-137` 보류/제외) | `IMP-DYN-011`~`013`, `IMP-AGT-073`~`078`, `TC-QA-225`~`239`, `IMP-GW-052`~`061`, `TC-GW-095` |
+| **군집·협동 알고리즘** | BT/FSM·경로계획, Olfati-Saber·Consensus, CBBA 분산 경매, ORCA/APF/CBF·VFG, `flocking` 100대 성능 | **완료** (MA 12종 + 예제 3종, `DEC-136` 100대 기준) | `IMP-AGT-064`, `070`, `084`~`087`, `TC-AGT-176`, `192`~`196`, `TC-QA-244`, `docs/62_swarm_algorithms_lit.md` |
+| **통신·배포·인프라** | `swarm_datalink --terrain-dem`, GitHub Actions CI/CD, 이식 설치·Docker, 선택적 Cyclone DDS L1 백엔드(Win↔Linux 크로스 OS) | **완료** (DDS-Ready, 공식 L1 전면 준수 미주장 `DEC-142`) | `.github/workflows/ci.yml`, `IMP-API-031`~`034`, `IMP-LNK-034`, `TC-API-016`~`018`, `TC-QA-240`, `242`~`243`, `docs/60`~`61` |
+| **UI · Bridge · Monitor** | GUI 시나리오 편집기(`REQ-CFG-001`), 4종 역할 RBAC(`DEC-020`), `get` 조회 프록시, `ui/shared/`(`OPN-032`), 3D 항공기 모델·레이스트랙 드래그·다각형 교전 기준·짐벌 시점 | **완료** | `IMP-BRG-001`~`002`, `IMP-UI-094`~`104`, `IMP-MON-031`, `TC-BRG-010`~`012`, `TC-UI-086`~`101`, `TC-MON-031`, `docs/63`~`64` |
+| **QA 미해소 관찰 (`O-*`)** | `O-30`, `O-31`, `O-43`, `O-44`, `O-54` 열림 5건 | **전수 해소 (열림 0건)** | `DEC-136`(1 Hz 50프레임 분산), `DEC-141`(`sim/ctrl/agent_state`), `IMP-CORE-038`, `IMP-GW-058` |
+| **잔여 보류·미착수** | `P4`(4대 PC 300대·`OPN-033`~`034`), `P7`(외부 A-GRA v6.0 공식 하네스 대기, `DEC-099`), `P8`(PX4/ArduPilot SITL), `OPN-035`(HLA/DIS), `StrikeConsentRequest`(`DEC-131`), `MA_MessageAcknowledgmentConfigurationRequest`(6.0a XSD 오상속 버그, `DEC-140`), `5-DoF`(`DEC-137`), MARL | **계획적 보류·미착수 유지** | 각 해당 `DEC` 기준 유지 |
+
 ---
 
 ## 1. 미결정 내역 (Open Decisions)
