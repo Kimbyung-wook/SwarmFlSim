@@ -31,6 +31,16 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "msvc-release-dds",
+      "displayName": "Windows MSVC + vcpkg + Cyclone DDS (Release)",
+      "inherits": "msvc-release",
+      "binaryDir": "${sourceDir}/build/msvc-release-dds",
+      "cacheVariables": {
+        "SWARM_BUS_WITH_DDS": "ON",
+        "VCPKG_MANIFEST_FEATURES": "dds"
+      }
+    },
+    {
       "name": "mingw-debug",
       "displayName": "Windows MSYS2 UCRT64 GCC, pacman 패키지 (Debug)",
       "inherits": "base",
@@ -65,6 +75,7 @@
   "buildPresets": [
     { "name": "msvc-debug", "configurePreset": "msvc-debug" },
     { "name": "msvc-release", "configurePreset": "msvc-release" },
+    { "name": "msvc-release-dds", "configurePreset": "msvc-release-dds" },
     { "name": "mingw-debug", "configurePreset": "mingw-debug" },
     { "name": "mingw-release", "configurePreset": "mingw-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
@@ -74,6 +85,7 @@
   "testPresets": [
     { "name": "msvc-debug", "configurePreset": "msvc-debug", "output": { "outputOnFailure": true } },
     { "name": "msvc-release", "configurePreset": "msvc-release", "output": { "outputOnFailure": true } },
+    { "name": "msvc-release-dds", "configurePreset": "msvc-release-dds", "output": { "outputOnFailure": true } },
     { "name": "mingw-debug", "configurePreset": "mingw-debug", "output": { "outputOnFailure": true } },
     { "name": "mingw-release", "configurePreset": "mingw-release", "output": { "outputOnFailure": true } },
     { "name": "linux-debug", "configurePreset": "linux-debug", "output": { "outputOnFailure": true } },

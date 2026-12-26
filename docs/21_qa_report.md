@@ -6167,3 +6167,34 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 
 - 통합 검증 중 확인·조치 사항: `cbba_strike.py`가 `SearchArea` 수행 중 합의 안정화 시 `StrikeTask`로 자동 전환하도록 보완해 실스택 `SearchArea→CBBA 경매→Strike` 4/4 완주를 달성했다.
 - 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 57. 48차 점검: Windows Cyclone DDS(`msvc-release-dds`) 실빌드 및 Win↔Linux 크로스 OS `--l1-bus dds` 분산 검증 (2026-12-26)
+
+대상: `wp0-contracts` 계약 `0.28.0` (`DEC-142`, `IMP-API-033`, `TC-QA-243`), `build/msvc-release-dds` · `build/msvc-release` · WSL2 `Ubuntu-26.04`.
+목적: Windows MSVC(`vcpkg` `dds` feature, `cyclonedds 0.10.5`) 네이티브 `SWARM_BUS_WITH_DDS=ON` 실빌드·C++↔Python 인터롭, Windows ↔ WSL2 `Ubuntu-26.04` 양방향 크로스 OS `--l1-bus dds` 분산 E2E(`TC-QA-243`), 그리고 기본 Windows(`SWARM_BUS_WITH_DDS=OFF`) 무오염 회귀를 검증한다.
+
+### 57.1 Windows `msvc-release-dds` 실빌드 및 단위·인터롭 검증 (`IMP-API-033`)
+
+- **C++20 Release+DDS (`build/msvc-release-dds`)**: `CMakePresets.json` `msvc-release-dds`(`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`, `x64-windows-cxx20`) + `vcpkg.json` `cyclonedds 0.10.5` 빌드 성공, `ctest --preset msvc-release-dds --output-on-failure` **101/101 passed**.
+- **격리 Python DDS 환경 (`build/win-dds-venv`, 기본 `.venv` 무오염)**: `cyclonedds==0.10.5` 설치 후 `api/python/tests/test_open_bus.py` + `api/python/tests/test_dds_bus.py` **20/20 passed** (`0 skipped`, `SwarmEnvelope`·`CalEnvelope`·`ordered=True` 200건 포함).
+- **Windows C++ ↔ Python 2-프로세스 교차 DDS 인터롭**: `dds_interop_helper.exe` ↔ Python `DdsBus` 양방향 실통신 **3/3 PASS** (`SwarmEnvelope`, `CalEnvelope`, `CalEnvelope+Partition`).
+
+### 57.2 Win ↔ WSL2 `Ubuntu-26.04` 크로스 OS `--l1-bus dds` 분산 E2E (`qa/test_dds_cross_os.py`, `TC-QA-243` — 2/2 PASS, `58.00 s`)
+
+- 사전 조건: WSL2 vEthernet 서브넷(`172.19.144.0/20`) ↔ Windows 호스트(`172.19.144.1`) 간 유니캐스트 RTPS XML(`--dds-config`) + Windows 방화벽 `swarm_datalink.exe` 인바운드 UDP 허용 규칙 적용.
+
+| 시나리오 | 토폴로지 (`--l1-bus dds --dds-reliable-all`) | 실측 결과 | 판정 |
+|---|---|---|---|
+| **시나리오 A** (`Win Core+DL` ↔ `WSL2 Agent+GW+LA-CAL`) | Win(`172.19.144.1`, `Core+Datalink DDS`) ↔ WSL2 `Ubuntu-26.04`(`172.19.148.254`, `Agent+Gateway DDS+agra_lacal`), 50 Hz lockstep 1.0×RT | `last_frame = 1,500`, `NaN = 0`, 생존 `2/2`, late-join Gateway `scenario_by_query` + `agent_state` 복구, 외부 `external_c2` `MA_TaskCommand` 왕복 **`matched_status = 1`**, **`pos_reports = 6`**, 공개 A-GRA 6.0a XSD 검증 **`xsd_validated = 4`** | **통과** |
+| **시나리오 B** (`WSL2 Core+DL` ↔ `Win Agent`) | WSL2 `Ubuntu-26.04`(`172.19.148.254`, `Linux Core+Datalink DDS`) ↔ Win(`172.19.144.1`, `Agent DDS`), 50 Hz lockstep `--rate 0` | `frames = 400`, `wall = 10.19 s`, `dds_nav = 32`, `dds_move_states = [1, 3, 4]`(`ACCEPTED→EXECUTING→COMPLETED`), `uav-001` 북진 `37.50000→37.50138 deg`, `NaN = 0`, 생존 `2/2` | **통과** |
+
+### 57.3 Windows 기본(`SWARM_BUS_WITH_DDS=OFF`) 무오염 회귀
+
+| 회귀 항목 | 실행 명령 | 결과 | 소요 시간 |
+|---|---|---|---|
+| C++ `msvc-release` (`DDS=OFF`) | `cmake --build --preset msvc-release` + `ctest --preset msvc-release --output-on-failure` | **101/101 passed** | `20.72 s` |
+| 기본 `.venv` Python 버스·DDS 단위 | `.venv\Scripts\python.exe -m pytest api/python/tests -q` | **56 passed, 4 skipped** (실 DDS 4건 정상 skip, `.venv` 무오염 확인) | `3.15 s` |
+| 표준 적합성 단위 시험 | `.venv\Scripts\python.exe -m pytest qa/conformance/tests -q` | **140 passed** (`0 failed`) | `9.52 s` |
+
+- `DEC-093`/`DEC-099` 비과장 원칙: 본 결과는 Windows 및 Win↔Linux 크로스 OS 환경의 **선택적 Cyclone DDS 전송 백엔드 지원** 검증이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과 구분된다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.

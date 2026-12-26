@@ -212,6 +212,8 @@ def resolve_dds_build_dir(
         "linux-dds",
         "linux-release",
         "linux-debug",
+        "msvc-release-dds",
+        "local-msvc-dds",
         "local-msvc-release",
         "local-msvc-debug",
         "msvc-release",

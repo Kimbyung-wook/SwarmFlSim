@@ -188,7 +188,21 @@ ln -sfn "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" ~/.local/cyclonedds
 CYCLONEDDS_HOME="$HOME/.local/cyclonedds" uv pip install -e "api/python[dds]"
 ```
 
-- **Windows MSVC**: `local-msvc-dds` 프리셋(`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`)을 사용합니다.
+- **Windows MSVC (`IMP-API-033`, `msvc-release-dds`)**:
+  - C++20 빌드: 기본 `msvc-release`(`SWARM_BUS_WITH_DDS=OFF`)와 별개로 `msvc-release-dds` 프리셋(`-DVCPKG_MANIFEST_FEATURES=dds -DSWARM_BUS_WITH_DDS=ON`, `build/msvc-release-dds`)으로 빌드·시험합니다:
+    ```powershell
+    cmake --preset msvc-release-dds
+    cmake --build --preset msvc-release-dds
+    ctest --preset msvc-release-dds --output-on-failure
+    ```
+  - 격리 Python DDS 환경(`build/win-dds-venv`, 기본 `.venv` 무오염 유지):
+    - **Windows `cyclonedds==0.10.5` `__library__.py` 백슬래시 트러블슈팅**: `CYCLONEDDS_HOME`에 Windows 역슬래시(`\`)가 그대로 들어가면 `cyclonedds` 설치 시 생성되는 `__library__.py` 문자열 리터럴 안에 `\b`·`\v` 이스케이프가 섞여 `SyntaxWarning`/`FileNotFoundError`가 발생할 수 있습니다. 반드시 **슬래시(`/`) 경로**로 `CYCLONEDDS_HOME`을 지정하거나(예: `C:/.../build/msvc-release-dds/vcpkg_installed/x64-windows-cxx20`), 설치 직후 `__library__.py`의 `ddsc.dll` 경로가 슬래시(`/`) 또는 raw string인지 확인하십시오.
+    ```powershell
+    $env:CYCLONEDDS_HOME = (Resolve-Path build/msvc-release-dds/vcpkg_installed/x64-windows-cxx20).Path -replace '\\','/'
+    uv venv build/win-dds-venv --python 3.12
+    uv pip install --python build/win-dds-venv/Scripts/python.exe -e api/python[dds] -e agent -e algorithms -e scenario pytest
+    ```
+  - **Win↔WSL2 크로스 OS DDS 방화벽 사전조건 (`TC-QA-243`)**: Windows와 WSL2(`vEthernet (WSL)`) 간 유니캐스트 RTPS(`--dds-config` XML) 통신 시, Windows 호스트 프로세스(`build/msvc-release-dds/datalink/swarm_datalink.exe` 등)로 들어오는 **WSL2 서브넷 인바운드 UDP**가 Windows Defender 방화벽에 의해 차단될 수 있습니다. 크로스 OS DDS 실행 전 해당 실행 파일에 대해 WSL2 서브넷 인바운드 UDP 허용 규칙을 추가하십시오.
 - **와이어 호환 주의**: C++ `0.10.x`와 XTypes 호환을 위해 Python `cyclonedds` 버전은 `<0.11` 상한을 유지합니다.
 
 ---

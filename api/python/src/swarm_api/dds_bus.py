@@ -66,9 +66,11 @@ def cal_dds_topic(cal_topic: str, reliable: bool) -> str:
 def build_unicast_xml(peers: Sequence[str] = ()) -> str:
     """멀티캐스트 비활성(--no-multicast) 단일/다중 호스트 유니캐스트 디스커버리 XML."""
     peer_list = list(peers) if peers else ["127.0.0.1"]
+    loopback_only = all(p in ("127.0.0.1", "localhost", "::1") for p in peer_list)
+    iface_xml = '<Interfaces><NetworkInterface address="127.0.0.1"/></Interfaces>' if loopback_only else ""
     peer_xml = "".join(f'<Peer address="{p}"/>' for p in peer_list)
     return (
-        "<CycloneDDS><Domain><General><AllowMulticast>false</AllowMulticast></General>"
+        f"<CycloneDDS><Domain><General>{iface_xml}<AllowMulticast>false</AllowMulticast></General>"
         "<Discovery><ParticipantIndex>auto</ParticipantIndex>"
         "<MaxAutoParticipantIndex>64</MaxAutoParticipantIndex>"
         f"<Peers>{peer_xml}</Peers></Discovery></Domain></CycloneDDS>"

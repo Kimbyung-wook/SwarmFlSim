@@ -86,8 +86,17 @@ std::string cal_dds_topic(std::string_view cal_topic, bool reliable) {
 }
 
 std::string build_unicast_xml(const std::vector<std::string>& peers) {
+  const auto is_loopback = [](const std::string& p) {
+    return p == "127.0.0.1" || p == "localhost" || p == "::1";
+  };
+  const bool loopback_only =
+      peers.empty() || std::all_of(peers.begin(), peers.end(), is_loopback);
   std::ostringstream oss;
-  oss << "<CycloneDDS><Domain><General><AllowMulticast>false</AllowMulticast></General>"
+  oss << "<CycloneDDS><Domain><General>";
+  if (loopback_only) {
+    oss << "<Interfaces><NetworkInterface address=\"127.0.0.1\"/></Interfaces>";
+  }
+  oss << "<AllowMulticast>false</AllowMulticast></General>"
          "<Discovery><ParticipantIndex>auto</ParticipantIndex>"
          "<MaxAutoParticipantIndex>64</MaxAutoParticipantIndex><Peers>";
   if (peers.empty()) {

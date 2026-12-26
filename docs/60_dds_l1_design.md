@@ -316,3 +316,15 @@ bool dds_available();  // SWARM_BUS_WITH_DDS=1이면 true, 아니면 false
 | 50기 6-DoF 성능 | `aerosonde` `dof6_pid`/`dof6_3loop` 50:50, 50 Hz lockstep `--rate 0`, `K=4` Agent, `--l1-bus dds --dds-reliable-all`, 400프레임 | **6.84×RT** (`2.92 ms/frame`, 2차 반복 **6.60×RT** / `3.03 ms/frame`), 생존 `50/50`, NaN `0` | ≥ 1.0×RT (**통과**) |
 
 > 상세 검증 기록 및 Windows `SWARM_BUS_WITH_DDS=OFF` 전수 회귀 결과는 [21_qa_report.md](21_qa_report.md) §55 참조. 본 결과는 `DEC-093`/`DEC-099`에 따라 "A-GRA MA L1 경계용 선택적 Cyclone DDS 전송 백엔드 지원"의 달성 증빙이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과는 구분된다.
+
+### 6.4 Windows `msvc-release-dds` 실빌드 및 Win↔Linux 크로스 OS 검증 (`IMP-API-033`, `TC-QA-243`)
+
+| 검증 항목 | 환경 / 조건 | 실측 결과 | 판정 |
+|---|---|---|---|
+| Windows C++20 DDS 빌드 | `msvc-release-dds` (`vcpkg` `dds` feature, `cyclonedds 0.10.5`, `SWARM_BUS_WITH_DDS=ON`) | `ctest` **101/101 passed** | **통과** |
+| Windows 격리 Python DDS | `build/win-dds-venv` (`cyclonedds==0.10.5`, 기본 `.venv` 무오염) | `test_open_bus.py`+`test_dds_bus.py` **20/20 passed**, C++↔Python 2-프로세스 교차 인터롭 **3/3 PASS** | **통과** |
+| **시나리오 A (Win→WSL2)** | Win(`172.19.144.1`, `Core+Datalink DDS`) ↔ WSL2 `Ubuntu-26.04`(`172.19.148.254`, `Agent+Gateway DDS+agra_lacal`), 50 Hz lockstep 1.0×RT | `last_frame=1,500`, `NaN=0`, 생존 `2/2`, 외부 `MA_TaskCommand` 왕복 **`matched_status=1`**, **`pos_reports=6`**, 공개 6.0a XSD **`xsd_validated=4`** | **통과** |
+| **시나리오 B (WSL2→Win)** | WSL2 `Ubuntu-26.04`(`172.19.148.254`, `Linux Core+Datalink DDS`) ↔ Win(`172.19.144.1`, `Agent DDS`), 50 Hz lockstep `--rate 0` | `frames=400`, `wall=10.19 s`, `dds_nav=32`, `dds_move_states=[1, 3, 4]`, `uav-001` 북진 `37.50000→37.50138 deg`, `NaN=0`, 생존 `2/2` | **통과** |
+| Windows 기본(`DDS=OFF`) 회귀 | `msvc-release` `ctest`, 기본 `.venv` `api/python/tests`, `qa/conformance/tests` | `ctest` **101/101**, `api/python` **56 passed / 4 skipped**, `conformance` **140/140** | **통과** |
+
+> 상세 검증 기록은 [21_qa_report.md](21_qa_report.md) §57 및 Windows DDS 빌드·방화벽 안내([61_portable_setup.md](61_portable_setup.md) §4.4) 참조.

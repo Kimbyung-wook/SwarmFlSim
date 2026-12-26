@@ -67,12 +67,14 @@ def test_resolve_subscribe_targets_partition_and_qos():
 
 def test_build_unicast_xml_includes_participant_index_auto():
     xml_default = build_unicast_xml()
+    assert '<NetworkInterface address="127.0.0.1"/>' in xml_default
     assert "<AllowMulticast>false</AllowMulticast>" in xml_default
     assert "<ParticipantIndex>auto</ParticipantIndex>" in xml_default
     assert "<MaxAutoParticipantIndex>64</MaxAutoParticipantIndex>" in xml_default
     assert '<Peer address="127.0.0.1"/>' in xml_default
 
     xml_multi = build_unicast_xml(["127.0.0.1", "10.0.0.5"])
+    assert '<NetworkInterface address="127.0.0.1"/>' not in xml_multi
     assert '<Peer address="127.0.0.1"/>' in xml_multi
     assert '<Peer address="10.0.0.5"/>' in xml_multi
 
