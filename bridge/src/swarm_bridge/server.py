@@ -25,7 +25,19 @@ from websockets.http11 import Request, Response
 
 from swarm_api import CONTRACT_VERSION, Bus, Sample, keys
 
-from .frame import FrameError, decode_frame, encode_frame
+from .frame import (
+    FLAG_AGGREGATED,
+    FLAG_DROPPED_BEFORE,
+    FLAG_HAS_KEY,
+    FLAG_HAS_TOPIC_ID,
+    PROTO_V1,
+    PROTO_V2,
+    FrameError,
+    decode_frame,
+    decode_frame_v2,
+    encode_frame,
+    encode_frame_v2,
+)
 from .rbac import (
     ACCEPTED_ROLES,
     GET_TIMEOUT_DEFAULT_MS,
@@ -41,12 +53,14 @@ from .rbac import (
 
 log = logging.getLogger("swarm_bridge")
 
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = PROTO_V1
+MAX_PROTOCOL_VERSION = PROTO_V2
 DEFAULT_PORT = 8765
 WS_PATH = "/bus"
 ROLES = ACCEPTED_ROLES
 DRAIN_BATCH = 512  # 이벤트 루프를 한 번에 잡고 처리하는 샘플 수 상한
 DROP_LOG_PERIOD_S = 5.0
+_MAX_U16 = 0xFFFF
 
 
 class ProtocolError(Exception):
@@ -85,16 +99,37 @@ def _check_id(value: Any, field: str) -> str:
 class _Subscription:
     """클라이언트 구독 하나. 키별 다운샘플 상태를 가진다 (같은 키는 주기 안에서 마지막 메시지만)"""
 
-    def __init__(self, client: "_Client", sub_id: int, keyexpr: str, max_hz: float):
+    def __init__(
+        self,
+        client: "_Client",
+        sub_id: int,
+        keyexpr: str,
+        max_hz: float,
+        *,
+        wire_sub_id: int = 0,
+        filter_entities: frozenset[str] = frozenset(),
+    ):
         self.client = client
         self.id = sub_id
+        self.wire_sub_id = wire_sub_id
         self.keyexpr = keyexpr
+        self.wildcard = ("*" in keyexpr) or ("$" in keyexpr)
+        self.filter_entities = filter_entities
+        self.fixed_announced = False
+        self.fixed_encoding = ""
         self.period = 1.0 / max_hz if max_hz > 0 else 0.0
         self._last_sent: dict[str, float] = {}
         self._pending: dict[str, Sample] = {}
         self._timers: dict[str, asyncio.TimerHandle] = {}
         self._bus_sub: Any = None
         self.closed = False
+
+    def _passes_filter(self, key: str) -> bool:
+        if not self.filter_entities:
+            return True
+        parts = key.split("/")
+        # link/outcome/<src>/<dst>, link/state/<a>/<b>, swarm/<id>/... 등 엔티티 포함 여부 검사
+        return any(p in self.filter_entities for p in parts[1:])
 
     def open(self, bus: Bus) -> None:
         def on_bus(sample: Sample) -> None:  # 버스 스레드
@@ -103,10 +138,10 @@ class _Subscription:
         self._bus_sub = bus.subscribe(self.keyexpr, on_bus)
 
     def on_sample(self, sample: Sample) -> None:
-        if self.closed:
+        if self.closed or not self._passes_filter(sample.key):
             return
         if self.period == 0.0:
-            self.client.send_sample(sample)
+            self.client.send_sample(sample, self)
             return
         if sample.key in self._timers:  # 이미 대기 중이면 최신값만 바꾼다(순서 유지)
             self._pending[sample.key] = sample
@@ -115,7 +150,7 @@ class _Subscription:
         last = self._last_sent.get(sample.key)
         if last is None or now - last >= self.period:
             self._last_sent[sample.key] = now
-            self.client.send_sample(sample)
+            self.client.send_sample(sample, self)
             return
         self._pending[sample.key] = sample
         self._timers[sample.key] = self.client.loop.call_at(last + self.period, self._flush, sample.key)
@@ -125,7 +160,7 @@ class _Subscription:
         sample = self._pending.pop(key, None)
         if sample is not None and not self.closed:
             self._last_sent[key] = self.client.loop.time()
-            self.client.send_sample(sample)
+            self.client.send_sample(sample, self)
 
     def close(self) -> None:
         self.closed = True
@@ -148,7 +183,12 @@ class _Client:
         self.role = ""
         self.operator = ""
         self.gcs: str | None = None
+        self.protocol = PROTO_V1
         self.subs: dict[int, _Subscription] = {}
+        self._next_wire_sub_id = 1
+        self._next_topic_id = 1
+        self._topics: dict[tuple[str, str], int] = {}
+        self._dropped_since_send = False
         self._queue: deque[str | bytes] = deque()
         self._wake = asyncio.Event()
         self._get_tasks: set[asyncio.Task[Any]] = set()
@@ -194,6 +234,7 @@ class _Client:
         if len(self._queue) >= self.server.options.queue_limit:
             self._queue.popleft()
             self.dropped += 1
+            self._dropped_since_send = True
             self._log_drop()
         self._queue.append(msg)
         self._wake.set()
@@ -204,8 +245,65 @@ class _Client:
             self._last_drop_log = now
             log.warning("client %s: send queue full, dropped %d so far (slow consumer or overload)", self.name, self.dropped)
 
-    def send_sample(self, sample: Sample) -> None:
-        self._enqueue(encode_frame(sample.key, sample.encoding, sample.payload))
+    def _alloc_wire_sub_id(self) -> int:
+        used = {s.wire_sub_id for s in self.subs.values()}
+        for _ in range(_MAX_U16):
+            cand = self._next_wire_sub_id
+            self._next_wire_sub_id = 1 if cand >= _MAX_U16 else cand + 1
+            if cand not in used:
+                return cand
+        raise ProtocolError("bad_request", "maximum active subscriptions reached")
+
+    def _intern_topic(self, key: str, encoding: str) -> int:
+        tk = (key, encoding)
+        tid = self._topics.get(tk)
+        if tid is not None:
+            return tid
+        if self._next_topic_id > _MAX_U16:
+            return 0
+        tid = self._next_topic_id
+        self._next_topic_id += 1
+        self._topics[tk] = tid
+        self.send_json({"op": "topic_def", "topic_id": tid, "key": key, "encoding": encoding})
+        return tid
+
+    def send_sample(self, sample: Sample, sub: _Subscription | None = None) -> None:
+        if self.protocol < PROTO_V2 or sub is None:
+            self._enqueue(encode_frame(sample.key, sample.encoding, sample.payload))
+            return
+        flags = 0
+        if sample.key == keys.LINK_STATS_AGGREGATE:
+            flags |= FLAG_AGGREGATED
+        if self._dropped_since_send:
+            flags |= FLAG_DROPPED_BEFORE
+            self._dropped_since_send = False
+        if not sub.wildcard:
+            if not sub.fixed_announced or sub.fixed_encoding != sample.encoding:
+                sub.fixed_announced = True
+                sub.fixed_encoding = sample.encoding
+                frame = encode_frame_v2(
+                    sub.wire_sub_id,
+                    sample.payload,
+                    flags=flags | FLAG_HAS_KEY,
+                    key=sample.key,
+                    encoding=sample.encoding,
+                )
+            else:
+                frame = encode_frame_v2(sub.wire_sub_id, sample.payload, flags=flags)
+            self._enqueue(frame)
+            return
+        tid = self._intern_topic(sample.key, sample.encoding)
+        if tid > 0:
+            frame = encode_frame_v2(sub.wire_sub_id, sample.payload, flags=flags | FLAG_HAS_TOPIC_ID, topic_id=tid)
+        else:
+            frame = encode_frame_v2(
+                sub.wire_sub_id,
+                sample.payload,
+                flags=flags | FLAG_HAS_KEY,
+                key=sample.key,
+                encoding=sample.encoding,
+            )
+        self._enqueue(frame)
 
     def send_json(self, obj: dict[str, Any]) -> None:
         self._enqueue(json.dumps(obj, separators=(",", ":")))
@@ -260,9 +358,26 @@ class _Client:
         except ValueError as e:
             raise ProtocolError("bad_request", str(e)) from e
 
+        # 프로토콜 버전 협상 (OPN-033): hello.protocol 우선, URL ?proto= 폴백, 기본 1(하위 호환)
+        if "protocol" in req and req.get("protocol") is not None:
+            raw_proto = req.get("protocol")
+            if isinstance(raw_proto, bool) or not isinstance(raw_proto, int):
+                raise ProtocolError("bad_request", "protocol must be an integer >= 1")
+            req_proto = raw_proto
+        elif "proto" in self.query_hints:
+            try:
+                req_proto = int(self.query_hints["proto"])
+            except ValueError as e:
+                raise ProtocolError("bad_request", "proto query must be an integer >= 1") from e
+        else:
+            req_proto = PROTO_V1
+        if req_proto < PROTO_V1:
+            raise ProtocolError("bad_request", f"unsupported protocol version: {req_proto}")
+        self.protocol = min(req_proto, MAX_PROTOCOL_VERSION)
+
         self.send_json({
             "op": "welcome",
-            "protocol": PROTOCOL_VERSION,
+            "protocol": self.protocol,
             "contract": CONTRACT_VERSION,
             "role": self.role,
             "operator": self.operator,
@@ -385,12 +500,34 @@ class _Client:
         max_hz = req.get("max_hz", 0)
         if not isinstance(max_hz, (int, float)) or isinstance(max_hz, bool) or max_hz < 0:
             raise ProtocolError("bad_request", "max_hz must be a number >= 0")
-        sub = _Subscription(self, sub_id, key, float(max_hz))
+        raw_filter = req.get("filter_entities")
+        filter_entities: frozenset[str] = frozenset()
+        if raw_filter is not None:
+            if not isinstance(raw_filter, list) or not all(isinstance(x, str) and x for x in raw_filter):
+                raise ProtocolError("bad_request", "filter_entities must be a list of non-empty strings")
+            filter_entities = frozenset(raw_filter)
+        wire_sub_id = self._alloc_wire_sub_id() if self.protocol >= PROTO_V2 else 0
+        sub = _Subscription(
+            self,
+            sub_id,
+            key,
+            float(max_hz),
+            wire_sub_id=wire_sub_id,
+            filter_entities=filter_entities,
+        )
         try:
             sub.open(self.server.bus)
         except Exception as e:  # Zenoh가 잘못된 키 표현식을 거부한 경우 등
             raise ProtocolError("bad_request", f"cannot subscribe {key!r}: {e}") from e
         self.subs[sub_id] = sub
+        if self.protocol >= PROTO_V2:
+            self.send_json({
+                "op": "sub_ack",
+                "id": sub_id,
+                "sub_id": wire_sub_id,
+                "key": key,
+                "wildcard": sub.wildcard,
+            })
 
     def _unsub(self, req: dict[str, Any]) -> None:
         sub_id = self._sub_id(req)
@@ -401,7 +538,13 @@ class _Client:
 
     def _publish(self, data: bytes) -> None:
         try:
-            key, encoding, payload = decode_frame(data)
+            if self.protocol >= PROTO_V2:
+                frame = decode_frame_v2(data)
+                if frame.sub_id != 0 or not (frame.flags & FLAG_HAS_KEY):
+                    raise ProtocolError("bad_request", "v2 client publish requires sub_id=0 and HAS_KEY")
+                key, encoding, payload = frame.key, frame.encoding, frame.payload
+            else:
+                key, encoding, payload = decode_frame(data)
         except FrameError as e:
             raise ProtocolError("bad_request", str(e)) from e
         allowed, code, reason = check_publish(key, self.role, self.gcs, payload)

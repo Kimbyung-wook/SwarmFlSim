@@ -188,6 +188,35 @@ int main() {
             pms_back.reason() == "applied",
         "PlanModificationStatus roundtrip values");
 
+  // TC-API-020: 계약 0.30.0 kLinkStatsAggregate 및 LinkStatsAggregate 왕복 (OPN-034)
+  check(keys::kLinkStatsAggregate == "link/stats/aggregate", "kLinkStatsAggregate key");
+  v1::LinkStatsAggregate agg;
+  agg.mutable_header()->set_source("datalink-0");
+  agg.mutable_header()->set_sim_time_us(1000000);
+  agg.set_window_us(1000000);
+  agg.set_total_tx_packets(10);
+  agg.set_total_delivered(20);
+  agg.set_total_dropped(3);
+  (*agg.mutable_total_drop_by_reason())[static_cast<uint32_t>(v1::DROP_REASON_JAMMED)] = 3;
+  agg.set_global_latency_p50_ms(5.0f);
+  agg.set_global_latency_p95_ms(12.5f);
+  auto* ent = agg.add_entities();
+  ent->set_entity_id("uav-001");
+  ent->set_tx_packets(10);
+  ent->set_delivered_outcomes(20);
+  ent->set_dropped_outcomes(3);
+  auto* hp = agg.add_hot_pairs();
+  hp->set_src("uav-001");
+  hp->set_dst("uav-002");
+  hp->set_dropped(3);
+  hp->set_top_drop_reason(v1::DROP_REASON_JAMMED);
+  v1::LinkStatsAggregate agg_back;
+  check(agg_back.ParseFromString(agg.SerializeAsString()), "LinkStatsAggregate roundtrip parse");
+  check(agg_back.window_us() == 1000000 && agg_back.total_delivered() == 20 && agg_back.total_dropped() == 3 &&
+            agg_back.entities_size() == 1 && agg_back.entities(0).entity_id() == "uav-001" &&
+            agg_back.hot_pairs_size() == 1 && agg_back.hot_pairs(0).top_drop_reason() == v1::DROP_REASON_JAMMED,
+        "LinkStatsAggregate roundtrip values");
+
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

@@ -1,10 +1,10 @@
-"""TC-API-010/011/013/014/015/019: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.29.0 스키마 검증"""
+"""TC-API-010/011/013/014/015/019/020: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.30.0 스키마 검증"""
 import swarm_api
 from swarm.v1 import c2_pb2, common_pb2, entity_pb2, link_pb2, mp_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.29.0"
+    assert swarm_api.CONTRACT_VERSION == "0.30.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -227,3 +227,51 @@ def test_contract_029_plan_modification():
     assert st_back.entity_id == "uav-001"
     assert st_back.state == common_pb2.COMMAND_STATE_COMPLETED
     assert st_back.reason == "applied"
+
+
+def test_contract_030_link_stats_aggregate():
+    """TC-API-020: 계약 0.30.0 LinkStatsAggregate / EntityLinkStats / PairLinkStats 및 link/stats/aggregate 키 검증."""
+    assert swarm_api.keys.LINK_STATS_AGGREGATE == "link/stats/aggregate"
+    opts = link_pb2.LinkStatsAggregate.DESCRIPTOR.GetOptions()
+    assert opts.Extensions[options_pb2.mapping] == options_pb2.MAPPING_CLASS_SIM
+
+    agg = link_pb2.LinkStatsAggregate(
+        header=common_pb2.Header(source="datalink-0", sim_time_us=1_000_000, frame=50, seq=1),
+        window_us=1_000_000,
+        total_tx_packets=100,
+        total_delivered=250,
+        total_dropped=15,
+        total_drop_by_reason={int(link_pb2.DROP_REASON_JAMMED): 10, int(link_pb2.DROP_REASON_NO_LOS): 5},
+        global_latency_p50_ms=8.5,
+        global_latency_p95_ms=24.0,
+        entities=[
+            link_pb2.EntityLinkStats(
+                entity_id="uav-001",
+                tx_packets=10,
+                delivered_outcomes=25,
+                dropped_outcomes=2,
+                tx_bytes=1200,
+                drop_by_reason={int(link_pb2.DROP_REASON_JAMMED): 2},
+                latency_p50_ms=7.0,
+                latency_p95_ms=19.5,
+                queue_depth_max=3,
+            )
+        ],
+        hot_pairs=[
+            link_pb2.PairLinkStats(
+                src="uav-001",
+                dst="uav-002",
+                delivered=8,
+                dropped=2,
+                top_drop_reason=link_pb2.DROP_REASON_JAMMED,
+                latency_p95_ms=22.0,
+                snr_db_avg=14.5,
+            )
+        ],
+    )
+    back = link_pb2.LinkStatsAggregate.FromString(agg.SerializeToString())
+    assert back.window_us == 1_000_000
+    assert back.total_tx_packets == 100 and back.total_delivered == 250 and back.total_dropped == 15
+    assert back.total_drop_by_reason[int(link_pb2.DROP_REASON_JAMMED)] == 10
+    assert len(back.entities) == 1 and back.entities[0].entity_id == "uav-001"
+    assert len(back.hot_pairs) == 1 and back.hot_pairs[0].top_drop_reason == link_pb2.DROP_REASON_JAMMED

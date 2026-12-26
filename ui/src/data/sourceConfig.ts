@@ -67,3 +67,9 @@ export function withRole(search: string, role: BridgeRole): string {
   q.set("role", role);
   return `?${q.toString()}`;
 }
+
+/** IMP-UI-105: 브리지 프로토콜 버전 쿼리 (?proto=1|2, 기본 2 — docs/65 §5.2 권장 A) */
+export function parseProtocol(search: string): 1 | 2 {
+  const q = new URLSearchParams(search);
+  return q.get("proto") === "1" ? 1 : 2;
+}

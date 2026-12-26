@@ -28,7 +28,7 @@ import { BusSource, bridgeRoleFor } from "./data/busSource";
 import { MockSource } from "./data/mockSource";
 import type { DataSource } from "./data/source";
 import type { SourceConfig, SourceKind } from "./data/sourceConfig";
-import { mockLayout, parseSourceConfig, withRole, withSource } from "./data/sourceConfig";
+import { mockLayout, parseProtocol, parseSourceConfig, withRole, withSource } from "./data/sourceConfig";
 import type { MapDataStatus } from "./cesium/viewer";
 import type { AircraftModelMode } from "./cesium/aircraftModel";
 import type { MapApi, ViewMode } from "./components/MapView";
@@ -101,10 +101,12 @@ function makeSource(
     url: cfg.bridgeUrl,
     client: UI_ID,
     role,
+    protocol: parseProtocol(location.search),
     operator: cfg.operator ?? undefined,
     gcs: cfg.gcs ?? undefined,
     onState: (state, detail) => onConn({ state, detail: detail ?? "" }),
     onWelcome,
+    onDroppedBefore: (k) => onNotice(`브리지 큐 드롭 감지 (DROPPED_BEFORE): ${k}`),
     onError: (code, msg, detail) => {
       if (code === "forbidden") {
         onNotice(`권한 거부(${detail?.role ?? role}): ${detail?.key ?? msg}`);

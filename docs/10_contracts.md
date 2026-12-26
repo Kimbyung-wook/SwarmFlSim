@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.29.0
+- 계약 버전: 0.30.0
+  - 0.30.0: 수백 대 트래픽 1 Hz 집계 메시지(`LinkStatsAggregate`, `EntityLinkStats`, `PairLinkStats`, `MAPPING_CLASS_SIM`) 및 키 `link/stats/aggregate` 추가(`OPN-034`), WebSocket 브리지 프로토콜 v2(`ver=2`, `sub_id`, `flags`, `topic_id` 인턴, `?proto=2`/`hello.protocol=2` 협상, v1 하위 호환, `OPN-033`) 추가
   - 0.29.0: 임무 계획 변경 요청/상태 STD 메시지(`PlanModificationRequest`→`MA_PlanModificationRequest`, `PlanModificationStatus`→`MA_PlanModificationRequestStatus`, `L1_INTERFACE_MP`, `MPPort.plan_modification_requests()`/`MPPort.send()`, 양방향 `swarm/<src>/tx/mp/PlanModificationRequest`·`swarm/<dst>/rx/mp/PlanModificationRequest`·`PlanModificationStatus`) 추가 (DEC-130(2), OPN-087)
   - 0.28.0: 기체 측 DMS STD 메시지(`DataPayloadTx`→`MA_TxDataPayloadCommand`, `DataPayloadRx`→`MA_RxDataPayload`, `onboard/<id>/DataPayloadRx` 기체 내부 전용), VI 상태/능력 `uci_also` 확장(`NavigationReport`→`PositionReport`, `FlightCapability`→`MA_FlightCapabilityStatus`, `SystemStatus`→`SubsystemStatus`), Gateway RBAC 캐시/인가(`MA_OperatorRole`/`MA_Authorization`), late-join `O-54` 복구용 `sim/ctrl/agent_state` 조회·`AgentStateSnapshot`, `oms-da-cal` 호환 프로파일 반영 (DEC-141)
   - 0.27.0: 모기 발사 독립 FPV 에이전트 예약 슬롯 계약(`PayloadSpec.deployed_autonomy`/`deployed_link_profile`/`deployed_dynamics`/`deployed_airframe`/`deployed_payloads`, `EntitySpec.stowed`/`carrier_entity`/`carrier_payload_id`, 초기 임무 `onboard/<fpv>/MissionPlan`, DEC-138) 및 WP9 Gateway 정식 3단 작업 흐름(`MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)` → `MA_TaskStatus`, DEC-139)
@@ -105,7 +106,8 @@ flowchart LR
 | `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `MissionPlan`(독립 FPV 초기 임무 전달, DEC-138), `DataPayloadRx`(기체 내부 DMS 수신 전용, DEC-094·141), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
 | `onboard_batch/ControlBatch/<participant>` | `ControlBatch` (DEC-081) | Agent 런타임 | Core, Logger |
-| `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink | Monitor, Logger |
+| `link/outcome/<src>/<dst>` | `LinkOutcome` | Datalink (`--outcome-mode` 설정에 따라 `raw`/`both`/`auto`≤50기 또는 온디맨드 발행) | Monitor, Logger |
+| `link/stats/aggregate` | `LinkStatsAggregate` (1 Hz 창 집계, `OPN-034`) | Datalink | Monitor, Logger |
 | `link/state/<a>/<b>` | `LinkState` (a < b 사전순). 쌍마다 주기(`--state-period`, 기본 1 s)당 1건이고, 한 프레임에 몰지 않고 주기 안의 프레임에 나눠 낸다 (DEC-084) | Datalink | Monitor, Logger (UI 미구독) |
 | `truth/state` | `TruthFrame` | Core | Datalink, UI, Monitor, Logger |
 | `truth/event/<kind>` | `TruthEvent` (`launch`, `impact`, `kill`, `jam_zone`, `spawn`) | Core | UI, Monitor, Logger |
@@ -214,23 +216,26 @@ flowchart LR
   - 역할별 권한(DEC-020, P6 이후)은 브리지에 붙인다.
 - 구현은 WP5가 `bridge/`에서 한다. 프로토콜은 아래와 같다 (WP5·WP6 공통).
 
-#### 브리지 프로토콜 v1
+#### 브리지 프로토콜 v1 / v2 (`OPN-033`, 하위 호환 협상)
 
-- 접속: `ws://<host>:<port>/bus[?role=<role>&operator=<id>&gcs=<gcs>]` (기본 포트 8765). 한 연결이 한 클라이언트다. 쿼리 파라미터는 초기 힌트이며 `hello` 명시 필드가 우선한다.
+- 접속: `ws://<host>:<port>/bus[?proto=<1|2>&role=<role>&operator=<id>&gcs=<gcs>]` (기본 포트 8765). 한 연결이 한 클라이언트다. 쿼리 파라미터는 초기 힌트이며 `hello` 명시 필드가 우선한다.
+- 협상: 클라이언트가 `?proto=2` 또는 `hello.protocol = 2`를 요청하면 서버는 `welcome.protocol = 2`로 응답하고 v2 바이너리 프레임을 사용한다. 생략하거나 `1`을 요청하는 구클라이언트는 `welcome.protocol = 1`과 v1 프레임을 그대로 유지한다(`protocol > 2`는 `2`로 다운협상, `protocol < 1`은 `bad_request`).
 - 텍스트 프레임(JSON)은 제어·조회, 바이너리 프레임은 버스 메시지다.
 
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
-| C → S | `{"op":"hello","client":"ui-01","role":"operator","gcs":"gcs-01","operator":"op-1"}` | 첫 메시지. `role`: `admin`(`control` 별칭 정규화) / `operator` / `approver` / `observer`. `gcs`가 비어 있으면 강제 `observer` (DEC-020). `operator` 생략 시 `client` 사용 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.29.0","role":"operator","operator":"op-1","gcs":"gcs-01","permissions":[...]}` | 접속 승인. `contract`는 `CONTRACT_VERSION`, `permissions`는 역할별 권한 토큰 목록 (`docs/63_ui_rbac_design.md`) |
+| C → S | `{"op":"hello","protocol":2,"client":"ui-01","role":"operator","gcs":"gcs-01","operator":"op-1"}` | 첫 메시지. `protocol`(선택, 기본 1 또는 URL `?proto=`). `role`: `admin`(`control` 별칭 정규화) / `operator` / `approver` / `observer`. `gcs`가 비어 있으면 강제 `observer` (DEC-020). `operator` 생략 시 `client` 사용 |
+| S → C | `{"op":"welcome","protocol":2,"contract":"0.30.0","role":"operator","operator":"op-1","gcs":"gcs-01","permissions":[...]}` | 접속 승인. `protocol`은 협상된 버전(1 또는 2), `contract`는 `CONTRACT_VERSION`, `permissions`는 역할별 권한 토큰 목록 (`docs/63_ui_rbac_design.md`) |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
+| S → C | `{"op":"sub_ack","id":1,"sub_id":1,"key":"truth/**","wildcard":true}` | (v2 전용) `sub` 수락 시 16-bit `sub_id`(`1..65535`) 할당 통지 |
+| S → C | `{"op":"topic_def","topic_id":1,"key":"truth/state","encoding":"application/protobuf;swarm.v1.TruthFrame"}` | (v2 전용) 와일드카드 구독에서 새 `(key, encoding)` 최초 등장 시 1회 선행 등록 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
 | C → S | `{"op":"get","id":"req-1","key":"sim/ctrl/scenario","timeout_ms":2000}` | 버스 조회 프록시 (`type:"get"` 호환, DEC-109·DEC-141). 허용 키(`GET_ALLOWED_KEYS`): `sim/ctrl/scenario`, `sim/ctrl/agent_state`만 허용(`truth/**`·와일드카드 `forbidden`). `timeout_ms`는 `100..10000` 클램프 |
 | S → C | `{"op":"get_reply","type":"get_reply","id":"req-1","key":"...","ok":true,"samples":[{"key":"...","encoding":"...","payload_b64":"..."}]}` | 조회 응답. 응답자가 없으면 `ok:true, samples:[]`, 실패 시 `ok:false, error:"..."` |
 | C → S | `{"op":"status"}` | 현재 유효 역할·권한·운용자 ID·발행/거부/드롭 카운터 조회 |
 | S → C | `{"op":"error","type":"error","code":"forbidden","role":"observer","key":"...","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` (`op`·`type` 동시 제공) |
 
-- 바이너리 프레임 형식(양방향 같음, 정수는 little-endian):
+- 바이너리 프레임 형식 v1 (양방향 같음, 정수는 little-endian):
 
 | 필드 | 형식 |
 |---|---|
@@ -239,6 +244,11 @@ flowchart LR
 | 인코딩 길이 | uint16 |
 | 인코딩 | UTF-8 (`application/protobuf;<전체 메시지 이름>`) |
 | 페이로드 | 나머지 바이트 (protobuf) |
+
+- 바이너리 프레임 형식 v2 (정수는 **big-endian**, 기본 4 B 고정 헤더, `docs/65_p4_distributed_design.md` §3.2):
+  - 고정 헤더(4 B): `ver (1B, =2)` | `sub_id (2B BE, 0=발행, 1..65535=구독)` | `flags (1B)`
+  - `flags` 비트: `0x01 HAS_KEY`(`klen(2B BE)+key+elen(2B BE)+encoding` 부착, 클라이언트→서버 발행 또는 폴백), `0x02 HAS_TOPIC_ID`(`topic_id(2B BE)` 부착, 와일드카드 구독 인턴 모드), `0x04 COMPRESSED`(`deflate-raw`), `0x08 DROPPED_BEFORE`(직전 큐 드롭 발생), `0x10 AGGREGATED`(`link/stats/aggregate` 등 집계 메시지).
+  - 단일 고정 키 구독(예: `truth/state`, `link/stats/aggregate`): 최초 1회 `topic_def` 없이도 `sub_ack`로 키가 확정되거나 `HAS_TOPIC_ID` 6 B / `flags=0x00` 4 B로 전송한다. (구체 인코딩 규칙은 `bridge/src/swarm_bridge/frame.py` 및 `docs/65_p4_distributed_design.md` §3.2를 따른다.)
 
 - 역할별 권한 토큰 및 발행 강제 (`DEC-020`, `docs/63_ui_rbac_design.md`):
   - `admin` (`control` 정규화): `["sim_load","sim_fault","sim_run","set_params","c2_task","c2_approval","mp_plan","bus_get"]`. `sim/ctrl/cmd` 전체 및 `swarm/<gcs>/tx/**` 허용.
@@ -268,7 +278,7 @@ flowchart LR
 | `ms.proto` | Sensor/Jammer/Strike Command·Activity(`time_to_impact_s`, DEC-124), WeaponEngagementZone(DEC-119), StoreLoadout (STD) / Detection (EXT) | STD/EXT |
 | `mp.proto` | MissionPlan, RoutePlan, EngagementCriteria, PlanModificationRequest, PlanModificationStatus (DEC-130) | STD |
 | `fa.proto` | ControlOutput (Kinematic/Attitude/Actuator), ControlBatch | SIM |
-| `link.proto` | LinkEnvelope, LinkOutcome, LinkState, LinkProfile | SIM |
+| `link.proto` | LinkEnvelope, LinkOutcome, LinkState, LinkProfile, EntityLinkStats, PairLinkStats, LinkStatsAggregate (OPN-034) | SIM |
 | `sim.proto` | SimCommand(`set_params`), SimStatus(`replay`, `waiting_participants`), ClockTick, FrameDone, Scenario(MapSpec, RunSpec, link_profiles), ParamOwner, EntityParams | SIM |
 | `truth.proto` | TruthFrame, TruthEvent(JamZoneEvent.area) | SIM |
 

@@ -2,8 +2,9 @@
 // 프레임마다 React를 다시 그리지 않는다. 보관소가 동기 처리하고 화면은 250 ms마다 읽는다.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FrameSource, SourceStatus } from "./bridge/source";
-import { BridgeSource } from "./bridge/source";
+import { BridgeSource, MAX_DRILLDOWN_ENTITIES, MONITOR_AGGREGATE_SUBSCRIPTIONS, MONITOR_SUBSCRIPTIONS } from "./bridge/source";
 import { DEFAULT_BRIDGE_URL } from "./bridge/frame";
+import { AggregateHeatmap } from "./components/AggregateHeatmap";
 import { EchoPanel } from "./components/EchoPanel";
 import { EntityDetail } from "./components/EntityDetail";
 import { EntityTree } from "./components/EntityTree";
@@ -28,6 +29,10 @@ export interface AppConfig {
   uavs: number;
   peerHz: number;
   rate: number;
+  /** 브리지 프로토콜 협상 버전 (?proto=1|2, 기본 2 — docs/65 §5.2 권장 A) */
+  protocol: 1 | 2;
+  /** 집계 모드 (?agg=1|0, 기본 auto: >40기 또는 LinkStatsAggregate 수신 시 표시) */
+  aggMode: "auto" | "on" | "off";
 }
 
 export function readConfig(search: string): AppConfig {
@@ -36,6 +41,8 @@ export function readConfig(search: string): AppConfig {
     const v = Number(p.get(k));
     return Number.isFinite(v) && v > 0 ? v : d;
   };
+  const aggRaw = p.get("agg");
+  const aggMode: AppConfig["aggMode"] = aggRaw === "1" ? "on" : aggRaw === "0" ? "off" : "auto";
   return {
     source: p.get("source") === "bridge" ? "bridge" : "mock",
     // DEC-091: 브리지 주소는 `bridge=`, `url=`은 별칭. 둘 다 있으면 `bridge=`가 우선
@@ -44,6 +51,8 @@ export function readConfig(search: string): AppConfig {
     uavs: num("uavs", 20),
     peerHz: num("hz", 10),
     rate: num("rate", 1),
+    protocol: p.get("proto") === "1" ? 1 : 2,
+    aggMode,
   };
 }
 
@@ -66,11 +75,22 @@ export function App() {
   const [selected, setSelected] = useState<string | undefined>();
   const [picked, setPicked] = useState<LinkOutcome | undefined>();
   const [load, setLoad] = useState<Load>({ framesPerS: 0, busyPct: 0 });
+  const [drilldownIds, setDrilldownIds] = useState<string[]>([]);
+  const [showAgg, setShowAgg] = useState<boolean>(cfg.aggMode === "on");
 
   useEffect(() => {
+    const useAggSubs = cfg.aggMode === "on" || cfg.uavs > 50;
     const src: FrameSource =
       cfg.source === "bridge"
-        ? new BridgeSource({ url: cfg.url, client: clientId() })
+        ? new BridgeSource({
+            url: cfg.url,
+            client: clientId(),
+            protocol: cfg.protocol,
+            subscriptions: useAggSubs ? MONITOR_AGGREGATE_SUBSCRIPTIONS : MONITOR_SUBSCRIPTIONS,
+            onDroppedBefore: () => {
+              store.droppedBeforeCount++;
+            },
+          })
         : new MockSource({ uavs: cfg.uavs, peerHz: cfg.peerHz, rate: cfg.rate, replay: cfg.view === "replay" });
     sourceRef.current = src;
     src.onFrame((f) => store.handleFrame(f));
@@ -78,6 +98,18 @@ export function App() {
     src.connect();
     return () => src.close();
   }, [cfg, store]);
+
+  const toggleDrilldown = (entityId: string) => {
+    setDrilldownIds((prev) => {
+      const next = prev.includes(entityId)
+        ? prev.filter((id) => id !== entityId)
+        : prev.length >= MAX_DRILLDOWN_ENTITIES
+          ? [...prev.slice(1), entityId]
+          : [...prev, entityId];
+      sourceRef.current?.setOutcomeDrilldown?.(next, MAX_DRILLDOWN_ENTITIES);
+      return next;
+    });
+  };
 
   useEffect(() => {
     let last = { t: performance.now(), frames: store.frames, busy: store.busyMs };
@@ -112,6 +144,7 @@ export function App() {
           setPicked(undefined);
         }}
         onToggleView={toggleView}
+        onSwitchAggregate={() => setShowAgg((v) => !v)}
         onMockRestart={sourceRef.current instanceof MockSource ? () => (sourceRef.current as MockSource).restart() : undefined}
       />
       <FilterBar store={store} filter={filter} onChange={setFilter} />
@@ -120,7 +153,17 @@ export function App() {
           <EntityTree store={store} filter={filter} selected={selected} onSelect={setSelected} onFilter={setFilter} />
         </aside>
         <section className="center">
-          <StatsTable store={store} filter={filter} selected={selected} onSelect={setSelected} />
+          {(store.latestAggregate && (showAgg || cfg.aggMode === "on" || (cfg.aggMode === "auto" && store.entities.size > 40))) ? (
+            <AggregateHeatmap
+              aggregate={store.latestAggregate}
+              pinnedIds={filter.entities}
+              drilldownIds={drilldownIds}
+              onToggleDrilldown={toggleDrilldown}
+              onSelectEntity={setSelected}
+            />
+          ) : (
+            <StatsTable store={store} filter={filter} selected={selected} onSelect={setSelected} />
+          )}
           <Timeline store={store} filter={filter} frozen={frozen} picked={picked} onPick={setPicked} />
         </section>
         <aside className="right">

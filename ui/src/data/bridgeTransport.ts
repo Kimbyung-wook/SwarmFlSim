@@ -1,13 +1,16 @@
-// IMP-UI-024, IMP-UI-102: BusTransport의 WebSocket 브리지 구현 (DEC-020, DEC-027, DEC-109, DEC-141, docs/63)
-// - hello에 role·operator 포함, welcome의 role·permissions 저장
-// - get / get_reply 조회 프록시 (`requestGet(key, timeoutMs)`)
-// - error(code: "forbidden") 수신 시 role·key 메타 포함 콜백 전달
+// IMP-UI-024, IMP-UI-102, IMP-UI-105: BusTransport의 WebSocket 브리지 구현 (v1/v2 협상 + v1 폴백, DEC-020, DEC-027, OPN-033, docs/63, docs/65 §3)
+// - hello에 role·operator·(v2 요청 시 protocol=2) 포함, welcome의 protocol/role/permissions 저장
+// - v2: sub_ack/topic_def 인턴 테이블 + sub_id O(1) 분배 + DROPPED_BEFORE 알림
+// - v1 구 브리지 접속 시 welcome.protocol=1 다운협상 및 hello 거부 시 1회 자동 v1 폴백
 import type { BusTransport, SubscribeOptions, TransportCallback } from "./busSource";
 import {
   BRIDGE_PROTOCOL,
+  BRIDGE_PROTOCOL_V2,
+  BridgeV2Decoder,
   ROLE_PERMISSIONS,
   decodeFrame,
   encodeFrame,
+  encodeFrameV2,
   keyexprMatches,
   normalizeBridgeRole,
   parseServerMessage,
@@ -53,12 +56,15 @@ export interface BridgeTransportOptions {
   role: BridgeRoleInput;
   operator?: string;
   gcs?: string;
+  /** 요청할 브리지 프로토콜 버전 (1 또는 2). 미지정 시 하위 호환을 위해 1 (App은 parseProtocol 기본 2 전달) */
+  protocol?: 1 | 2;
   /** 끊긴 뒤 다시 붙는 간격(ms). 0이면 다시 붙지 않는다 */
   reconnectMs: number;
   helloTimeoutMs: number;
   socketFactory: (url: string) => WebSocketLike;
   onState?: (s: BridgeState, detail?: string) => void;
   onWelcome?: (info: WelcomeInfo) => void;
+  onDroppedBefore?: (key: string) => void;
   onError?: (code: BridgeErrorCode | "protocol" | string, msg: string, detail?: BridgeErrorDetail) => void;
 }
 
@@ -98,15 +104,26 @@ export class BridgeTransport implements BusTransport {
   private _effectiveRole: BridgeRole;
   private _permissions: Set<BridgePermission>;
   private _operator: string;
-  /** 받은 바이너리 프레임 수, 해석 실패 수 */
+  private requestedProtocol: 1 | 2;
+  private _activeProtocol: 1 | 2 = 1;
+  private v2TriedFallback = false;
+  private readonly v2Decoder = new BridgeV2Decoder();
+  private readonly subIdToSub = new Map<number, ServerSub>();
+  /** 받은 바이너리 프레임 수, 해석 실패 수, DROPPED_BEFORE 감지 수 */
   received = 0;
   malformed = 0;
+  droppedBeforeCount = 0;
 
   constructor(opts: Partial<BridgeTransportOptions> & Pick<BridgeTransportOptions, "url" | "client">) {
     this.opts = { ...DEFAULTS, ...opts };
     this._effectiveRole = normalizeBridgeRole(this.opts.role) ?? "observer";
     this._permissions = new Set(ROLE_PERMISSIONS[this._effectiveRole]);
     this._operator = this.opts.operator ?? this.opts.client;
+    this.requestedProtocol = this.opts.protocol ?? 1;
+  }
+
+  get activeProtocol(): 1 | 2 {
+    return this._activeProtocol;
   }
 
   get isOpen(): boolean {
@@ -163,7 +180,11 @@ export class BridgeTransport implements BusTransport {
 
   put(key: string, payload: Uint8Array, encoding: string): void {
     if (!this.ready || !this.ws) throw new Error("브리지에 연결되어 있지 않다");
-    this.ws.send(encodeFrame(key, encoding, payload));
+    if (this._activeProtocol === BRIDGE_PROTOCOL_V2) {
+      this.ws.send(encodeFrameV2(0, payload, { key, encoding }));
+    } else {
+      this.ws.send(encodeFrame(key, encoding, payload));
+    }
   }
 
   /** 브리지 get 조회 프록시 (docs/63 §3.3). timeoutMs는 100~10000 범위로 클램프 */
@@ -194,12 +215,16 @@ export class BridgeTransport implements BusTransport {
       ws.close(1000, "client close");
     }
     this.subs.clear();
+    this.subIdToSub.clear();
+    this.v2Decoder.clear();
     this.failFirst("closed");
     this.opts.onState?.("closed", "닫음");
   }
 
   private dial(): void {
     this.clearTimers();
+    this.v2Decoder.clear();
+    this.subIdToSub.clear();
     this.opts.onState?.("connecting", this.opts.url);
     let ws: WebSocketLike;
     try {
@@ -216,6 +241,7 @@ export class BridgeTransport implements BusTransport {
         client: this.opts.client,
         role: this.opts.role,
       };
+      if (this.requestedProtocol === BRIDGE_PROTOCOL_V2) hello.protocol = BRIDGE_PROTOCOL_V2;
       if (this.opts.gcs) hello.gcs = this.opts.gcs;
       if (this.opts.operator) hello.operator = this.opts.operator;
       this.sendJson(hello);
@@ -242,6 +268,12 @@ export class BridgeTransport implements BusTransport {
         this.opts.onError?.("protocol", `알 수 없는 제어 프레임: ${data.slice(0, 80)}`);
       } else if (m.op === "welcome") {
         this.onWelcome(m);
+      } else if (m.op === "sub_ack") {
+        this.v2Decoder.registerSubAck(m.sub_id, m.key, m.encoding ?? "");
+        const local = [...this.subs.values()].find((s) => s.id === m.id);
+        if (local) this.subIdToSub.set(m.sub_id, local);
+      } else if (m.op === "topic_def") {
+        this.v2Decoder.registerTopicDef(m.topic_id, m.key, m.encoding);
       } else if (m.op === "get_reply") {
         const pending = this.pendingGets.get(m.id);
         if (pending) {
@@ -250,6 +282,20 @@ export class BridgeTransport implements BusTransport {
           pending.resolve(m.samples);
         }
       } else if (m.op === "error") {
+        // v2 협상을 거부하는 구 v1 브리지: 1회 자동으로 v1 폴백 재시도
+        if (!this.ready && this.requestedProtocol === BRIDGE_PROTOCOL_V2 && !this.v2TriedFallback && (m.code === "bad_request" || m.code === "unsupported")) {
+          this.v2TriedFallback = true;
+          this.requestedProtocol = 1;
+          this._activeProtocol = 1;
+          const old = this.ws;
+          this.ws = null;
+          if (old) {
+            old.onclose = old.onmessage = old.onerror = old.onopen = null;
+            old.close(1000, "v1 fallback");
+          }
+          this.dial();
+          return;
+        }
         if (m.key && m.code === "forbidden") {
           for (const [id, pending] of this.pendingGets) {
             if (pending.key === m.key) {
@@ -265,6 +311,30 @@ export class BridgeTransport implements BusTransport {
       return;
     }
     if (!(data instanceof ArrayBuffer || data instanceof Uint8Array)) return;
+    if (this._activeProtocol === BRIDGE_PROTOCOL_V2) {
+      let vf;
+      try {
+        vf = this.v2Decoder.decode(data);
+      } catch {
+        this.malformed++;
+        return;
+      }
+      this.received++;
+      if (vf.droppedBefore) {
+        this.droppedBeforeCount++;
+        this.opts.onDroppedBefore?.(vf.key);
+      }
+      const direct = vf.subId > 0 ? this.subIdToSub.get(vf.subId) : undefined;
+      if (direct) {
+        for (const cb of direct.cbs) cb(vf.payload, vf.key, vf.encoding);
+        return;
+      }
+      for (const s of this.subs.values()) {
+        if (!keyexprMatches(s.key, vf.key)) continue;
+        for (const cb of s.cbs) cb(vf.payload, vf.key, vf.encoding);
+      }
+      return;
+    }
     let f;
     try {
       f = decodeFrame(data);
@@ -282,13 +352,14 @@ export class BridgeTransport implements BusTransport {
   private onWelcome(m: WelcomeMessage): void {
     if (this.helloTimer) clearTimeout(this.helloTimer);
     this.helloTimer = null;
-    if (m.protocol !== BRIDGE_PROTOCOL) {
-      this.opts.onError?.("protocol", `브리지 프로토콜 ${m.protocol}은 지원하지 않는다 (필요: ${BRIDGE_PROTOCOL})`);
+    if (this.requestedProtocol === 1 ? m.protocol !== BRIDGE_PROTOCOL : m.protocol !== BRIDGE_PROTOCOL && m.protocol !== BRIDGE_PROTOCOL_V2) {
+      this.opts.onError?.("protocol", `브리지 프로토콜 ${m.protocol}은 지원하지 않는다 (필요: ${this.requestedProtocol === 1 ? "1" : "1 또는 2"})`);
       this.failFirst(`protocol ${m.protocol}`);
       this.stopped = true;
       this.ws?.close(1002, "protocol mismatch");
       return;
     }
+    this._activeProtocol = m.protocol === BRIDGE_PROTOCOL_V2 ? BRIDGE_PROTOCOL_V2 : BRIDGE_PROTOCOL;
     const role = m.role ?? normalizeBridgeRole(this.opts.role) ?? "observer";
     const permissions: BridgePermission[] = m.permissions ?? [...ROLE_PERMISSIONS[role]];
     const operator = m.operator ?? this.opts.operator ?? this.opts.client;
@@ -299,7 +370,7 @@ export class BridgeTransport implements BusTransport {
     this.ready = true;
     for (const s of this.subs.values()) this.sendJson({ op: "sub", id: s.id, key: s.key, max_hz: s.maxHz });
     this.opts.onWelcome?.({ protocol: m.protocol, contract: m.contract, role, operator, permissions });
-    this.opts.onState?.("open", `계약 ${m.contract} · ${role}`);
+    this.opts.onState?.("open", `계약 ${m.contract} · ${role} · v${this._activeProtocol}`);
     const first = this.firstOpen;
     this.firstOpen = null;
     first?.resolve();
