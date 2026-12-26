@@ -23,11 +23,11 @@ services:
     declared:
       # 내부 메시지는 0.25.0 교환 표 21개 + 조회 응답(MA_PositionReport는 NavigationReport·PeerStatus의 uci_also, DEC-072)
       pub: [MA_TxDataPayloadCommand@swarm.vi, MA_TxDataPayloadCommand@swarm.c2, MA_TxDataPayloadCommand@swarm.p2p,
-            MA_TxDataPayloadCommand@swarm.ms]
+            MA_TxDataPayloadCommand@swarm.ms, MA_TxDataPayloadCommand@swarm.mp]
       sub: [MA_RxDataPayload@swarm.c2, MA_RxDataPayload@swarm.mp]
   external_c2:                # 외부 C2(운용자) 모사, 시험·수동 연동용
     service: 6c0b0f8e-3d2a-4f1b-8e47-91a3c5d7e202
     declared:
       pub: [MA_RxDataPayload@swarm.c2, MA_RxDataPayload@swarm.mp]
       sub: [MA_TxDataPayloadCommand@swarm.vi, MA_TxDataPayloadCommand@swarm.c2, MA_TxDataPayloadCommand@swarm.p2p,
-            MA_TxDataPayloadCommand@swarm.ms]
+            MA_TxDataPayloadCommand@swarm.ms, MA_TxDataPayloadCommand@swarm.mp]

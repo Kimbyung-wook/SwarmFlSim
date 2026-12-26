@@ -49,6 +49,10 @@ def judge_run(rd: Path, st: dict) -> tuple[dict, dict]:
     c6 = J.judge_c6(d, fl, tap, ext_rx, inbound, negative_flows=A.c6_negative_flows(r))
     observed = ({x[1] for x in r.ext.get("rx", [])}
                 | {k.split("(", 1)[0] for k, n in inbound.items() if n > 0})
+    # DEC-141: 봉투 모드에서는 외부 수신 로그가 내부 메시지로 풀리므로
+    # 기체 측 DMS DataPayloadTx 내보내기 카운터(exported.MA_TxDataPayloadCommand)로 관측을 별도 확인한다.
+    if int((r.gw.get("counters") or {}).get("exported.MA_TxDataPayloadCommand", 0)) > 0:
+        observed.add("MA_TxDataPayloadCommand")
     extra = {"observed": observed, "c5_commands": commands, "run": r}
     return {"C2": c2, "C3": c3, "C4": c4, "C5": c5, "C6": c6}, extra
 

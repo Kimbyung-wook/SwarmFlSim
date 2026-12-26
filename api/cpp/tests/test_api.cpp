@@ -11,6 +11,7 @@
 #include "swarm/v1/c2.pb.h"
 #include "swarm/v1/entity.pb.h"
 #include "swarm/v1/link.pb.h"
+#include "swarm/v1/mp.pb.h"
 #include "swarm/v1/sim.pb.h"
 
 namespace {
@@ -150,6 +151,42 @@ int main() {
   check(snap_back.envelopes_size() == 1 && snap_back.envelopes(0).header().source() == "uav-001" &&
             snap_back.envelopes(0).msg_type() == "swarm.v1.TaskStatus",
         "AgentStateSnapshot roundtrip values");
+
+  // TC-API-019: 계약 0.29.0 PlanModificationRequest / PlanModificationStatus 왕복 (DEC-130)
+  v1::PlanModificationRequest pmr;
+  pmr.mutable_header()->set_source("uav-001");
+  pmr.set_request_id("pmr-1");
+  pmr.set_plan_id("plan-1");
+  pmr.set_entity_id("uav-001");
+  pmr.set_source("AUTO_RETARGET");
+  pmr.set_reason("retarget tgt-001");
+  auto* added = pmr.add_added_tasks();
+  added->set_task_id("t-add-1");
+  added->add_assignees("uav-001");
+  added->mutable_track()->set_target_id("tgt-001");
+  pmr.add_cancelled_task_ids("t-old-1");
+  v1::PlanModificationRequest pmr_back;
+  check(pmr_back.ParseFromString(pmr.SerializeAsString()), "PlanModificationRequest roundtrip parse");
+  check(pmr_back.request_id() == "pmr-1" && pmr_back.plan_id() == "plan-1" &&
+            pmr_back.entity_id() == "uav-001" && pmr_back.source() == "AUTO_RETARGET" &&
+            pmr_back.reason() == "retarget tgt-001" && pmr_back.added_tasks_size() == 1 &&
+            pmr_back.added_tasks(0).task_id() == "t-add-1" && pmr_back.cancelled_task_ids_size() == 1 &&
+            pmr_back.cancelled_task_ids(0) == "t-old-1",
+        "PlanModificationRequest roundtrip values");
+
+  v1::PlanModificationStatus pms;
+  pms.mutable_header()->set_source("uav-001");
+  pms.set_request_id("pmr-1");
+  pms.set_plan_id("plan-1");
+  pms.set_entity_id("uav-001");
+  pms.set_state(v1::COMMAND_STATE_COMPLETED);
+  pms.set_reason("applied");
+  v1::PlanModificationStatus pms_back;
+  check(pms_back.ParseFromString(pms.SerializeAsString()), "PlanModificationStatus roundtrip parse");
+  check(pms_back.request_id() == "pmr-1" && pms_back.plan_id() == "plan-1" &&
+            pms_back.entity_id() == "uav-001" && pms_back.state() == v1::COMMAND_STATE_COMPLETED &&
+            pms_back.reason() == "applied",
+        "PlanModificationStatus roundtrip values");
 
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

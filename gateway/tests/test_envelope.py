@@ -231,13 +231,15 @@ def test_late_join_targets_use_envelope_name(bus, codec):
 def test_declared_flows_match_mode(codec, fname, envelope):
     gw = Gateway(None, GatewayConfig(S.GCS, envelope=envelope), codec=codec)   # type: ignore[arg-type]
     cfg = yaml.safe_load((CONFIG_DIR / fname).read_text(encoding="utf-8"))["services"]
-    topics = {gw.config.topic(e.iface) for e, _ in gw.export_targets() if e.uci_name not in gw.import_names()}
+    topics = {gw.config.topic(e.iface) for e, _ in gw.export_targets()
+              if e.uci_name not in gw.import_names() or gw.is_bidirectional(e)}
     in_topics = {gw.config.topic(e.iface) for e in gw.import_entries()}
     if envelope:
         pub = {f"{TX}@{t}" for t in topics}
         sub = {f"{RX}@{t}" for t in in_topics}
     else:
-        pub = {f"{u}@{gw.config.topic(e.iface)}" for e, u in gw.export_targets() if e.uci_name not in gw.import_names()}
+        pub = {f"{u}@{gw.config.topic(e.iface)}" for e, u in gw.export_targets()
+               if e.uci_name not in gw.import_names() or gw.is_bidirectional(e)}
         sub = {f"{e.uci_name}@{gw.config.topic(e.iface)}" for e in gw.import_entries()}
         pub.add(gw.query_flows()[1])                                   # 조회 (DEC-112)
         pub.add(gw.comm_error_flow())                                  # 오류 보고 (DEC-140, OPN-086)

@@ -32,17 +32,20 @@ services:
             MA_RaftAppendEntriesRequest@swarm.p2p,
             PO_Activity@swarm.ms, EA_Activity@swarm.ms, StrikeActivity@swarm.ms,
             StoreLoadoutConfiguration@swarm.ms, MA_WEZ@swarm.ms,
-            QueryDataRequestStatus@swarm.c2, MA_CommErrorReport@swarm.c2]   # 조회 응답 (DEC-112), 오류 보고 (DEC-140), 0.28.0 (DEC-141)
+            MA_PlanModificationRequest@swarm.mp, MA_PlanModificationRequestStatus@swarm.mp,
+            QueryDataRequestStatus@swarm.c2, MA_CommErrorReport@swarm.c2]   # 조회 응답 (DEC-112), 오류 보고 (DEC-140), 0.28.0 (DEC-141), 0.29.0 (DEC-130)
       sub: [MA_TaskCommand@swarm.c2, MA_ApprovalRequestStatus@swarm.c2, MA_PackageManagementCommand@swarm.c2,
             MA_MissionPlan@swarm.mp, MA_RoutePlan@swarm.mp, MA_Task@swarm.mp, MA_TaskPlan@swarm.mp,
+            MA_PlanModificationRequest@swarm.mp,
             QueryDataRequest@swarm.c2, MA_OperatorRole@swarm.c2, MA_Authorization@swarm.c2]
   external_c2:                # 외부 C2(운용자) 모사, 시험·수동 연동용
     service: 6c0b0f8e-3d2a-4f1b-8e47-91a3c5d7e202
     declared:
       pub: [MA_TaskCommand@swarm.c2, MA_ApprovalRequestStatus@swarm.c2, MA_PackageManagementCommand@swarm.c2,
             MA_MissionPlan@swarm.mp, MA_RoutePlan@swarm.mp, MA_Task@swarm.mp, MA_TaskPlan@swarm.mp,
+            MA_PlanModificationRequest@swarm.mp,
             QueryDataRequest@swarm.c2, MA_OperatorRole@swarm.c2, MA_Authorization@swarm.c2]
-      # Gateway가 외부로 내는 흐름 전부 = swarm_gateway declared.pub (0.28.0 교환 표, QA D-39)
+      # Gateway가 외부로 내는 흐름 전부 = swarm_gateway declared.pub (0.29.0 교환 표, QA D-39)
       sub: [MA_NavigationReport@swarm.vi, MA_PositionReport@swarm.vi, PositionReport@swarm.vi,
             SystemStatus@swarm.vi, SubsystemStatus@swarm.vi, MA_FlightCommandStatus@swarm.vi,
             MA_FlightCapability@swarm.vi, MA_FlightCapabilityStatus@swarm.vi,
@@ -54,4 +57,5 @@ services:
             MA_RaftAppendEntriesRequest@swarm.p2p,
             PO_Activity@swarm.ms, EA_Activity@swarm.ms, StrikeActivity@swarm.ms,
             StoreLoadoutConfiguration@swarm.ms, MA_WEZ@swarm.ms,
+            MA_PlanModificationRequest@swarm.mp, MA_PlanModificationRequestStatus@swarm.mp,
             QueryDataRequestStatus@swarm.c2, MA_CommErrorReport@swarm.c2]

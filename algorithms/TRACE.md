@@ -63,6 +63,7 @@ flowchart LR
 | IMP-AGT-085 | 공용 고정익 충돌 회피 부품 3종(`collision_avoidance.py`: ORCA·3D APF+우현 접선·CBF QP Dykstra 투영, `[v_min, v_max]` 환형 투영, `no_strike` 정적 장애물 우현 접선 편향, `avoid`/`avoid_swarm`) 및 공용 VFG 3종(`vector_field.py`: 직선·원형 CW/CCW·레이스트랙, NED + `swarm_api.geo` 연동) | `src/swarm_algorithms/collision_avoidance.py`, `src/swarm_algorithms/vector_field.py` | REQ-BHV-002, REQ-BHV-003, DEC-013, DEC-034 | TC-AGT-193~196, TC-QA-244 Pass |
 | IMP-AGT-086 | 통합 군집 MA `hybrid_flocking` + 프리셋 `olfati_flocking`·`acs_flocking`: Reynolds·Olfati-Saber α-lattice·Cucker-Smale·한국형 Hybrid ACS+APF+VFG(Song et al. 2023) + ADD 마할라노비스 비등방 거리(정재휘 2020) 선택, L1 P2P `PeerStatus` 등속 외삽(1 Hz 양립), 타 그룹 포함 전 기체 + `no_strike` 안전 필터 적용, 6-DoF/2-DoF 침로·속도 스무딩 및 `SetParams` 런타임 전환 | `src/swarm_algorithms/hybrid_flocking.py`, `pyproject.toml` | REQ-BHV-002, REQ-BHV-003, DEC-013, DEC-035, DEC-036, DEC-136 | TC-AGT-193~195, TC-QA-244 Pass |
 | IMP-AGT-087 | 기존 `flocking` MA에 공용 충돌 회피 3종 선택 연동: `PARAMS`에 `ca_mode`(기본 `"none"`, 100% 하위 호환) 및 `safe_radius_m`(기본 `34.0 m`) 추가, `ca_mode != "none"`일 때 `collision_avoidance.avoid_swarm` 적용 | `src/swarm_algorithms/flocking.py` | REQ-BHV-003, DEC-035, DEC-036 | TC-AGT-196 Pass |
+| IMP-AGT-089 | MA 자율 재계획 `PlanModificationRequest` 발행 및 수신 처리(계약 0.29.0): `send_plan_modification_request`/`send_plan_modification_status` 공용 헬퍼, `PayloadTasker._maybe_auto_retarget`(DEC-117 `AUTO_RETARGET`)·`LostLinkGuard.update`(DEC-078 `LOST_LINK` 선회 진입) 자율 발행, `TaskTracker._apply_plan_modification` 수신 작업 취소/추가 적용·검증 거부·중복 요청 1회 터미널 `PlanModificationStatus` 회신 | `src/swarm_algorithms/common.py` | DEC-130, OPN-087, DEC-117, DEC-078 | TC-AGT-198 Pass |
 
 ## TC
 
@@ -156,6 +157,7 @@ flowchart LR
 | TC-AGT-194 | `flocking_model` 4종(`reynolds`·`olfati_saber`·`cucker_smale`·`hybrid_acs`) + `mahalanobis=True` + 프리셋 2종(`olfati_flocking`·`acs_flocking`): 10기 무작위 초기 기수(`Φ_0=0.000`, 1 Hz P2P) 정렬 `Φ` 0.9688~0.9996·응집·충돌 0건 및 P2P 차단 시 L1 격리 확인 | `tests/test_alg_hybrid_flocking.py` | IMP-AGT-086, DEC-013 | Pass |
 | TC-AGT-195 | VFG 3종(직선 `MoveTo` 0.00 m, 원형 `Hold` CW/CCW 11.05 m, 레이스트랙 5.58 m) + `no_strike`(`R=180 m`) CA 3종 침범 0건 우회 완료 + 실행 중 `SetParams` 전환·거부 + lockstep 2회 바이트 결정성 + L1 AST 경계 점검 | `tests/test_alg_hybrid_flocking.py` | IMP-AGT-085, IMP-AGT-086 | Pass |
 | TC-AGT-196 | 기존 `flocking.py` `ca_mode="none"` 바이트 동일 하위 호환 + `apf`/`orca`/`cbf` 8기 대향·합류 충돌 0건(`min_sep` 74.36 / 72.04 / 72.05 m, `Φ` ≥ 0.9976) 및 실행 중 `SetParams` 동적 전환 | `tests/test_alg_flocking_ca.py` | IMP-AGT-087 | Pass (5/5) |
+| TC-AGT-198 | MA 자율 재계획(`auto_retarget`→`AUTO_RETARGET`, `lost_link` 선회→`LOST_LINK`) `PlanModificationRequest` MP 발행, 외부 요청 작업 취소/추가 적용 및 중복 요청 단일 `COMPLETED`·유효성 오류 `REJECTED` 회신 | `tests/test_alg_plan_mod.py` | IMP-AGT-089, DEC-130 | Pass (3/3) |
 
 실스택 계측(2026-12-04, QA 41차 `docs/21_qa_report.md` §50, `msvc-release`, `TC-QA-221`): 100대 `dof3` `flocking` lockstep에서 `peer_broadcast_hz` 5.0 Hz → 0.31~0.35×(21차 기준선 0.27×), 2.0 Hz → 0.61~0.69×, 1.0 Hz → **1.16~1.22×**(실시간 초과). `SWARM_AGENT_PROFILE` 분해 결과 프레임 시간의 60~73%가 `outside_agent`(Datalink $O(N^2)$ 팬아웃 및 Zenoh 기체별 800구독 배송)이며 `Flocking.on_step_batch` 자체는 병목이 아님을 확인.
 

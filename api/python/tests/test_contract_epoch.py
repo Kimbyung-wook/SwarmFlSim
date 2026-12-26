@@ -1,10 +1,10 @@
-"""TC-API-010/011/013/014/015: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.28.0 스키마 검증"""
+"""TC-API-010/011/013/014/015/019: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.29.0 스키마 검증"""
 import swarm_api
-from swarm.v1 import c2_pb2, common_pb2, entity_pb2, link_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, entity_pb2, link_pb2, mp_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.28.0"
+    assert swarm_api.CONTRACT_VERSION == "0.29.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -174,3 +174,56 @@ def test_contract_028_dms_uci_also_and_agent_state():
     assert len(snap_back.envelopes) == 1
     assert snap_back.envelopes[0].header.source == "uav-001"
     assert snap_back.envelopes[0].msg_type == "swarm.v1.TaskStatus"
+
+
+def test_contract_029_plan_modification():
+    """TC-API-019: 계약 0.29.0 PlanModificationRequest / PlanModificationStatus STD 옵션 및 왕복 직렬화 (DEC-130)."""
+    for cls, uci_name in (
+        (mp_pb2.PlanModificationRequest, "MA_PlanModificationRequest"),
+        (mp_pb2.PlanModificationStatus, "MA_PlanModificationRequestStatus"),
+    ):
+        opts = cls.DESCRIPTOR.GetOptions()
+        assert opts.Extensions[options_pb2.uci_name] == uci_name
+        assert opts.Extensions[options_pb2.mapping] == options_pb2.MAPPING_CLASS_STD
+        assert opts.Extensions[options_pb2.l1] == options_pb2.L1_INTERFACE_MP
+
+    req = mp_pb2.PlanModificationRequest(
+        header=common_pb2.Header(source="uav-001", sim_time_us=4000, seq=1),
+        request_id="pmr-001",
+        plan_id="plan-001",
+        entity_id="uav-001",
+        source="AUTO_RETARGET",
+        reason="auto retarget to tgt-001",
+        added_tasks=[
+            c2_pb2.TaskCommand(
+                task_id="t-retarget-1",
+                assignees=["uav-001"],
+                track=c2_pb2.TrackTask(target_id="tgt-001"),
+            )
+        ],
+        cancelled_task_ids=["t-search-1"],
+    )
+    req_back = mp_pb2.PlanModificationRequest.FromString(req.SerializeToString())
+    assert req_back.request_id == "pmr-001"
+    assert req_back.plan_id == "plan-001"
+    assert req_back.entity_id == "uav-001"
+    assert req_back.source == "AUTO_RETARGET"
+    assert req_back.reason == "auto retarget to tgt-001"
+    assert len(req_back.added_tasks) == 1
+    assert req_back.added_tasks[0].task_id == "t-retarget-1"
+    assert list(req_back.cancelled_task_ids) == ["t-search-1"]
+
+    st = mp_pb2.PlanModificationStatus(
+        header=common_pb2.Header(source="uav-001", sim_time_us=4100, seq=2),
+        request_id="pmr-001",
+        plan_id="plan-001",
+        entity_id="uav-001",
+        state=common_pb2.COMMAND_STATE_COMPLETED,
+        reason="applied",
+    )
+    st_back = mp_pb2.PlanModificationStatus.FromString(st.SerializeToString())
+    assert st_back.request_id == "pmr-001"
+    assert st_back.plan_id == "plan-001"
+    assert st_back.entity_id == "uav-001"
+    assert st_back.state == common_pb2.COMMAND_STATE_COMPLETED
+    assert st_back.reason == "applied"

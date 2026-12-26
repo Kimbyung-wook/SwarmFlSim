@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.28.0
+- 계약 버전: 0.29.0
+  - 0.29.0: 임무 계획 변경 요청/상태 STD 메시지(`PlanModificationRequest`→`MA_PlanModificationRequest`, `PlanModificationStatus`→`MA_PlanModificationRequestStatus`, `L1_INTERFACE_MP`, `MPPort.plan_modification_requests()`/`MPPort.send()`, 양방향 `swarm/<src>/tx/mp/PlanModificationRequest`·`swarm/<dst>/rx/mp/PlanModificationRequest`·`PlanModificationStatus`) 추가 (DEC-130(2), OPN-087)
   - 0.28.0: 기체 측 DMS STD 메시지(`DataPayloadTx`→`MA_TxDataPayloadCommand`, `DataPayloadRx`→`MA_RxDataPayload`, `onboard/<id>/DataPayloadRx` 기체 내부 전용), VI 상태/능력 `uci_also` 확장(`NavigationReport`→`PositionReport`, `FlightCapability`→`MA_FlightCapabilityStatus`, `SystemStatus`→`SubsystemStatus`), Gateway RBAC 캐시/인가(`MA_OperatorRole`/`MA_Authorization`), late-join `O-54` 복구용 `sim/ctrl/agent_state` 조회·`AgentStateSnapshot`, `oms-da-cal` 호환 프로파일 반영 (DEC-141)
   - 0.27.0: 모기 발사 독립 FPV 에이전트 예약 슬롯 계약(`PayloadSpec.deployed_autonomy`/`deployed_link_profile`/`deployed_dynamics`/`deployed_airframe`/`deployed_payloads`, `EntitySpec.stowed`/`carrier_entity`/`carrier_payload_id`, 초기 임무 `onboard/<fpv>/MissionPlan`, DEC-138) 및 WP9 Gateway 정식 3단 작업 흐름(`MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)` → `MA_TaskStatus`, DEC-139)
   - 0.26.0: `KinematicState.acceleration_ned_mps2`(항법 관성 가속도 NED [m/s²])·C++ `KinematicSample::acc_ned_mps2` 추가(DEC-134), 1 Hz `SystemStatus`(Core)·`GcsHeartbeat`(Datalink) 50프레임 분산 발행 기준(DEC-136)
@@ -99,7 +100,7 @@ flowchart LR
 | `sim/ctrl/scenario` | `Scenario` | Core (발행·조회 응답, DEC-109) | Datalink, Agent 런타임, Logger, UI, Gateway(알려진 기체 목록, 읽기만, DEC-096) (늦게 붙는 참여자는 조회) |
 | `sim/ctrl/agent_state` | `AgentStateSnapshot` | Agent 런타임 (조회 응답, Queryable, DEC-141) | Gateway (실행 중 합류 시 최근 작업·승인 상태 조회, O-54) |
 | `sim/param/<entity>/<owner>` | `EntityParams` (`owner`: `dynamics`, `fa`, `ma`) | Core(`dynamics`), Agent 런타임(`fa`, `ma`) | UI, Monitor, Logger |
-| `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임, UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
+| `swarm/<src>/tx/<iface>/<msg>` | `LinkEnvelope` | 송신 엔티티 런타임(`c2`·`vi`·`ms`·`mp`·`p2p`), UI(GCS), Gateway(GCS 쪽, `c2`·`mp`만) | Datalink만 |
 | `swarm/<dst>/rx/<iface>/<msg>` | `LinkEnvelope` | Datalink | 수신 엔티티의 Agent 런타임(맡은 기체마다 `swarm/<dst>/rx/**`로 따로 구독, 엔티티 자리 와일드카드 금지 DEC-100, DEC-044 개수 확인 단위), UI(GCS), Gateway(GCS 쪽) |
 | `onboard/<id>/<msg>` | `SystemStatus`(DEC-073), `Detection`, `*Activity`, `WeaponEngagementZone`(DEC-119), `StoreLoadout`(DEC-088), `MissionPlan`(독립 FPV 초기 임무 전달, DEC-138), `DataPayloadRx`(기체 내부 DMS 수신 전용, DEC-094·141), `*Command` | Core ⇄ 해당 기체 런타임 | 해당 기체 런타임, Core |
 | `onboard_batch/NavigationBatch` | `NavigationBatch` (DEC-081) | Core | Agent 런타임, Logger |
@@ -178,6 +179,9 @@ flowchart LR
   - 모기의 `PayloadSpec(type="fpv")`에 `deployed_autonomy`가 설정되면 시나리오 변환기(WP7)가 `count`만큼 예약 슬롯 `EntitySpec`(`id = "wpn-<carrier>-01..NN"`, `kind = ENTITY_KIND_FPV`, `stowed = true`, `carrier_entity`, `carrier_payload_id`)을 `Scenario.entities`에 결정론적으로 구체화한다. `deployed_autonomy`가 비어 있으면 기존 fire-and-forget 유도 무장(WP8)으로 동작한다.
   - `deployed_dynamics` 생략 시 `DYNAMICS_KIND_DOF3`, `deployed_airframe` 생략 시 `"skywalker_x8"`, `deployed_link_profile` 생략 시 `"fpv_default"`를 기본값으로 적용한다. `deployed_*` 필드는 `type == "fpv"`에만 허용되며 중첩 `deployed_payloads` 안에는 다시 `deployed_*`를 둘 수 없다. 예약 ID 길이는 32자 이하이며 기존 엔티티 ID와 충돌하지 않아야 한다(DEC-050).
   - 시작 시 `stowed=true` 슬롯은 Core·Datalink·Agent 모두 비활성(`alive=false`) 대기 상태로 시작해 기체별 구독(DEC-100)과 lockstep 장벽(DEC-037·DEC-044)을 사전 고정한다. 발사 시 Core가 모기의 위치·속도·자세를 상속해 슬롯을 활성화(`LaunchEvent`·`SpawnEvent`)하고, 발사 명령의 표적·조준점이 있으면 `onboard/<fpv>/MissionPlan`으로 초기 임무를 전달한다(DEC-013 준수).
+- 임무 계획 변경 요청/상태 (DEC-130(2), OPN-087)
+  - `PlanModificationRequest`(`MA_PlanModificationRequest`)는 양방향 MP 메시지다. 기체 MA 자율 재계획(`AUTO_RETARGET`, `LOST_LINK`)은 `swarm/<uav>/tx/mp/PlanModificationRequest` → Datalink → `swarm/<gcs>/rx/mp/PlanModificationRequest` → Gateway로 흐르고, 외부 C2/운용자(`OPERATOR`) 요청은 `swarm/<gcs>/tx/mp/PlanModificationRequest` → Datalink → `swarm/<uav>/rx/mp/PlanModificationRequest`로 기체에 전달된다.
+  - 기체는 수신한 `PlanModificationRequest`의 `cancelled_task_ids` 취소 및 `added_tasks` 적용 결과를 `PlanModificationStatus`(`MA_PlanModificationRequestStatus`, `swarm/<uav>/tx/mp/PlanModificationStatus` → `swarm/<gcs>/rx/mp/PlanModificationStatus`)로 회신한다. ActionRequest-2 터미널 불변식(DEC-130)을 적용한다.
 
 ### 3.4 버스 열기 (DEC-026, DEC-142)
 
@@ -254,7 +258,7 @@ flowchart LR
 | `c2.proto` | TaskCommand, TaskStatus, GroupAssignment(`MA_PackageManagementCommand`), GroupAssignmentStatus(DEC-118), SystemNotification(DEC-122), ApprovalRequest, ApprovalResponse (STD, DEC-075) / FormationCommand, TaskCommand.route(RouteTask), GcsHeartbeat, TaskCommand.lost_link_policy (EXT) | STD/EXT |
 | `p2p.proto` | PeerStatus, LeaderUpdate, RaftVoteRequest, RaftVoteResponse, RaftAppendEntries(DEC-115), TrackShare (STD) / PeerAlgorithmMessage (EXT) | STD/EXT |
 | `ms.proto` | Sensor/Jammer/Strike Command·Activity(`time_to_impact_s`, DEC-124), WeaponEngagementZone(DEC-119), StoreLoadout (STD) / Detection (EXT) | STD/EXT |
-| `mp.proto` | MissionPlan, RoutePlan, EngagementCriteria | STD |
+| `mp.proto` | MissionPlan, RoutePlan, EngagementCriteria, PlanModificationRequest, PlanModificationStatus (DEC-130) | STD |
 | `fa.proto` | ControlOutput (Kinematic/Attitude/Actuator), ControlBatch | SIM |
 | `link.proto` | LinkEnvelope, LinkOutcome, LinkState, LinkProfile | SIM |
 | `sim.proto` | SimCommand(`set_params`), SimStatus(`replay`, `waiting_participants`), ClockTick, FrameDone, Scenario(MapSpec, RunSpec, link_profiles), ParamOwner, EntityParams | SIM |

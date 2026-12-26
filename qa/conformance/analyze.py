@@ -15,7 +15,8 @@ from confcommon import LACAL_CFG, ROOT, read_json
 NEED_APPROVAL = {("uav-001", "ap-yes"), ("uav-002", "ap-no"), ("uav-003", "ap-to"), ("uav-004", "task-001")}
 EXT_TO_BUS = {"MA_TaskCommand": "TaskCommand", "MA_ApprovalRequestStatus": "ApprovalResponse",
               "MA_RoutePlan": "RoutePlan", "MA_MissionPlan": "MissionPlan",
-              "MA_PackageManagementCommand": "GroupAssignment"}
+              "MA_PackageManagementCommand": "GroupAssignment",
+              "MA_PlanModificationRequest": "PlanModificationRequest"}
 GW_SERVICE = "swarm_gateway"
 
 
@@ -384,6 +385,9 @@ def c6_inputs(r: Run) -> tuple[dict, dict, Counter, Counter, dict]:
         if uci in ("MA_Task", "MA_TaskPlan"):   # DEC-139: 버스로 바로 넘기지 않고 Gateway가 내부 캐시에 저장 → 캐시 건수
             inbound[f"{uci}(→내부 캐시)"] = int((r.gw.get("counters") or {}).get("ext_cached", 0))
             continue
+        if uci in ("MA_OperatorRole", "MA_Authorization"):   # DEC-141: RBAC 캐시 저장 → 캐시 건수
+            inbound[f"{uci}(→RBAC 캐시)"] = int((r.gw.get("counters") or {}).get("rbac_cached", 0))
+            continue
         busmsg = EXT_TO_BUS.get(uci)
         inbound[uci] = sum(1 for t in r.obs.get("tx", []) if t.get("msg") == busmsg
                            and not str(t.get("id", "")).startswith("neg-"))
@@ -402,10 +406,16 @@ def static_inputs(work: Path) -> dict:
     gwd = static.gateway_dump(work / "gateway_dump.json")
     reg = static.registry_rows((ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
     extra_ucis = set(gwd.get("task_cache_ucis", []))
+    extra_ucis.update(gwd.get("rbac_cache_ucis", []))
+    extra_ucis.update(gwd.get("query_ucis", []))
     if gwd.get("comm_error_uci"):
         extra_ucis.add(gwd["comm_error_uci"])
-    names = sorted({p["short"] for p in gwd["proto"]} | {p["uci_name"] for p in gwd["proto"] if p["uci_name"]}
-                   | extra_ucis)
+    names = sorted(
+        {p["short"] for p in gwd["proto"]}
+        | {p["uci_name"] for p in gwd["proto"] if p["uci_name"]}
+        | {u for p in gwd["proto"] for u in p.get("uci_also", []) if u}
+        | extra_ucis
+    )
     trace = static.trace_ids((ROOT / "gateway" / "TRACE.md").read_text(encoding="utf-8"), names)
     return {"gwd": gwd, "xsd": static.xsd_top_elements(), "registry": reg, "trace": trace}
 

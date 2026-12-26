@@ -97,6 +97,65 @@ def send_notification(ctx: AgentContext, kind: int, severity: int, message: str,
     ))
 
 
+def send_plan_modification_request(
+    ctx: AgentContext,
+    source: str,
+    reason: str,
+    *,
+    plan_id: str = "",
+    request_id: str = "",
+    added_tasks: Iterable[c2_pb2.TaskCommand] = (),
+    cancelled_task_ids: Iterable[str] = (),
+) -> mp_pb2.PlanModificationRequest | None:
+    """IMP-AGT-089 (DEC-130(2)): 기체 자율 재계획(AUTO_RETARGET/LOST_LINK)을 MP 포트로 보고한다."""
+    mp_send = getattr(ctx.ports.mp, "send", None)
+    if mp_send is None:
+        return None
+    if not plan_id:
+        mp = ctx.ports.mp.mission_plan()
+        plan_id = mp.plan_id if mp is not None and mp.plan_id else f"plan-{ctx.entity_id}"
+    if not request_id:
+        request_id = f"{ctx.entity_id}-pmr-{source.lower()}-{ctx.frame}"
+    ascii_reason = reason.encode("ascii", "replace").decode("ascii")[:240]
+    req = mp_pb2.PlanModificationRequest(
+        request_id=request_id,
+        plan_id=plan_id,
+        entity_id=ctx.entity_id,
+        source=source,
+        reason=ascii_reason,
+        added_tasks=list(added_tasks),
+        cancelled_task_ids=list(cancelled_task_ids),
+    )
+    req.header.correlation_id = request_id
+    mp_send(req)
+    ctx.ports.md.record("plan_mod_req", source)
+    return req
+
+
+def send_plan_modification_status(
+    ctx: AgentContext,
+    request_id: str,
+    plan_id: str,
+    state: int,
+    reason: str = "",
+) -> mp_pb2.PlanModificationStatus | None:
+    """IMP-AGT-089 (DEC-130(2)): 수신한 PlanModificationRequest 처리 결과를 MP 포트로 회신한다."""
+    mp_send = getattr(ctx.ports.mp, "send", None)
+    if mp_send is None:
+        return None
+    ascii_reason = reason.encode("ascii", "replace").decode("ascii")[:240]
+    st = mp_pb2.PlanModificationStatus(
+        request_id=request_id,
+        plan_id=plan_id,
+        entity_id=ctx.entity_id,
+        state=state,
+        reason=ascii_reason,
+    )
+    st.header.correlation_id = request_id
+    mp_send(st)
+    return st
+
+
 def send_search_result_payload(
     ctx: AgentContext,
     task: c2_pb2.TaskCommand,
@@ -455,6 +514,7 @@ class LostLinkGuard:
         self._released = False
         self._commands = 0
         self._orbits = 0
+        self._pmr_n = 0
 
     @property
     def lost(self) -> bool:
@@ -517,6 +577,13 @@ class LostLinkGuard:
         if self.tracker is not None:
             self.tracker.paused = True
         self._action("hold")
+        self._pmr_n += 1
+        send_plan_modification_request(
+            self.ctx,
+            "LOST_LINK",
+            "gcs link lost -> hold",
+            request_id=f"{self.ctx.entity_id}-lost-link-pmr-{self._pmr_n}",
+        )
         return "hold"
 
     def orbit_here(self, nav: vi_pb2.NavigationReport, radius_m: float, speed_mps: float | None = None) -> None:
@@ -560,6 +627,7 @@ class TaskTracker:
         # 승인 대기 (IMP-AGT-046): (request_id, 작업, 요청한 모의 시각 us). 승인되면 C2 명령처럼 시작한다
         self.awaiting: tuple[str, c2_pb2.TaskCommand, int] | None = None
         self._approval_n = 0
+        self._handled_pmrs: set[str] = set()
         # 시작 계획에서 거른 작업: 첫 update()에서 REJECTED로 보고한다 (O-45, 실행 중 계획·C2와 같은 규칙)
         self._initial_rejects: list[tuple[c2_pb2.TaskCommand, str]] = []
         self.plans = PlanWatcher(ctx)
@@ -720,6 +788,61 @@ class TaskTracker:
         self.changed = True
         self._new_command()
 
+    def _apply_plan_modification(self, req: mp_pb2.PlanModificationRequest) -> None:
+        """IMP-AGT-089 (DEC-130(2)): 외부·운용자 PlanModificationRequest를 적용하고 PlanModificationStatus를 회신한다."""
+        if req.entity_id and req.entity_id != self.ctx.entity_id:
+            return
+        rid = req.request_id or f"{self.ctx.entity_id}-pmr-rx-{self.ctx.frame}"
+        if rid in self._handled_pmrs:
+            return
+        self._handled_pmrs.add(rid)
+        mp = self.ctx.ports.mp.mission_plan()
+        plan_id = req.plan_id or (mp.plan_id if mp is not None and mp.plan_id else "")
+
+        # 추가 작업 사전 검증 — 하나라도 유효하지 않으면 전체 요청 거부
+        validated: list[c2_pb2.TaskCommand] = []
+        for t in req.added_tasks:
+            copy = c2_pb2.TaskCommand()
+            copy.CopyFrom(t)
+            if not copy.assignees:
+                copy.assignees.append(self.ctx.entity_id)
+            if self.ctx.entity_id not in copy.assignees:
+                continue
+            kind = copy.WhichOneof("task")
+            reason = f"unsupported task {kind}" if kind not in self.supported else invalid_reason(copy)
+            if reason:
+                send_plan_modification_status(self.ctx, rid, plan_id, S.COMMAND_STATE_REJECTED, reason=reason)
+                return
+            validated.append(copy)
+
+        for tid in req.cancelled_task_ids:
+            if not tid:
+                continue
+            if self.awaiting is not None and self.awaiting[1].task_id == tid:
+                self._drop_awaiting("plan modification")
+            elif self.current is not None and self.current.task_id == tid:
+                self.status(self.current, S.COMMAND_STATE_CANCELLED, reason="plan modification")
+                self.current = None
+                self.changed = True
+            else:
+                kept = deque()
+                for q in self.queue:
+                    if q.task_id == tid:
+                        self.status(q, S.COMMAND_STATE_CANCELLED, reason="plan modification")
+                    else:
+                        kept.append(q)
+                self.queue = kept
+
+        if validated:
+            self.plan_task_ids.update(t.task_id for t in validated)
+            for t in validated:
+                self.queue.append(t)
+            self._new_command()
+            self.changed = True
+
+        self.ctx.ports.md.record("plan_mod_applied", rid)
+        send_plan_modification_status(self.ctx, rid, plan_id, S.COMMAND_STATE_COMPLETED, reason="applied")
+
     def references(self, task_id: str) -> bool:
         """이 ID가 계획의 작업이거나 지금 수행 중인 작업인가"""
         return task_id in self.plan_task_ids or (self.current is not None and self.current.task_id == task_id)
@@ -744,6 +867,10 @@ class TaskTracker:
         plan = self.plans.poll()
         if plan is not None:
             self._apply_plan(plan)
+        poll_pmr = getattr(self.ctx.ports.mp, "plan_modification_requests", None)
+        if poll_pmr is not None:
+            for req in poll_pmr():
+                self._apply_plan_modification(req)
         self._approval_timeout()
         if self.current is None and self.queue and not self.paused and self.awaiting is None:
             t = self.queue.popleft()
@@ -1973,6 +2100,15 @@ class PayloadTasker:
                 new_task.track.target_id = tr.target_id
             self.tracker.handle(new_task)
             self.ctx.ports.md.record("auto_retarget", tr.target_id)
+            cancelled = [task.task_id] if task is not None and task.task_id else []
+            send_plan_modification_request(
+                self.ctx,
+                "AUTO_RETARGET",
+                f"auto retarget to {tr.target_id}",
+                request_id=f"{self.ctx.entity_id}-retarget-pmr-{tr.target_id}",
+                added_tasks=[new_task],
+                cancelled_task_ids=cancelled,
+            )
             break
 
     def _run_jam(self, task: c2_pb2.TaskCommand) -> None:

@@ -174,6 +174,8 @@ class MPPortImpl:
         self._plan = self._own(plan) if plan is not None else None
         self._criteria = criteria
         self._routes: dict[str, mp_pb2.RoutePlan] = {}
+        self.mod_req_buffer = FrameBuffer()
+        self.mod_status_buffer = FrameBuffer()
 
     def _own(self, plan: mp_pb2.MissionPlan) -> mp_pb2.MissionPlan:
         """이 기체가 맡은 작업과 속한 편대만 남긴다"""
@@ -194,6 +196,22 @@ class MPPortImpl:
     def engagement_criteria(self) -> mp_pb2.EngagementCriteria | None:
         return self._criteria
 
+    def plan_modification_requests(self) -> Sequence[mp_pb2.PlanModificationRequest]:
+        """지난 프레임 이후 도착한 계획 변경 요청. 호출하면 비워진다 (DEC-130)."""
+        return self.mod_req_buffer.take()
+
+    def plan_modification_statuses(self) -> Sequence[mp_pb2.PlanModificationStatus]:
+        """지난 프레임 이후 도착한 계획 변경 상태. 호출하면 비워진다 (DEC-130)."""
+        return self.mod_status_buffer.take()
+
+    def send(self, msg: Message) -> None:
+        """통제 GCS로 MP 메시지를 보낸다 (PlanModificationRequest / PlanModificationStatus, DEC-130)."""
+        gcs = self._v.spec.controlling_gcs
+        if not gcs:
+            self._v.warn("mp send dropped: no controlling_gcs")
+            return
+        self._v.send_link("mp", msg, [gcs])
+
     def on_message(self, msg: Message) -> None:
         if isinstance(msg, mp_pb2.MissionPlan):
             self._plan = self._own(msg)
@@ -202,6 +220,12 @@ class MPPortImpl:
                 self._routes[msg.route_id] = msg
         elif isinstance(msg, mp_pb2.EngagementCriteria):
             self._criteria = msg
+        elif isinstance(msg, mp_pb2.PlanModificationRequest):
+            if not msg.entity_id or msg.entity_id == self._v.entity_id:
+                self.mod_req_buffer.push(msg)
+        elif isinstance(msg, mp_pb2.PlanModificationStatus):
+            if not msg.entity_id or msg.entity_id == self._v.entity_id:
+                self.mod_status_buffer.push(msg)
 
 
 class P2PPortImpl:
@@ -248,6 +272,8 @@ class PortsImpl:
         self.p2p.buffer.flip()
         self.ms.detection_buffer.flip()
         self.ms.activity_buffer.flip()
+        self.mp.mod_req_buffer.flip()
+        self.mp.mod_status_buffer.flip()
 
 
 # c2 수신으로 받는 메시지 (그 밖의 것은 버린다)

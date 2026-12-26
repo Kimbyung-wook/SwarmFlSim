@@ -62,6 +62,14 @@ class MPPort(Protocol):
 
     def engagement_criteria(self) -> "mp_pb2.EngagementCriteria | None": ...
 
+    def plan_modification_requests(self) -> "Sequence[mp_pb2.PlanModificationRequest]":
+        """지난 프레임 이후 도착한 계획 변경 요청. 호출하면 비워진다 (DEC-130)."""
+        ...
+
+    def send(self, msg: "Message") -> None:
+        """통제 GCS로 MP 메시지를 보낸다. PlanModificationRequest, PlanModificationStatus (DEC-130)."""
+        ...
+
 
 class P2PPort(Protocol):
     """기체 간. 데이터링크를 거치므로 손실·지연이 있다."""

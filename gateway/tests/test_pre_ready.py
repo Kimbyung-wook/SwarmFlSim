@@ -126,9 +126,10 @@ def test_subscription_set_does_not_need_xsd():
 
     early = {e.uci_name for e in inbound_entries(MappingTable.from_descriptors(), load_converters())}
     assert early == {"MA_TaskCommand", "MA_ApprovalRequestStatus", "MA_PackageManagementCommand",
-                     "MA_RoutePlan", "MA_MissionPlan"}
+                     "MA_RoutePlan", "MA_MissionPlan", "MA_PlanModificationRequest"}
 
 
 def test_full_gateway_import_names_match(gateway):
     assert set(gateway.import_names()) == {"MA_TaskCommand", "MA_ApprovalRequestStatus",
-                                           "MA_PackageManagementCommand", "MA_RoutePlan", "MA_MissionPlan"}
+                                           "MA_PackageManagementCommand", "MA_RoutePlan", "MA_MissionPlan",
+                                           "MA_PlanModificationRequest"}

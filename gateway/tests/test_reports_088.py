@@ -222,7 +222,7 @@ def test_o20_lacal_config_declares_all_gateway_messages(gateway):
     cfg = yaml.safe_load((CONFIG_DIR / "lacal_server_raw.yaml").read_text(encoding="utf-8"))
     declared = cfg["services"]["swarm_gateway"]["declared"]
     pub = {f"{u}@{gateway.config.topic(e.iface)}" for e, u in gateway.export_targets()
-           if e.uci_name not in gateway.import_names()}                # 받는 명령은 되돌려 보내지 않는다
+           if e.uci_name not in gateway.import_names() or gateway.is_bidirectional(e)}  # 단방향 수신 명령 제외
     sub = {f"{e.uci_name}@{gateway.config.topic(e.iface)}" for e in gateway.import_entries()}
     q_sub, q_pub = gateway.query_flows()                               # 조회 (DEC-112)
     pub.add(q_pub)

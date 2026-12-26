@@ -121,8 +121,10 @@ def scenario() -> dict:
             "link_profiles": [{"name": "uav_default", "ge": gi.NOLOSS}, {"name": "gcs_default", "ge": gi.NOLOSS}],
             "entities": ents,
             "mission_plan": {"plan_id": "plan-qa29", "tasks": [
-                {"task_id": "task-001", "assignees": [*WP, *XCMD],
+                {"task_id": "task-001", "assignees": [*WP, "uav-010", "uav-011"],
                  "move_to": {"destination": {**dest, "alt_m": 500.0}, "speed_mps": 22.0}},
+                {"task_id": "task-004", "assignees": ["uav-009"],
+                 "search_area": {"area": {"circle": {"center": at(4000, 250), "radius_m": 200.0}}}},
                 {"task_id": "task-002", "assignees": [FORM[0]],
                  "move_to": {"destination": {**at(-3000, 6000), "alt_m": 600.0}, "speed_mps": 20.0}},
                 {"task_id": "task-003", "assignees": [SHOOTER],
@@ -261,6 +263,69 @@ def package_cmd(cmd_id: str, group_id: str, change_type: str, members: list[str]
     }
 
 
+def rbac_role_cmd(role_key: str = "C2_ADMIN") -> dict:
+    """DEC-141: MA_OperatorRole RBAC 캐시 등록 (외부 C2 시스템 UUID에 역할 부여)"""
+    return {
+        "raw": "MA_OperatorRole",
+        "topic": "swarm.c2",
+        "tag": f"rbac role {role_key}",
+        "data": {
+            "OperatorRoleID": {"UUID": gp.u(f"rbac/role/{role_key}"), "DescriptiveLabel": role_key},
+            "SystemID": [{"UUID": CAL_SYSTEM}],
+            "Role": {"Key": role_key, "SystemName": "swarm-rbac"},
+        },
+    }
+
+
+def rbac_auth_cmd(role_key: str = "C2_ADMIN") -> dict:
+    """DEC-141: MA_Authorization RBAC 캐시 등록 (외부 C2 전체 명령 인가)"""
+    return {
+        "raw": "MA_Authorization",
+        "topic": "swarm.c2",
+        "tag": f"rbac auth {role_key}",
+        "data": {
+            "AuthorizationID": {"UUID": gp.u(f"rbac/auth/{role_key}"), "DescriptiveLabel": f"auth-{role_key}"},
+            "UserIdentifier": {"OperatorRoleID": {"UUID": gp.u(f"rbac/role/{role_key}")}},
+            "SystemID": {"UUID": CAL_SYSTEM},
+            "Precedence": 10,
+            "ByRequirementExecution": {"AuthorizedExceptFor": {}},
+            "ByPlanActivation": {"AuthorizedExceptFor": {}},
+            "ByOperatorRequest": {"AuthorizedExceptFor": {}},
+            "PackageAuthorization": True,
+        },
+    }
+
+
+def plan_mod_cmd(req_id: str, plan_id: str, entity: str, cancel_task_ids: list[str]) -> dict:
+    """DEC-130(2): MA_PlanModificationRequest (외부 C2 계획 변경 요청 → 기체 PlanModificationStatus 응답)"""
+    return {
+        "raw": "MA_PlanModificationRequest",
+        "topic": "swarm.mp",
+        "tag": f"planmod {req_id}",
+        "data": {
+            "RequestID": {"UUID": gp.u(f"request/{req_id}"), "DescriptiveLabel": req_id},
+            "RequestState": "NEW",
+            "Source": "OPERATOR_EDITED",
+            "Plans": {"MissionPlanID": [{"UUID": gp.u(f"mission_plan/{plan_id}"), "DescriptiveLabel": plan_id}]},
+            "PlanModificationDetails": {
+                "ForPlanningUseOnly": False,
+                "ApplicabilityModification": {
+                    "ApplicabilityAdditions": {
+                        "ApplicableToID": {"UUID": gp.u(f"system/{entity}"), "DescriptiveLabel": entity}
+                    }
+                },
+                "SubPlansModification": {
+                    "SubPlansRetractions": {
+                        "TaskPlanID": [
+                            {"UUID": gp.u(f"task_plan/{tid}"), "DescriptiveLabel": tid} for tid in cancel_task_ids
+                        ]
+                    }
+                },
+            },
+        },
+    }
+
+
 def negatives() -> list[dict]:
     """부정 입력. 모두 neg- 식별자. 'cmd'는 외부 클라이언트의 TaskCommand 작성기, 'raw'는 MessageData를 그대로 싣는다"""
     pts = route_pts()
@@ -358,6 +423,9 @@ class ConfObserver(gp.PlanObserver):
         elif row["msg"] == "GroupAssignment":
             m = self.c2.GroupAssignment.FromString(env.payload)
             row["id"] = m.command_id
+        elif row["msg"] == "PlanModificationRequest":
+            m = self.mp.PlanModificationRequest.FromString(env.payload)
+            row["id"] = m.request_id
         return row
 
     def _rx(self, s) -> None:  # noqa: ANN001
@@ -480,6 +548,20 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
         """DEC-139: MA_Task·MA_TaskPlan 내부 캐시 저장 건수(ext_cached)"""
         return int(((read_json(out / "gw1.json", default={}) or {}).get("counters", {})).get("ext_cached", 0))
 
+    def gw_rbac_cached() -> int:
+        """DEC-141: MA_OperatorRole·MA_Authorization RBAC 캐시 저장 건수(rbac_cached)"""
+        return int(((read_json(out / "gw1.json", default={}) or {}).get("counters", {})).get("rbac_cached", 0))
+
+    def send_cached_rbac(c: dict, timeout: float = 8.0) -> None:
+        """DEC-141: RBAC 메시지 송신 후 Gateway가 rbac_cached를 올릴 때까지 기다린다"""
+        c0 = gw_rbac_cached()
+        f = put_cmd(c)
+        rec = wait_sent(f) or {}
+        end = time.monotonic() + timeout
+        while time.monotonic() < end and gw_rbac_cached() <= c0:
+            time.sleep(0.15)
+        ev(f"rbac {c['tag']}", pub=rec.get("pub"), xsd_ok=rec.get("xsd_ok"), gw_rbac_delta=gw_rbac_cached() - c0)
+
     def send_cached_task(c: dict, timeout: float = 8.0) -> None:
         """DEC-139: MA_Task 송신 후 Gateway가 ext_cached를 올릴 때까지 기다린다"""
         c0 = gw_cached()
@@ -601,6 +683,9 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
             at_f = gp.wait_paused(ob, fr, 60)
 
         goto(T_CMD)
+        # DEC-141: 외부 C2 역할·인가(MA_OperatorRole + MA_Authorization) RBAC 캐시 등록
+        send_cached_rbac(rbac_role_cmd())
+        send_cached_rbac(rbac_auth_cmd())
         is_tc = lambda tid: (lambda r: r["msg"] == "TaskCommand" and r.get("id") == tid)  # noqa: E731
         send_valid([
             ("ap-yes hold uav-001", {"task_id": "ap-yes", "entities": ["uav-001"], "kind": "hold"}, is_tc("ap-yes")),
@@ -645,9 +730,14 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
              lambda r: r["msg"] == "GroupAssignment" and r.get("id") == "pkg-leave-c1"),
         ])
         goto(T_RAFT)
-        send_valid([("pkg-elect-c1 REQUEST_PACKAGE_ELECTION uav-007",
-                     package_cmd("pkg-elect-c1", "beta", "REQUEST_PACKAGE_ELECTION", ["uav-007"]),
-                     lambda r: r["msg"] == "GroupAssignment" and r.get("id") == "pkg-elect-c1")])
+        send_valid([
+            ("pkg-elect-c1 REQUEST_PACKAGE_ELECTION uav-007",
+             package_cmd("pkg-elect-c1", "beta", "REQUEST_PACKAGE_ELECTION", ["uav-007"]),
+             lambda r: r["msg"] == "GroupAssignment" and r.get("id") == "pkg-elect-c1"),
+            ("pmr-c1 PlanModificationRequest uav-010",
+             plan_mod_cmd("pmr-c1", "plan-qa29", "uav-010", ["x-rtb"]),
+             lambda r: r["msg"] == "PlanModificationRequest" and r.get("id") == "pmr-c1"),
+        ])
         goto(T_END)
         ev("end paused")
         time.sleep(3.0)

@@ -11,7 +11,7 @@ UAV = "uav-001"
 
 _IFACE = {v: k for k, v in {
     "c2": options_pb2.L1_INTERFACE_C2, "vi": options_pb2.L1_INTERFACE_VI, "ms": options_pb2.L1_INTERFACE_MS,
-    "p2p": options_pb2.L1_INTERFACE_P2P}.items()}
+    "mp": options_pb2.L1_INTERFACE_MP, "p2p": options_pb2.L1_INTERFACE_P2P}.items()}
 
 
 def _h(msg: Message, src: str = UAV) -> Message:

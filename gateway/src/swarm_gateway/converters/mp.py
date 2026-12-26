@@ -15,9 +15,10 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-from swarm.v1 import c2_pb2, mp_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, mp_pb2, vi_pb2
+from swarm_api.keys import ENTITY_ID_RE
 
-from .base import ConvContext, ConversionError, Converter, NoOp, register, resolve_applicable
+from .base import ConvContext, ConversionError, Converter, NoOp, label_ok, register, resolve_applicable
 from .c2 import task_from_uci
 
 _TOP_ROUTE = {"RoutePlanID", "PlanCommandID", "Plan", "ForPlanningUseOnly", "PlanInputs"}
@@ -242,3 +243,192 @@ class MissionPlanConverter(Converter):
                     )
                 msg.tasks.append(task_from_uci(task_data, ctx.ids.internal(tref), list(targets), ctx))
         return msg, list(targets)
+
+
+# ------------------------------------------------------------------ 임무 계획 변경 요청/상태 (IMP-GW-060, DEC-130(2))
+_TOP_PLAN_MOD = {"RequestID", "RequestState", "Source", "Plans", "PlanModificationDetails"}
+_PLAN_MOD_DETAILS = {"ForPlanningUseOnly", "ApplicabilityModification", "SubPlansModification"}
+_PLAN_MOD_SUB = {"SubPlansAdditions", "SubPlansRetractions"}
+_PLAN_MOD_SOURCE_TO_UCI = {
+    "AUTO_RETARGET": "PLANNER_SERVICE_AUTONOMOUS",
+    "LOST_LINK": "PLANNER_SERVICE_AUTONOMOUS",
+    "OPERATOR": "OPERATOR_EDITED",
+    "PLANNER_SERVICE_AUTONOMOUS": "PLANNER_SERVICE_AUTONOMOUS",
+    "PLANNER_SERVICE_OPERATOR_INITIATED": "PLANNER_SERVICE_OPERATOR_INITIATED",
+    "OPERATOR_CREATED": "OPERATOR_CREATED",
+    "OPERATOR_EDITED": "OPERATOR_EDITED",
+    "EXTERNAL": "EXTERNAL",
+}
+_PLAN_MOD_SOURCE_FROM_UCI = {
+    "PLANNER_SERVICE_AUTONOMOUS": "AUTO_RETARGET",
+    "PLANNER_SERVICE_OPERATOR_INITIATED": "OPERATOR",
+    "OPERATOR_CREATED": "OPERATOR",
+    "OPERATOR_EDITED": "OPERATOR",
+    "EXTERNAL": "OPERATOR",
+}
+_PLAN_MOD_REQ_STATE = {
+    common_pb2.COMMAND_STATE_ACCEPTED: "QUEUED",
+    common_pb2.COMMAND_STATE_EXECUTING: "PROCESSING",
+    common_pb2.COMMAND_STATE_COMPLETED: "COMPLETED",
+    common_pb2.COMMAND_STATE_FAILED: "FAILED",
+    common_pb2.COMMAND_STATE_CANCELLED: "CANCELED",
+    common_pb2.COMMAND_STATE_REJECTED: "REJECTED",
+}
+
+
+@register
+class PlanModificationRequestConverter(Converter):
+    """양방향 임무 계획 변경 요청 변환기 (IMP-GW-060, DEC-130(2))."""
+    proto = "swarm.v1.PlanModificationRequest"
+    bidirectional = True
+
+    def to_uci(self, msg: mp_pb2.PlanModificationRequest, ctx: ConvContext) -> dict:
+        entity = msg.entity_id or msg.header.source
+        req_id = msg.request_id or f"{entity or ctx.gcs}-pmr-{msg.header.seq}"
+        plan_id = msg.plan_id or f"plan-{entity or ctx.gcs}"
+        src_enum = _PLAN_MOD_SOURCE_TO_UCI.get(msg.source or "AUTO_RETARGET")
+        if src_enum is None:
+            raise ConversionError(f"PlanModificationRequest: unsupported source {msg.source!r}")
+
+        details: dict = {}
+        if entity:
+            details["ApplicabilityModification"] = {
+                "ApplicabilityAdditions": {"ApplicableToID": ctx.system(entity)}
+            }
+        sub_mod: dict = {}
+        add_ids = [t.task_id for t in msg.added_tasks if t.task_id]
+        if add_ids:
+            sub_mod["SubPlansAdditions"] = {
+                "TaskPlanID": [ctx.ids.ref("task_plan", tid) for tid in add_ids]
+            }
+        cancel_ids = [tid for tid in msg.cancelled_task_ids if tid]
+        if cancel_ids:
+            sub_mod["SubPlansRetractions"] = {
+                "TaskPlanID": [ctx.ids.ref("task_plan", tid) for tid in cancel_ids]
+            }
+        if sub_mod:
+            details["SubPlansModification"] = sub_mod
+
+        return {
+            "RequestID": ctx.ids.ref("request", req_id),
+            "RequestState": "NEW",
+            "Source": src_enum,
+            "Plans": {"MissionPlanID": [ctx.ids.ref("mission_plan", plan_id)]},
+            "PlanModificationDetails": details,
+        }
+
+    def from_uci(self, data: dict, ctx: ConvContext) -> tuple[mp_pb2.PlanModificationRequest, list[str]]:
+        _only(data, _TOP_PLAN_MOD, "PlanModificationRequest")
+        req_id = ctx.ids.internal(data["RequestID"])
+        if not req_id:
+            raise ConversionError("PlanModificationRequest: empty RequestID")
+        src_str = _PLAN_MOD_SOURCE_FROM_UCI.get(data.get("Source", ""))
+        if src_str is None:
+            raise ConversionError(f"PlanModificationRequest: unsupported Source {data.get('Source')!r}")
+
+        plans = data.get("Plans") or {}
+        plan_id = ""
+        for field in ("MissionPlanID", "TaskPlanID", "RoutePlanID"):
+            refs = plans.get(field) or []
+            if refs:
+                plan_id = ctx.ids.internal(refs[0])
+                if plan_id:
+                    break
+        if not plan_id:
+            raise ConversionError("PlanModificationRequest: Plans must reference at least one plan ID")
+
+        details = data.get("PlanModificationDetails") or {}
+        _only(details, _PLAN_MOD_DETAILS, "PlanModificationDetails")
+        _not_planning_only(details, "PlanModificationRequest")
+
+        app_mod = details.get("ApplicabilityModification") or {}
+        app_add = app_mod.get("ApplicabilityAdditions") or {}
+        app_to = app_add.get("ApplicableToID")
+        if not isinstance(app_to, dict) or not app_to:
+            raise ConversionError(
+                "PlanModificationRequest: PlanModificationDetails.ApplicabilityModification"
+                ".ApplicabilityAdditions.ApplicableToID is required"
+            )
+        entity = ctx.ids.internal(app_to)
+        if not ENTITY_ID_RE.match(entity):
+            raise ConversionError(f"PlanModificationRequest: ApplicableToID {entity!r} does not name an entity")
+        targets = [entity]
+
+        added_tasks: list[c2_pb2.TaskCommand] = []
+        cancelled_ids: list[str] = []
+        sub_mod = details.get("SubPlansModification") or {}
+        if sub_mod:
+            _only(sub_mod, _PLAN_MOD_SUB, "SubPlansModification")
+            additions = sub_mod.get("SubPlansAdditions") or {}
+            _only(additions, {"RoutePlanID", "TaskPlanID"}, "SubPlansAdditions")
+            for ref in additions.get("RoutePlanID") or []:
+                stored = ctx.routes.get(_key(ref), ref.get("Version"))
+                if stored is None:
+                    raise ConversionError(f"PlanModificationRequest: RoutePlan {ctx.ids.internal(ref)} was not received")
+                route, _ = stored
+                added_tasks.append(_route_to_task(route, targets))
+            for ref in additions.get("TaskPlanID") or []:
+                tp_data = ctx.task_plans.get(_key(ref), ref.get("Version"))
+                if tp_data is not None:
+                    _only(tp_data, _TOP_TASK_PLAN, "TaskPlan")
+                    _not_planning_only(tp_data, "TaskPlan")
+                    allocs = (tp_data.get("Plan") or {}).get("AllocatedTask") or []
+                    if not allocs:
+                        raise ConversionError(f"PlanModificationRequest: TaskPlan {ctx.ids.internal(ref)} has no AllocatedTask")
+                    for alloc in allocs:
+                        _only(alloc, _TASK_ALLOC, "AllocatedTask")
+                        tref = alloc["TaskID"]
+                        task_data = ctx.tasks.get(_key(tref), tref.get("Version"))
+                        if task_data is None:
+                            raise ConversionError(f"PlanModificationRequest: Task {ctx.ids.internal(tref)} was not received")
+                        added_tasks.append(task_from_uci(task_data, ctx.ids.internal(tref), targets, ctx))
+                else:
+                    task_data = ctx.tasks.get(_key(ref), ref.get("Version"))
+                    if task_data is None:
+                        raise ConversionError(
+                            f"PlanModificationRequest: TaskPlanID {ctx.ids.internal(ref)} was not received"
+                        )
+                    added_tasks.append(task_from_uci(task_data, ctx.ids.internal(ref), targets, ctx))
+
+            retractions = sub_mod.get("SubPlansRetractions") or {}
+            _only(retractions, {"RoutePlanID", "TaskPlanID"}, "SubPlansRetractions")
+            for field in ("TaskPlanID", "RoutePlanID"):
+                for ref in retractions.get(field) or []:
+                    tid = ctx.ids.internal(ref)
+                    if tid:
+                        cancelled_ids.append(tid)
+
+        reason = "cancel request" if data.get("RequestState") == "CANCEL" else ""
+        msg = mp_pb2.PlanModificationRequest(
+            request_id=req_id,
+            plan_id=plan_id,
+            entity_id=entity,
+            source=src_str,
+            reason=reason,
+            added_tasks=added_tasks,
+            cancelled_task_ids=cancelled_ids,
+        )
+        return msg, targets
+
+
+@register
+class PlanModificationStatusConverter(Converter):
+    """임무 계획 변경 요청 상태 송신 변환기 (IMP-GW-060, DEC-130(2), ActionRequest-2)."""
+    proto = "swarm.v1.PlanModificationStatus"
+
+    def to_uci(self, msg: mp_pb2.PlanModificationStatus, ctx: ConvContext) -> dict:
+        if not msg.request_id:
+            raise ConversionError("PlanModificationStatus: request_id is empty")
+        uci_state = _PLAN_MOD_REQ_STATE.get(msg.state)
+        if uci_state is None:
+            raise ConversionError(f"PlanModificationStatus: unsupported CommandState {msg.state}")
+        out: dict = {
+            "RequestID": ctx.ids.ref("request", msg.request_id),
+            "RequestProcessingState": uci_state,
+        }
+        if uci_state in ("REJECTED", "FAILED", "CANCELED") and msg.reason:
+            out["RequestProcessingStateReason"] = {
+                "Reason": "CAPABILITY_PERFORMANCE",
+                "Description": label_ok(msg.reason),
+            }
+        return out

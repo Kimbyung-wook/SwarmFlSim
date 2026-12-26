@@ -16,7 +16,7 @@ RBAC_ROLE_UCI = "MA_OperatorRole"
 RBAC_AUTH_UCI = "MA_Authorization"
 RBAC_CACHE_UCIS = (RBAC_ROLE_UCI, RBAC_AUTH_UCI)
 
-_PLAN_UCIS = frozenset({"MA_MissionPlan", "MA_RoutePlan", "MA_Task", "MA_TaskPlan"})
+_PLAN_UCIS = frozenset({"MA_MissionPlan", "MA_RoutePlan", "MA_Task", "MA_TaskPlan", "MA_PlanModificationRequest"})
 _REQ_EXEC_UCIS = frozenset({"MA_TaskCommand"})
 _OP_REQ_UCIS = frozenset({"MA_ApprovalRequestStatus", "QueryDataRequest"})
 _PKG_UCIS = frozenset({"MA_PackageManagementCommand"})

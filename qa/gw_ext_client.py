@@ -41,7 +41,7 @@ from server.omsjson import OmsJsonCodec  # noqa: E402
 
 XSD = ROOT / "third_party" / "agra_lacal" / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
 TX, RX = "MA_TxDataPayloadCommand", "MA_RxDataPayload"      # 39차: 봉투 (gateway/README.md "외부 교환 봉투")
-ENV_SUBS = ("vi", "c2", "p2p", "ms")
+ENV_SUBS = ("vi", "c2", "p2p", "ms", "mp")
 ENVELOPE = True                                               # main()이 --envelope으로 바꾼다
 
 # gateway/README.md "교환 메시지" 표에서 옮겼다 (Gateway 코드에서 읽지 않는다)
@@ -53,7 +53,10 @@ EXPORTS = {
 }
 # DEC-072 uci_also: NavigationReport → swarm.vi, PeerStatus → swarm.p2p (16차)
 EXTRA_SUBS = [("MA_PositionReport", "vi"), ("MA_PositionReport", "p2p"),
-              ("QueryDataRequestStatus", "c2")]     # 39차: 조회 응답 (DEC-112, 봉투 끔일 때)
+              ("QueryDataRequestStatus", "c2"),          # 39차: 조회 응답 (DEC-112, 봉투 끔일 때)
+              ("MA_TxDataPayloadCommand", "c2"),         # DEC-141: 기체 측 DMS 데이터 전송
+              ("MA_PlanModificationRequest", "mp"),      # DEC-130: 기체 자율 계획 변경 요청
+              ("MA_PlanModificationRequestStatus", "mp")]  # DEC-130: 계획 변경 요청 상태
 VI_DETAIL = ("SystemStatus", "MA_FlightCommandStatus", "MA_FlightCapability")
 
 

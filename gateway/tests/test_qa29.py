@@ -212,12 +212,12 @@ def test_sim_clock_anchor_and_cli():
 
 # ---------------------------------------------------------------- TC-GW-038 (D-39)
 def test_external_c2_declares_every_gateway_flow(gateway):
-    """external_c2의 declared.sub = Gateway가 외부로 내는 흐름 전부 (0.25.0 교환 표 21개 + 조회 응답)"""
+    """external_c2의 declared.sub = Gateway가 외부로 내는 흐름 전부 (0.29.0 교환 표 27개 + 조회/오류 응답)"""
     cfg = yaml.safe_load((CONFIG_DIR / "lacal_server_raw.yaml").read_text(encoding="utf-8"))
     pub = {f"{u}@{gateway.config.topic(e.iface)}" for e, u in gateway.export_targets()
-           if e.uci_name not in gateway.import_names()}
+           if e.uci_name not in gateway.import_names() or gateway.is_bidirectional(e)}
     ext = cfg["services"]["external_c2"]["declared"]
-    assert len(pub) == 25
+    assert len(pub) == 27
     pub.add(gateway.query_flows()[1])                                  # 조회 응답 (DEC-112)
     pub.add(gateway.comm_error_flow())                                 # 오류 보고 (DEC-140, OPN-086)
     assert set(ext["sub"]) == pub == set(cfg["services"]["swarm_gateway"]["declared"]["pub"])

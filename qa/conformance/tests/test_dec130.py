@@ -132,3 +132,112 @@ def test_analyze_c5_inputs_wires_request_status_nested_dict():
     res = J.judge_c5(seqs, approvals, CMD_OK, requests=fake.c5_requests)
     assert res["verdict"] == PASS, res["fail"]
     assert res["requests"]["QueryDataRequestStatus(외부)"]["targets"] == 1
+
+
+def test_c5_plan_modification_request_status_terminal_invariant():
+    """DEC-130(2): MA_PlanModificationRequestStatus도 ActionRequest-2 터미널 불변식을 준수한다."""
+    from types import SimpleNamespace
+    import analyze as A  # noqa: E402
+
+    fake_ok = SimpleNamespace(
+        bus_in=[],
+        bus_before_join=[],
+        obs={"tx": []},
+        ext={"cmds": []},
+        rx=[
+            {
+                "name": "MA_PlanModificationRequestStatus",
+                "body": {
+                    "MessageData": {
+                        "RequestID": {"UUID": "u-pmr", "DescriptiveLabel": "pmr-1"},
+                        "RequestProcessingState": "COMPLETED",
+                    }
+                },
+            }
+        ],
+    )
+    seqs, approvals, _ = A.c5_inputs(fake_ok)
+    assert fake_ok.c5_requests == {"MA_PlanModificationRequestStatus(외부)": {"pmr-1": ["COMPLETED"]}}
+    res_ok = J.judge_c5(seqs, approvals, CMD_OK, requests=fake_ok.c5_requests)
+    assert res_ok["verdict"] == PASS, res_ok["fail"]
+
+    bad = J.judge_c5(
+        {},
+        [],
+        CMD_OK,
+        requests={"MA_PlanModificationRequestStatus(외부)": {"pmr-1": ["COMPLETED", "COMPLETED"]}},
+    )
+    assert bad["verdict"] == FAIL and "끝 상태 뒤 반복" in bad["fail"][0]
+
+
+def test_c1_partial_five_and_plan_modification_traced_and_zero_partial(tmp_path):
+    """IMP-GW-061: C1 부분 5종 + PlanModification 2종의 trace 추출 및 전수 관측 시 부분 == 0 검증."""
+    import analyze as A  # noqa: E402
+    import static as S  # noqa: E402
+
+    st = A.static_inputs(tmp_path)
+    gwd, trace = st["gwd"], st["trace"]
+    target_ucis = [
+        "QueryDataRequest",
+        "QueryDataRequestStatus",
+        "MA_OperatorRole",
+        "MA_Authorization",
+        "MA_TxDataPayloadCommand",
+        "MA_PlanModificationRequest",
+        "MA_PlanModificationRequestStatus",
+    ]
+    for uci in target_ucis:
+        assert trace.get(uci, {}).get("imp"), f"{uci} IMP 미추출"
+        assert trace.get(uci, {}).get("tc"), f"{uci} TC 미추출"
+
+    # 모든 GCS 경계 UCI가 관측된 경우 C1 '부분' == 0
+    std_shorts = [p["short"] for p in gwd["proto"] if p["mapping"] == "STD"]
+    scope = S.contract_scope(S.CONTRACT_DOC.read_text(encoding="utf-8"), std_shorts, S.proto_fields())
+    all_ucis = (
+        {p["uci_name"] for p in gwd["proto"] if p["uci_name"]}
+        | {u for p in gwd["proto"] for u in p.get("uci_also", []) if u}
+        | set(gwd.get("task_cache_ucis", []))
+        | set(gwd.get("rbac_cache_ucis", []))
+        | set(gwd.get("query_ucis", []))
+        | ({gwd["comm_error_uci"]} if gwd.get("comm_error_uci") else set())
+    )
+    c1 = J.judge_c1(
+        gwd["proto"],
+        st["xsd"],
+        gwd["converters"],
+        gwd["also_converters"],
+        st["registry"],
+        trace,
+        gwd["effective_import"],
+        observed=all_ucis,
+        scope=scope,
+        task_cache_ucis=gwd.get("task_cache_ucis"),
+        comm_error_uci=gwd.get("comm_error_uci"),
+        rbac_cache_ucis=gwd.get("rbac_cache_ucis"),
+        query_ucis=gwd.get("query_ucis"),
+    )
+    assert c1["verdict"] == PASS, c1["fail"]
+    assert c1["summary"]["status"].get("부분", 0) == 0, [r for r in c1["rows"] if r["status"] == "부분"]
+
+    # EXT_TO_BUS 및 c6_inputs RBAC 캐시 집계 확인
+    assert A.EXT_TO_BUS["MA_PlanModificationRequest"] == "PlanModificationRequest"
+    from types import SimpleNamespace
+    fake_run = SimpleNamespace(
+        cfg_text="services: {}\n",
+        graph={"nodes": [], "edges": []},
+        ext={
+            "tap3": [],
+            "rx": [],
+            "cmds": [
+                {"name": "MA_OperatorRole", "pub": "+OK"},
+                {"name": "MA_Authorization", "pub": "+OK"},
+                {"name": "MA_PlanModificationRequest", "pub": "+OK"},
+            ],
+        },
+        gw={"counters": {"rbac_cached": 2}},
+        obs={"tx": [{"msg": "PlanModificationRequest", "id": "pmr-c1"}]},
+    )
+    _, _, _, _, inbound = A.c6_inputs(fake_run)
+    assert inbound["MA_OperatorRole(→RBAC 캐시)"] == 2
+    assert inbound["MA_Authorization(→RBAC 캐시)"] == 2
+    assert inbound["MA_PlanModificationRequest"] == 1

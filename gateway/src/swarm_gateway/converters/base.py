@@ -225,6 +225,7 @@ def resolve_applicable(applicability: dict, ctx: ConvContext, what: str) -> tupl
 
 class Converter:
     proto: ClassVar[str] = ""       # 내부 메시지 전체 이름. 예: swarm.v1.NavigationReport
+    bidirectional: ClassVar[bool] = False  # True면 외부→기체 수신과 기체→외부 송신 모두 허용 (예: MA_PlanModificationRequest)
 
     def to_uci(self, msg: Message, ctx: ConvContext) -> dict:  # pragma: no cover - 기본은 미지원
         raise NotImplementedError

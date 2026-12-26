@@ -216,10 +216,18 @@ class Gateway:
     def import_names(self) -> list[str]:
         return sorted({e.uci_name for e in self.import_entries()})
 
+    def is_bidirectional(self, entry: MappingEntry) -> bool:
+        """외부→기체 수신과 기체→외부 송신을 모두 지원하는 메시지인가 (예: MA_PlanModificationRequest)."""
+        conv = self.converters.get(entry.full_name)
+        return bool(conv is not None and getattr(conv, "bidirectional", False))
+
     def exported_names(self) -> set[str]:
         """외부로 내보내는 UCI 메시지 (QueryDataRequest로 조회할 수 있는 것, DEC-112)"""
         inbound = set(self.import_names())
-        return {u for e, u in self.export_targets() if e.uci_name not in inbound and u not in self.config.exclude_messages}
+        return {
+            u for e, u in self.export_targets()
+            if (e.uci_name not in inbound or self.is_bidirectional(e)) and u not in self.config.exclude_messages
+        }
 
     def query_flows(self) -> tuple[str, str]:
         """(받는 흐름, 내는 흐름) 조회 응답용 LA-CAL `<이름>@<토픽>` (봉투를 끈 실행, DEC-112)"""
@@ -533,7 +541,9 @@ class Gateway:
         if entry.mapping != STD or not entry.uci_name:
             self.counters["skipped_sim" if entry.mapping == SIM else "unmapped"] += 1
             return Outcome("skipped_sim" if entry.mapping == SIM else "unmapped", proto=entry.full_name, key=key)
-        if entry.uci_name in self.import_names():  # 외부에서 받는 명령은 되돌려 보내지 않는다
+        if entry.uci_name in self.import_names() and (
+            not self.is_bidirectional(entry) or env.header.source == self.config.gcs
+        ):  # 외부에서 받는 단방향 명령 또는 GCS 자기 에코는 되돌려 보내지 않는다
             if entry.full_name == c2_pb2.GroupAssignment.DESCRIPTOR.full_name:
                 try:
                     ga = c2_pb2.GroupAssignment()
@@ -885,6 +895,25 @@ class Gateway:
     def _notify_rejected(self, msg, entities: list[str], reason: str) -> None:
         """거부한 외부 작업 명령·임무 계획·패키지 명령을 외부에 알린다 (D-35, DEC-118).
         작업/패키지 명령은 각각 MA_TaskStatus(DROPPED) / MA_PackageManagementCommandStatus(REJECTED)를 낸다"""
+        if isinstance(msg, mp_pb2.PlanModificationRequest) and msg.request_id:
+            entry = self.table.by_full_name(mp_pb2.PlanModificationStatus.DESCRIPTOR.full_name)
+            if entry is not None:
+                at = self.ctx.now()
+                ctx = replace(self.ctx, now=lambda: at)
+                st = mp_pb2.PlanModificationStatus(
+                    request_id=msg.request_id,
+                    plan_id=msg.plan_id,
+                    entity_id=msg.entity_id,
+                    state=common_pb2.COMMAND_STATE_REJECTED,
+                    reason=f"rejected by gateway: {reason}"[:200],
+                )
+                st.header.source = self.config.gcs
+                if self.clock.last_us is not None:
+                    st.header.sim_time_us = self.clock.last_us
+                out = self._export_one(entry, entry.uci_name, st, "", ctx, at)
+                if out.status == "exported":
+                    self.counters["ext_rejected_notified"] += 1
+            return
         if isinstance(msg, c2_pb2.GroupAssignment) and msg.command_id:
             entry = self.table.by_full_name(c2_pb2.GroupAssignmentStatus.DESCRIPTOR.full_name)
             if entry is not None:
