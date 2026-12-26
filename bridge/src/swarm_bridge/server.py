@@ -1,13 +1,15 @@
-"""IMP-UI-021: 브리지 프로토콜 v1 서버 (DEC-027, DEC-020, DEC-006).
+"""IMP-UI-021, IMP-BRG-001, IMP-BRG-002: 브리지 프로토콜 v1 서버 (DEC-027, DEC-020, DEC-006, DEC-109, DEC-141).
 
 - 한 WebSocket 연결이 한 클라이언트다. 첫 텍스트 프레임은 hello여야 한다.
+- 역할 4종(admin/operator/approver/observer, control→admin 정규화)별 서버 측 발행 강제.
 - 구독은 클라이언트별로 버스에 따로 선언하고, max_hz > 0이면 키마다 주기 안의 마지막 메시지만 보낸다.
-- 발행은 role=control이고 sim/ctrl/cmd 또는 swarm/<gcs>/tx/** 일 때만 버스에 싣는다.
+- 허용 키 화이트리스트(sim/ctrl/scenario, sim/ctrl/agent_state)에 대해 get/get_reply 조회 프록시를 제공한다.
 - 버스 콜백(Zenoh 스레드)은 call_soon_threadsafe로 이벤트 루프에 넘긴다. 송신은 클라이언트별 큐 하나로 순서를 지키고,
   큐가 넘치면 오래된 것부터 버린다(느린 브라우저가 다른 클라이언트와 버스를 막지 않게).
 """
 
 import asyncio
+import base64
 import json
 import logging
 import threading
@@ -15,6 +17,7 @@ from collections import deque
 from dataclasses import dataclass
 from http import HTTPStatus
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from websockets.asyncio.server import Server, ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
@@ -23,22 +26,35 @@ from websockets.http11 import Request, Response
 from swarm_api import CONTRACT_VERSION, Bus, Sample, keys
 
 from .frame import FrameError, decode_frame, encode_frame
+from .rbac import (
+    ACCEPTED_ROLES,
+    GET_TIMEOUT_DEFAULT_MS,
+    GET_TIMEOUT_MAX_MS,
+    GET_TIMEOUT_MIN_MS,
+    check_operator_id,
+    check_publish,
+    get_allowed,
+    permissions_for,
+    publish_allowed,
+    resolve_effective_role,
+)
 
 log = logging.getLogger("swarm_bridge")
 
 PROTOCOL_VERSION = 1
 DEFAULT_PORT = 8765
 WS_PATH = "/bus"
-ROLES = ("control", "observer")
+ROLES = ACCEPTED_ROLES
 DRAIN_BATCH = 512  # 이벤트 루프를 한 번에 잡고 처리하는 샘플 수 상한
 DROP_LOG_PERIOD_S = 5.0
 
 
 class ProtocolError(Exception):
-    def __init__(self, code: str, msg: str):
+    def __init__(self, code: str, msg: str, *, key: str | None = None):
         super().__init__(msg)
         self.code = code
         self.msg = msg
+        self.key = key
 
 
 @dataclass
@@ -47,13 +63,14 @@ class BridgeOptions:
     hello_timeout_s: float = 10.0
 
 
-def publish_allowed(key: str, role: str, gcs: str | None) -> bool:
-    """§3.5 발행 허용: control만, sim/ctrl/cmd와 swarm/<gcs>/tx/**"""
-    if role != "control" or "*" in key or "$" in key:
-        return False
-    if key == keys.SIM_CTRL_CMD:
-        return True
-    return bool(gcs) and keys.keyexpr_matches(f"swarm/{gcs}/tx/**", key) and key != f"swarm/{gcs}/tx"
+def _query_hints(ws: ServerConnection) -> dict[str, str]:
+    """접속 URL 쿼리(/bus?role=...&operator=...&gcs=...)에서 초기 힌트를 추출한다."""
+    req = getattr(ws, "request", None)
+    path = getattr(req, "path", "") if req is not None else ""
+    if "?" not in path:
+        return {}
+    qs = parse_qs(urlsplit(path).query, keep_blank_values=False)
+    return {k: vals[0] for k, vals in qs.items() if vals}
 
 
 def _check_id(value: Any, field: str) -> str:
@@ -126,12 +143,17 @@ class _Client:
         self.server = server
         self.ws = ws
         self.loop = asyncio.get_running_loop()
+        self.query_hints = _query_hints(ws)
         self.name = ""
         self.role = ""
+        self.operator = ""
         self.gcs: str | None = None
         self.subs: dict[int, _Subscription] = {}
         self._queue: deque[str | bytes] = deque()
         self._wake = asyncio.Event()
+        self._get_tasks: set[asyncio.Task[Any]] = set()
+        self.published = 0
+        self.rejected = 0
         self.dropped = 0
         self.closed = False
         # 버스 스레드 → 이벤트 루프 인수 대기열. 샘플마다 call_soon_threadsafe를 부르지 않고 묶어서 넘긴다 (IMP-UI-057)
@@ -188,8 +210,13 @@ class _Client:
     def send_json(self, obj: dict[str, Any]) -> None:
         self._enqueue(json.dumps(obj, separators=(",", ":")))
 
-    def send_error(self, code: str, msg: str) -> None:
-        self.send_json({"op": "error", "code": code, "msg": msg})
+    def send_error(self, code: str, msg: str, *, key: str | None = None) -> None:
+        err: dict[str, Any] = {"op": "error", "type": "error", "code": code, "msg": msg}
+        if self.role:
+            err["role"] = self.role
+        if key is not None:
+            err["key"] = key
+        self.send_json(err)
 
     async def run_sender(self) -> None:
         try:
@@ -209,28 +236,127 @@ class _Client:
         if req.get("op") != "hello":
             raise ProtocolError("bad_request", "first message must be hello")
         self.name = _check_id(req.get("client"), "client")
-        role = req.get("role")
-        if role not in ROLES:
-            raise ProtocolError("bad_request", f"role must be one of {ROLES}")
-        self.role = role
-        gcs = req.get("gcs")
-        self.gcs = None if gcs in (None, "") else _check_id(gcs, "gcs")
-        self.send_json({"op": "welcome", "protocol": PROTOCOL_VERSION, "contract": CONTRACT_VERSION})
+
+        if "gcs" in req:
+            raw_gcs = req.get("gcs")
+        else:
+            raw_gcs = self.query_hints.get("gcs")
+        self.gcs = None if raw_gcs in (None, "") else _check_id(raw_gcs, "gcs")
+
+        if "role" in req and req.get("role") is not None:
+            raw_role = req.get("role")
+        elif "role" in self.query_hints:
+            raw_role = self.query_hints["role"]
+        else:
+            raw_role = "admin" if self.gcs else "observer"
+        try:
+            self.role = resolve_effective_role(raw_role, self.gcs)
+        except ValueError as e:
+            raise ProtocolError("bad_request", str(e)) from e
+
+        raw_operator = req.get("operator") if req.get("operator") not in (None, "") else self.query_hints.get("operator")
+        try:
+            self.operator = check_operator_id(raw_operator, self.name)
+        except ValueError as e:
+            raise ProtocolError("bad_request", str(e)) from e
+
+        self.send_json({
+            "op": "welcome",
+            "protocol": PROTOCOL_VERSION,
+            "contract": CONTRACT_VERSION,
+            "role": self.role,
+            "operator": self.operator,
+            "gcs": self.gcs or "",
+            "permissions": permissions_for(self.role),
+        })
 
     def handle(self, msg: str | bytes) -> None:
         if isinstance(msg, bytes):
             self._publish(msg)
             return
         req = self._parse_json(msg)
-        op = req.get("op")
+        op = req.get("op") or req.get("type")
         if op == "sub":
             self._sub(req)
         elif op == "unsub":
             self._unsub(req)
+        elif op == "get":
+            self._get(req)
+        elif op == "status":
+            self._status()
         elif op == "hello":
             raise ProtocolError("bad_request", "hello already received")
         else:
             raise ProtocolError("unsupported", f"unknown op: {op!r}")
+
+    def _status(self) -> None:
+        self.send_json({
+            "op": "status",
+            "type": "status",
+            "role": self.role,
+            "operator": self.operator,
+            "gcs": self.gcs or "",
+            "permissions": permissions_for(self.role),
+            "published": self.published,
+            "rejected": self.rejected,
+            "dropped": self.dropped,
+        })
+
+    def _get(self, req: dict[str, Any]) -> None:
+        """IMP-BRG-002: 허용 키(GET_ALLOWED_KEYS)에 대해 Bus.get을 비블로킹 스레드로 프록시한다."""
+        req_id = req.get("id")
+        if isinstance(req_id, bool) or not isinstance(req_id, (str, int)) or (isinstance(req_id, str) and not req_id):
+            raise ProtocolError("bad_request", "get id must be a non-empty string or integer")
+        key = req.get("key")
+        if not isinstance(key, str) or not key:
+            raise ProtocolError("bad_request", "get key must be a non-empty string")
+        if not get_allowed(key):
+            self.rejected += 1
+            self.server.rejected += 1
+            raise ProtocolError("forbidden", f"get not allowed: {key}", key=key)
+        raw_timeout = req.get("timeout_ms", GET_TIMEOUT_DEFAULT_MS)
+        if isinstance(raw_timeout, bool) or not isinstance(raw_timeout, (int, float)):
+            raise ProtocolError("bad_request", "timeout_ms must be a number")
+        timeout_ms = max(GET_TIMEOUT_MIN_MS, min(GET_TIMEOUT_MAX_MS, int(raw_timeout)))
+
+        async def _run_get() -> None:
+            try:
+                samples = await asyncio.to_thread(self.server.bus.get, key, timeout_ms / 1000.0)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:  # noqa: BLE001
+                if not self.closed:
+                    self.send_json({
+                        "op": "get_reply",
+                        "type": "get_reply",
+                        "id": req_id,
+                        "key": key,
+                        "ok": False,
+                        "error": f"{type(exc).__name__}: {exc}",
+                        "samples": [],
+                    })
+                return
+            if self.closed:
+                return
+            self.send_json({
+                "op": "get_reply",
+                "type": "get_reply",
+                "id": req_id,
+                "key": key,
+                "ok": True,
+                "samples": [
+                    {
+                        "key": s.key,
+                        "encoding": s.encoding,
+                        "payload_b64": base64.b64encode(s.payload).decode("ascii"),
+                    }
+                    for s in samples
+                ],
+            })
+
+        task = asyncio.create_task(_run_get())
+        self._get_tasks.add(task)
+        task.add_done_callback(self._get_tasks.discard)
 
     @staticmethod
     def _parse_json(msg: str) -> dict[str, Any]:
@@ -278,15 +404,20 @@ class _Client:
             key, encoding, payload = decode_frame(data)
         except FrameError as e:
             raise ProtocolError("bad_request", str(e)) from e
-        if self.role != "control":
-            raise ProtocolError("forbidden", f"{self.role} cannot publish")
-        if not publish_allowed(key, self.role, self.gcs):
-            raise ProtocolError("forbidden", f"publish not allowed: {key}")
+        allowed, code, reason = check_publish(key, self.role, self.gcs, payload)
+        if not allowed:
+            self.rejected += 1
+            self.server.rejected += 1
+            raise ProtocolError(code, reason, key=key)
         self.server.bus.put(key, payload, encoding)
+        self.published += 1
         self.server.published += 1
 
     def close(self) -> None:
         self.closed = True
+        for task in list(self._get_tasks):
+            task.cancel()
+        self._get_tasks.clear()
         for s in self.subs.values():
             s.close()
         self.subs.clear()
@@ -302,6 +433,7 @@ class BridgeServer:
         self.options = options or BridgeOptions()
         self.clients: set[_Client] = set()
         self.published = 0
+        self.rejected = 0
         self._server: Server | None = None
 
     @property
@@ -344,16 +476,16 @@ class BridgeServer:
                 client.hello(first)
             except (ProtocolError, TimeoutError) as e:
                 code, msg = (e.code, e.msg) if isinstance(e, ProtocolError) else ("bad_request", "hello timeout")
-                await ws.send(json.dumps({"op": "error", "code": code, "msg": msg}))
+                await ws.send(json.dumps({"op": "error", "type": "error", "code": code, "msg": msg}))
                 await ws.close(1008, msg[:120])
                 return
             self.clients.add(client)
-            log.info("client %s connected (role=%s gcs=%s)", client.name, client.role, client.gcs)
+            log.info("client %s connected (role=%s operator=%s gcs=%s)", client.name, client.role, client.operator, client.gcs)
             async for msg in ws:
                 try:
                     client.handle(msg)
                 except ProtocolError as e:
-                    client.send_error(e.code, e.msg)
+                    client.send_error(e.code, e.msg, key=e.key)
         except ConnectionClosed:
             pass
         finally:

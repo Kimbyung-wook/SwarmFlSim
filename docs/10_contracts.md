@@ -216,16 +216,19 @@ flowchart LR
 
 #### 브리지 프로토콜 v1
 
-- 접속: `ws://<host>:<port>/bus` (기본 포트 8765). 한 연결이 한 클라이언트다.
-- 텍스트 프레임(JSON)은 제어, 바이너리 프레임은 버스 메시지다.
+- 접속: `ws://<host>:<port>/bus[?role=<role>&operator=<id>&gcs=<gcs>]` (기본 포트 8765). 한 연결이 한 클라이언트다. 쿼리 파라미터는 초기 힌트이며 `hello` 명시 필드가 우선한다.
+- 텍스트 프레임(JSON)은 제어·조회, 바이너리 프레임은 버스 메시지다.
 
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
-| C → S | `{"op":"hello","client":"ui-01","role":"control","gcs":"gcs-01"}` | 첫 메시지. `role`: `control`(발행 가능) / `observer`(구독만). `gcs`: 이 UI가 맡은 GCS 엔티티 |
-| S → C | `{"op":"welcome","protocol":1,"contract":"0.27.0"}` | 접속 승인. `contract`는 브리지가 쓰는 `CONTRACT_VERSION` |
+| C → S | `{"op":"hello","client":"ui-01","role":"operator","gcs":"gcs-01","operator":"op-1"}` | 첫 메시지. `role`: `admin`(`control` 별칭 정규화) / `operator` / `approver` / `observer`. `gcs`가 비어 있으면 강제 `observer` (DEC-020). `operator` 생략 시 `client` 사용 |
+| S → C | `{"op":"welcome","protocol":1,"contract":"0.29.0","role":"operator","operator":"op-1","gcs":"gcs-01","permissions":[...]}` | 접속 승인. `contract`는 `CONTRACT_VERSION`, `permissions`는 역할별 권한 토큰 목록 (`docs/63_ui_rbac_design.md`) |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | C → S | `{"op":"unsub","id":1}` | 구독 해제 |
-| S → C | `{"op":"error","code":"forbidden","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` |
+| C → S | `{"op":"get","id":"req-1","key":"sim/ctrl/scenario","timeout_ms":2000}` | 버스 조회 프록시 (`type:"get"` 호환, DEC-109·DEC-141). 허용 키(`GET_ALLOWED_KEYS`): `sim/ctrl/scenario`, `sim/ctrl/agent_state`만 허용(`truth/**`·와일드카드 `forbidden`). `timeout_ms`는 `100..10000` 클램프 |
+| S → C | `{"op":"get_reply","type":"get_reply","id":"req-1","key":"...","ok":true,"samples":[{"key":"...","encoding":"...","payload_b64":"..."}]}` | 조회 응답. 응답자가 없으면 `ok:true, samples:[]`, 실패 시 `ok:false, error:"..."` |
+| C → S | `{"op":"status"}` | 현재 유효 역할·권한·운용자 ID·발행/거부/드롭 카운터 조회 |
+| S → C | `{"op":"error","type":"error","code":"forbidden","role":"observer","key":"...","msg":"..."}` | 오류. `code`: `bad_request`, `forbidden`, `unsupported` (`op`·`type` 동시 제공) |
 
 - 바이너리 프레임 형식(양방향 같음, 정수는 little-endian):
 
@@ -237,8 +240,13 @@ flowchart LR
 | 인코딩 | UTF-8 (`application/protobuf;<전체 메시지 이름>`) |
 | 페이로드 | 나머지 바이트 (protobuf) |
 
-- 발행 허용(`role=control`): `sim/ctrl/cmd`, `swarm/<gcs>/tx/**`. 그 밖의 키는 `forbidden` 오류를 보내고 버린다. `observer`는 발행할 수 없다.
-- 구독 허용: 모든 키. 역할별 제한은 DEC-020(P6 이후)에서 정한다.
+- 역할별 권한 토큰 및 발행 강제 (`DEC-020`, `docs/63_ui_rbac_design.md`):
+  - `admin` (`control` 정규화): `["sim_load","sim_fault","sim_run","set_params","c2_task","c2_approval","mp_plan","bus_get"]`. `sim/ctrl/cmd` 전체 및 `swarm/<gcs>/tx/**` 허용.
+  - `operator`: `["sim_run","set_params","c2_task","mp_plan","bus_get"]`. `sim/ctrl/cmd` 중 `start`/`pause`/`resume`/`step`/`set_rate`/`set_params`(`load`/`fault`/`reset`/`shutdown` 차단), `swarm/<gcs>/tx/c2/{TaskCommand,FormationCommand,GroupAssignment}`, `swarm/<gcs>/tx/mp/**` 허용 (`ApprovalResponse` 차단).
+  - `approver`: `["c2_approval","bus_get"]`. `swarm/<gcs>/tx/c2/ApprovalResponse`만 허용.
+  - `observer`: `["bus_get"]`. 모든 발행 차단.
+  - 권한 밖 발행 시 버스에 내보내지 않고 연결을 유지한 채 `forbidden` 오류를 회신한다.
+- 구독 허용: 모든 키.
 
 ## 4. Protobuf 스키마
 

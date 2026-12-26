@@ -7,23 +7,33 @@ import {
   Color,
   EllipsoidalOccluder,
   Ellipsoid,
+  HeadingPitchRoll,
   HorizontalOrigin,
   LabelCollection,
   LabelStyle,
   Material,
+  Model,
   NearFarScalar,
   PolylineCollection,
   SceneMode,
   SceneTransforms,
+  Transforms,
   VerticalOrigin,
 } from "cesium";
 import type { Billboard, Label, Polyline, Scene } from "cesium";
+import {
+  AIRCRAFT_3D_MAX_ENTITIES,
+  entityHeadingPitchRoll,
+  proceduralAircraftGltfUri,
+  type AircraftModelMode,
+} from "./aircraftModel";
 import type { CameraMode } from "../model/camera";
 import { cameraPose } from "../model/camera";
 import type { SensorStore } from "../model/sensorFov";
 import { fitRect } from "../model/viewKeep";
 import { fitTo } from "./cameraView";
 import type { EntityView, FrameView } from "../model/entityView";
+import { isAirborneKind } from "../model/entityView";
 import type { ScreenEntity } from "../model/selection";
 import { ICON_SIZE, iconUrl, isDirectional, sideColor } from "../model/symbology";
 import type { TrailStore } from "../model/trails";
@@ -34,6 +44,8 @@ interface Item {
   billboard: Billboard;
   trail: Polyline;
   label: Label;
+  model3d?: Model;
+  modelLoading?: boolean;
 }
 
 const scratch = new Cartesian2();
@@ -61,6 +73,9 @@ export class EntityLayer {
   private readonly labels: LabelCollection;
   private readonly items = new Map<string, Item>();
   private selected: ReadonlySet<string> = new Set();
+  private aircraftModel: AircraftModelMode = "billboard";
+  private lastEntityCount = 0;
+  private disposed = false;
 
   constructor(private readonly scene: Scene) {
     this.trails = scene.primitives.add(new PolylineCollection());
@@ -68,8 +83,25 @@ export class EntityLayer {
     this.labels = scene.primitives.add(new LabelCollection({ scene }));
   }
 
+  /** IMP-UI-104: 3D 기체 모델 모드 전환 (billboard | gltf3d) */
+  setAircraftModel(mode: AircraftModelMode): void {
+    this.aircraftModel = mode;
+    const use3d = mode === "gltf3d" && this.lastEntityCount < AIRCRAFT_3D_MAX_ENTITIES;
+    for (const it of this.items.values()) {
+      if (use3d && isAirborneKind(it.view.kind) && it.view.alive) {
+        this.ensureModel3d(it);
+      }
+      if (it.model3d) {
+        it.model3d.show = use3d && it.view.alive;
+      }
+      it.billboard.show = !(use3d && it.model3d && it.model3d.ready && it.view.alive);
+    }
+  }
+
   update(frame: FrameView, trails: TrailStore): void {
     const seen = new Set<string>();
+    this.lastEntityCount = frame.entities.length;
+    const use3d = this.aircraftModel === "gltf3d" && frame.entities.length < AIRCRAFT_3D_MAX_ENTITIES;
     for (const e of frame.entities) {
       seen.add(e.id);
       const position = Cartesian3.fromDegrees(e.lon, e.lat, e.alt);
@@ -87,6 +119,22 @@ export class EntityLayer {
       it.billboard.position = position;
       it.label.position = position;
 
+      if (use3d && isAirborneKind(e.kind) && e.alive) {
+        this.ensureModel3d(it);
+        if (it.model3d) {
+          const hpr = entityHeadingPitchRoll(e);
+          it.model3d.modelMatrix = Transforms.headingPitchRollToFixedFrame(
+            position,
+            new HeadingPitchRoll(hpr.heading, hpr.pitch, hpr.roll),
+          );
+          it.model3d.show = true;
+          it.billboard.show = !it.model3d.ready;
+        }
+      } else {
+        if (it.model3d) it.model3d.show = false;
+        it.billboard.show = true;
+      }
+
       const pts = trails.get(e.id);
       if (pts.length >= 1 && e.alive) {
         const positions = pts.map((p) => Cartesian3.fromDegrees(p.lon, p.lat, p.alt));
@@ -102,6 +150,7 @@ export class EntityLayer {
       this.billboards.remove(it.billboard);
       this.trails.remove(it.trail);
       this.labels.remove(it.label);
+      if (it.model3d) this.scene.primitives.remove(it.model3d);
       this.items.delete(id);
     }
   }
@@ -154,10 +203,16 @@ export class EntityLayer {
     return this.items.get(id)?.view;
   }
 
-  /** 카메라 추종. free가 아니면 대상 기체의 자세로 카메라를 놓는다. 1인칭·짐벌에서는 대상 아이콘을 숨긴다 */
+  /** 카메라 추종. free가 아니면 대상 기체의 자세로 카메라를 놓는다. 1인칭·짐벌에서는 대상 아이콘·3D 모델을 숨긴다 */
   follow(targetId: string | null, mode: CameraMode, sensors?: Pick<SensorStore, "boresightOf">): void {
     const hideSelf = mode === "fpv" || mode === "gimbal";
-    for (const it of this.items.values()) it.billboard.show = !(hideSelf && it.view.id === targetId);
+    const use3d = this.aircraftModel === "gltf3d" && this.lastEntityCount < AIRCRAFT_3D_MAX_ENTITIES;
+    for (const it of this.items.values()) {
+      const selfHidden = hideSelf && it.view.id === targetId;
+      const modelShown = use3d && Boolean(it.model3d?.ready) && it.view.alive && !selfHidden;
+      if (it.model3d) it.model3d.show = modelShown;
+      it.billboard.show = !selfHidden && !modelShown;
+    }
     if (!targetId || mode === "free") return;
     const e = this.get(targetId);
     if (!e) return;
@@ -185,10 +240,44 @@ export class EntityLayer {
   }
 
   destroy(): void {
+    this.disposed = true;
+    for (const it of this.items.values()) {
+      if (it.model3d) this.scene.primitives.remove(it.model3d);
+    }
     this.scene.primitives.remove(this.billboards);
     this.scene.primitives.remove(this.trails);
     this.scene.primitives.remove(this.labels);
     this.items.clear();
+  }
+
+  private ensureModel3d(it: Item): void {
+    if (it.model3d || it.modelLoading || this.disposed) return;
+    if (typeof Model?.fromGltfAsync !== "function") return;
+    it.modelLoading = true;
+    const uri = proceduralAircraftGltfUri(sideColor(it.view.side));
+    const hpr = entityHeadingPitchRoll(it.view);
+    const modelMatrix = Transforms.headingPitchRollToFixedFrame(
+      it.position,
+      new HeadingPitchRoll(hpr.heading, hpr.pitch, hpr.roll),
+    );
+    Model.fromGltfAsync({
+      url: uri,
+      modelMatrix,
+      minimumPixelSize: 44,
+      maximumScale: 400,
+      show: false,
+    })
+      .then((model) => {
+        if (this.disposed || this.items.get(it.view.id) !== it) {
+          model.destroy?.();
+          return;
+        }
+        it.model3d = this.scene.primitives.add(model);
+        it.modelLoading = false;
+      })
+      .catch(() => {
+        it.modelLoading = false;
+      });
   }
 
   private create(e: EntityView, position: Cartesian3): Item {

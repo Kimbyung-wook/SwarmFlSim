@@ -1,5 +1,4 @@
-// IMP-MON-013: 표시 형식 (REQ-UI-005)
-// IMP-UI-099: 공용 포맷 모듈(ui/src/shared/format.ts) 재수출 (OPN-032)
+// IMP-MON-013, IMP-MON-031: ui/shared/src/format.ts 재수출 (OPN-032)
 export {
   fmtBytes,
   fmtMs,
@@ -7,4 +6,4 @@ export {
   fmtRate,
   fmtSimTime,
   stringifyJson,
-} from "../../../src/shared/format";
+} from "../../../shared/src/format";

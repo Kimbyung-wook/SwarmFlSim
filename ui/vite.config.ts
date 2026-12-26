@@ -16,6 +16,11 @@ export default defineConfig({
   define: {
     CESIUM_BASE_URL: JSON.stringify(`/${cesiumBaseUrl}`),
   },
+  resolve: {
+    alias: {
+      "@swarm/shared": resolve(import.meta.dirname, "shared/src"),
+    },
+  },
   plugins: [
     react(),
     viteStaticCopy({

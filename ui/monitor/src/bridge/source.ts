@@ -150,7 +150,7 @@ export class BridgeSource implements FrameSource {
         send({ op: "sub", id: i + 1, key: s.key, max_hz: s.max_hz }),
       );
       this.statusCb({ state: "open", contract: m.contract, detail: this.opts.url });
-    } else {
+    } else if (m.op === "error") {
       this.statusCb({ state: "error", detail: `${m.code}: ${m.msg}` });
     }
   }

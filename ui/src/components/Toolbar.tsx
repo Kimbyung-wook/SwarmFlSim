@@ -3,8 +3,10 @@
 // IMP-UI-095: 관찰자 모드(?gcs= 미지정, DEC-020) 시뮬레이션 통제 비활성화·사유 표시
 // IMP-UI-096: DEC-098 시나리오 기준 UTC 시각(HH:MM:SSZ) 표시
 // IMP-UI-098: 무장 교전 범위(WEZ) 표시 토글 버튼 추가 (DEC-119)
-// IMP-UI-099: 공용 시각 포맷(ui/src/shared/format.ts) 연동 (OPN-032)
+// IMP-UI-099: 공용 시각 포맷(ui/shared/src/format.ts) 연동 (OPN-032)
 // IMP-UI-100: GUI 시나리오 편집기 토글 버튼 추가 (REQ-CFG-001)
+// IMP-UI-102: RBAC 역할 배지·전환·운용자 ID 및 버튼별 권한 게이트 (DEC-020, docs/63 §6)
+// IMP-UI-104: 3D 기체 모델 토글(`billboard` | `gltf3d`, docs/64 §5)
 import type { SimStatus } from "../gen/swarm/v1/sim_pb";
 import { RunMode, SimRunState } from "../gen/swarm/v1/sim_pb";
 import type { MapDataStatus } from "../cesium/viewer";
@@ -13,9 +15,20 @@ import type { SourceKind } from "../data/sourceConfig";
 import type { ViewMode } from "./MapView";
 import type { ActivityMode } from "../model/activityMode";
 import { ACTIVITY_MODE_LABEL } from "../model/activityMode";
-import { fmtElapsed, fmtUtc } from "../shared/format";
+import {
+  BRIDGE_ROLES,
+  ROLE_LABELS,
+  ROLE_PERMISSIONS,
+  fmtElapsed,
+  fmtUtc,
+  hasPermission,
+  type BridgePermission,
+  type BridgeRole,
+} from "../shared/index";
 
 export { fmtUtc };
+
+export type AircraftModelMode = "billboard" | "gltf3d";
 
 type ConnState = BridgeState;
 
@@ -25,6 +38,14 @@ interface Props {
   /** 버스 소스의 브리지 연결 상태 */
   conn: { state: ConnState; detail: string } | null;
   gcs: string | null;
+  /** RBAC 유효 역할 (welcome.role 기준, 미지정 시 gcs 유무로 추론) */
+  role?: BridgeRole;
+  /** 운용자 ID (welcome.operator 또는 ?operator=) */
+  operator?: string | null;
+  /** 역할 전환 콜백 */
+  onRole?(r: BridgeRole): void;
+  /** welcome.permissions (미지정 시 ROLE_PERMISSIONS[role]) */
+  permissions?: ReadonlySet<BridgePermission> | readonly BridgePermission[];
   status: SimStatus | null;
   /** Core가 truth·status를 모두 멈춘 상태 (QA-015). 정상 일시정지와 다르다 */
   stalled?: boolean;
@@ -36,13 +57,16 @@ interface Props {
   simTimeUs: bigint;
   /** DEC-098: 적재된 시나리오의 기준 UTC(Unix epoch µs). 0 초과면 경과 시간 옆에 HH:MM:SSZ 표시 */
   epochUtcUs?: bigint;
-  /** sim/ctrl/cmd 발행 불가 사유(예: 관찰자 모드). 없으면 gcs/replay 기준으로 판단한다 */
+  /** sim/ctrl/cmd 발행 불가 사유(예: 관찰자 모드). 없으면 gcs/replay/role 기준으로 판단한다 */
   simCtrlReason?: string | null;
   frame: bigint;
   entityCount: number;
   mapStatus: MapDataStatus | null;
   viewMode: ViewMode;
   onViewMode(m: ViewMode): void;
+  /** 3D 기체 모델 표시 모드 (billboard | gltf3d) */
+  aircraftModel?: AircraftModelMode;
+  onAircraftModel?(m: AircraftModelMode): void;
   /** 기체 행동 표시 범위 (IMP-UI-083) */
   activityMode?: ActivityMode;
   onActivityMode?(m: ActivityMode): void;
@@ -84,11 +108,19 @@ export function Toolbar(p: Props) {
   const replay = status?.replay === true;
   // DEC-020: ?gcs= 미지정(관찰자 모드)이면 sim/ctrl/cmd를 발행할 수 없다
   const observer = !gcs;
-  const ctrlReason = p.simCtrlReason ?? (observer ? "관찰자 모드" : replay ? "재생 중에는 쓸 수 없다" : null);
-  const ctrlBlocked = replay || observer || ctrlReason !== null;
+  const role: BridgeRole = observer ? "observer" : (p.role ?? "admin");
+  const perms = p.permissions ?? ROLE_PERMISSIONS[role];
+  const canRun = hasPermission(perms, "sim_run");
+  const canReset = hasPermission(perms, "sim_load");
+  const runReason = p.simCtrlReason ?? (observer ? "관찰자 모드" : replay ? "재생 중에는 쓸 수 없다" : !canRun ? "권한 필요: operator 이상" : null);
+  const resetReason = p.simCtrlReason ?? (observer ? "관찰자 모드" : replay ? "재생 중에는 쓸 수 없다" : !canReset ? "권한 필요: admin" : null);
+  const runBlocked = replay || observer || runReason !== null;
+  const resetBlocked = replay || observer || resetReason !== null;
   // realtime은 벽시계에 묶여 배속이 고정이다(DEC-005). 눌러도 Core가 따르지 않으므로 끄고 안내한다 (QA-009)
   const fixedRate = status?.mode === RunMode.REALTIME;
   const utc = p.epochUtcUs ? fmtUtc(p.epochUtcUs, simTimeUs) : null;
+  const aircraftModel: AircraftModelMode = p.aircraftModel ?? "billboard";
+  const opText = p.operator ? ` | ${p.operator}` : "";
   return (
     <div className="toolbar">
       <strong className="brand">Swarm GCS</strong>
@@ -99,6 +131,15 @@ export function Toolbar(p: Props) {
           </button>
         ))}
         <button onClick={onFit} title="전체 보기">전체</button>
+        {p.onAircraftModel && (
+          <button
+            className={aircraftModel === "gltf3d" ? "on" : undefined}
+            onClick={() => p.onAircraftModel?.(aircraftModel === "gltf3d" ? "billboard" : "gltf3d")}
+            title="기체 전시 모델 전환 (2D 아이콘 / 3D 기체)"
+          >
+            {aircraftModel === "gltf3d" ? "3D 기체" : "2D 아이콘"}
+          </button>
+        )}
         {p.onActivityMode && (
           <select
             value={p.activityMode ?? "all"}
@@ -133,15 +174,15 @@ export function Toolbar(p: Props) {
       </div>
       <div className="group">
         {loaded ? (
-          <button onClick={p.onStart} disabled={ctrlBlocked} title={ctrlReason ?? undefined}>시작</button>
+          <button onClick={p.onStart} disabled={runBlocked} title={runReason ?? undefined}>시작</button>
         ) : (
-          <button onClick={running ? p.onPause : p.onResume} disabled={ctrlBlocked || (!running && !paused)} title={ctrlReason ?? undefined}>{running ? "일시정지" : "재개"}</button>
+          <button onClick={running ? p.onPause : p.onResume} disabled={runBlocked || (!running && !paused)} title={runReason ?? undefined}>{running ? "일시정지" : "재개"}</button>
         )}
-        <button onClick={p.onStep} disabled={ctrlBlocked || !paused} title={ctrlReason ?? "한 프레임 진행"}>스텝</button>
-        <button onClick={p.onReset} disabled={!status || ctrlBlocked || state === SimRunState.IDLE} title={ctrlReason ?? "처음 상태로"}>리셋</button>
-        {fixedRate && !ctrlBlocked && <span className="muted rate-note">실시간에서는 배속 고정</span>}
+        <button onClick={p.onStep} disabled={runBlocked || !paused} title={runReason ?? "한 프레임 진행"}>스텝</button>
+        <button onClick={p.onReset} disabled={!status || resetBlocked || state === SimRunState.IDLE} title={resetReason ?? "처음 상태로"}>리셋</button>
+        {fixedRate && !runBlocked && <span className="muted rate-note">실시간에서는 배속 고정</span>}
         {RATES.map((r) => (
-          <button key={r} className={status?.rateTarget === r ? "on" : undefined} onClick={() => onRate(r)} disabled={!status || ctrlBlocked || fixedRate} title={ctrlReason ?? (fixedRate ? "실시간에서는 배속 고정" : undefined)}>
+          <button key={r} className={status?.rateTarget === r ? "on" : undefined} onClick={() => onRate(r)} disabled={!status || runBlocked || fixedRate} title={runReason ?? (fixedRate ? "실시간에서는 배속 고정" : undefined)}>
             ×{r}
           </button>
         ))}
@@ -151,13 +192,27 @@ export function Toolbar(p: Props) {
           <option value="mock">목 소스</option>
           <option value="bus">버스(브리지)</option>
         </select>
+        {p.onRole && gcs && (
+          <select value={role} onChange={(e) => p.onRole?.(e.target.value as BridgeRole)} title="RBAC 역할 전환 (DEC-020)">
+            {BRIDGE_ROLES.map((r) => (
+              <option key={r} value={r}>{ROLE_LABELS[r]} ({r})</option>
+            ))}
+          </select>
+        )}
       </div>
       <div className="stat">
         {conn && <span className={`conn conn-${conn.state}`} title={conn.detail}>{CONN_LABEL[conn.state]}</span>}
         {gcs ? (
-          <span className="muted">{gcs}</span>
+          <>
+            <span className="muted">{gcs}</span>
+            <span className={`role-badge role-${role}`} title={`RBAC 역할: ${ROLE_LABELS[role]}${p.operator ? ` · 운용자 ${p.operator}` : ""}`}>
+              역할: {role}{opText}
+            </span>
+          </>
         ) : (
-          <span className="observer-badge" title="관찰자 모드(?gcs= 미지정): 시뮬레이션 통제 및 C2 명령 비활성화">관찰자 모드</span>
+          <span className="observer-badge" title="관찰자 모드(?gcs= 미지정): 시뮬레이션 통제 및 C2 명령 비활성화">
+            역할: observer{opText} · 관찰자 모드
+          </span>
         )}
         <span>{status ? STATE_LABEL[status.state] ?? "?" : "-"}</span>
         {p.stalled && <span className="stall-badge" title="3초 넘게 Core에서 상태를 받지 못했다. 다시 받으면 사라진다">시뮬레이션 응답 없음</span>}

@@ -2,8 +2,8 @@
 // 편집 중 항로, 임무 메뉴 지점, 보낸 임무(항로·선회·정찰·타격)를 점·선·원으로 바꾼다. Cesium에 의존하지 않는다.
 // IMP-UI-089: 정찰·재밍 다각형(그리는 중인 꼭짓점 번호와 윤곽)
 import type { GeoPoint, MissionSpec } from "./commands";
-import { racetrackGeometry } from "./racetrack";
-import type { RacetrackSpec } from "./racetrack";
+import { racetrackFromAnchors, racetrackGeometry } from "./racetrack";
+import type { RacetrackDraft, RacetrackSpec } from "./racetrack";
 import type { RouteDraft } from "./routeDraft";
 import type { TurnDirection } from "../gen/swarm/v1/vi_pb";
 
@@ -140,4 +140,15 @@ export function centroid(ps: readonly GeoPoint[]): GeoPoint {
 
 export function combine(...os: Overlay[]): Overlay {
   return os.reduce(merge, emptyOverlay());
+}
+
+/** IMP-UI-104: 레이스트랙 앵커 A/B 드래그 미리보기 Overlay (handle: 0=A, 1=B) */
+export function racetrackDraftOverlay(draft: RacetrackDraft, altM = 1000): Overlay {
+  const o = emptyOverlay();
+  const rt = racetrackFromAnchors(draft);
+  const g = racetrackGeometry(rt.center, rt.radiusM, { legLengthM: rt.legLengthM, axisHeadingDeg: rt.axisHeadingDeg }, rt.direction);
+  o.lines.push({ positions: g.outline.map((p) => ({ ...p, altM })), style: "draft" });
+  o.points.push({ pos: { ...draft.anchorA, altM }, label: "A", style: "draft", handle: 0 });
+  o.points.push({ pos: { ...draft.anchorB, altM }, label: "B", style: "draft", handle: 1 });
+  return o;
 }

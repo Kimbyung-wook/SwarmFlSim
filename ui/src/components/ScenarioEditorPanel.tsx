@@ -1,9 +1,12 @@
-// IMP-UI-100: GUI 시나리오 편집기 패널 — SwarmFlSim 0.27.0 시나리오 JSON 편집·검증·입출력 (REQ-CFG-001)
+// IMP-UI-100, IMP-UI-103: GUI 시나리오 편집기 패널 — 계약 0.29.0, EditorMapTool, 신규 MA 4종 프리셋, 라이브 적용/역불러오기 (REQ-CFG-001, docs/64)
 import { useMemo, useRef, useState } from "react";
 import type { GeoPoint } from "../model/commands";
 import {
   AIRFRAME_PRESETS,
+  CA_MODES,
   DYNAMICS_KINDS,
+  EDITOR_MAP_TOOLS,
+  EDITOR_MAP_TOOL_LABELS,
   ENTITY_KINDS,
   FA_PLUGINS,
   MA_PLUGINS,
@@ -12,14 +15,17 @@ import {
   RUN_MODES,
   RUN_MODE_LABELS,
   SIDES,
+  VFG_MODES,
   addEntity,
   addPayload,
+  applyMaPluginPreset,
   createDefaultScenario,
   createEntity,
   createPayload,
   duplicateEntity,
   isWeaponPayloadType,
   parseScenarioJson,
+  popWaypointFromEntity,
   removeEntity,
   removePayload,
   serializeScenarioJson,
@@ -27,6 +33,7 @@ import {
   updateEntity,
   updatePayload,
   validateScenario,
+  type EditorMapTool,
   type ScenarioDocument,
   type ScenarioDynamicsKind,
   type ScenarioPayloadType,
@@ -45,6 +52,24 @@ export interface ScenarioEditorPanelProps {
   onChange(next: ScenarioDocument): void;
   /** 지도에서 최근 클릭(우클릭)한 좌표 — 초기 위치 채우기 연동 */
   mapPoint: GeoPoint | null;
+  /** 선택 엔티티 인덱스 (지도 드래그·미리보기 연동) */
+  selectedIdx?: number;
+  onSelectIdx?(idx: number): void;
+  /** 편집기 지도 인터랙션 도구 (docs/64 §2.1) */
+  mapTool?: EditorMapTool;
+  onMapTool?(tool: EditorMapTool): void;
+  /** 다각형 그리기 꼭짓점 수 / 완료·취소 */
+  editorPolyCount?: number;
+  onFinishEditorPoly?(kind: "no_strike" | "weapons_free"): void;
+  onCancelEditorPoly?(): void;
+  /** 브리지 라이브 적용 (LoadScenario, admin 전용) */
+  onLiveApply?(doc: ScenarioDocument): void;
+  liveApplyDisabledReason?: string | null;
+  /** 브리지 실행 중 시나리오 역불러오기 (get sim/ctrl/scenario, 전 역할 허용) */
+  onLoadRunning?(): void;
+  loadRunningDisabledReason?: string | null;
+  /** 현재 적재된 시나리오와 이름 일치 등 상태 안내 */
+  liveStatusNote?: string | null;
   onNotice?(msg: string): void;
   onClose(): void;
 }
@@ -62,7 +87,13 @@ function optNum(raw: string): number | undefined {
 
 export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
   const { doc, onChange, mapPoint, onNotice, onClose } = p;
-  const [selectedIdx, setSelectedIdx] = useState(0);
+  const [localSelectedIdx, setLocalSelectedIdx] = useState(0);
+  const selectedIdx = p.selectedIdx ?? localSelectedIdx;
+  const setSelectedIdx = (idx: number) => {
+    setLocalSelectedIdx(idx);
+    p.onSelectIdx?.(idx);
+  };
+  const mapTool: EditorMapTool = p.mapTool ?? "none";
   const [newKind, setNewKind] = useState<ScenarioEntityKind>("uav");
   const [newPayloadType, setNewPayloadType] = useState<ScenarioPayloadType>("camera");
   const [importError, setImportError] = useState<string | null>(null);
@@ -135,10 +166,13 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
     setSelectedIdx(Math.max(0, Math.min(idx, next.entities.length - 1)));
   };
 
+  const liveApplyReason = p.liveApplyDisabledReason ?? (errors.length > 0 ? "검증 오류를 해결한 뒤 적용할 수 있습니다" : null);
+  const canLiveApply = Boolean(p.onLiveApply) && liveApplyReason === null;
+
   return (
     <section className="scenario-editor" aria-label="시나리오 편집기">
       <div className="se-head">
-        <strong>시나리오 편집기 (0.27.0)</strong>
+        <strong>시나리오 편집기 (0.29.0)</strong>
         <span className={errors.length > 0 ? "se-badge se-badge-err" : "se-badge se-badge-ok"}>
           {errors.length > 0 ? `오류 ${errors.length}` : warnings.length > 0 ? `경고 ${warnings.length}` : "유효"}
         </span>
@@ -172,6 +206,82 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
           초기화
         </button>
       </div>
+
+      {(p.onLiveApply || p.onLoadRunning) && (
+        <div className="se-actions">
+          {p.onLoadRunning && (
+            <button
+              type="button"
+              disabled={p.loadRunningDisabledReason !== null && p.loadRunningDisabledReason !== undefined}
+              title={p.loadRunningDisabledReason ?? "실행 중 시나리오 역불러오기 (get sim/ctrl/scenario)"}
+              onClick={p.onLoadRunning}
+            >
+              실행 중 시나리오 불러오기
+            </button>
+          )}
+          {p.onLiveApply && (
+            <button
+              type="button"
+              className="primary"
+              disabled={!canLiveApply}
+              title={liveApplyReason ?? "현재 시나리오를 시뮬레이터에 라이브 적용 (LoadScenario)"}
+              onClick={() => canLiveApply && p.onLiveApply?.(doc)}
+            >
+              라이브 적용 (LoadScenario)
+            </button>
+          )}
+        </div>
+      )}
+      {p.liveStatusNote && <div className="se-issue se-issue-ok">{p.liveStatusNote}</div>}
+
+      {p.onMapTool && (
+        <div className="se-map-tools" aria-label="편집기 지도 도구">
+          <div className="se-actions">
+            {EDITOR_MAP_TOOLS.map((tool) => (
+              <button
+                key={tool}
+                type="button"
+                className={mapTool === tool ? "on" : undefined}
+                onClick={() => p.onMapTool?.(tool)}
+                title={`지도 도구: ${EDITOR_MAP_TOOL_LABELS[tool]}`}
+              >
+                {EDITOR_MAP_TOOL_LABELS[tool]}
+              </button>
+            ))}
+          </div>
+          {mapTool === "add_waypoint" && safeIdx >= 0 && (
+            <div className="se-actions">
+              <button
+                type="button"
+                onClick={() => onChange(popWaypointFromEntity(doc, safeIdx))}
+                title="선택 엔티티의 마지막 항로점 삭제"
+              >
+                마지막 항로점 삭제
+              </button>
+            </div>
+          )}
+          {mapTool === "draw_polygon" && (
+            <div className="se-actions">
+              <span className="muted">꼭짓점 {p.editorPolyCount ?? 0}개</span>
+              <button
+                type="button"
+                disabled={(p.editorPolyCount ?? 0) < 3}
+                onClick={() => p.onFinishEditorPoly?.("no_strike")}
+              >
+                타격 금지 완료
+              </button>
+              <button
+                type="button"
+                disabled={(p.editorPolyCount ?? 0) < 3}
+                onClick={() => p.onFinishEditorPoly?.("weapons_free")}
+              >
+                무기 사용 완료
+              </button>
+              <button type="button" onClick={() => p.onCancelEditorPoly?.()}>취소</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {importError && <div className="se-issue se-issue-err">{importError}</div>}
 
@@ -564,10 +674,7 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
                 value={selected.autonomy?.ma_plugin ?? ""}
                 onChange={(e) =>
                   onChange(
-                    updateEntity(doc, safeIdx, (cur) => ({
-                      ...cur,
-                      autonomy: { ...cur.autonomy, ma_plugin: e.target.value || undefined },
-                    })),
+                    updateEntity(doc, safeIdx, (cur) => applyMaPluginPreset(cur, e.target.value)),
                   )
                 }
               >
@@ -595,6 +702,144 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
               </select>
             </label>
           </div>
+          {selected.autonomy?.ma_plugin === "cbba_strike" && (
+            <div className="se-grid se-grid-3">
+              <label>
+                max_bundle
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  step={1}
+                  value={Number(selected.autonomy.ma_params?.max_bundle ?? 3)}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, max_bundle: numOr(e.target.value, 3) } },
+                      })),
+                    )
+                  }
+                />
+              </label>
+              <label>
+                discount
+                <input
+                  type="number"
+                  min={0.51}
+                  max={1}
+                  step={0.01}
+                  value={Number(selected.autonomy.ma_params?.discount ?? 0.99)}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, discount: numOr(e.target.value, 0.99) } },
+                      })),
+                    )
+                  }
+                />
+              </label>
+              <label>
+                cbba_hz
+                <input
+                  type="number"
+                  min={0.1}
+                  max={50}
+                  step={0.1}
+                  value={Number(selected.autonomy.ma_params?.cbba_hz ?? 2.0)}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, cbba_hz: numOr(e.target.value, 2.0) } },
+                      })),
+                    )
+                  }
+                />
+              </label>
+            </div>
+          )}
+          {(selected.autonomy?.ma_plugin === "hybrid_flocking" ||
+            selected.autonomy?.ma_plugin === "olfati_flocking" ||
+            selected.autonomy?.ma_plugin === "acs_flocking") && (
+            <div className="se-grid se-grid-3">
+              <label>
+                ca_mode
+                <select
+                  value={String(selected.autonomy.ma_params?.ca_mode ?? "apf")}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, ca_mode: e.target.value } },
+                      })),
+                    )
+                  }
+                >
+                  {CA_MODES.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                VFG 패턴 (vfg_mode)
+                <select
+                  value={String(selected.autonomy.ma_params?.vfg_mode ?? "auto")}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, vfg_mode: e.target.value } },
+                      })),
+                    )
+                  }
+                >
+                  {VFG_MODES.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                peer_broadcast_hz
+                <input
+                  type="number"
+                  min={0.1}
+                  max={50}
+                  step={0.1}
+                  value={Number(selected.autonomy.ma_params?.peer_broadcast_hz ?? 1.0)}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, peer_broadcast_hz: numOr(e.target.value, 1.0) } },
+                      })),
+                    )
+                  }
+                />
+              </label>
+              {selected.autonomy.ma_plugin === "acs_flocking" && (
+                <label>
+                  cs_beta
+                  <input
+                    type="number"
+                    min={0.01}
+                    max={2}
+                    step={0.05}
+                    value={Number(selected.autonomy.ma_params?.cs_beta ?? 0.35)}
+                    onChange={(e) =>
+                      onChange(
+                        updateEntity(doc, safeIdx, (cur) => ({
+                          ...cur,
+                          autonomy: { ...cur.autonomy, ma_params: { ...cur.autonomy?.ma_params, cs_beta: numOr(e.target.value, 0.35) } },
+                        })),
+                      )
+                    }
+                  />
+                </label>
+              )}
+            </div>
+          )}
 
           {/* 페이로드 CRUD */}
           <div className="se-subhead"><span>탑재장비 ({selected.payloads?.length ?? 0})</span></div>
@@ -725,7 +970,7 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
       {/* 실시간 검증 결과 */}
       <div className="se-validation">
         {issues.length === 0 ? (
-          <div className="se-issue se-issue-ok">검증 통과 — SwarmFlSim 0.27.0 시나리오 JSON 규격에 맞습니다.</div>
+          <div className="se-issue se-issue-ok">검증 통과 — SwarmFlSim 0.29.0 시나리오 JSON 규격에 맞습니다.</div>
         ) : (
           issues.map((iss, i) => (
             <div

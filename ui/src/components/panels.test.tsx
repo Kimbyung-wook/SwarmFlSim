@@ -562,7 +562,7 @@ describe("TC-UI-089~091 미사일·FPV Phase 1 UI (IMP-UI-097, IMP-UI-098)", () 
         onClose={() => {}}
       />,
     );
-    expect(okHtml).toContain("시나리오 편집기 (0.27.0)");
+    expect(okHtml).toContain("시나리오 편집기 (0.29.0)");
     expect(okHtml).toContain("검증 통과");
     expect(okHtml).toContain("gcs-01");
     expect(okHtml).toContain("uav-001");

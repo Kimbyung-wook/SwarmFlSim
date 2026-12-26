@@ -30,7 +30,7 @@ export function FaultPanel(p: Props) {
         </span>
       </summary>
       <div className="cmd-row">
-        <select value={kind} onChange={(e) => setKind(Number(e.target.value) as FaultKind)} title={hint}>
+        <select value={kind} disabled={p.disabledReason !== null} onChange={(e) => setKind(Number(e.target.value) as FaultKind)} title={hint}>
           {FAULT_KINDS.map((f) => (
             <option key={f.kind} value={f.kind}>{f.label}</option>
           ))}
@@ -42,6 +42,7 @@ export function FaultPanel(p: Props) {
               min={0}
               step={5}
               value={dur}
+              disabled={p.disabledReason !== null}
               onChange={(e) => setDur(Math.max(0, Number(e.target.value) || 0))}
               title="지속 시간(모의 s, duration_s). 0이면 해제까지"
             />

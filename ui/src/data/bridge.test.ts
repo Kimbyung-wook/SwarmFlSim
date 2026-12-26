@@ -118,7 +118,7 @@ describe("BridgeTransport", () => {
     const ws = last();
     expect(ws.binaryType).toBe("arraybuffer");
     ws.accept();
-    expect(ws.json()).toEqual([{ op: "hello", client: "ui-test", role: "control", gcs: "gcs-01" }]);
+    expect(ws.json()).toEqual([{ op: "hello", client: "ui-test", role: "admin", gcs: "gcs-01" }]);
     expect(() => t.put("sim/ctrl/cmd", new Uint8Array(), "e")).toThrow();
     ws.welcome();
     await p;
@@ -179,7 +179,7 @@ describe("BridgeTransport", () => {
     last().accept();
     last().welcome();
     expect(last().json()).toEqual([
-      { op: "hello", client: "ui-test", role: "control", gcs: "gcs-01" },
+      { op: "hello", client: "ui-test", role: "admin", gcs: "gcs-01" },
       { op: "sub", id: 1, key: "truth/state", max_hz: 0 },
     ]);
     expect(states.at(-1)).toBe("open");
@@ -233,11 +233,13 @@ describe("BridgeTransport", () => {
 
 describe("sourceConfig", () => {
   it("쿼리 > 환경변수 > 기본값, 잘못된 GCS는 관찰 전용", () => {
-    expect(parseSourceConfig("", {}, "localhost")).toEqual({ kind: "mock", bridgeUrl: "ws://localhost:8765/bus", gcs: "gcs-01", mockUavs: null });
+    expect(parseSourceConfig("", {}, "localhost")).toEqual({ kind: "mock", bridgeUrl: "ws://localhost:8765/bus", gcs: "gcs-01", role: "admin", operator: null, mockUavs: null });
     expect(parseSourceConfig("?source=bus&bridge=ws://a:1/bus&gcs=gcs-02", { VITE_BRIDGE_URL: "ws://env/bus" })).toEqual({
       kind: "bus",
       bridgeUrl: "ws://a:1/bus",
       gcs: "gcs-02",
+      role: "admin",
+      operator: null,
       mockUavs: null,
     });
     // 목 소스 UAV 수 (성능 확인용, IMP-UI-082)

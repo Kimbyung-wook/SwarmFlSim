@@ -11,6 +11,7 @@ import type { FormationShape, LostLinkPolicy } from "./gen/swarm/v1/c2_pb";
 import type { FaultKind } from "./gen/swarm/v1/sim_pb";
 import { ParamOwner } from "./gen/swarm/v1/sim_pb";
 import { ApprovalPanel } from "./components/ApprovalPanel";
+import type { PolygonDraft } from "./components/CriteriaPanel";
 import { CriteriaPanel } from "./components/CriteriaPanel";
 import { FaultPanel } from "./components/FaultPanel";
 import type { ApprovalView } from "./model/approvals";
@@ -22,13 +23,14 @@ import { ActivityStore } from "./model/activity";
 import type { ActivityMode } from "./model/activityMode";
 import { simRate } from "./model/activityMode";
 import { BridgeTransport } from "./data/bridgeTransport";
-import type { BridgeState } from "./data/bridgeTransport";
+import type { BridgeState, WelcomeInfo } from "./data/bridgeTransport";
 import { BusSource, bridgeRoleFor } from "./data/busSource";
 import { MockSource } from "./data/mockSource";
 import type { DataSource } from "./data/source";
 import type { SourceConfig, SourceKind } from "./data/sourceConfig";
-import { mockLayout, parseSourceConfig, withSource } from "./data/sourceConfig";
+import { mockLayout, parseSourceConfig, withRole, withSource } from "./data/sourceConfig";
 import type { MapDataStatus } from "./cesium/viewer";
+import type { AircraftModelMode } from "./cesium/aircraftModel";
 import type { MapApi, ViewMode } from "./components/MapView";
 import { MapView } from "./components/MapView";
 import { CommandPanel } from "./components/CommandPanel";
@@ -37,7 +39,22 @@ import { MissionMenu, RouteEditor } from "./components/MissionPanel";
 import { ParamPanel } from "./components/ParamPanel";
 import { ScenarioEditorPanel } from "./components/ScenarioEditorPanel";
 import { SelectionPanel } from "./components/SelectionPanel";
-import { createDefaultScenario, type ScenarioDocument } from "./model/scenarioEditor";
+import {
+  addEditorPolygon,
+  addEntity,
+  addJamCircle,
+  appendWaypointToEntity,
+  createDefaultScenario,
+  createEntity,
+  editorPreviewOverlay,
+  moveEntityTo,
+  scenarioDocToProto,
+  scenarioProtoToDoc,
+  type EditorMapTool,
+  type ScenarioDocument,
+} from "./model/scenarioEditor";
+import { distanceBearing } from "./model/racetrack";
+import { ROLE_PERMISSIONS, hasPermission, type BridgePermission, type BridgeRole } from "./shared/index";
 import { ParamStore, flockingEntities, setParamsCommands } from "./model/params";
 import type { ParamScalar } from "./model/params";
 import { Toolbar } from "./components/Toolbar";
@@ -72,16 +89,29 @@ interface Conn {
   detail: string;
 }
 
-function makeSource(cfg: SourceConfig, onConn: (c: Conn) => void, onNotice: (m: string) => void): DataSource {
+function makeSource(
+  cfg: SourceConfig,
+  onConn: (c: Conn) => void,
+  onNotice: (m: string) => void,
+  onWelcome: (w: WelcomeInfo) => void,
+): DataSource {
   if (cfg.kind !== "bus") return new MockSource(cfg.mockUavs ? { scenario: mockLayout(cfg.mockUavs) } : {});
-  const role = bridgeRoleFor(cfg.gcs);
+  const role = bridgeRoleFor(cfg.gcs, cfg.role);
   const transport = new BridgeTransport({
     url: cfg.bridgeUrl,
     client: UI_ID,
     role,
+    operator: cfg.operator ?? undefined,
     gcs: cfg.gcs ?? undefined,
     onState: (state, detail) => onConn({ state, detail: detail ?? "" }),
-    onError: (code, msg) => onNotice(`브리지 ${code}: ${msg}`),
+    onWelcome,
+    onError: (code, msg, detail) => {
+      if (code === "forbidden") {
+        onNotice(`권한 거부(${detail?.role ?? role}): ${detail?.key ?? msg}`);
+      } else {
+        onNotice(`브리지 ${code}: ${msg}`);
+      }
+    },
   });
   return new BusSource(transport, { gcs: cfg.gcs, role, onDecodeError: (k, e) => console.warn("decode", k, e) });
 }
@@ -101,6 +131,7 @@ function avgPos(live: LiveState, ids: readonly string[]): GeoPoint | undefined {
 export function App() {
   const cfg = useMemo(() => parseSourceConfig(location.search, import.meta.env, location.hostname), []);
   const [conn, setConn] = useState<Conn | null>(cfg.kind === "bus" ? { state: "connecting", detail: cfg.bridgeUrl } : null);
+  const [welcome, setWelcome] = useState<WelcomeInfo | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flash = useCallback((m: string) => {
@@ -108,7 +139,7 @@ export function App() {
     if (noticeTimer.current) clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(null), NOTICE_MS);
   }, []);
-  const source = useMemo(() => makeSource(cfg, setConn, flash), [cfg, flash]);
+  const source = useMemo(() => makeSource(cfg, setConn, flash, setWelcome), [cfg, flash]);
   const live = useMemo(() => new LiveState(), []);
   const tasks = useMemo(() => new TaskLog(), []);
   const params = useMemo(() => new ParamStore(), []);
@@ -129,9 +160,33 @@ export function App() {
   const [lastPoint, setLastPoint] = useState<GeoPoint | null>(null);
   const [activityMode, setActivityMode] = useState<ActivityMode>("all");
   const [showWez, setShowWez] = useState(true);
+  const [aircraftModel, setAircraftModel] = useState<AircraftModelMode>(() => {
+    try {
+      return localStorage.getItem("swarm.aircraftModel") === "gltf3d" ? "gltf3d" : "billboard";
+    } catch {
+      return "billboard";
+    }
+  });
+  const onAircraftModel = useCallback((m: AircraftModelMode) => {
+    setAircraftModel(m);
+    try {
+      localStorage.setItem("swarm.aircraftModel", m);
+    } catch {
+      /* 무시 */
+    }
+  }, []);
   const [scenarioEditorOpen, setScenarioEditorOpen] = useState(false);
   const [scenarioDoc, setScenarioDoc] = useState<ScenarioDocument>(() => createDefaultScenario());
+  const [editorSelectedIdx, setEditorSelectedIdx] = useState(0);
+  const [editorMapTool, setEditorMapTool] = useState<EditorMapTool>("none");
+  const [editorPolyVerts, setEditorPolyVerts] = useState<GeoPoint[]>([]);
+  const [jamCircleCenter, setJamCircleCenter] = useState<GeoPoint | null>(null);
+  const [criteriaPolyDraft, setCriteriaPolyDraft] = useState<PolygonDraft | null>(null);
+  const [liveApplyName, setLiveApplyName] = useState<string | null>(null);
   const activeGcs = cfg.gcs && source.gcs ? source.gcs : null;
+  const effectiveRole: BridgeRole = activeGcs ? (welcome?.role ?? cfg.role) : "observer";
+  const effectiveOperator = welcome?.operator ?? cfg.operator ?? UI_ID;
+  const effectivePerms: readonly BridgePermission[] = welcome?.permissions ?? ROLE_PERMISSIONS[effectiveRole];
   const commander = useMemo(() => (activeGcs ? new C2Commander(activeGcs, UI_ID, () => live.frame) : null), [activeGcs, live]);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [viewMode, setViewMode] = useState<ViewMode>("3d");
@@ -405,9 +460,56 @@ export function App() {
     if (!menu) setPoly(null);
   }, [menu]);
 
+  // 편집기 닫힘 시 지도 편집 도구 자동 해제 (docs/64 §2.2)
+  useEffect(() => {
+    if (!scenarioEditorOpen) {
+      setEditorMapTool("none");
+      setEditorPolyVerts([]);
+      setJamCircleCenter(null);
+    }
+  }, [scenarioEditorOpen]);
+
   const onWaypointDrag = useCallback((i: number, p: MapPoint) => {
+    if (scenarioEditorOpen) {
+      setScenarioDoc((doc) => moveEntityTo(doc, i, { lat_deg: p.latDeg, lon_deg: p.lonDeg, alt_m: p.heightM }));
+      setEditorSelectedIdx(i);
+      return;
+    }
     setDraft((d) => (d && i < d.waypoints.length ? route.moveWaypoint(d, i, p) : d));
-  }, []);
+  }, [scenarioEditorOpen]);
+
+  const onMapLeftClick = useCallback((p: MapPoint) => {
+    const gp: GeoPoint = { latDeg: p.latDeg, lonDeg: p.lonDeg, altM: p.heightM };
+    if (scenarioEditorOpen && editorMapTool !== "none") {
+      if (editorMapTool === "add_waypoint") {
+        setScenarioDoc((doc) => appendWaypointToEntity(doc, editorSelectedIdx, { lat_deg: p.latDeg, lon_deg: p.lonDeg, alt_m: p.heightM }));
+      } else if (editorMapTool === "place_target") {
+        setScenarioDoc((doc) => {
+          const next = addEntity(doc, createEntity(doc, "ground_target", { lat_deg: p.latDeg, lon_deg: p.lonDeg, alt_m: 0 }));
+          setEditorSelectedIdx(next.entities.length - 1);
+          return next;
+        });
+      } else if (editorMapTool === "draw_jam_circle") {
+        if (!jamCircleCenter) {
+          setJamCircleCenter(gp);
+          flash("재밍 구역 중심 지정 — 반경 지점을 한 번 더 클릭하세요");
+        } else {
+          const { distM } = distanceBearing(jamCircleCenter, gp);
+          setScenarioDoc((doc) => addJamCircle(doc, { lat_deg: jamCircleCenter.latDeg, lon_deg: jamCircleCenter.lonDeg, alt_m: 0 }, Math.max(100, distM)));
+          setJamCircleCenter(null);
+          flash(`재밍 원 구역 추가 (반경 ${Math.round(distM)} m)`);
+        }
+      } else if (editorMapTool === "draw_polygon") {
+        setEditorPolyVerts((prev) => (prev.length < AREA_MAX_VERTICES ? [...prev, gp] : prev));
+      }
+      return;
+    }
+    if (criteriaPolyDraft) {
+      setCriteriaPolyDraft((prev) =>
+        prev && prev.vertices.length < AREA_MAX_VERTICES ? { ...prev, vertices: [...prev.vertices, gp] } : prev,
+      );
+    }
+  }, [scenarioEditorOpen, editorMapTool, editorSelectedIdx, jamCircleCenter, criteriaPolyDraft, flash]);
 
   const formation = useCallback(
     (shape: FormationShape, spacingM: number) => {
@@ -486,21 +588,63 @@ export function App() {
   const onSource = (k: SourceKind) => {
     if (k !== cfg.kind) location.search = withSource(location.search, k);
   };
+  const onRole = (r: BridgeRole) => {
+    if (r !== cfg.role) location.search = withRole(location.search, r);
+  };
 
   const observer = !activeGcs;
-  const disabledReason = observer
+  const baseBlock = observer
     ? "관찰자 모드"
     : cfg.kind === "bus" && conn?.state !== "open"
       ? "브리지 미연결"
       : null;
-  /** 시뮬레이션 통제(sim/ctrl/cmd)는 관찰자 모드(DEC-020)·재생 중·브리지 미연결에는 막는다 */
-  const simCtrlReason = observer
-    ? "관찰자 모드"
-    : live.status?.replay
-      ? "재생 중에는 쓸 수 없다"
-      : cfg.kind === "bus" && conn?.state !== "open"
-        ? "브리지 미연결"
-        : null;
+  const replayBlock = live.status?.replay ? "재생 중에는 쓸 수 없다" : null;
+  const c2Reason = baseBlock ?? (!hasPermission(effectivePerms, "c2_task") ? "권한 필요: operator 이상" : null);
+  const mpReason = baseBlock ?? (!hasPermission(effectivePerms, "mp_plan") ? "권한 필요: operator 이상" : null);
+  const approvalReason = baseBlock ?? (!hasPermission(effectivePerms, "c2_approval") ? "권한 필요: approver 또는 admin" : null);
+  const runReason = baseBlock ?? replayBlock ?? (!hasPermission(effectivePerms, "sim_run") ? "권한 필요: operator 이상" : null);
+  const paramReason = baseBlock ?? replayBlock ?? (!hasPermission(effectivePerms, "set_params") ? "권한 필요: operator 이상" : null);
+  const faultReason = baseBlock ?? replayBlock ?? (!hasPermission(effectivePerms, "sim_fault") ? "권한 필요: admin" : null);
+  const loadReason = baseBlock ?? (!hasPermission(effectivePerms, "sim_load") ? "라이브 적용은 admin 역할만 가능" : null);
+  const loadRunningReason = cfg.kind === "bus" && conn?.state !== "open" ? "브리지 미연결" : !source.queryScenario ? "버스 소스에서만 지원" : null;
+
+  const liveApplyScenario = useCallback(
+    (doc: ScenarioDocument) => {
+      if (loadReason) {
+        flash(loadReason);
+        return;
+      }
+      try {
+        const scenario = scenarioDocToProto(doc);
+        send({ case: "load", value: { scenario } });
+        setLiveApplyName(doc.name);
+        flash(`라이브 적용 요청 전송: ${doc.name}`);
+      } catch (e) {
+        flash(`라이브 적용 실패: ${errText(e)}`);
+      }
+    },
+    [loadReason, send, flash],
+  );
+
+  const loadRunningScenario = useCallback(async () => {
+    if (!source.queryScenario) {
+      flash("현재 데이터 소스는 실행 중 시나리오 조회(get)를 지원하지 않습니다");
+      return;
+    }
+    try {
+      const proto = await source.queryScenario(2000);
+      if (!proto) {
+        flash("적재된 시나리오가 없습니다");
+        return;
+      }
+      const next = scenarioProtoToDoc(proto);
+      setScenarioDoc(next);
+      setEditorSelectedIdx(0);
+      flash(`실행 중 시나리오 불러오기 완료: ${next.name} (${next.entities.length}개 엔티티)`);
+    } catch (e) {
+      flash(`시나리오 불러오기 실패: ${errText(e)}`);
+    }
+  }, [source, flash]);
 
   // 교전 기준 받는 기체: 선택한 아군 비행체, 없으면 살아 있는 아군 비행체 모두
   const allFriendly = live.frame.entities.filter((e) => e.alive && isControllable(e) && isAirborneKind(e.kind)).map((e) => e.id);
@@ -509,21 +653,47 @@ export function App() {
   const pendingApprovals = approvals.pending();
   const recentApprovals = approvals.list().filter((v) => !pendingApprovals.includes(v)).slice(0, 5);
 
-  // 지도 도형: 편집 중 항로, 메뉴 미리보기. 보낸 임무는 기체별 현재 행동(MapView ActivityLayer)으로 그린다 (중복 도형 없음)
+  // 지도 도형: 편집기 미리보기, 편집 중 항로, 메뉴 미리보기, 교전 기준 원/다각형
   const overlays: Overlay[] = [];
+  if (scenarioEditorOpen) {
+    overlays.push(editorPreviewOverlay(scenarioDoc, editorSelectedIdx));
+    if (editorPolyVerts.length > 0) {
+      overlays.push({
+        points: editorPolyVerts.map((v, i) => ({ pos: v, label: `P${i + 1}`, style: "draft" as const })),
+        lines: editorPolyVerts.length >= 2 ? [{ positions: editorPolyVerts.length >= 3 ? [...editorPolyVerts, editorPolyVerts[0]] : editorPolyVerts, style: "draft" as const }] : [],
+        circles: [],
+      });
+    }
+  }
   if (draft) overlays.push(draftOverlay(draft));
   if (menu && preview) overlays.push(missionOverlay(preview, "pending", "", avgPos(live, targets)));
   // GCS가 받은 공유 트랙(TrackShare, IMP-UI-090): 출처 기체를 붙인다. 표적 실제 위치(truth)가 아니다
   for (const t of picture.sharedTracks(nowUs)) {
     overlays.push({ points: [{ pos: t.pos, label: `트랙 ${t.targetId || t.trackId} ← ${t.source}`, style: "sent" }], lines: [], circles: [] });
   }
-  // 편집 중인 교전 기준 영역
+  // 편집 중인 교전 기준 영역 (원 + 다각형)
   for (const [areas, name] of [[criteria.weaponsFree, "무기 사용"], [criteria.noStrike, "타격 금지"]] as const) {
-    for (const a of areas) overlays.push({ points: [{ pos: a.center, label: name, style: "draft" }], lines: [], circles: [{ center: a.center, radiusM: a.radiusM, style: "draft" }] });
+    for (const a of areas) {
+      if (a.polygon && a.polygon.length >= 3) {
+        overlays.push({ points: [{ pos: a.polygon[0], label: name, style: "draft" }], lines: [{ positions: [...a.polygon, a.polygon[0]], style: "draft" }], circles: [] });
+      } else {
+        overlays.push({ points: [{ pos: a.center, label: name, style: "draft" }], lines: [], circles: [{ center: a.center, radiusM: a.radiusM, style: "draft" }] });
+      }
+    }
+  }
+  if (criteriaPolyDraft && criteriaPolyDraft.vertices.length > 0) {
+    const vs = criteriaPolyDraft.vertices;
+    overlays.push({
+      points: vs.map((v, i) => ({ pos: v, label: `${criteriaPolyDraft.kind === "no_strike" ? "금지" : "무기"} ${i + 1}`, style: "draft" as const })),
+      lines: vs.length >= 2 ? [{ positions: vs.length >= 3 ? [...vs, vs[0]] : vs, style: "draft" as const }] : [],
+      circles: [],
+    });
   }
   const overlayKey = JSON.stringify(overlays);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const overlay = useMemo(() => (overlays.length ? combine(...overlays) : emptyOverlay()), [overlayKey]);
+  const liveStatusNote = liveApplyName && live.status?.scenarioName === liveApplyName ? `라이브 적용 완료: ${liveApplyName}` : null;
+  const mapLeftClickActive = (scenarioEditorOpen && editorMapTool !== "none" && editorMapTool !== "drag_entity") || criteriaPolyDraft !== null;
 
   return (
     <div className="app">
@@ -532,18 +702,24 @@ export function App() {
         onSource={onSource}
         conn={conn}
         gcs={activeGcs}
+        role={effectiveRole}
+        operator={effectiveOperator}
+        onRole={onRole}
+        permissions={effectivePerms}
         status={live.status}
         stalled={conn?.state !== "closed" && live.stalled()}
         waitingWarning={live.waitingWarning()}
         missedFrames={live.missedFrames}
         simTimeUs={live.frame.simTimeUs}
         epochUtcUs={live.epochUtcUs}
-        simCtrlReason={simCtrlReason}
+        simCtrlReason={runReason}
         frame={live.frame.frame}
         entityCount={live.frame.entities.length}
         mapStatus={mapStatus}
         viewMode={viewMode}
         onViewMode={setViewMode}
+        aircraftModel={aircraftModel}
+        onAircraftModel={onAircraftModel}
         activityMode={activityMode}
         onActivityMode={setActivityMode}
         showWez={showWez}
@@ -569,6 +745,7 @@ export function App() {
           selection={selection}
           onSelect={onSelect}
           viewMode={viewMode}
+          aircraftModel={aircraftModel}
           cameraMode={camera.mode}
           followId={camera.id}
           onReady={(a, s) => {
@@ -579,6 +756,8 @@ export function App() {
           onRightClick={onRightClick}
           overlay={overlay}
           onWaypointDrag={onWaypointDrag}
+          mapLeftClickActive={mapLeftClickActive}
+          onMapLeftClick={onMapLeftClick}
           activity={activity}
           activityMode={activityMode}
           picture={picture}
@@ -590,6 +769,33 @@ export function App() {
               doc={scenarioDoc}
               onChange={setScenarioDoc}
               mapPoint={lastPoint}
+              selectedIdx={editorSelectedIdx}
+              onSelectIdx={setEditorSelectedIdx}
+              mapTool={editorMapTool}
+              onMapTool={(t) => {
+                setEditorMapTool(t);
+                if (t !== "draw_polygon") setEditorPolyVerts([]);
+                if (t !== "draw_jam_circle") setJamCircleCenter(null);
+              }}
+              editorPolyCount={editorPolyVerts.length}
+              onFinishEditorPoly={(kind) => {
+                if (editorPolyVerts.length >= 3) {
+                  setScenarioDoc((doc) =>
+                    addEditorPolygon(
+                      doc,
+                      kind,
+                      editorPolyVerts.map((v) => ({ lat_deg: v.latDeg, lon_deg: v.lonDeg, alt_m: v.altM })),
+                    ),
+                  );
+                }
+                setEditorPolyVerts([]);
+              }}
+              onCancelEditorPoly={() => setEditorPolyVerts([])}
+              onLiveApply={liveApplyScenario}
+              liveApplyDisabledReason={loadReason}
+              onLoadRunning={() => void loadRunningScenario()}
+              loadRunningDisabledReason={loadRunningReason}
+              liveStatusNote={liveStatusNote}
               onNotice={flash}
               onClose={() => setScenarioEditorOpen(false)}
             />
@@ -602,7 +808,7 @@ export function App() {
               targetCount={targets.length}
               targetIds={targets}
               loadoutOf={(id) => picture.loadout(id)}
-              disabledReason={disabledReason}
+              disabledReason={c2Reason}
               defaultAltM={avgAlt(targets)}
               onPreview={setPreview}
               onSend={sendMission}
@@ -613,7 +819,7 @@ export function App() {
             <RouteEditor
               draft={draft}
               targetCount={targets.length}
-              disabledReason={disabledReason}
+              disabledReason={c2Reason}
               flocking={flockingEntities(params, targets)}
               onAltitude={(i, v) => setDraft((d) => d && route.setAltitude(d, i, v))}
               onSpeed={(i, v) => setDraft((d) => d && route.setSpeed(d, i, v))}
@@ -632,7 +838,7 @@ export function App() {
               const t = params.get(v.requester, ParamOwner.MA)?.values?.["approval_timeout_s"];
               return approvalRemainingS(v, typeof t === "number" ? t : undefined, nowUs);
             }}
-            disabledReason={disabledReason}
+            disabledReason={approvalReason}
             onAnswer={answerApproval}
           />
           <SelectionPanel
@@ -656,13 +862,13 @@ export function App() {
               store={params}
               version={params.version}
               ids={selection}
-              disabledReason={simCtrlReason}
+              disabledReason={paramReason}
               onSet={setParams}
             />
           )}
           <CommandPanel
             targets={targets}
-            disabledReason={disabledReason}
+            disabledReason={c2Reason}
             groups={groups.entries()}
             tasks={tasks.list()}
             rx={tasks.recentRx}
@@ -683,12 +889,32 @@ export function App() {
               value={criteria}
               onChange={setCriteria}
               point={lastPoint}
+              polygonDraft={criteriaPolyDraft}
+              onStartPolygon={(kind) => {
+                setEditorMapTool("none");
+                setCriteriaPolyDraft({ kind, vertices: [] });
+              }}
+              onUndoPolygonVertex={() =>
+                setCriteriaPolyDraft((prev) => (prev ? { ...prev, vertices: prev.vertices.slice(0, -1) } : prev))
+              }
+              onFinishPolygon={() => {
+                if (!criteriaPolyDraft || criteriaPolyDraft.vertices.length < 3) return;
+                const { kind, vertices } = criteriaPolyDraft;
+                const area = { center: vertices[0], radiusM: 0, polygon: vertices };
+                setCriteria((cur) =>
+                  kind === "no_strike"
+                    ? { ...cur, noStrike: [...cur.noStrike, area] }
+                    : { ...cur, weaponsFree: [...cur.weaponsFree, area] },
+                );
+                setCriteriaPolyDraft(null);
+              }}
+              onCancelPolygon={() => setCriteriaPolyDraft(null)}
               dstCount={critDst.length}
               dstLabel={targets.length ? "선택한 아군 기체" : "모든 아군 비행체"}
-              disabledReason={disabledReason}
+              disabledReason={mpReason}
               onSend={() => issue((c) => c.engagementCriteria(criteria, critDst))}
             />
-            <FaultPanel ids={selection} disabledReason={simCtrlReason} active={faults.active(nowUs)} onInject={injectFault} onClear={clearFault} />
+            <FaultPanel ids={selection} disabledReason={faultReason} active={faults.active(nowUs)} onInject={injectFault} onClear={clearFault} />
           </section>
         </aside>
       </div>

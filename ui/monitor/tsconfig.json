@@ -12,7 +12,11 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    "paths": {
+      "@swarm/shared": ["../shared/src/index.ts"],
+      "@swarm/shared/*": ["../shared/src/*"]
+    }
   },
-  "include": ["src", "vite.config.ts", "vitest.bench.config.ts"]
+  "include": ["src", "../shared/src", "vite.config.ts", "vitest.bench.config.ts"]
 }

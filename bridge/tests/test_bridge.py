@@ -86,7 +86,13 @@ def test_hello_welcome():
     async def t(server, bus):
         async with connect(url(server)) as ws:
             w = await hello(ws)
-            assert w == {"op": "welcome", "protocol": 1, "contract": CONTRACT_VERSION}
+            assert w["op"] == "welcome"
+            assert w["protocol"] == 1
+            assert w["contract"] == CONTRACT_VERSION
+            assert w["role"] == "admin"
+            assert w["operator"] == "ui-01"
+            assert w["gcs"] == "gcs-01"
+            assert "sim_load" in w["permissions"] and "bus_get" in w["permissions"]
             await ws.send('{"op":"nope"}')
             assert (await recv_json(ws))["code"] == "unsupported"
             await ws.send("not json")
@@ -102,7 +108,7 @@ def test_hello_welcome():
     [
         '{"op":"sub","id":1,"key":"truth/**"}',
         '{"op":"hello","client":"UI","role":"control"}',
-        '{"op":"hello","client":"ui-01","role":"admin"}',
+        '{"op":"hello","client":"ui-01","role":"superuser"}',
         '{"op":"hello","client":"ui-01","role":"control","gcs":"GCS 1"}',
         b"\x01\x00a\x00\x00",
     ],

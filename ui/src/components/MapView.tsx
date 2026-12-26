@@ -11,6 +11,7 @@ import type { Viewer } from "cesium";
 import { Cartesian2, Cartographic, Math as CesiumMath, SceneMode } from "cesium";
 import "cesium/Build/Cesium/Widgets/widgets.css";
 import { ActivityLayer } from "../cesium/activityLayer";
+import type { AircraftModelMode } from "../cesium/aircraftModel";
 import type { ActivityStore } from "../model/activity";
 import type { ActivityMode } from "../model/activityMode";
 import { activityFilter } from "../model/activityMode";
@@ -38,11 +39,18 @@ export interface MapApi {
   flyTo(id: string): void;
 }
 
+/** 지도 전시 옵션 (docs/64 §5) */
+export interface MapViewOptions {
+  aircraftModel: AircraftModelMode;
+}
+
 interface Props {
   live: LiveState;
   selection: readonly string[];
   onSelect(hits: string[], mode: SelectMode): void;
   viewMode: ViewMode;
+  /** 3D 기체 모델 모드 (billboard | gltf3d, docs/64 §5) */
+  aircraftModel?: AircraftModelMode;
   cameraMode: CameraMode;
   followId: string | null;
   onReady(api: MapApi, status: MapDataStatus): void;
@@ -50,10 +58,13 @@ interface Props {
   hasTargets: boolean;
   /** 우클릭(끌지 않음) 판정 결과 */
   onRightClick(rc: RightClick): void;
-  /** 임무 도형 (편집 중 항로·메뉴 지점·보낸 임무) */
+  /** 임무 도형 (편집 중 항로·메뉴 지점·보낸 임무·편집기 미리보기) */
   overlay: Overlay;
-  /** 항로점 손잡이를 끄는 중. done이면 놓았다 */
+  /** 손잡이를 끄는 중. done이면 놓았다 */
   onWaypointDrag(index: number, point: MapPoint, done: boolean): void;
+  /** 편집 도구/다각형 그리기 중 좌클릭 좌표 전달 */
+  mapLeftClickActive?: boolean;
+  onMapLeftClick?(point: MapPoint): void;
   /** 기체별 현재 행동 (IMP-UI-080) */
   activity: ActivityStore;
   activityMode: ActivityMode;
@@ -115,6 +126,7 @@ export function MapView(props: Props) {
       if (import.meta.env.DEV) (window as unknown as { __swarmViewer?: Viewer }).__swarmViewer = viewer;
       const layer = new EntityLayer(viewer.scene);
       layerRef.current = layer;
+      layer.setAircraftModel(propsRef.current.aircraftModel ?? "billboard");
       const missions = new MissionLayer(viewer);
       missionRef.current = missions;
       missions.set(propsRef.current.overlay);
@@ -235,6 +247,9 @@ export function MapView(props: Props) {
         const mode = modeFromModifiers(ev);
         if (isDrag(rect)) {
           onSelectRef.current(pickInRect(ents, rect), mode);
+        } else if (propsRef.current.mapLeftClickActive && propsRef.current.onMapLeftClick) {
+          const gp = pickGround(viewer, rect.x1, rect.y1);
+          if (gp) propsRef.current.onMapLeftClick(gp);
         } else {
           const id = pickAt(ents, rect.x1, rect.y1);
           // 빈 곳 클릭: replace 모드면 선택 해제, 나머지는 유지
@@ -281,6 +296,10 @@ export function MapView(props: Props) {
   useEffect(() => {
     missionRef.current?.set(overlay);
   }, [overlay]);
+
+  useEffect(() => {
+    layerRef.current?.setAircraftModel(props.aircraftModel ?? "billboard");
+  }, [props.aircraftModel]);
 
   useEffect(() => {
     const v = viewerRef.current;

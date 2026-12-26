@@ -37,6 +37,7 @@
 | IMP-MON-028 | QA-018 조사: 집계 정의는 변경 없음. 같은 outcome 열에서 독립 집계와 일치함을 시험으로 고정 | `src/model/aggregator.test.ts` | REQ-UI-005, DEC-044 | TC-MON-016 |
 | IMP-MON-029 | 브리지 주소 쿼리를 `bridge=`로 받고 `url=`은 별칭으로 유지, 둘 다 있으면 `bridge=` 우선 | `src/App.tsx` | DEC-091, DEC-027 | TC-MON-017 |
 | IMP-MON-030 | `EchoPanel`의 `LinkEnvelope` 표시에 `publisher` 추가 및 `MonitorStore.txIndex`에 `publisher` 포함(다중 발행자 seq 축출 충돌 해소), 브리지 프로토콜 불일치 시 재접속 중단 | `src/components/EchoPanel.tsx`, `src/model/store.ts`, `src/bridge/source.ts` | DEC-077, DEC-027 | TC-MON-018 |
+| IMP-MON-031 | `@swarm/shared` 공용 패키지 통합: `src/bridge/frame.ts`가 `ui/shared/src/bridgeFrame.ts` 단일 코덱·`get_reply` 파서를 재사용하고, `src/model/{format.ts,labels.ts}`가 `ui/shared/src/`를 참조하며, `scripts/gen-proto.mjs`가 단일 원천(`ui/shared/src/gen/`) 계약 `0.29.0` 생성물을 동기화 (`tsconfig.json` `paths`, `vite.config.ts` `alias`) | `src/bridge/{frame.ts,source.ts}`, `src/model/{format.ts,labels.ts}`, `scripts/gen-proto.mjs`, `tsconfig.json`, `vite.config.ts` | OPN-032, REQ-UI-005 | TC-MON-031 |
 
 ## 시험 (TC)
 
@@ -60,8 +61,9 @@
 | TC-MON-016 | 송신자별 누적 손실률·평균 지연이 독립 단순 계수와 일치, 창 이동(advance)이 누적값을 바꾸지 않음 (1건) | `src/model/aggregator.test.ts` | IMP-MON-028 | 통과 |
 | TC-MON-017 | readConfig: `bridge=`·`url=` 별칭·우선순위·빈 값 기본 주소 (4건) | `src/config.test.ts` | IMP-MON-029 | 통과 |
 | TC-MON-018 | 다중 `publisher` 같은 `seq` 축출 시 `txIndex` 충돌 없음, 프로토콜 버전 불일치 시 재접속 중단 (1+1건) | `src/model/store.test.ts`, `src/bridge/source.test.ts` | IMP-MON-030 | 통과 |
+| TC-MON-031 | `@swarm/shared` 단일 브리지 프레임 코덱 왕복·`get_reply` 파싱, 공용 포맷·라벨 참조, 계약 `0.29.0` `PlanModificationRequest`/`PlanModificationStatus`/`AgentStateSnapshot` 스키마 공유 검증 (2건) | `src/shared.test.ts` | IMP-MON-031 | 통과 |
 
-`vitest run`: 11개 파일 65건 통과. `tsc --noEmit`: 통과.
+`vitest run`: 12개 파일 67건 통과. `tsc --noEmit`: 통과. `npm run build`: 통과.
 
 ## 부하 측정 (TC-MON-009)
 

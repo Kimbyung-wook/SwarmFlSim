@@ -94,3 +94,45 @@ export function racetrackGeometry(center: LatLon, radiusM: number, spec: Racetra
   outline.push(aStart);
   return { c2: pt(c2n, c2e), c1: pt(c1n, c1e), tangents: [aStart, aEnd, bStart, bEnd], outline };
 }
+
+/** IMP-UI-104: 레이스트랙 앵커 A/B 드래그 편집 초안 (docs/64 §5, DEC-034) */
+export interface RacetrackDraft {
+  anchorA: LatLon;
+  anchorB: LatLon;
+  radiusM: number;
+  direction: "cw" | "ccw";
+}
+
+/** 앵커 A/B → (center, legLengthM, axisHeadingDeg) 기하 변환 */
+export function racetrackFromAnchors(draft: RacetrackDraft): {
+  center: LatLon;
+  legLengthM: number;
+  axisHeadingDeg: number;
+  radiusM: number;
+  direction: TurnDirection;
+} {
+  const center: LatLon = {
+    latDeg: (draft.anchorA.latDeg + draft.anchorB.latDeg) / 2,
+    lonDeg: (draft.anchorA.lonDeg + draft.anchorB.lonDeg) / 2,
+  };
+  const { distM, bearingDeg } = distanceBearing(draft.anchorA, draft.anchorB);
+  return {
+    center,
+    legLengthM: distM,
+    axisHeadingDeg: bearingDeg,
+    radiusM: Math.max(50, draft.radiusM),
+    direction: draft.direction === "ccw" ? TurnDirection.CCW : TurnDirection.CW,
+  };
+}
+
+/** (center, legLengthM, axisHeadingDeg) → 앵커 A/B 역변환 */
+export function anchorsFromRacetrack(center: LatLon, legLengthM: number, axisHeadingDeg: number): { anchorA: LatLon; anchorB: LatLon } {
+  const a = rad(normalizeHeadingDeg(axisHeadingDeg));
+  const half = Math.max(0, legLengthM) / 2;
+  const dn = Math.cos(a) * half;
+  const de = Math.sin(a) * half;
+  return {
+    anchorA: fromLocal(center, -dn, -de),
+    anchorB: fromLocal(center, dn, de),
+  };
+}

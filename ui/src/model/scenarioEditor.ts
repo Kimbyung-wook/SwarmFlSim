@@ -1,4 +1,21 @@
-// IMP-UI-100: GUI 시나리오 편집기 순수 모델 — SwarmFlSim 0.27.0 시나리오 JSON 규격 호환 (REQ-CFG-001, DEC-050, DEC-138)
+// IMP-UI-100, IMP-UI-103: GUI 시나리오 편집기 고도화 모델 — 계약 0.29.0 호환 (REQ-CFG-001, DEC-050, DEC-109, DEC-132, DEC-136, DEC-138, docs/64)
+import { create, fromJson, toJson, type JsonObject } from "@bufbuild/protobuf";
+import {
+  AutonomySpecSchema,
+  DynamicsKind,
+  EntityKind,
+  EntitySpecSchema,
+  PayloadSpecSchema,
+  Side,
+  type AutonomySpec as ProtoAutonomySpec,
+  type PayloadSpec as ProtoPayloadSpec,
+} from "../gen/swarm/v1/entity_pb";
+import { LinkProfileSchema } from "../gen/swarm/v1/link_pb";
+import { EngagementCriteriaSchema, MissionPlanSchema } from "../gen/swarm/v1/mp_pb";
+import { RunMode, ScenarioSchema, type Scenario } from "../gen/swarm/v1/sim_pb";
+import type { GeoPoint } from "./commands";
+import type { Overlay } from "./missionOverlay";
+import { emptyOverlay } from "./missionOverlay";
 import {
   ENTITY_ID_RE,
   SCENARIO_ENTITY_ID_MAX_LEN,
@@ -9,6 +26,33 @@ import {
 export type ScenarioRunMode = "realtime" | "lockstep" | "freerun";
 export type ScenarioDynamicsKind = "dof2" | "dof3" | "dof5" | "dof6" | "scripted" | "static";
 export type ScenarioPayloadType = "camera" | "jammer" | "aam_short" | "agm_short" | "fpv";
+
+/** 편집기 지도 인터랙션 도구 모드 (docs/64 §2.1) */
+export type EditorMapTool =
+  | "none"
+  | "drag_entity"
+  | "add_waypoint"
+  | "place_target"
+  | "draw_jam_circle"
+  | "draw_polygon";
+
+export const EDITOR_MAP_TOOLS: readonly EditorMapTool[] = [
+  "none",
+  "drag_entity",
+  "add_waypoint",
+  "place_target",
+  "draw_jam_circle",
+  "draw_polygon",
+];
+
+export const EDITOR_MAP_TOOL_LABELS: Record<EditorMapTool, string> = {
+  none: "기본",
+  drag_entity: "기체 이동",
+  add_waypoint: "항로점 추가",
+  place_target: "표적 배치",
+  draw_jam_circle: "재밍 원",
+  draw_polygon: "다각형 구역",
+};
 
 export interface GeodeticSpec {
   lat_deg: number;
@@ -140,9 +184,59 @@ export const MA_PLUGINS: readonly string[] = [
   "flocking",
   "bt_mission",
   "coop_strike",
+  "cbba_strike",
+  "hybrid_flocking",
+  "olfati_flocking",
+  "acs_flocking",
   "fpv_terminal",
   "hold",
 ];
+
+export const CA_MODES = ["none", "apf", "orca", "cbf"] as const;
+export const VFG_MODES = ["auto", "straight", "orbit", "racetrack"] as const;
+
+export const FLOCKING_MA_PLUGINS = new Set([
+  "flocking",
+  "hybrid_flocking",
+  "olfati_flocking",
+  "acs_flocking",
+]);
+
+/** 신규 MA 4종 기본 프리셋 (docs/64 §3.1) */
+export const MA_PARAM_PRESETS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  cbba_strike: {
+    max_bundle: 3,
+    discount: 0.99,
+    cbba_hz: 2.0,
+    comm_range_m: 0,
+    peer_hz: 1.0,
+    track_share_hz: 1.0,
+    settle_rounds: 3,
+  },
+  hybrid_flocking: {
+    flocking_model: "hybrid_acs",
+    ca_mode: "apf",
+    vfg_mode: "auto",
+    mahalanobis: false,
+    safe_radius_m: 32.0,
+    separation_m: 70.0,
+    peer_broadcast_hz: 1.0,
+  },
+  olfati_flocking: {
+    flocking_model: "olfati_saber",
+    ca_mode: "apf",
+    vfg_mode: "auto",
+    separation_m: 70.0,
+    peer_broadcast_hz: 1.0,
+  },
+  acs_flocking: {
+    flocking_model: "cucker_smale",
+    ca_mode: "apf",
+    mahalanobis: false,
+    cs_beta: 0.35,
+    peer_broadcast_hz: 1.0,
+  },
+};
 
 export const FA_PLUGINS: readonly string[] = ["", "dof6_pid", "dof6_3loop"];
 
@@ -166,6 +260,20 @@ const WEAPON_PAYLOAD_TYPES = new Set<ScenarioPayloadType>(["aam_short", "agm_sho
 
 export function isWeaponPayloadType(t: ScenarioPayloadType): boolean {
   return WEAPON_PAYLOAD_TYPES.has(t);
+}
+
+/** MA 플러그인 선택 시 기본 프리셋 파라미터를 함께 적용한다 */
+export function applyMaPluginPreset(entity: ScenarioEntitySpec, maPlugin: string): ScenarioEntitySpec {
+  const plugin = maPlugin || undefined;
+  const preset = plugin ? MA_PARAM_PRESETS[plugin] : undefined;
+  return {
+    ...entity,
+    autonomy: {
+      ...entity.autonomy,
+      ma_plugin: plugin,
+      ma_params: preset ? { ...preset } : entity.autonomy?.ma_params,
+    },
+  };
 }
 
 /** 기본 시나리오 생성 (GCS 1 + 청군 UAV 1) */
@@ -242,7 +350,11 @@ export function createEntity(
 ): ScenarioEntitySpec {
   const id = nextEntityId(doc.entities, kind);
   const pos: GeodeticSpec = point
-    ? { lat_deg: Number(point.lat_deg.toFixed(6)), lon_deg: Number(point.lon_deg.toFixed(6)), alt_m: point.alt_m ?? (kind === "uav" || kind === "air_target" || kind === "fpv" ? 1000 : 0) }
+    ? {
+        lat_deg: Number(point.lat_deg.toFixed(6)),
+        lon_deg: Number(point.lon_deg.toFixed(6)),
+        alt_m: point.alt_m ?? (kind === "uav" || kind === "air_target" || kind === "fpv" ? 1000 : 0),
+      }
     : {
         lat_deg: doc.map.origin.lat_deg,
         lon_deg: doc.map.origin.lon_deg,
@@ -347,6 +459,163 @@ export function removeEntity(doc: ScenarioDocument, index: number): ScenarioDocu
   return { ...doc, entities: doc.entities.filter((_, i) => i !== index) };
 }
 
+/** 지도 드래그로 선택 엔티티의 초기 위치 이동 (docs/64 §2.1) */
+export function moveEntityTo(doc: ScenarioDocument, index: number, pt: GeodeticSpec): ScenarioDocument {
+  return updateEntity(doc, index, (cur) => ({
+    ...cur,
+    initial: {
+      ...cur.initial,
+      position: {
+        lat_deg: Number(pt.lat_deg.toFixed(6)),
+        lon_deg: Number(pt.lon_deg.toFixed(6)),
+        alt_m: cur.initial.position.alt_m ?? pt.alt_m ?? 0,
+      },
+    },
+  }));
+}
+
+/** 지도 클릭 항로점 추가 (scripted → script_path, uav → mission_plan 초기 route.waypoints) */
+export function appendWaypointToEntity(doc: ScenarioDocument, index: number, pt: GeodeticSpec): ScenarioDocument {
+  const ent = doc.entities[index];
+  if (!ent) return doc;
+  const wp: GeodeticSpec = {
+    lat_deg: Number(pt.lat_deg.toFixed(6)),
+    lon_deg: Number(pt.lon_deg.toFixed(6)),
+    alt_m: ent.initial.position.alt_m ?? pt.alt_m ?? 1000,
+  };
+  if (ent.dynamics === "scripted") {
+    return updateEntity(doc, index, (cur) => ({
+      ...cur,
+      script_path: [...(cur.script_path ?? []), wp],
+    }));
+  }
+  const mp: Record<string, unknown> = doc.mission_plan ? JSON.parse(JSON.stringify(doc.mission_plan)) : { plan_id: "plan-editor", tasks: [] };
+  const tasks = Array.isArray(mp.tasks) ? [...(mp.tasks as Record<string, unknown>[])] : [];
+  let taskIdx = tasks.findIndex((t) => Array.isArray(t.assignees) && t.assignees.includes(ent.id) && t.route && typeof t.route === "object");
+  if (taskIdx < 0) {
+    tasks.push({
+      task_id: `editor-route-${ent.id}`,
+      assignees: [ent.id],
+      route: { waypoints: [], loop: false },
+    });
+    taskIdx = tasks.length - 1;
+  }
+  const task = tasks[taskIdx] as Record<string, unknown>;
+  const routeObj = (task.route as Record<string, unknown>) ?? { waypoints: [], loop: false };
+  const wps = Array.isArray(routeObj.waypoints) ? [...(routeObj.waypoints as Record<string, unknown>[])] : [];
+  wps.push({ position: wp });
+  tasks[taskIdx] = { ...task, route: { ...routeObj, waypoints: wps } };
+  mp.tasks = tasks;
+  return { ...doc, mission_plan: mp };
+}
+
+/** 마지막 항로점 삭제 */
+export function popWaypointFromEntity(doc: ScenarioDocument, index: number): ScenarioDocument {
+  const ent = doc.entities[index];
+  if (!ent) return doc;
+  if (ent.dynamics === "scripted") {
+    return updateEntity(doc, index, (cur) => {
+      const next = (cur.script_path ?? []).slice(0, -1);
+      return { ...cur, script_path: next.length ? next : undefined };
+    });
+  }
+  if (!doc.mission_plan || !Array.isArray(doc.mission_plan.tasks)) return doc;
+  const mp: Record<string, unknown> = JSON.parse(JSON.stringify(doc.mission_plan));
+  const tasks = mp.tasks as Record<string, unknown>[];
+  const taskIdx = tasks.findIndex((t) => Array.isArray(t.assignees) && t.assignees.includes(ent.id) && t.route && typeof t.route === "object");
+  if (taskIdx < 0) return doc;
+  const routeObj = tasks[taskIdx].route as Record<string, unknown>;
+  const wps = Array.isArray(routeObj.waypoints) ? routeObj.waypoints.slice(0, -1) : [];
+  tasks[taskIdx] = { ...tasks[taskIdx], route: { ...routeObj, waypoints: wps } };
+  return { ...doc, mission_plan: mp };
+}
+
+/** 재밍 구역 원 생성 (`jammer_site` 엔티티 추가 + overrides.range_m 기록) */
+export function addJamCircle(doc: ScenarioDocument, center: GeodeticSpec, radiusM: number): ScenarioDocument {
+  const jam = createEntity(doc, "jammer_site", { lat_deg: center.lat_deg, lon_deg: center.lon_deg, alt_m: 0 });
+  jam.payloads = [
+    {
+      id: "jam0",
+      type: "jammer",
+      profile: "jammer_generic",
+      overrides: { range_m: Math.max(100, Math.round(radiusM)) },
+    },
+  ];
+  return addEntity(doc, jam);
+}
+
+/** 편집기 다각형 교전 기준 추가 (`no_strike` | `weapons_free`) */
+export function addEditorPolygon(
+  doc: ScenarioDocument,
+  kind: "no_strike" | "weapons_free",
+  vertices: readonly GeodeticSpec[],
+): ScenarioDocument {
+  if (vertices.length < 3) return doc;
+  const ec: Record<string, unknown> = doc.engagement_criteria ? JSON.parse(JSON.stringify(doc.engagement_criteria)) : {};
+  const list = Array.isArray(ec[kind]) ? [...(ec[kind] as unknown[])] : [];
+  list.push({
+    polygon: {
+      vertices: vertices.map((v) => ({
+        lat_deg: Number(v.lat_deg.toFixed(6)),
+        lon_deg: Number(v.lon_deg.toFixed(6)),
+        alt_m: v.alt_m ?? 0,
+      })),
+    },
+  });
+  ec[kind] = list;
+  return { ...doc, engagement_criteria: ec };
+}
+
+/** 편집 중 문서를 지도 미리보기 Overlay로 변환한다 (`[편집]` 라벨, draft 스타일) */
+export function editorPreviewOverlay(doc: ScenarioDocument, selectedIdx = -1): Overlay {
+  const o = emptyOverlay();
+  const toGeo = (p: GeodeticSpec): GeoPoint => ({ latDeg: p.lat_deg, lonDeg: p.lon_deg, altM: p.alt_m ?? 0 });
+  doc.entities.forEach((e, idx) => {
+    const pos = toGeo(e.initial.position);
+    const label = `[편집] ${e.id}${idx === selectedIdx ? "*" : ""}`;
+    o.points.push({ pos, label, style: "draft", handle: idx });
+    if (e.script_path && e.script_path.length >= 2) {
+      o.lines.push({ positions: e.script_path.map(toGeo), style: "draft" });
+    }
+    if (e.kind === "jammer_site") {
+      const jam = e.payloads?.find((p) => p.type === "jammer");
+      const r = typeof jam?.overrides?.range_m === "number" ? jam.overrides.range_m : 3000;
+      if (r > 0) o.circles.push({ center: pos, radiusM: r, style: "draft" });
+    }
+  });
+  const tasks = doc.mission_plan && Array.isArray(doc.mission_plan.tasks) ? (doc.mission_plan.tasks as Record<string, unknown>[]) : [];
+  for (const t of tasks) {
+    const routeObj = t.route && typeof t.route === "object" ? (t.route as Record<string, unknown>) : null;
+    const wps = routeObj && Array.isArray(routeObj.waypoints) ? (routeObj.waypoints as Record<string, unknown>[]) : [];
+    const pts: GeoPoint[] = [];
+    for (const wp of wps) {
+      const p = wp.position as GeodeticSpec | undefined;
+      if (p && Number.isFinite(p.lat_deg) && Number.isFinite(p.lon_deg)) pts.push(toGeo(p));
+    }
+    if (pts.length >= 2) o.lines.push({ positions: routeObj?.loop ? [...pts, pts[0]] : pts, style: "draft" });
+    pts.forEach((p, i) => o.points.push({ pos: p, label: `[편집] WP${i + 1}`, style: "draft" }));
+  }
+  const ec = doc.engagement_criteria;
+  if (ec) {
+    for (const [k, name] of [["weapons_free", "무기사용"], ["no_strike", "타격금지"]] as const) {
+      const arr = Array.isArray(ec[k]) ? (ec[k] as Record<string, unknown>[]) : [];
+      for (const a of arr) {
+        const poly = a.polygon && typeof a.polygon === "object" ? (a.polygon as { vertices?: GeodeticSpec[] }) : null;
+        if (poly?.vertices && poly.vertices.length >= 3) {
+          const pts = poly.vertices.map(toGeo);
+          o.lines.push({ positions: [...pts, pts[0]], style: "draft" });
+          o.points.push({ pos: pts[0], label: `[편집] ${name}`, style: "draft" });
+        }
+        const circ = a.circle && typeof a.circle === "object" ? (a.circle as { center?: GeodeticSpec; radius_m?: number }) : null;
+        if (circ?.center && typeof circ.radius_m === "number" && circ.radius_m > 0) {
+          o.circles.push({ center: toGeo(circ.center), radiusM: circ.radius_m, style: "draft" });
+        }
+      }
+    }
+  }
+  return o;
+}
+
 /** 기존 탑재장비와 겹치지 않는 페이로드 ID 제안 */
 export function nextPayloadId(payloads: readonly ScenarioPayloadSpec[], type: ScenarioPayloadType): string {
   const prefix = type === "camera" ? "cam" : type === "jammer" ? "jam" : "sta";
@@ -417,7 +686,7 @@ export function toggleDeployedAutonomy(payload: ScenarioPayloadSpec, enabled: bo
   };
 }
 
-/** 시나리오 실시간 유효성 검증 (scenario.schema.json + DEC-050 + DEC-138) */
+/** 시나리오 실시간 유효성 검증 (scenario.schema.json + DEC-050 + DEC-136 + DEC-138 + docs/64 §3.1) */
 export function validateScenario(doc: ScenarioDocument): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const err = (path: string, message: string) => issues.push({ severity: "error", path, message });
@@ -462,6 +731,8 @@ export function validateScenario(doc: ScenarioDocument): ValidationIssue[] {
 
   const gcsIds = new Set(doc.entities.filter((e) => e.kind === "gcs").map((e) => e.id));
   const seenIds = new Map<string, number>();
+  let flockingCount = 0;
+  let highPeerHzFound = false;
 
   doc.entities.forEach((e, idx) => {
     const ep = `entities[${idx}]`;
@@ -508,6 +779,47 @@ export function validateScenario(doc: ScenarioDocument): ValidationIssue[] {
       warn(`${ep}.autonomy.fa_plugin`, `'${e.id}'는 6-DoF 기체이므로 fa_plugin에 dof6_pid 또는 dof6_3loop 사용을 권장합니다.`);
     }
 
+    // 신규 MA 4종 파라미터 검증 (docs/64 §3.1)
+    const ma = e.autonomy?.ma_plugin ?? "";
+    const mp = e.autonomy?.ma_params ?? {};
+    if (FLOCKING_MA_PLUGINS.has(ma)) {
+      flockingCount++;
+      const hz = mp.peer_broadcast_hz;
+      if (typeof hz === "number" && hz > 1.0) highPeerHzFound = true;
+    }
+    if (ma === "cbba_strike") {
+      if (mp.max_bundle !== undefined && (typeof mp.max_bundle !== "number" || !Number.isInteger(mp.max_bundle) || mp.max_bundle < 1 || mp.max_bundle > 10)) {
+        err(`${ep}.autonomy.ma_params.max_bundle`, `'${e.id}' max_bundle은 1..10 사이 정수여야 합니다.`);
+      }
+      if (mp.discount !== undefined && (typeof mp.discount !== "number" || !(mp.discount > 0.5 && mp.discount <= 1.0))) {
+        err(`${ep}.autonomy.ma_params.discount`, `'${e.id}' discount는 (0.5..1.0] 범위여야 합니다.`);
+      }
+      if (mp.cbba_hz !== undefined && (typeof mp.cbba_hz !== "number" || mp.cbba_hz < 0.1 || mp.cbba_hz > 50.0)) {
+        err(`${ep}.autonomy.ma_params.cbba_hz`, `'${e.id}' cbba_hz는 0.1..50.0 범위여야 합니다.`);
+      }
+      if (mp.comm_range_m !== undefined && (typeof mp.comm_range_m !== "number" || mp.comm_range_m < 0)) {
+        err(`${ep}.autonomy.ma_params.comm_range_m`, `'${e.id}' comm_range_m은 0 이상이어야 합니다.`);
+      }
+    }
+    if (ma === "hybrid_flocking" || ma === "olfati_flocking" || ma === "acs_flocking") {
+      if (mp.ca_mode !== undefined && (typeof mp.ca_mode !== "string" || !(CA_MODES as readonly string[]).includes(mp.ca_mode))) {
+        err(`${ep}.autonomy.ma_params.ca_mode`, `'${e.id}' ca_mode는 ${CA_MODES.join("|")} 중 하나여야 합니다.`);
+      }
+      if (mp.vfg_mode !== undefined && (typeof mp.vfg_mode !== "string" || !(VFG_MODES as readonly string[]).includes(mp.vfg_mode))) {
+        err(`${ep}.autonomy.ma_params.vfg_mode`, `'${e.id}' vfg_mode는 ${VFG_MODES.join("|")} 중 하나여야 합니다.`);
+      }
+      if (mp.peer_broadcast_hz !== undefined && (typeof mp.peer_broadcast_hz !== "number" || mp.peer_broadcast_hz < 0.1 || mp.peer_broadcast_hz > 50.0)) {
+        err(`${ep}.autonomy.ma_params.peer_broadcast_hz`, `'${e.id}' peer_broadcast_hz는 0.1..50.0 범위여야 합니다.`);
+      }
+    }
+    if (ma === "acs_flocking" && mp.cs_beta !== undefined) {
+      if (typeof mp.cs_beta !== "number" || mp.cs_beta < 0.01 || mp.cs_beta > 2.0) {
+        err(`${ep}.autonomy.ma_params.cs_beta`, `'${e.id}' cs_beta는 0.01..2.0 범위여야 합니다.`);
+      } else if (mp.cs_beta > 0.5) {
+        warn(`${ep}.autonomy.ma_params.cs_beta`, `'${e.id}' cs_beta > 0.5에서는 무조건 속도 정렬이 보장되지 않습니다.`);
+      }
+    }
+
     const payloadIds = new Set<string>();
     (e.payloads ?? []).forEach((p, pidx) => {
       const pp = `${ep}.payloads[${pidx}]`;
@@ -544,6 +856,14 @@ export function validateScenario(doc: ScenarioDocument): ValidationIssue[] {
       }
     });
   });
+
+  // DEC-136: 군집 MA 50대+ & peer_broadcast_hz > 1.0 경고
+  if (flockingCount >= 50 && highPeerHzFound) {
+    warn(
+      "entities",
+      `군집 MA 기체 ${flockingCount}대에서 peer_broadcast_hz > 1.0 설정됨 — 100대 규모 데이터링크 과부하 우려 (DEC-136: ≤ 1.0 Hz 권장).`,
+    );
+  }
 
   return issues;
 }
@@ -694,4 +1014,329 @@ export function parseScenarioJson(text: string): { ok: true; doc: ScenarioDocume
     link_profiles: Array.isArray(o.link_profiles) ? (o.link_profiles as Record<string, unknown>[]) : undefined,
   };
   return { ok: true, doc };
+}
+
+// ---------------------------------------------------------------------------
+// Protobuf 왕복 변환기 (docs/64 §4.1~4.2, TC-UI-098)
+// ---------------------------------------------------------------------------
+
+const KIND_TO_PROTO: Record<ScenarioEntityKind, EntityKind> = {
+  uav: EntityKind.UAV,
+  gcs: EntityKind.GCS,
+  ground_target: EntityKind.GROUND_TARGET,
+  air_target: EntityKind.AIR_TARGET,
+  missile: EntityKind.MISSILE,
+  fpv: EntityKind.FPV,
+  jammer_site: EntityKind.JAMMER_SITE,
+};
+
+const KIND_FROM_PROTO: Partial<Record<EntityKind, ScenarioEntityKind>> = {
+  [EntityKind.UAV]: "uav",
+  [EntityKind.GCS]: "gcs",
+  [EntityKind.GROUND_TARGET]: "ground_target",
+  [EntityKind.AIR_TARGET]: "air_target",
+  [EntityKind.MISSILE]: "missile",
+  [EntityKind.FPV]: "fpv",
+  [EntityKind.JAMMER_SITE]: "jammer_site",
+};
+
+const SIDE_TO_PROTO: Record<ScenarioSide, Side> = {
+  blue: Side.BLUE,
+  red: Side.RED,
+  neutral: Side.NEUTRAL,
+};
+
+const SIDE_FROM_PROTO: Partial<Record<Side, ScenarioSide>> = {
+  [Side.BLUE]: "blue",
+  [Side.RED]: "red",
+  [Side.NEUTRAL]: "neutral",
+};
+
+const DYN_TO_PROTO: Record<ScenarioDynamicsKind, DynamicsKind> = {
+  dof2: DynamicsKind.DOF2,
+  dof3: DynamicsKind.DOF3,
+  dof5: DynamicsKind.DOF5,
+  dof6: DynamicsKind.DOF6,
+  scripted: DynamicsKind.SCRIPTED,
+  static: DynamicsKind.STATIC,
+};
+
+const DYN_FROM_PROTO: Partial<Record<DynamicsKind, ScenarioDynamicsKind>> = {
+  [DynamicsKind.DOF2]: "dof2",
+  [DynamicsKind.DOF3]: "dof3",
+  [DynamicsKind.DOF5]: "dof5",
+  [DynamicsKind.DOF6]: "dof6",
+  [DynamicsKind.SCRIPTED]: "scripted",
+  [DynamicsKind.STATIC]: "static",
+};
+
+const MODE_TO_PROTO: Record<ScenarioRunMode, RunMode> = {
+  realtime: RunMode.REALTIME,
+  lockstep: RunMode.LOCKSTEP,
+  freerun: RunMode.FREERUN,
+};
+
+const MODE_FROM_PROTO: Partial<Record<RunMode, ScenarioRunMode>> = {
+  [RunMode.REALTIME]: "realtime",
+  [RunMode.LOCKSTEP]: "lockstep",
+  [RunMode.FREERUN]: "freerun",
+};
+
+function autonomyToProto(a: AutonomySpec): ProtoAutonomySpec {
+  return create(AutonomySpecSchema, {
+    maPlugin: a.ma_plugin ?? "",
+    maParams: a.ma_params ? ({ ...a.ma_params } as JsonObject) : undefined,
+    faPlugin: a.fa_plugin ?? "",
+    faParams: a.fa_params ? ({ ...a.fa_params } as JsonObject) : undefined,
+  });
+}
+
+function autonomyFromProto(a: ProtoAutonomySpec): AutonomySpec {
+  const out: AutonomySpec = {};
+  if (a.maPlugin) out.ma_plugin = a.maPlugin;
+  if (a.maParams && Object.keys(a.maParams).length > 0) {
+    out.ma_params = { ...a.maParams } as Record<string, unknown>;
+  }
+  if (a.faPlugin) out.fa_plugin = a.faPlugin;
+  if (a.faParams && Object.keys(a.faParams).length > 0) {
+    out.fa_params = { ...a.faParams } as Record<string, unknown>;
+  }
+  return out;
+}
+
+function payloadToProto(p: ScenarioPayloadSpec): ProtoPayloadSpec {
+  return create(PayloadSpecSchema, {
+    id: p.id,
+    type: p.type,
+    profile: p.profile ?? "",
+    overrides: p.overrides ? ({ ...p.overrides } as JsonObject) : undefined,
+    count: p.count ?? 0,
+    deployedAutonomy: p.deployed_autonomy ? autonomyToProto(p.deployed_autonomy) : undefined,
+    deployedLinkProfile: p.deployed_link_profile ?? "",
+    deployedDynamics: p.deployed_dynamics ? DYN_TO_PROTO[p.deployed_dynamics] : DynamicsKind.UNSPECIFIED,
+    deployedAirframe: p.deployed_airframe ?? "",
+    deployedPayloads: (p.deployed_payloads ?? []).map(payloadToProto),
+  });
+}
+
+function payloadFromProto(p: ProtoPayloadSpec): ScenarioPayloadSpec {
+  const out: ScenarioPayloadSpec = {
+    id: p.id,
+    type: p.type as ScenarioPayloadType,
+  };
+  if (p.profile) out.profile = p.profile;
+  if (p.overrides && Object.keys(p.overrides).length > 0) {
+    out.overrides = { ...p.overrides } as Record<string, unknown>;
+  }
+  if (p.count > 0) out.count = p.count;
+  if (p.deployedAutonomy) out.deployed_autonomy = autonomyFromProto(p.deployedAutonomy);
+  if (p.deployedLinkProfile) out.deployed_link_profile = p.deployedLinkProfile;
+  if (p.deployedDynamics !== DynamicsKind.UNSPECIFIED) {
+    out.deployed_dynamics = DYN_FROM_PROTO[p.deployedDynamics] ?? "dof3";
+  }
+  if (p.deployedAirframe) out.deployed_airframe = p.deployedAirframe;
+  if (p.deployedPayloads.length > 0) out.deployed_payloads = p.deployedPayloads.map(payloadFromProto);
+  return out;
+}
+
+/** ScenarioDocument → swarm.v1.Scenario Protobuf (docs/64 §4.1) */
+export function scenarioDocToProto(doc: ScenarioDocument): Scenario {
+  const clean = cleanScenarioForExport(doc);
+  let epochUtcUs = 0n;
+  if (clean.run.epoch_utc) {
+    const ms = Date.parse(clean.run.epoch_utc);
+    if (Number.isFinite(ms)) epochUtcUs = BigInt(ms) * 1000n;
+  }
+  return create(ScenarioSchema, {
+    schemaVersion: clean.schema_version,
+    name: clean.name,
+    description: clean.description ?? "",
+    map: {
+      origin: {
+        latDeg: clean.map.origin.lat_deg,
+        lonDeg: clean.map.origin.lon_deg,
+        altM: clean.map.origin.alt_m ?? 0,
+      },
+      extent: {
+        southDeg: clean.map.extent.south_deg,
+        northDeg: clean.map.extent.north_deg,
+        westDeg: clean.map.extent.west_deg,
+        eastDeg: clean.map.extent.east_deg,
+      },
+    },
+    run: {
+      mode: MODE_TO_PROTO[clean.run.mode],
+      frameHz: clean.run.frame_hz,
+      seed: BigInt(clean.run.seed),
+      rate: clean.run.rate ?? 1,
+      durationS: clean.run.duration_s ?? 0,
+      participants: clean.run.participants ?? [],
+      epochUtcUs,
+    },
+    entities: clean.entities.map((e) =>
+      create(EntitySpecSchema, {
+        id: e.id,
+        kind: KIND_TO_PROTO[e.kind] ?? EntityKind.UNSPECIFIED,
+        side: SIDE_TO_PROTO[e.side] ?? Side.UNSPECIFIED,
+        dynamics: DYN_TO_PROTO[e.dynamics] ?? DynamicsKind.UNSPECIFIED,
+        airframe: e.airframe ?? "",
+        initial: {
+          position: {
+            latDeg: e.initial.position.lat_deg,
+            lonDeg: e.initial.position.lon_deg,
+            altM: e.initial.position.alt_m ?? 0,
+          },
+          velocityNedMps: e.initial.velocity_ned_mps,
+          attitude: e.initial.attitude,
+          angularRateFrdRps: e.initial.angular_rate_frd_rps,
+          accelerationNedMps2: e.initial.acceleration_ned_mps2,
+        },
+        payloads: (e.payloads ?? []).map(payloadToProto),
+        autonomy: e.autonomy ? autonomyToProto(e.autonomy) : undefined,
+        linkProfile: e.link_profile ?? "",
+        controllingGcs: e.controlling_gcs ?? "",
+        scriptPath: (e.script_path ?? []).map((p) => ({ latDeg: p.lat_deg, lonDeg: p.lon_deg, altM: p.alt_m ?? 0 })),
+        dynamicsParams: e.dynamics_params ? ({ ...e.dynamics_params } as JsonObject) : undefined,
+        stowed: e.stowed ?? false,
+        carrierEntity: e.carrier_entity ?? "",
+        carrierPayloadId: e.carrier_payload_id ?? "",
+      }),
+    ),
+    missionPlan: clean.mission_plan
+      ? (() => {
+          try {
+            return fromJson(MissionPlanSchema, clean.mission_plan as JsonObject, { ignoreUnknownFields: true });
+          } catch {
+            return undefined;
+          }
+        })()
+      : undefined,
+    engagementCriteria: clean.engagement_criteria
+      ? (() => {
+          try {
+            return fromJson(EngagementCriteriaSchema, clean.engagement_criteria as JsonObject, { ignoreUnknownFields: true });
+          } catch {
+            return undefined;
+          }
+        })()
+      : undefined,
+    linkProfiles: (clean.link_profiles ?? []).flatMap((lp) => {
+      try {
+        return [fromJson(LinkProfileSchema, lp as JsonObject, { ignoreUnknownFields: true })];
+      } catch {
+        return [];
+      }
+    }),
+  });
+}
+
+/** swarm.v1.Scenario Protobuf → ScenarioDocument (docs/64 §4.2) */
+export function scenarioProtoToDoc(proto: Scenario): ScenarioDocument {
+  const doc: ScenarioDocument = {
+    schema_version: "0.1",
+    name: proto.name || "loaded-scenario",
+    ...(proto.description ? { description: proto.description } : {}),
+    map: {
+      origin: {
+        lat_deg: proto.map?.origin?.latDeg ?? 37.5,
+        lon_deg: proto.map?.origin?.lonDeg ?? 128.45,
+        alt_m: proto.map?.origin?.altM ?? 0,
+      },
+      extent: {
+        south_deg: proto.map?.extent?.southDeg ?? 37.2,
+        north_deg: proto.map?.extent?.northDeg ?? 37.8,
+        west_deg: proto.map?.extent?.westDeg ?? 128.1,
+        east_deg: proto.map?.extent?.eastDeg ?? 128.8,
+      },
+    },
+    run: {
+      mode: MODE_FROM_PROTO[proto.run?.mode ?? RunMode.LOCKSTEP] ?? "lockstep",
+      frame_hz: proto.run?.frameHz || 50,
+      seed: Number(proto.run?.seed ?? 0n),
+      ...(proto.run && proto.run.rate > 0 ? { rate: proto.run.rate } : {}),
+      ...(proto.run && proto.run.durationS > 0 ? { duration_s: proto.run.durationS } : {}),
+      ...(proto.run && proto.run.epochUtcUs > 0n
+        ? { epoch_utc: new Date(Number(proto.run.epochUtcUs / 1000n)).toISOString() }
+        : {}),
+      ...(proto.run?.participants?.length ? { participants: [...proto.run.participants] } : {}),
+    },
+    entities: proto.entities.map((e) => {
+      const ent: ScenarioEntitySpec = {
+        id: e.id,
+        kind: KIND_FROM_PROTO[e.kind] ?? "uav",
+        side: SIDE_FROM_PROTO[e.side] ?? "blue",
+        dynamics: DYN_FROM_PROTO[e.dynamics] ?? "dof3",
+        ...(e.airframe ? { airframe: e.airframe } : {}),
+        initial: {
+          position: {
+            lat_deg: e.initial?.position?.latDeg ?? 0,
+            lon_deg: e.initial?.position?.lonDeg ?? 0,
+            alt_m: e.initial?.position?.altM ?? 0,
+          },
+          ...(e.initial?.velocityNedMps
+            ? {
+                velocity_ned_mps: {
+                  x: e.initial.velocityNedMps.x,
+                  y: e.initial.velocityNedMps.y,
+                  z: e.initial.velocityNedMps.z,
+                },
+              }
+            : {}),
+          ...(e.initial?.attitude
+            ? {
+                attitude: {
+                  w: e.initial.attitude.w,
+                  x: e.initial.attitude.x,
+                  y: e.initial.attitude.y,
+                  z: e.initial.attitude.z,
+                },
+              }
+            : {}),
+          ...(e.initial?.angularRateFrdRps
+            ? {
+                angular_rate_frd_rps: {
+                  x: e.initial.angularRateFrdRps.x,
+                  y: e.initial.angularRateFrdRps.y,
+                  z: e.initial.angularRateFrdRps.z,
+                },
+              }
+            : {}),
+          ...(e.initial?.accelerationNedMps2
+            ? {
+                acceleration_ned_mps2: {
+                  x: e.initial.accelerationNedMps2.x,
+                  y: e.initial.accelerationNedMps2.y,
+                  z: e.initial.accelerationNedMps2.z,
+                },
+              }
+            : {}),
+        },
+      };
+      if (e.payloads.length > 0) ent.payloads = e.payloads.map(payloadFromProto);
+      if (e.autonomy) {
+        const auto = autonomyFromProto(e.autonomy);
+        if (Object.keys(auto).length > 0) ent.autonomy = auto;
+      }
+      if (e.linkProfile) ent.link_profile = e.linkProfile;
+      if (e.controllingGcs) ent.controlling_gcs = e.controllingGcs;
+      if (e.scriptPath.length > 0) {
+        ent.script_path = e.scriptPath.map((p) => ({ lat_deg: p.latDeg, lon_deg: p.lonDeg, alt_m: p.altM }));
+      }
+      if (e.dynamicsParams && Object.keys(e.dynamicsParams).length > 0) {
+        ent.dynamics_params = { ...e.dynamicsParams } as Record<string, unknown>;
+      }
+      if (e.stowed) ent.stowed = true;
+      if (e.carrierEntity) ent.carrier_entity = e.carrierEntity;
+      if (e.carrierPayloadId) ent.carrier_payload_id = e.carrierPayloadId;
+      return ent;
+    }),
+  };
+  if (proto.missionPlan) doc.mission_plan = toJson(MissionPlanSchema, proto.missionPlan) as Record<string, unknown>;
+  if (proto.engagementCriteria) {
+    doc.engagement_criteria = toJson(EngagementCriteriaSchema, proto.engagementCriteria) as Record<string, unknown>;
+  }
+  if (proto.linkProfiles.length > 0) {
+    doc.link_profiles = proto.linkProfiles.map((lp) => toJson(LinkProfileSchema, lp) as Record<string, unknown>);
+  }
+  return doc;
 }

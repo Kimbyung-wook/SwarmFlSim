@@ -126,7 +126,7 @@ describe("BusSource", () => {
 
   it("TC-UI-087 관찰자 모드(?gcs= 비어 있음): role=observer, sim/ctrl/cmd·C2 발행을 모두 차단한다 (IMP-UI-095, DEC-020)", async () => {
     expect(bridgeRoleFor(parseSourceConfig("?source=bus&gcs=").gcs)).toBe("observer");
-    expect(bridgeRoleFor(parseSourceConfig("?source=bus&gcs=gcs-01").gcs)).toBe("control");
+    expect(bridgeRoleFor(parseSourceConfig("?source=bus&gcs=gcs-01").gcs)).toBe("admin");
 
     const t = new FakeTransport();
     const obs = new BusSource(t, { gcs: null });

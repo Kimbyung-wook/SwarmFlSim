@@ -3,7 +3,7 @@
 import { EntityKind, Side } from "../gen/swarm/v1/entity_pb";
 import { DropReason } from "../gen/swarm/v1/link_pb";
 import { L1Interface } from "../gen/swarm/v1/options_pb";
-import { CLASS_LABELS, ENTITY_KIND_LABELS, SIDE_LABELS, type EntityClass } from "../../../src/shared/entityLabels";
+import { CLASS_LABELS, ENTITY_KIND_LABELS, SIDE_LABELS, type EntityClass } from "../../../shared/src/entityLabels";
 
 /** 키의 `<iface>` 이름 (docs/10_contracts.md §3.3) */
 export const IFACE_KEY: Record<L1Interface, string> = {

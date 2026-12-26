@@ -6,7 +6,7 @@
 import type { LinkEnvelope } from "../gen/swarm/v1/link_pb";
 import type { TruthEvent, TruthFrame } from "../gen/swarm/v1/truth_pb";
 // IMP-UI-082: swarm/<gcs>/tx/**(UI 자신·Gateway가 보낸 작업)와 sim/ctrl/scenario(mission_plan) 수신을 더한다 (기체 행동 표시)
-import type { EntityParams, Scenario, SimCommand, SimStatus } from "../gen/swarm/v1/sim_pb";
+import type { AgentStateSnapshot, EntityParams, Scenario, SimCommand, SimStatus } from "../gen/swarm/v1/sim_pb";
 import type { OutgoingC2 } from "../model/commands";
 
 export interface DataHandlers {
@@ -37,6 +37,10 @@ export interface DataSource {
   send(cmd: SimCommand): void;
   /** swarm/<gcs>/tx/c2/<msg>. 보낼 수 없으면 예외 */
   sendC2(out: OutgoingC2): void;
+  /** 현재 적재 시나리오 조회 (선택, 버스 get sim/ctrl/scenario) */
+  queryScenario?(timeoutMs?: number): Promise<Scenario | null>;
+  /** 실행 중 기체 상태 스냅샷 조회 (선택, 버스 get sim/ctrl/agent_state) */
+  queryAgentState?(timeoutMs?: number): Promise<AgentStateSnapshot | null>;
   connect(): Promise<void>;
   close(): void;
 }

@@ -229,6 +229,32 @@ export function resetValue(row: ParamRow): ParamScalar | null {
   return row.targets.every((t) => t.value === row.defaultValue) ? null : row.defaultValue;
 }
 
+/** IMP-UI-104: 신규 MA 4종 주요 파라미터 기본 선택지 및 한글 라벨 (docs/64 §3.1, §5) */
+export const MA_PARAM_FALLBACK_CHOICES: Readonly<Record<string, readonly string[]>> = {
+  ca_mode: ["none", "apf", "orca", "cbf"],
+  vfg_mode: ["auto", "straight", "orbit", "racetrack"],
+  vfg_pattern: ["auto", "straight", "orbit", "racetrack"],
+};
+
+export const MA_PARAM_LABELS: Readonly<Record<string, string>> = {
+  ca_mode: "충돌 회피 모드 (ca_mode)",
+  vfg_mode: "VFG 패턴 (vfg_mode)",
+  vfg_pattern: "VFG 패턴 (vfg_pattern)",
+  peer_broadcast_hz: "동료 브로드캐스트 (peer_broadcast_hz)",
+  cbba_hz: "CBBA 주기 (cbba_hz)",
+  max_bundle: "최대 번들 (max_bundle)",
+  discount: "할인율 (discount)",
+  cs_beta: "Cucker-Smale β (cs_beta)",
+  safe_radius_m: "안전 반경 (safe_radius_m)",
+  mahalanobis: "마할라노비스 거리 (mahalanobis)",
+};
+
+/** ParamSpec의 허용 선택지 목록 (선언에 없으면 신규 MA 폴백 선택지 적용) */
+export function effectiveChoices(spec: ParamSpec): readonly string[] {
+  if (spec.choices.length > 0) return spec.choices;
+  return MA_PARAM_FALLBACK_CHOICES[spec.name] ?? [];
+}
+
 /** 보낸 값이 적용됐는가(모든 대상의 values가 보낸 값과 같다) */
 export function applied(row: ParamRow, sent: ParamScalar): boolean {
   return row.targets.every((t) => t.value === sent);

@@ -6,9 +6,11 @@ import type { ParamOwner } from "../gen/swarm/v1/sim_pb";
 import type { ParamScalar, ParamRow, ParamStore } from "../model/params";
 import {
   LAYER_LABEL,
+  MA_PARAM_LABELS,
   OWNER_LABEL,
   applied,
   composeGroups,
+  effectiveChoices,
   formatValue,
   parseInput,
   rangeText,
@@ -87,9 +89,15 @@ export function ParamPanel({ store, version, ids, disabledReason, onSet }: Props
                 const edited = draft !== undefined;
                 const reset = resetValue(row);
                 const blocked = disabledReason !== null || !row.spec.runtime;
+                const choices = effectiveChoices(row.spec);
+                const labelHint = MA_PARAM_LABELS[row.spec.name];
+                const isHighPeerHz =
+                  row.spec.name === "peer_broadcast_hz" &&
+                  typeof (edited ? parsed.ok && parsed.value : row.common) === "number" &&
+                  Number(edited && parsed.ok ? parsed.value : row.common) > 1.0;
                 return (
                   <div key={row.key} className={`param-row${row.rejected && !done ? " rejected" : ""}`}>
-                    <div className="param-name" title={row.spec.description}>
+                    <div className="param-name" title={labelHint ? `${labelHint} — ${row.spec.description}` : row.spec.description}>
                       <b>{row.spec.name}</b>
                       <span className="muted">
                         {OWNER_LABEL[row.owner]}
@@ -111,14 +119,14 @@ export function ParamPanel({ store, version, ids, disabledReason, onSet }: Props
                           disabled={blocked}
                           onChange={(e) => setDrafts((d) => ({ ...d, [row.key]: e.target.checked }))}
                         />
-                      ) : row.spec.choices.length > 0 ? (
+                      ) : choices.length > 0 ? (
                         <select
                           value={String(text)}
                           disabled={blocked}
                           onChange={(e) => setDrafts((d) => ({ ...d, [row.key]: e.target.value }))}
                         >
-                          {(text === "" || !row.spec.choices.includes(String(text))) && <option value="">{row.mixed ? "혼합" : "—"}</option>}
-                          {row.spec.choices.map((c) => (
+                          {(text === "" || !choices.includes(String(text))) && <option value="">{row.mixed ? "혼합" : "—"}</option>}
+                          {choices.map((c) => (
                             <option key={c} value={c}>
                               {c}
                             </option>
@@ -149,6 +157,7 @@ export function ParamPanel({ store, version, ids, disabledReason, onSet }: Props
                       </button>
                     </div>
                     {!row.spec.runtime && <div className="param-note muted">실행 중에는 바꿀 수 없다 (시나리오 시작값)</div>}
+                    {isHighPeerHz && <div className="param-note param-warn">DEC-136: 대규모 군집(50대+)에서는 peer_broadcast_hz ≤ 1.0 Hz 권장</div>}
                     {edited && !parsed.ok && <div className="param-note param-err">{parsed.error}</div>}
                     {waiting && <div className="param-note muted">전송됨 · 적용 확인 대기 ({formatValue(pend.value, row.spec.unit)})</div>}
                     {row.rejected && !done && (
