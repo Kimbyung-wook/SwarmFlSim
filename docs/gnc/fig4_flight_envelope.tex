@@ -1,0 +1,64 @@
+\documentclass[border=8pt]{standalone}
+\usepackage{fontspec}
+\setmainfont{Malgun Gothic}
+\usepackage{amsmath,amssymb}
+\usepackage{unicode-math}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\begin{document}
+\begin{tikzpicture}
+\begin{axis}[
+  width=15.5cm, height=9.4cm,
+  xlabel={진대기속도 $V_a$ [m/s]},
+  ylabel={고도 $h$ [m]},
+  xmin=12, xmax=41, ymin=-120, ymax=3450,
+  ytick={0,750,1500,2250,3000},
+  grid=both,
+  major grid style={gray!30},
+  minor grid style={gray!12},
+  legend style={at={(0.5,-0.16)}, anchor=north, legend columns=2, font=\footnotesize, fill=white, draw=gray!50, /tikz/every even column/.append style={column sep=10pt}},
+  title={\textbf{Aerosonde 6-DoF 비행영역: $5\times 5$ 설계 지점 (25개) 및 $4\times 4$ 중간 검증 지점 (16개)}},
+  title style={font=\normalsize},
+]
+  \addplot[fill=blue!9, draw=blue!55!black, thick, area legend] coordinates {
+    (18.25,0) (18.459,250) (18.685,500) (18.927,750) (19.153,1000) (19.395,1250) (19.637,1500) (19.879,1750) (20.121,2000) (20.379,2250) (20.637,2500) (20.912,2750) (21.186,3000) (33.466,3000) (33.489,2750) (33.489,2500) (33.5,2250) (33.5,2000) (33.5,1750) (33.5,1500) (33.5,1250) (33.5,1000) (33.5,750) (33.5,500) (33.5,250) (33.5,0) (18.25,0)
+  };
+  \addlegendentry{운용 비행영역 ($h \le 3000\,\mathrm{m},\ 1.18V_{\mathrm{stall}} \le V_a \le V_{\max,90\%}$)}
+
+  \addplot[red!75!black, very thick, dashed] coordinates {
+    (15.466,0) (15.644,250) (15.835,500) (16.04,750) (16.231,1000) (16.437,1250) (16.642,1500) (16.847,1750) (17.052,2000) (17.271,2250) (17.489,2500) (17.722,2750) (17.954,3000) (18.187,3250) (18.419,3500) (18.665,3750) (18.911,4000)
+  };
+  \addlegendentry{실속 경계 ($\alpha_{\mathrm{trim}} = 12^\circ$)}
+
+  \addplot[orange!85!black, very thick, dash dot] coordinates {
+    (33.556,0) (33.556,250) (33.556,500) (33.534,750) (33.534,1000) (33.534,1250) (33.534,1500) (33.511,1750) (33.511,2000) (33.511,2250) (33.489,2500) (33.489,2750) (33.466,3000) (33.466,3250) (33.444,3500)
+  };
+  \addlegendentry{최대 연속 추력 경계 ($\delta_{t,\mathrm{trim}} = 0.90$)}
+
+  \addplot[gray!75!black, thick, dotted] coordinates {
+    (36.566,0) (36.566,250) (36.566,500) (36.566,750) (36.566,1000) (36.566,1250) (36.566,1500) (36.543,1750) (36.543,2000) (36.543,2250) (36.543,2500) (36.543,2750) (36.521,3000) (36.521,3250) (36.521,3500) (36.499,3750) (36.499,4000)
+  };
+  \addlegendentry{최대 추력 한계 ($\delta_{t,\mathrm{trim}} = 0.98$)}
+
+  \addplot[teal!60!black, thin, densely dotted, forget plot] coordinates { (18.952,0) (19.082,141.7) (19.212,283.3) (19.345,425) (19.478,566.7) (19.613,708.3) (19.749,850) (19.887,991.7) (20.026,1133) (20.166,1275) (20.308,1417) (20.452,1558) (20.597,1700) (20.743,1842) (20.891,1983) (21.04,2125) (21.192,2267) (21.344,2408) (21.498,2550) (21.654,2692) (21.812,2833) (21.971,2975) (22.132,3117) (22.295,3258) (22.46,3400) };
+  \node[font=\tiny, text=teal!65!black, rotate=66, fill=white, inner sep=0.8pt] at (axis cs:19.89,992) {$\bar q=220$\,Pa};
+  \addplot[teal!60!black, thin, densely dotted, forget plot] coordinates { (22.857,0) (23.013,141.7) (23.171,283.3) (23.331,425) (23.492,566.7) (23.654,708.3) (23.818,850) (23.984,991.7) (24.152,1133) (24.322,1275) (24.493,1417) (24.666,1558) (24.84,1700) (25.017,1842) (25.195,1983) (25.376,2125) (25.558,2267) (25.742,2408) (25.928,2550) (26.116,2692) (26.306,2833) (26.498,2975) (26.693,3117) (26.889,3258) (27.087,3400) };
+  \node[font=\tiny, text=teal!65!black, rotate=66, fill=white, inner sep=0.8pt] at (axis cs:24.84,1700) {$\bar q=320$\,Pa};
+  \addplot[teal!60!black, thin, densely dotted, forget plot] coordinates { (27.105,0) (27.29,141.7) (27.478,283.3) (27.667,425) (27.858,566.7) (28.05,708.3) (28.245,850) (28.442,991.7) (28.641,1133) (28.842,1275) (29.045,1417) (29.25,1558) (29.457,1700) (29.666,1842) (29.878,1983) (30.092,2125) (30.308,2267) (30.526,2408) (30.747,2550) (30.97,2692) (31.195,2833) (31.423,2975) (31.654,3117) (31.886,3258) (32.122,3400) };
+  \node[font=\tiny, text=teal!65!black, rotate=66, fill=white, inner sep=0.8pt] at (axis cs:30.31,2267) {$\bar q=450$\,Pa};
+  \addplot[teal!60!black, thin, densely dotted, forget plot] coordinates { (31.298,0) (31.512,141.7) (31.728,283.3) (31.947,425) (32.167,566.7) (32.39,708.3) (32.615,850) (32.842,991.7) (33.072,1133) (33.304,1275) (33.538,1417) (33.775,1558) (34.014,1700) (34.256,1842) (34.5,1983) (34.747,2125) (34.997,2267) (35.249,2408) (35.504,2550) (35.761,2692) (36.021,2833) (36.284,2975) (36.55,3117) (36.819,3258) (37.091,3400) };
+  \node[font=\tiny, text=teal!65!black, rotate=66, fill=white, inner sep=0.8pt] at (axis cs:34.75,2125) {$\bar q=600$\,Pa};
+  \addplot[only marks, mark=*, mark size=2.6pt, color=blue!72!black] coordinates { (18.50,0.0) (21.88,0.0) (25.25,0.0) (28.62,0.0) (32.00,0.0) (19.20,750.0) (22.40,750.0) (25.60,750.0) (28.80,750.0) (32.00,750.0) (19.90,1500.0) (22.92,1500.0) (25.95,1500.0) (28.98,1500.0) (32.00,1500.0) (20.70,2250.0) (23.52,2250.0) (26.35,2250.0) (29.18,2250.0) (32.00,2250.0) (21.50,3000.0) (24.12,3000.0) (26.75,3000.0) (29.38,3000.0) (32.00,3000.0) };
+  \addlegendentry{설계 지점 DP01--DP25 ($5\times 5$, 전 지점 PASS)}
+
+  \addplot[only marks, mark=diamond*, mark size=3.0pt, color=green!55!black] coordinates { (20.49,375.0) (23.78,375.0) (27.07,375.0) (30.36,375.0) (21.11,1125.0) (24.22,1125.0) (27.33,1125.0) (30.44,1125.0) (21.76,1875.0) (24.69,1875.0) (27.61,1875.0) (30.54,1875.0) (22.46,2625.0) (25.19,2625.0) (27.91,2625.0) (30.64,2625.0) };
+  \addlegendentry{중간 검증 지점 MP01--MP16 ($4\times 4$, 방식 B 전 지점 PASS)}
+
+  \node[font=\scriptsize\bfseries, text=blue!70!black, above right=2pt, fill=white, fill opacity=0.8, text opacity=1, inner sep=1pt] at (axis cs:18.5,0) {DP01 (210\,Pa)};
+  \node[font=\scriptsize\bfseries, text=blue!70!black, above=3pt, xshift=-5pt, fill=white, fill opacity=0.8, text opacity=1, inner sep=1pt] at (axis cs:32.0,0) {DP05 (627\,Pa)};
+  \node[font=\scriptsize\bfseries, text=blue!70!black, above=3pt, fill=white, fill opacity=0.8, text opacity=1, inner sep=1pt] at (axis cs:21.5,3000) {DP21 (210\,Pa)};
+  \node[font=\scriptsize\bfseries, text=blue!70!black, above=3pt, fill=white, fill opacity=0.8, text opacity=1, inner sep=1pt] at (axis cs:32.0,3000) {DP25 (466\,Pa)};
+  \node[font=\scriptsize\bfseries, text=green!45!black, below=3pt, fill=white, fill opacity=0.85, text opacity=1, inner sep=1pt] at (axis cs:24.22,1125) {MP06};
+\end{axis}
+\end{tikzpicture}
+\end{document}

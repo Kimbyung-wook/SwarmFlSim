@@ -1,0 +1,11 @@
+# proto/swarm/v1 → ui/shared/src/gen (protobuf-es 단일 원천, OPN-032).
+version: v2
+inputs:
+  - directory: ../../proto
+plugins:
+  - local: protoc-gen-es
+    out: src/gen
+    opt:
+      - target=ts
+      - import_extension=none
+clean: true

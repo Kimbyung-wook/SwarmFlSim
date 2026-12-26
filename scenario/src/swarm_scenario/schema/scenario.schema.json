@@ -1,0 +1,417 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarm-flight.local/schema/scenario-0.1.json",
+  "title": "Swarm flight scenario",
+  "description": "IMP-SCN-001. 엔티티 필드는 proto swarm.v1.EntitySpec과 같은 이름(snake_case)을 쓴다. 열거값은 proto 열거값에서 접두어를 뺀 소문자다 (REQ-CFG-001/002, PRP-CFG-001).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "name", "map", "run", "entities"],
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "map": { "$ref": "#/$defs/MapSpec" },
+    "run": { "$ref": "#/$defs/RunSpec" },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/EntitySpec" }
+    },
+    "mission_plan": { "$ref": "#/$defs/MissionPlan" },
+    "engagement_criteria": { "$ref": "#/$defs/EngagementCriteria" },
+    "link_profiles": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/LinkProfile" }
+    }
+  },
+  "$defs": {
+    "EntityId": {
+      "description": "엔티티 ID (최대 25자, DEC-050: 무장 ID wpn-<id>-NN이 32자 안에 들게 한다)",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$",
+      "maxLength": 25
+    },
+    "ParticipantId": {
+      "description": "lockstep 장벽 참여자(프로세스) ID (최대 32자)",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$",
+      "maxLength": 32
+    },
+    "EntityKind": {
+      "enum": ["uav", "gcs", "ground_target", "air_target", "missile", "fpv", "jammer_site"]
+    },
+    "Side": { "enum": ["blue", "red", "neutral"] },
+    "DynamicsKind": { "enum": ["dof2", "dof3", "dof5", "dof6", "scripted", "static"] },
+    "RunMode": { "enum": ["realtime", "lockstep", "freerun"] },
+    "FormationShape": { "enum": ["line", "column", "wedge", "echelon", "circle", "custom"] },
+    "TurnDirection": { "enum": ["cw", "ccw"] },
+    "LostLinkPolicy": { "enum": ["hold_until_command", "resume_on_recovery", "continue"] },
+
+    "Geodetic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lat_deg", "lon_deg"],
+      "properties": {
+        "lat_deg": { "type": "number", "minimum": -90, "maximum": 90 },
+        "lon_deg": { "type": "number", "minimum": -180, "maximum": 180 },
+        "alt_m": { "type": "number" }
+      }
+    },
+    "Vec3": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "Quaternion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["w", "x", "y", "z"],
+      "properties": {
+        "w": { "type": "number" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "z": { "type": "number" }
+      }
+    },
+    "Area": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "circle": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["center", "radius_m"],
+          "properties": {
+            "center": { "$ref": "#/$defs/Geodetic" },
+            "radius_m": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "polygon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vertices"],
+          "properties": {
+            "vertices": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/Geodetic" } }
+          }
+        },
+        "min_alt_m": { "type": "number" },
+        "max_alt_m": { "type": "number", "description": "0이면 상한 없음" }
+      },
+      "oneOf": [{ "required": ["circle"] }, { "required": ["polygon"] }]
+    },
+
+    "MapSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["origin", "extent"],
+      "properties": {
+        "origin": { "$ref": "#/$defs/Geodetic" },
+        "extent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["south_deg", "north_deg", "west_deg", "east_deg"],
+          "properties": {
+            "south_deg": { "type": "number" },
+            "north_deg": { "type": "number" },
+            "west_deg": { "type": "number" },
+            "east_deg": { "type": "number" }
+          }
+        }
+      }
+    },
+    "RunSpec": {
+      "description": "swarm.v1.RunSpec에 대응 (DEC-005, DEC-025, REQ-DYN-003)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "frame_hz", "seed"],
+      "properties": {
+        "mode": { "$ref": "#/$defs/RunMode" },
+        "frame_hz": { "type": "integer", "minimum": 50, "maximum": 100 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 18446744073709551615 },
+        "rate": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000, "description": "목표 배속 (최대 1000, DEC-038). 생략하면 1" },
+        "duration_s": { "type": "number", "exclusiveMinimum": 0 },
+        "epoch_utc": {
+          "description": "모의 시각 0의 UTC (DEC-098). ISO 8601, 시간대(Z 또는 +hh:mm) 필수. 생략하면 Core가 적재 때 채운다",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?(Z|[+-][0-9]{2}:[0-9]{2})$",
+          "examples": ["2026-01-01T00:00:00Z", "2026-01-01T09:00:00+09:00"]
+        },
+        "participants": {
+          "description": "lockstep 장벽 참여자(프로세스) ID. sim/clock/done/<participant> (DEC-025)",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ParticipantId" }
+        }
+      },
+      "if": { "properties": { "mode": { "const": "realtime" } } },
+      "then": { "properties": { "rate": { "const": 1 } } }
+    },
+
+    "KinematicState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position"],
+      "properties": {
+        "position": { "$ref": "#/$defs/Geodetic" },
+        "velocity_ned_mps": { "$ref": "#/$defs/Vec3" },
+        "attitude": { "$ref": "#/$defs/Quaternion" },
+        "angular_rate_frd_rps": { "$ref": "#/$defs/Vec3" },
+        "acceleration_ned_mps2": { "$ref": "#/$defs/Vec3" }
+      }
+    },
+    "PayloadSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 16 },
+        "type": { "enum": ["camera", "jammer", "aam_short", "agm_short", "fpv"] },
+        "profile": { "type": "string" },
+        "overrides": { "type": "object", "description": "DEC-019 공개 일반값 재정의" },
+        "count": { "type": "integer", "minimum": 0 },
+        "deployed_autonomy": { "$ref": "#/$defs/AutonomySpec", "description": "DEC-138: 설정 시 발사 후 독립 FPV 에이전트로 운용" },
+        "deployed_link_profile": { "type": "string", "description": "DEC-138: 독립 FPV 링크 프로파일(기본 fpv_default)" },
+        "deployed_dynamics": { "$ref": "#/$defs/DynamicsKind", "description": "DEC-138: 독립 FPV 동역학(기본 dof3)" },
+        "deployed_airframe": { "type": "string", "description": "DEC-138: 독립 FPV 기체(기본 skywalker_x8)" },
+        "deployed_payloads": { "type": "array", "items": { "$ref": "#/$defs/PayloadSpec" }, "description": "DEC-138: 독립 FPV 탑재 임무장비" }
+      },
+      "if": { "properties": { "type": { "enum": ["aam_short", "agm_short", "fpv"] } } },
+      "then": { "required": ["count"], "properties": { "count": { "minimum": 1 } } }
+    },
+    "AutonomySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ma_plugin": { "type": "string" },
+        "ma_params": { "type": "object" },
+        "fa_plugin": { "type": "string" },
+        "fa_params": { "type": "object" }
+      }
+    },
+    "EntitySpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "side", "dynamics", "initial"],
+      "properties": {
+        "id": { "$ref": "#/$defs/EntityId" },
+        "kind": { "$ref": "#/$defs/EntityKind" },
+        "side": { "$ref": "#/$defs/Side" },
+        "dynamics": { "$ref": "#/$defs/DynamicsKind" },
+        "airframe": { "type": "string" },
+        "initial": { "$ref": "#/$defs/KinematicState" },
+        "payloads": { "type": "array", "items": { "$ref": "#/$defs/PayloadSpec" } },
+        "autonomy": { "$ref": "#/$defs/AutonomySpec" },
+        "link_profile": { "type": "string" },
+        "controlling_gcs": { "$ref": "#/$defs/EntityId" },
+        "script_path": { "type": "array", "items": { "$ref": "#/$defs/Geodetic" } },
+        "dynamics_params": { "type": "object", "description": "DEC-035 동역학·제어 매개변수 재정의" },
+        "stowed": { "type": "boolean", "description": "DEC-138: true이면 시작 시 모기 탑재 예약 슬롯" },
+        "carrier_entity": { "$ref": "#/$defs/EntityId", "description": "DEC-138: stowed=true일 때 탑재 모기 ID" },
+        "carrier_payload_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 16, "description": "DEC-138: stowed=true일 때 모기 페이로드 스테이션 ID" }
+      },
+      "if": { "properties": { "dynamics": { "const": "scripted" } } },
+      "then": { "required": ["script_path"], "properties": { "script_path": { "minItems": 2 } } }
+    },
+
+    "RacetrackShape": {
+      "description": "레이스트랙 모양 (DEC-034). 중심·반경·방향은 담은 작업에서 가져온다",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leg_length_m", "axis_heading_deg"],
+      "properties": {
+        "leg_length_m": { "type": "number", "exclusiveMinimum": 0 },
+        "axis_heading_deg": { "type": "number", "minimum": 0, "exclusiveMaximum": 360 }
+      }
+    },
+    "RouteWaypoint": {
+      "description": "항로점 (DEC-033). loiter·recon 중 하나만 두고, 없으면 통과한다",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position"],
+      "not": { "required": ["loiter", "recon"] },
+      "properties": {
+        "position": { "$ref": "#/$defs/Geodetic" },
+        "speed_mps": { "type": "number", "exclusiveMinimum": 0 },
+        "acceptance_radius_m": { "type": "number", "exclusiveMinimum": 0 },
+        "loiter": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["duration_s"],
+          "properties": {
+            "duration_s": { "type": "number", "minimum": 0 },
+            "radius_m": { "type": "number", "exclusiveMinimum": 0 },
+            "direction": { "$ref": "#/$defs/TurnDirection" },
+            "racetrack": { "$ref": "#/$defs/RacetrackShape" }
+          }
+        },
+        "recon": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["radius_m"],
+          "properties": {
+            "radius_m": { "type": "number", "exclusiveMinimum": 0 },
+            "duration_s": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        }
+      }
+    },
+
+    "TaskCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id", "assignees"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1 },
+        "assignees": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/EntityId" } },
+        "lost_link_policy": { "$ref": "#/$defs/LostLinkPolicy" },
+        "move_to": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["destination"],
+          "properties": {
+            "destination": { "$ref": "#/$defs/Geodetic" },
+            "speed_mps": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "search_area": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["area"],
+          "properties": { "area": { "$ref": "#/$defs/Area" } }
+        },
+        "track": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target_id"],
+          "properties": { "target_id": { "$ref": "#/$defs/EntityId" } }
+        },
+        "strike": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["target_id", "weapon_type"],
+          "properties": {
+            "target_id": { "$ref": "#/$defs/EntityId" },
+            "aim_point": { "$ref": "#/$defs/Geodetic" },
+            "weapon_type": { "enum": ["aam_short", "agm_short", "fpv"] }
+          }
+        },
+        "jam": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["area"],
+          "properties": {
+            "area": { "$ref": "#/$defs/Area" },
+            "duration_s": { "type": "number", "minimum": 0 }
+          }
+        },
+        "hold": {
+          "description": "선회 대기 (DEC-033). 비우면 현재 위치에서 다음 명령까지",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "center": { "$ref": "#/$defs/Geodetic" },
+            "radius_m": { "type": "number", "exclusiveMinimum": 0 },
+            "duration_s": { "type": "number", "minimum": 0 },
+            "direction": { "$ref": "#/$defs/TurnDirection" },
+            "racetrack": { "$ref": "#/$defs/RacetrackShape" }
+          }
+        },
+        "return_to_base": { "type": "object", "additionalProperties": false },
+        "cancel": { "type": "boolean" },
+        "route": {
+          "description": "항로 비행 EXT (DEC-033)",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["waypoints"],
+          "properties": {
+            "waypoints": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/RouteWaypoint" } },
+            "loop": { "type": "boolean" }
+          }
+        }
+      },
+      "oneOf": [
+        { "required": ["move_to"] },
+        { "required": ["search_area"] },
+        { "required": ["track"] },
+        { "required": ["strike"] },
+        { "required": ["jam"] },
+        { "required": ["hold"] },
+        { "required": ["return_to_base"] },
+        { "required": ["route"] }
+      ]
+    },
+    "FormationCommand": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group_id", "members", "shape"],
+      "properties": {
+        "group_id": { "type": "string", "minLength": 1 },
+        "members": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/EntityId" } },
+        "leader": { "$ref": "#/$defs/EntityId" },
+        "shape": { "$ref": "#/$defs/FormationShape" },
+        "spacing_m": { "type": "number", "exclusiveMinimum": 0 },
+        "custom_offsets_m": { "type": "array", "items": { "$ref": "#/$defs/Vec3" } }
+      },
+      "if": { "properties": { "shape": { "const": "custom" } } },
+      "then": { "required": ["custom_offsets_m"] }
+    },
+    "MissionPlan": {
+      "description": "swarm.v1.MissionPlan (header 제외)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["plan_id"],
+      "properties": {
+        "plan_id": { "type": "string", "minLength": 1 },
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/TaskCommand" } },
+        "formations": { "type": "array", "items": { "$ref": "#/$defs/FormationCommand" } }
+      }
+    },
+    "EngagementCriteria": {
+      "description": "swarm.v1.EngagementCriteria (header 제외)",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hostile_sides": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/Side" } },
+        "require_approval": { "type": "boolean" },
+        "weapons_free": { "type": "array", "items": { "$ref": "#/$defs/Area" } },
+        "no_strike": { "type": "array", "items": { "$ref": "#/$defs/Area" } }
+      }
+    },
+    "LinkProfile": {
+      "description": "swarm.v1.LinkProfile (DEC-029). base를 복사한 뒤 적은 필드만 덮어쓴다",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "base": { "type": "string" },
+        "freq_mhz": { "type": "number", "exclusiveMinimum": 0 },
+        "tx_power_dbm": { "type": "number" },
+        "antenna_gain_dbi": { "type": "number" },
+        "noise_floor_dbm": { "type": "number" },
+        "snr_min_db": { "type": "number" },
+        "max_range_m": { "type": "number", "minimum": 0 },
+        "unlimited_range": { "type": "boolean" },
+        "latency_ms": { "type": "number", "minimum": 0 },
+        "jitter_ms": { "type": "number", "minimum": 0 },
+        "bandwidth_bps": { "type": "number", "minimum": 0 },
+        "bucket_bytes": { "type": "number", "minimum": 0 },
+        "queue_len": { "type": "integer", "minimum": 0 },
+        "ge": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "p_gb": { "type": "number", "minimum": 0, "maximum": 1 },
+            "p_bg": { "type": "number", "minimum": 0, "maximum": 1 },
+            "loss_good": { "type": "number", "minimum": 0, "maximum": 1 },
+            "loss_bad": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        }
+      }
+    }
+  }
+}

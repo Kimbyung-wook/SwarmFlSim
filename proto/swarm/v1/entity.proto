@@ -1,0 +1,116 @@
+// 엔티티 정의와 상태. 시나리오(WP7)와 Core(WP1)가 공유한다.
+syntax = "proto3";
+
+package swarm.v1;
+
+import "google/protobuf/struct.proto";
+import "swarm/v1/common.proto";
+
+enum EntityKind {
+  ENTITY_KIND_UNSPECIFIED = 0;
+  ENTITY_KIND_UAV = 1;
+  ENTITY_KIND_GCS = 2;
+  ENTITY_KIND_GROUND_TARGET = 3;
+  ENTITY_KIND_AIR_TARGET = 4;
+  ENTITY_KIND_MISSILE = 5;
+  ENTITY_KIND_FPV = 6;
+  ENTITY_KIND_JAMMER_SITE = 7;
+}
+
+enum Side {
+  SIDE_UNSPECIFIED = 0;
+  SIDE_BLUE = 1;
+  SIDE_RED = 2;
+  SIDE_NEUTRAL = 3;
+}
+
+// REQ-DYN-001, DEC-017
+enum DynamicsKind {
+  DYNAMICS_KIND_UNSPECIFIED = 0;
+  DYNAMICS_KIND_DOF2 = 1;
+  DYNAMICS_KIND_DOF3 = 2;
+  DYNAMICS_KIND_DOF5 = 3;
+  DYNAMICS_KIND_DOF6 = 4;
+  DYNAMICS_KIND_SCRIPTED = 5;  // 스크립트 경로 (표적·적 기본)
+  DYNAMICS_KIND_STATIC = 6;    // GCS, 고정 재머 등
+}
+
+message KinematicState {
+  Geodetic position = 1;
+  Vec3 velocity_ned_mps = 2;
+  Quaternion attitude = 3;          // 2/3-DoF는 속도·뱅크각에서 만든 값
+  Vec3 angular_rate_frd_rps = 4;
+  Vec3 acceleration_ned_mps2 = 5;   // 항법 관성 가속도 NED [m/s²], Three-Loop 등 제어기 직접 좌표변환용 (DEC-134)
+}
+
+message EntityState {
+  string id = 1;
+  EntityKind kind = 2;
+  Side side = 3;
+  KinematicState kinematics = 4;
+  bool alive = 5;
+  double energy_frac = 6;  // 연료·배터리 잔량 0..1
+}
+
+// 임무장비·무장 구성 (REQ-PAY-001, DEC-019, DEC-138)
+message PayloadSpec {
+  string id = 1;                       // 기체 안에서 고유 (예: cam0, jam0, sta1)
+  string type = 2;                     // camera | jammer | aam_short | agm_short | fpv
+  string profile = 3;                  // 공개 일반값 프로파일명
+  google.protobuf.Struct overrides = 4;  // 시나리오 JSON의 재정의 값
+  uint32 count = 5;                    // 무장 수량. 센서는 0
+  optional AutonomySpec deployed_autonomy = 6;   // DEC-138: 설정 시 발사 후 독립 FPV 에이전트로 운용 (미설정이면 fire-and-forget)
+  string deployed_link_profile = 7;              // DEC-138: 독립 FPV 링크 프로파일 (비면 fpv_default)
+  DynamicsKind deployed_dynamics = 8;            // DEC-138: 독립 FPV 동역학 (UNSPECIFIED면 DOF3)
+  string deployed_airframe = 9;                  // DEC-138: 독립 FPV 기체 (비면 skywalker_x8)
+  repeated PayloadSpec deployed_payloads = 10;   // DEC-138: 독립 FPV 탑재 장비(카메라 등, 중첩 deployed_* 금지)
+}
+
+// 매개변수 계층 (DEC-035). UI가 계층별로 묶어 보여준다
+enum ParamLayer {
+  PARAM_LAYER_UNSPECIFIED = 0;
+  PARAM_LAYER_AIRFRAME = 1;  // 기체 물리 모델 (질량, 속도·뱅크 한계 등)
+  PARAM_LAYER_CONTROL = 2;   // 제어 (자세·속도·고도 루프 이득)
+  PARAM_LAYER_GUIDANCE = 3;  // 유도 (경로·선회 추종)
+  PARAM_LAYER_BEHAVIOR = 4;  // 행위 (편대·군집·경로 계획)
+  PARAM_LAYER_DECISION = 5;  // 결정 (임무·행동 선택)
+}
+
+// 매개변수 선언. 소유자(동역학·FA·MA)가 기본값과 함께 내보낸다 (DEC-035)
+message ParamSpec {
+  string name = 1;
+  ParamLayer layer = 2;
+  google.protobuf.Value default_value = 3;  // number | string | bool
+  string unit = 4;
+  optional double min = 5;                  // number만
+  optional double max = 6;
+  string description = 7;
+  bool runtime = 8;                         // 실행 중 변경 가능
+  repeated string choices = 9;              // 문자열 값의 허용 목록. 비면 제한 없음 (DEC-036)
+}
+
+message AutonomySpec {
+  string ma_plugin = 1;  // 플러그인 등록명 (entry point 이름)
+  google.protobuf.Struct ma_params = 2;
+  string fa_plugin = 3;  // 비우면 기본 FA
+  google.protobuf.Struct fa_params = 4;
+}
+
+// 시나리오의 엔티티 한 개 (REQ-CFG-001)
+message EntitySpec {
+  string id = 1;
+  EntityKind kind = 2;
+  Side side = 3;
+  DynamicsKind dynamics = 4;
+  string airframe = 5;          // aerosonde | skywalker_x8 | ...
+  KinematicState initial = 6;
+  repeated PayloadSpec payloads = 7;
+  AutonomySpec autonomy = 8;
+  string link_profile = 9;
+  string controlling_gcs = 10;  // 통제 GCS 엔티티 ID
+  repeated Geodetic script_path = 11;  // DYNAMICS_KIND_SCRIPTED 경로
+  google.protobuf.Struct dynamics_params = 12;  // 동역학·제어 매개변수 재정의. airframe 값 위에 덮어쓴다 (DEC-035)
+  bool stowed = 13;                 // DEC-138: true이면 시작 시 모기 탑재 예약 슬롯(미발사·비활성)
+  string carrier_entity = 14;       // DEC-138: stowed=true일 때 탑재 모기 엔티티 ID
+  string carrier_payload_id = 15;   // DEC-138: stowed=true일 때 모기 페이로드 스테이션 ID
+}

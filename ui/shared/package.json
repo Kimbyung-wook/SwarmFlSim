@@ -1,0 +1,14 @@
+{
+  "name": "@swarm/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./format": "./src/format.ts",
+    "./bridgeUrl": "./src/bridgeUrl.ts",
+    "./entityLabels": "./src/entityLabels.ts",
+    "./bridgeFrame": "./src/bridgeFrame.ts",
+    "./gen/*": "./src/gen/*"
+  }
+}

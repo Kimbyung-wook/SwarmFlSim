@@ -1,0 +1,49 @@
+# C++
+build/
+out/
+vcpkg_installed/
+compile_commands.json
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# scripts/gen_proto.py 생성물
+api/python/src/swarm/
+
+# Node
+node_modules/
+dist/
+
+# 기록·지형 데이터
+*.mcap
+data/tiles/
+data/dem/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+
+# Claude Code 세션 worktree
+.claude/
+
+# 에이전트 프로젝트 지침(로컬 전용)
+CLAUDE.md
+GEMINI.md
+AGENTS.md
+.agents/
+data/s2composite/
+
+# GNC LaTeX 빌드 생성물 (docs/gnc/는 .tex 원본만 보관)
+docs/gnc/*.pdf
+docs/gnc/*.png
+
+# 로컬 환경 설정 (개인 PC 경로, scripts/env_setup.py 생성물 — IMP-API-032)
+swarm.env
+CMakeUserPresets.json
+
+# 에이전트 분석·다이어그램 도구 산출물
+.archify/
+graphify-out/

@@ -1,0 +1,376 @@
+{
+  "schema_version": "0.1",
+  "name": "dof6-swarm-strike-demo",
+  "description": "Aerosonde 6-DoF 군집·무장 통합 시연: dof6_pid 편대 2기(uav-d6-01/02, AGM) + dof6_3loop 2기(uav-d6-03 AAM, uav-d6-04 정찰·호위) + 이동 지상 표적 1 + 이동 공중 표적 1 + GCS 1",
+  "map": {
+    "origin": {
+      "lat_deg": 37.50,
+      "lon_deg": 128.45,
+      "alt_m": 0.0
+    },
+    "extent": {
+      "south_deg": 37.20,
+      "north_deg": 37.80,
+      "west_deg": 128.10,
+      "east_deg": 128.80
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261207,
+    "rate": 10.0,
+    "duration_s": 300.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": {
+          "lat_deg": 37.50,
+          "lon_deg": 128.45,
+          "alt_m": 100.0
+        }
+      },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "uav-d6-01",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof6",
+      "airframe": "aerosonde",
+      "initial": {
+        "position": {
+          "lat_deg": 37.500,
+          "lon_deg": 128.450,
+          "alt_m": 1000.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "agm_short",
+          "profile": "agm_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "dof6_pid",
+        "ma_params": {
+          "group": "grp-d6",
+          "leader_speed_mps": 25.0,
+          "track_share_hz": 1.0
+        },
+        "fa_params": {
+          "l1_dist_m": 100.0,
+          "anti_windup": true
+        }
+      },
+      "dynamics_params": {
+        "act_bw_rps": 25.0,
+        "engine_tau_s": 0.3
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-d6-02",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof6",
+      "airframe": "aerosonde",
+      "initial": {
+        "position": {
+          "lat_deg": 37.498,
+          "lon_deg": 128.452,
+          "alt_m": 1000.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "agm_short",
+          "profile": "agm_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "dof6_pid",
+        "ma_params": {
+          "group": "grp-d6",
+          "leader_speed_mps": 25.0,
+          "track_share_hz": 1.0
+        },
+        "fa_params": {
+          "l1_dist_m": 100.0,
+          "anti_windup": true
+        }
+      },
+      "dynamics_params": {
+        "act_bw_rps": 25.0,
+        "engine_tau_s": 0.3
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-d6-03",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof6",
+      "airframe": "aerosonde",
+      "initial": {
+        "position": {
+          "lat_deg": 37.500,
+          "lon_deg": 128.400,
+          "alt_m": 1200.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_narrow",
+          "overrides": {
+            "max_range_m": 10000.0
+          }
+        },
+        {
+          "id": "sta1",
+          "type": "aam_short",
+          "profile": "aam_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "fa_plugin": "dof6_3loop",
+        "ma_params": {
+          "speed_mps": 25.0
+        },
+        "fa_params": {
+          "guidance_law": "png",
+          "turn_mode": "bank",
+          "anti_windup": true
+        }
+      },
+      "dynamics_params": {
+        "act_bw_rps": 25.0,
+        "engine_tau_s": 0.3
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-d6-04",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof6",
+      "airframe": "aerosonde",
+      "initial": {
+        "position": {
+          "lat_deg": 37.500,
+          "lon_deg": 128.485,
+          "alt_m": 1050.0
+        },
+        "velocity_ned_mps": {
+          "x": 25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "payloads": [
+        {
+          "id": "cam0",
+          "type": "camera",
+          "profile": "eo_wide"
+        },
+        {
+          "id": "sta1",
+          "type": "agm_short",
+          "profile": "agm_generic",
+          "count": 2
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "waypoint",
+        "fa_plugin": "dof6_3loop",
+        "ma_params": {
+          "speed_mps": 25.0,
+          "track_share_hz": 1.0
+        },
+        "fa_params": {
+          "guidance_law": "l1",
+          "turn_mode": "bank",
+          "anti_windup": true
+        }
+      },
+      "dynamics_params": {
+        "act_bw_rps": 25.0,
+        "engine_tau_s": 0.3
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "air-001",
+      "kind": "air_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.565,
+          "lon_deg": 128.400,
+          "alt_m": 1500.0
+        },
+        "velocity_ned_mps": {
+          "x": -25.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.565,
+          "lon_deg": 128.400,
+          "alt_m": 1500.0
+        },
+        {
+          "lat_deg": 37.450,
+          "lon_deg": 128.400,
+          "alt_m": 1500.0
+        }
+      ]
+    },
+    {
+      "id": "tgt-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "scripted",
+      "initial": {
+        "position": {
+          "lat_deg": 37.520,
+          "lon_deg": 128.450,
+          "alt_m": 0.0
+        },
+        "velocity_ned_mps": {
+          "x": 0.0,
+          "y": 8.0,
+          "z": 0.0
+        }
+      },
+      "script_path": [
+        {
+          "lat_deg": 37.520,
+          "lon_deg": 128.450,
+          "alt_m": 0.0
+        },
+        {
+          "lat_deg": 37.520,
+          "lon_deg": 128.500,
+          "alt_m": 0.0
+        }
+      ]
+    }
+  ],
+  "mission_plan": {
+    "plan_id": "plan-dof6-swarm-strike",
+    "formations": [
+      {
+        "group_id": "grp-d6",
+        "members": [
+          "uav-d6-01",
+          "uav-d6-02"
+        ],
+        "leader": "uav-d6-01",
+        "shape": "wedge",
+        "spacing_m": 200.0
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "task-d6-agm-lead",
+        "assignees": [
+          "uav-d6-01"
+        ],
+        "strike": {
+          "target_id": "tgt-001",
+          "weapon_type": "agm_short"
+        }
+      },
+      {
+        "task_id": "task-d6-aam",
+        "assignees": [
+          "uav-d6-03"
+        ],
+        "strike": {
+          "target_id": "air-001",
+          "weapon_type": "aam_short"
+        }
+      },
+      {
+        "task_id": "task-d6-escort",
+        "assignees": [
+          "uav-d6-04"
+        ],
+        "route": {
+          "waypoints": [
+            {
+              "position": {
+                "lat_deg": 37.525,
+                "lon_deg": 128.485,
+                "alt_m": 1050.0
+              },
+              "speed_mps": 25.0
+            },
+            {
+              "position": {
+                "lat_deg": 37.535,
+                "lon_deg": 128.460,
+                "alt_m": 1050.0
+              },
+              "speed_mps": 25.0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "engagement_criteria": {
+    "hostile_sides": [
+      "red"
+    ],
+    "require_approval": false
+  }
+}

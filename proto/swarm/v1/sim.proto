@@ -1,0 +1,205 @@
+// 시뮬레이션 통제(sim/ctrl/**)와 시간 분배(sim/clock/**). DEC-005, DEC-014
+// MA 플러그인은 이 채널에 접근할 수 없다.
+syntax = "proto3";
+
+package swarm.v1;
+
+import "google/protobuf/struct.proto";
+import "swarm/v1/common.proto";
+import "swarm/v1/entity.proto";
+import "swarm/v1/link.proto";
+import "swarm/v1/mp.proto";
+import "swarm/v1/options.proto";
+
+enum RunMode {
+  RUN_MODE_UNSPECIFIED = 0;
+  RUN_MODE_REALTIME = 1;
+  RUN_MODE_LOCKSTEP = 2;  // 가속, 결정론적
+  RUN_MODE_FREERUN = 3;   // 가속, 비결정론적
+}
+
+enum FaultKind {
+  FAULT_KIND_UNSPECIFIED = 0;
+  FAULT_KIND_LINK_CUT = 1;      // 대상 엔티티의 모든 링크 차단
+  FAULT_KIND_GCS_LINK_CUT = 2;  // 대상 엔티티와 GCS 간 링크만 차단
+  FAULT_KIND_ENGINE = 3;
+  FAULT_KIND_SENSOR = 4;
+  FAULT_KIND_NAV = 5;
+  FAULT_KIND_KILL = 6;
+}
+
+message MapExtent {
+  double south_deg = 1;
+  double north_deg = 2;
+  double west_deg = 3;
+  double east_deg = 4;
+}
+
+message MapSpec {
+  Geodetic origin = 1;
+  MapExtent extent = 2;
+}
+
+// 실행 설정. Start와 같은 값에 lockstep 참여자 목록을 더한다 (DEC-025)
+message RunSpec {
+  RunMode mode = 1;
+  uint32 frame_hz = 2;                // 50..100
+  uint64 seed = 3;
+  double rate = 4;                    // 목표 배속. REALTIME은 1
+  double duration_s = 5;              // 0이면 제한 없음
+  repeated string participants = 6;   // lockstep 장벽 참여자 (sim/clock/done/<participant>)
+  int64 epoch_utc_us = 7;             // 모의 시각 0의 UTC (Unix epoch µs). 0이면 Core가 적재 때 채운다 (DEC-098)
+}
+
+// 시나리오 (DEC-024). 필드 구성은 scenario/ JSON Schema와 같다
+message Scenario {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  string schema_version = 1;
+  string name = 2;
+  string description = 3;
+  MapSpec map = 4;
+  RunSpec run = 5;
+  repeated EntitySpec entities = 6;
+  MissionPlan mission_plan = 7;
+  EngagementCriteria engagement_criteria = 8;
+  repeated LinkProfile link_profiles = 9;  // 링크 프로파일 추가·재정의 (DEC-029)
+}
+
+message LoadScenario {
+  string scenario_json = 1;  // 폐기 예정 (DEC-024). scenario를 쓴다
+  Scenario scenario = 2;
+}
+
+message Start {
+  RunMode mode = 1;
+  double rate = 2;           // 목표 배속. REALTIME은 1
+  uint32 frame_hz = 3;       // 50..100
+  uint64 seed = 4;
+}
+
+message Pause {}
+message Resume {}
+
+message StepFrames {
+  uint32 frames = 1;
+}
+
+message SetRate {
+  double rate = 1;
+}
+
+message Reset {}
+message Shutdown {}
+
+message InjectFault {
+  string entity_id = 1;
+  FaultKind fault = 2;
+  double duration_s = 3;  // 0이면 해제 명령까지
+  bool clear = 4;
+}
+
+// 매개변수 소유자 (DEC-035)
+enum ParamOwner {
+  PARAM_OWNER_UNSPECIFIED = 0;
+  PARAM_OWNER_DYNAMICS = 1;  // Core 동역학 모델 (airframe·control)
+  PARAM_OWNER_FA = 2;        // Agent 런타임의 FA 플러그인
+  PARAM_OWNER_MA = 3;        // Agent 런타임의 MA 플러그인
+}
+
+// 실행 중 매개변수 변경. 다음 프레임 시작에 적용한다 (DEC-035)
+message SetParams {
+  string entity_id = 1;
+  ParamOwner owner = 2;
+  google.protobuf.Struct values = 3;  // 바꿀 이름만 적는다
+}
+
+message ParamRejection {
+  string name = 1;
+  string reason = 2;  // unknown | type | range | choice | not_runtime
+}
+
+// 기체·소유자별 매개변수 선언과 적용 값 (sim/param/<entity>/<owner>)
+message EntityParams {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  string entity_id = 1;
+  ParamOwner owner = 2;
+  string plugin = 3;                     // 플러그인 등록명 또는 동역학 모델명
+  repeated ParamSpec specs = 4;
+  google.protobuf.Struct values = 5;     // 적용 중인 값 (기본값 포함 전체)
+  repeated ParamRejection rejected = 6;  // 직전 적재·변경에서 거부한 항목
+  uint64 sim_time_us = 7;
+}
+
+message SimCommand {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  string issuer = 1;  // UI 인스턴스 ID (DEC-020)
+  oneof cmd {
+    LoadScenario load = 2;
+    Start start = 3;
+    Pause pause = 4;
+    Resume resume = 5;
+    StepFrames step = 6;
+    SetRate set_rate = 7;
+    Reset reset = 8;
+    Shutdown shutdown = 9;
+    InjectFault fault = 10;
+    SetParams set_params = 11;  // DEC-035
+  }
+}
+
+enum SimRunState {
+  SIM_RUN_STATE_UNSPECIFIED = 0;
+  SIM_RUN_STATE_IDLE = 1;
+  SIM_RUN_STATE_LOADED = 2;
+  SIM_RUN_STATE_RUNNING = 3;
+  SIM_RUN_STATE_PAUSED = 4;
+  SIM_RUN_STATE_STOPPED = 5;
+}
+
+message SimStatus {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  SimRunState state = 1;
+  RunMode mode = 2;
+  uint64 sim_time_us = 3;
+  uint64 frame = 4;
+  uint32 frame_hz = 5;
+  double rate_target = 6;
+  double rate_actual = 7;
+  uint32 entity_count = 8;
+  uint64 frame_overruns = 9;
+  string scenario_name = 10;
+  bool replay = 11;  // MCAP 재생 중이면 true. 재생기가 다시 발행할 때 채운다 (DEC-031)
+  repeated string waiting_participants = 12;  // lockstep에서 5 s 넘게 FrameDone이 없는 참여자. 비면 정상 (DEC-041)
+}
+
+// 프레임 시작 신호 (AMS-GRA Time Distribution 개념)
+message ClockTick {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  uint64 frame = 1;
+  uint64 sim_time_us = 2;
+  uint32 dt_us = 3;
+  RunMode mode = 4;
+}
+
+// lockstep 장벽 응답. 참여자가 해당 프레임 처리를 끝냈음을 알린다
+message FrameDone {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  string participant = 1;
+  uint64 frame = 2;
+  // lockstep 송신 개수 장벽 (DEC-044). 키 = 엔티티 ID e, 값 = 이 참여자가 Start(또는 Reset) 이후
+  // 이 FrameDone을 보내기 전까지 swarm/<e>/** 키에 발행한 샘플의 누적 수. swarm/**에 발행하지 않으면 비운다
+  map<string, uint64> sent_count = 3;
+}
+
+// 실행 중 합류 참여자용 기체 최신 상태 스냅샷 (DEC-141, O-54)
+message AgentStateSnapshot {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  repeated LinkEnvelope envelopes = 1;
+}

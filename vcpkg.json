@@ -1,0 +1,23 @@
+{
+  "name": "swarm-flight",
+  "version": "0.1.0",
+  "builtin-baseline": "9a5dfef5d1a0438a7d24856a85bd60f309d355e9",
+  "dependencies": [
+    "protobuf",
+    "eigen3",
+    "mcap"
+  ],
+  "features": {
+    "dds": {
+      "description": "Optional Eclipse Cyclone DDS backend for A-GRA MA L1 (DEC-142)",
+      "dependencies": [
+        {
+          "name": "cyclonedds",
+          "features": [
+            "idlc"
+          ]
+        }
+      ]
+    }
+  }
+}

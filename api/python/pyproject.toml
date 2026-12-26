@@ -1,0 +1,25 @@
+[project]
+name = "swarm-api"
+version = "0.29.0"
+description = "Swarm flight plugin API and bus contract (WP0)"
+requires-python = ">=3.12"
+dependencies = [
+    "protobuf>=5.28",
+    "numpy>=2.0",
+]
+
+[project.optional-dependencies]
+# 프로세스 간 버스 (DEC-026). C++ zenoh-c/zenoh-cpp와 같은 버전을 쓴다
+zenoh = ["eclipse-zenoh>=1.10,<1.11"]
+# A-GRA MA L1 선택적 Cyclone DDS 백엔드 (DEC-142, 기본 미설치; C++ Cyclone DDS 0.10.x와 XTypes 와이어 호환 유지)
+dds = ["cyclonedds>=0.10.5,<0.11"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+dev-mode-dirs = ["src"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/swarm_api", "src/swarm"]

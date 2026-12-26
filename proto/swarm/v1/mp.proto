@@ -1,0 +1,75 @@
+// MP: 임무 계획. PRP-CFG-001
+syntax = "proto3";
+
+package swarm.v1;
+
+import "swarm/v1/c2.proto";
+import "swarm/v1/common.proto";
+import "swarm/v1/entity.proto";
+import "swarm/v1/options.proto";
+import "swarm/v1/vi.proto";
+
+message MissionPlan {
+  option (uci_name) = "MA_MissionPlan";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MP;
+
+  Header header = 1;
+  string plan_id = 2;
+  repeated TaskCommand tasks = 3;
+  repeated FormationCommand formations = 4;
+}
+
+message RoutePlan {
+  option (uci_name) = "MA_RoutePlan";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MP;
+
+  Header header = 1;
+  string route_id = 2;
+  string entity_id = 3;
+  repeated Waypoint waypoints = 4;
+}
+
+message EngagementCriteria {
+  option (uci_name) = "MA_EngagementCriteria";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MP;
+
+  Header header = 1;
+  repeated Side hostile_sides = 2;
+  bool require_approval = 3;     // true면 발사 전 ApprovalRequest
+  repeated Area weapons_free = 4;
+  repeated Area no_strike = 5;
+}
+
+// 임무 계획 변경 요청 (DEC-130(2), OPN-087). 기체 자율 재계획(AUTO_RETARGET/LOST_LINK) 보고와
+// 외부 C2/운용자(OPERATOR)의 계획 변경 요청을 양방향 MP 채널로 운반한다.
+message PlanModificationRequest {
+  option (uci_name) = "MA_PlanModificationRequest";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MP;
+
+  Header header = 1;
+  string request_id = 2;
+  string plan_id = 3;
+  string entity_id = 4;
+  string source = 5;              // "AUTO_RETARGET" | "LOST_LINK" | "OPERATOR"
+  string reason = 6;
+  repeated TaskCommand added_tasks = 7;
+  repeated string cancelled_task_ids = 8;
+}
+
+// 임무 계획 변경 요청 상태 (DEC-130(2), ActionRequest-2 터미널 불변식 대상).
+message PlanModificationStatus {
+  option (uci_name) = "MA_PlanModificationRequestStatus";
+  option (mapping) = MAPPING_CLASS_STD;
+  option (l1) = L1_INTERFACE_MP;
+
+  Header header = 1;
+  string request_id = 2;
+  string plan_id = 3;
+  string entity_id = 4;
+  CommandState state = 5;
+  string reason = 6;
+}

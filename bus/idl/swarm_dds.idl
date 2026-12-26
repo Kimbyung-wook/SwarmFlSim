@@ -1,0 +1,24 @@
+// IMP-API-031 (DEC-142): A-GRA MA L1 선택적 Cyclone DDS 백엔드용 공개 OMG IDL 정의.
+// Distribution A 공개 OMG DDS/IDL 문법만 사용한다.
+
+module swarm_dds {
+  @final
+  struct SwarmEnvelope {
+    string key;
+    string encoding;
+    sequence<octet> payload;
+  };
+};
+
+module lacal {
+  @final
+  struct CalEnvelope {
+    string message_name;
+    string cal_topic;
+    string src_system;
+    string src_service;
+    string server_id;
+    octet encoding;
+    sequence<octet> payload;
+  };
+};
