@@ -1,4 +1,4 @@
-// IMP-DYN-014 (OPN-098 A안, DEC-134): 장세아(2012) 11상태 5-DoF F-16 동역학 구현
+// IMP-DYN-014 (OPN-098 A안, DEC-134): 장세아(2012) 12상태 Wind-Quaternion 5-DoF F-16 동역학 구현
 #include "swarm/dyn/dof5_f16.hpp"
 
 #include <algorithm>
@@ -63,41 +63,41 @@ double interp2d(double y, double x, const std::array<double, NY>& ys, const std:
   return (1.0 - ty) * ((1.0 - tx) * v00 + tx * v01) + ty * ((1.0 - tx) * v10 + tx * v11);
 }
 
-// 회전행렬 R(행 우선 3x3, FRD→NED) → 단위 쿼터니언 (w, x, y, z)
-void rot_to_quat(const double R[9], double q[4]) {
-  const double tr = R[0] + R[4] + R[8];
-  if (tr > 0.0) {
-    const double s = std::sqrt(tr + 1.0) * 2.0;
-    q[0] = 0.25 * s;
-    q[1] = (R[7] - R[5]) / s;
-    q[2] = (R[2] - R[6]) / s;
-    q[3] = (R[3] - R[1]) / s;
-  } else if (R[0] > R[4] && R[0] > R[8]) {
-    const double s = std::sqrt(1.0 + R[0] - R[4] - R[8]) * 2.0;
-    q[0] = (R[7] - R[5]) / s;
-    q[1] = 0.25 * s;
-    q[2] = (R[1] + R[3]) / s;
-    q[3] = (R[2] + R[6]) / s;
-  } else if (R[4] > R[8]) {
-    const double s = std::sqrt(1.0 + R[4] - R[0] - R[8]) * 2.0;
-    q[0] = (R[2] - R[6]) / s;
-    q[1] = (R[1] + R[3]) / s;
-    q[2] = 0.25 * s;
-    q[3] = (R[5] + R[7]) / s;
-  } else {
-    const double s = std::sqrt(1.0 + R[8] - R[0] - R[4]) * 2.0;
-    q[0] = (R[3] - R[1]) / s;
-    q[1] = (R[2] + R[6]) / s;
-    q[2] = (R[5] + R[7]) / s;
-    q[3] = 0.25 * s;
-  }
-  const double n = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+// 단위 쿼터니언 정규화 및 회전행렬 R_{n/w} (열벡터 xw, yw, zw) 계산
+void norm_quat(const double q_in[4], double q[4]) {
+  const double n = std::sqrt(q_in[0] * q_in[0] + q_in[1] * q_in[1] + q_in[2] * q_in[2] + q_in[3] * q_in[3]);
   if (n > 1e-12) {
-    for (int i = 0; i < 4; ++i) q[i] /= n;
+    const double inv = 1.0 / n;
+    q[0] = q_in[0] * inv;
+    q[1] = q_in[1] * inv;
+    q[2] = q_in[2] * inv;
+    q[3] = q_in[3] * inv;
   } else {
     q[0] = 1.0;
     q[1] = q[2] = q[3] = 0.0;
   }
+}
+
+void quat_to_wind_axes(const double q[4], double xw[3], double yw[3], double zw[3]) {
+  const double w = q[0], x = q[1], y = q[2], z = q[3];
+  xw[0] = 1.0 - 2.0 * (y * y + z * z);
+  xw[1] = 2.0 * (x * y + w * z);
+  xw[2] = 2.0 * (x * z - w * y);
+
+  yw[0] = 2.0 * (x * y - w * z);
+  yw[1] = 1.0 - 2.0 * (x * x + z * z);
+  yw[2] = 2.0 * (y * z + w * x);
+
+  zw[0] = 2.0 * (x * z + w * y);
+  zw[1] = 2.0 * (y * z - w * x);
+  zw[2] = 1.0 - 2.0 * (x * x + y * y);
+}
+
+void quat_mul(const double a[4], const double b[4], double out[4]) {
+  out[0] = a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3];
+  out[1] = a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2];
+  out[2] = a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1];
+  out[3] = a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0];
 }
 
 using L = ParamLayer;
@@ -222,11 +222,26 @@ bool Dof5F16Model::set_param(std::string_view name, double value) {
   return false;
 }
 
+void Dof5F16Model::wind_euler(std::span<const double> x, double& chi_rad, double& gamma_rad, double& mu_rad) {
+  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
+  double q[4];
+  norm_quat(q_raw, q);
+  double xw[3], yw[3], zw[3];
+  quat_to_wind_axes(q, xw, yw, zw);
+  gamma_rad = std::asin(std::clamp(-xw[2], -1.0, 1.0));
+  chi_rad = std::atan2(xw[1], xw[0]);
+  mu_rad = std::atan2(yw[2], zw[2]);
+}
+
+double Dof5F16Model::quat_norm(std::span<const double> x) {
+  return std::sqrt(x[kQw] * x[kQw] + x[kQx] * x[kQx] + x[kQy] * x[kQy] + x[kQz] * x[kQz]);
+}
+
 void Dof5F16Model::error_scale(std::span<double> abs_scale, std::span<double> rel_scale) const {
   std::fill(abs_scale.begin(), abs_scale.end(), 1.0);
   std::fill(rel_scale.begin(), rel_scale.end(), 1.0);
   abs_scale[kLat] = abs_scale[kLon] = 1.0 / geo::kWgs84A;
-  rel_scale[kLat] = rel_scale[kLon] = rel_scale[kHeading] = 0.0;
+  rel_scale[kLat] = rel_scale[kLon] = 0.0;
 }
 
 bool Dof5F16Model::map_control(const swarm::v1::ControlOutput& cmd, std::span<double> u) const {
@@ -243,11 +258,15 @@ void Dof5F16Model::derivatives(double /*t*/, std::span<const double> x, std::spa
                                const Environment& env, std::span<double> dxdt) const {
   const double lat = x[kLat];
   const double alt = std::max(0.0, x[kAlt]);
-  const double va = std::max(25.0, x[kSpeed]);
-  const double gamma = std::clamp(x[kGamma], -1.52, 1.52);
-  const double chi = x[kHeading];
+  const double va = std::max(5.0, x[kSpeed]);
+  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
+  const double q_sq = q_raw[0] * q_raw[0] + q_raw[1] * q_raw[1] + q_raw[2] * q_raw[2] + q_raw[3] * q_raw[3];
+  double q[4];
+  norm_quat(q_raw, q);
+  double xw[3], yw[3], zw[3];
+  quat_to_wind_axes(q, xw, yw, zw);
+
   const double alpha = std::clamp(x[kAlpha], p_.alpha_min_rad, p_.alpha_max_rad);
-  const double mu = x[kBank];
   const double pw = x[kRollRate];
   const double pa = std::clamp(x[kPower], 0.0, 100.0);
   const double alpha_dot = x[kAlphaDot];
@@ -263,38 +282,68 @@ void Dof5F16Model::derivatives(double /*t*/, std::span<const double> x, std::spa
   double cl = 0.0, cd = 0.0, cl0 = 0.0, cla = 0.0, cl_max = 0.0;
   aero_coeffs(alpha, mach, cl, cd, cl0, cla, cl_max);
 
-  const double lift = qbar * p_.wing_area_m2 * cl;
-  const double drag = qbar * p_.wing_area_m2 * cd;
+  // 저속 실속 구간(V < 75 m/s): 양력 급감 및 실속 항력 증가
+  const double stall_scale = std::clamp((va - 35.0) / 40.0, 0.0, 1.0);
+  const double lift = qbar * p_.wing_area_m2 * cl * (stall_scale * stall_scale);
+  const double drag = qbar * p_.wing_area_m2 * (cd + 0.4 * (1.0 - stall_scale));
   const double thrust = thrust_from_pa(alt, mach, pa);
 
   const double g = env.gravity_mps2;
   const double m = p_.mass_kg;
-  const double c_gam = std::cos(gamma), s_gam = std::sin(gamma);
-  const double c_chi = std::cos(chi), s_chi = std::sin(chi);
-  const double c_mu = std::cos(mu), s_mu = std::sin(mu);
   const double c_alp = std::cos(alpha), s_alp = std::sin(alpha);
 
   // 수직 하중배수 구조 포화 (nz_min..nz_max)
-  const double nf_raw = lift + thrust * s_alp;
+  const double nf_raw = lift + thrust * s_alp * stall_scale;
   const double normal_force = std::clamp(nf_raw, p_.nz_min * m * g, p_.nz_max * m * g);
 
-  // 대지 속도 = 대기 속도 + 바람 (DEC-023)
-  const double vn = va * c_gam * c_chi + env.wind_ned_mps[0];
-  const double ve = va * c_gam * s_chi + env.wind_ned_mps[1];
-  const double vd = -va * s_gam + env.wind_ned_mps[2];
+  // 대지 속도 = V_a * x_w + 바람 (DEC-023)
+  const double vn = va * xw[0] + env.wind_ned_mps[0];
+  const double ve = va * xw[1] + env.wind_ned_mps[1];
+  const double vd = va * xw[2] + env.wind_ned_mps[2];
   geo::geodetic_rates(lat, alt, vn, ve, vd, dxdt[kLat], dxdt[kLon], dxdt[kAlt]);
 
-  dxdt[kSpeed] = (thrust * c_alp - drag) / m - g * s_gam;
-  dxdt[kGamma] = (normal_force * c_mu - m * g * c_gam) / (m * va);
-  const double c_gam_safe = std::abs(c_gam) >= 0.08 ? c_gam : std::copysign(0.08, c_gam != 0.0 ? c_gam : 1.0);
-  dxdt[kHeading] = (normal_force * s_mu) / (m * va * c_gam_safe);
+  // Wind 좌표계 중력 성분 g_w = R_{n/w}^T * [0, 0, g]^T
+  const double g_wx = g * xw[2];
+  const double g_wy = g * yw[2];
+  const double g_wz = g * zw[2];
+
+  double dva = (thrust * c_alp - drag) / m + g_wx;
+  if (x[kSpeed] <= 5.0 && dva < 0.0) dva = 0.0;
+  dxdt[kSpeed] = dva;
+
+  // 특이점 없는 Wind 각속도 (p_w, q_w, r_w) — 1/cos(gamma) 완전 제거
+  double qw_rate = (normal_force / m - g_wz) / va;
+  // 저속 실속 구간: 수직 상승(-xw[2] > 0) 중 중력 자연 기수 하강 보강
+  if (stall_scale < 1.0 && xw[2] < 0.0) {
+    qw_rate -= (1.0 - stall_scale) * (g / std::max(va, 15.0)) * (0.35 + 0.65 * (-xw[2]));
+  }
+  const double rw_rate = g_wy / va;
+
+  // 뱅크각 명령(mu_cmd) -> 속도축 롤 각속도(p_w) 1차 추종 (수직 근방 특이점 감쇠 포함)
+  const double tau_r = std::max(p_.tau_roll_s, 1e-3);
+  const double horiz_yz = std::hypot(yw[2], zw[2]);
+  const double bank_weight = std::min(1.0, horiz_yz / 0.15);
+  const double mu_now = std::atan2(yw[2], zw[2]);
+  const double e_mu = bank_weight * wrap_pi(mu_cmd - mu_now);
+  const double pw_cmd = std::clamp(e_mu / (2.0 * tau_r), -p_.roll_rate_max_rps, p_.roll_rate_max_rps);
+  dxdt[kRollRate] = (pw_cmd - pw) / tau_r;
+
+  // Wind-Quaternion 미분: q_dot = 0.5 * q ⊗ [0, p_w, q_w, r_w] + k_q * (1 - ||q||^2) * q
+  const double omega_q[4] = {0.0, pw, qw_rate, rw_rate};
+  double q_dot[4];
+  quat_mul(q_raw, omega_q, q_dot);
+  constexpr double kBaumgarte = 10.0;
+  const double norm_corr = kBaumgarte * (1.0 - q_sq);
+  dxdt[kQw] = 0.5 * q_dot[0] + norm_corr * q_raw[0];
+  dxdt[kQx] = 0.5 * q_dot[1] + norm_corr * q_raw[1];
+  dxdt[kQy] = 0.5 * q_dot[2] + norm_corr * q_raw[2];
+  dxdt[kQz] = 0.5 * q_dot[3] + norm_corr * q_raw[3];
 
   // 장세아(2012) 2차 받음각 동역학: a_ddot + 2*zeta*wn*a_dot + wn^2*a = wn^2*a_cmd
   const double wn = p_.omega_n_alpha;
   const double zeta = p_.zeta_alpha;
   double dalpha = std::clamp(alpha_dot, -p_.alpha_rate_max_rps, p_.alpha_rate_max_rps);
   double dalpha_dot = wn * wn * (alpha_cmd - alpha) - 2.0 * zeta * wn * alpha_dot;
-  // 받음각 경계 포화 시 바깥 방향 진행 방지
   if ((x[kAlpha] >= p_.alpha_max_rad && dalpha > 0.0) || (x[kAlpha] <= p_.alpha_min_rad && dalpha < 0.0)) {
     dalpha = 0.0;
     if ((x[kAlpha] >= p_.alpha_max_rad && dalpha_dot > 0.0) || (x[kAlpha] <= p_.alpha_min_rad && dalpha_dot < 0.0)) {
@@ -304,14 +353,6 @@ void Dof5F16Model::derivatives(double /*t*/, std::span<const double> x, std::spa
   dxdt[kAlpha] = dalpha;
   dxdt[kAlphaDot] = dalpha_dot;
 
-  // 뱅크각 명령(mu_cmd) -> 속도축 롤 각속도(p_w) 1차 추종 (tau_roll_s, roll_rate_max_rps)
-  // k_mu = 1 / (2 * tau_roll_s) => 폐루프 감쇠비 zeta = 1/sqrt(2) ≈ 0.707
-  const double tau_r = std::max(p_.tau_roll_s, 1e-3);
-  const double e_mu = wrap_pi(mu_cmd - mu);
-  const double pw_cmd = std::clamp(e_mu / (2.0 * tau_r), -p_.roll_rate_max_rps, p_.roll_rate_max_rps);
-  dxdt[kBank] = pw;
-  dxdt[kRollRate] = (pw_cmd - pw) / tau_r;
-
   // 엔진 출력 P_a 1차 지연 (tau_power_s)
   const double pc = throttle_to_pc(throttle_cmd);
   dxdt[kPower] = (pc - pa) / std::max(p_.tau_power_s, 1e-3);
@@ -319,18 +360,40 @@ void Dof5F16Model::derivatives(double /*t*/, std::span<const double> x, std::spa
 
 void Dof5F16Model::compute_acc_ned(std::span<const double> x, std::span<const double> u, const Environment& env,
                                    double acc_ned[3]) const {
-  std::array<double, kStateSize> dx{};
-  derivatives(0.0, x, u, env, dx);
-  const double va = std::max(25.0, x[kSpeed]);
-  const double gamma = std::clamp(x[kGamma], -1.52, 1.52);
-  const double chi = x[kHeading];
-  const double c_gam = std::cos(gamma), s_gam = std::sin(gamma);
-  const double c_chi = std::cos(chi), s_chi = std::sin(chi);
-  const double dva = dx[kSpeed], dgam = dx[kGamma], dchi = dx[kHeading];
+  const double alt = std::max(0.0, x[kAlt]);
+  const double va = std::max(5.0, x[kSpeed]);
+  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
+  double q[4];
+  norm_quat(q_raw, q);
+  double xw[3], yw[3], zw[3];
+  quat_to_wind_axes(q, xw, yw, zw);
 
-  acc_ned[0] = dva * c_gam * c_chi - va * dgam * s_gam * c_chi - va * dchi * c_gam * s_chi;
-  acc_ned[1] = dva * c_gam * s_chi - va * dgam * s_gam * s_chi + va * dchi * c_gam * c_chi;
-  acc_ned[2] = -dva * s_gam - va * dgam * c_gam;
+  const double alpha = std::clamp(x[kAlpha], p_.alpha_min_rad, p_.alpha_max_rad);
+  const double pa = std::clamp(x[kPower], 0.0, 100.0);
+  const IsaState isa = isa_atmosphere(alt);
+  const double mach = va / isa.a_sound_mps;
+  const double qbar = 0.5 * isa.rho_kgpm3 * va * va;
+
+  double cl = 0.0, cd = 0.0, cl0 = 0.0, cla = 0.0, cl_max = 0.0;
+  aero_coeffs(alpha, mach, cl, cd, cl0, cla, cl_max);
+  const double stall_scale = std::clamp((va - 35.0) / 40.0, 0.0, 1.0);
+  const double lift = qbar * p_.wing_area_m2 * cl * (stall_scale * stall_scale);
+  const double drag = qbar * p_.wing_area_m2 * (cd + 0.4 * (1.0 - stall_scale));
+  const double thrust = thrust_from_pa(alt, mach, pa);
+
+  const double g = env.gravity_mps2;
+  const double m = p_.mass_kg;
+  const double c_alp = std::cos(alpha), s_alp = std::sin(alpha);
+  const double normal_force = std::clamp(lift + thrust * s_alp * stall_scale, p_.nz_min * m * g, p_.nz_max * m * g);
+
+  const double ax_w = (thrust * c_alp - drag) / m + g * xw[2];
+  const double ay_w = g * yw[2];
+  const double az_w = -normal_force / m + g * zw[2];
+
+  // a^n = R_{n/w} * a^w (특이점 없는 해석적 관성 가속도, DEC-134)
+  for (int i = 0; i < 3; ++i) {
+    acc_ned[i] = xw[i] * ax_w + yw[i] * ay_w + zw[i] * az_w;
+  }
 }
 
 void Dof5F16Model::to_kinematic(std::span<const double> x, const Environment& env, KinematicSample& out) const {
@@ -339,42 +402,32 @@ void Dof5F16Model::to_kinematic(std::span<const double> x, const Environment& en
   out.alt_m = x[kAlt];
 
   const double va = std::max(0.0, x[kSpeed]);
-  const double gamma = std::clamp(x[kGamma], -1.52, 1.52);
-  const double chi = x[kHeading];
-  const double alpha = std::clamp(x[kAlpha], p_.alpha_min_rad, p_.alpha_max_rad);
-  const double mu = x[kBank];
+  const double q_raw[4] = {x[kQw], x[kQx], x[kQy], x[kQz]};
+  double q_nw[4];
+  norm_quat(q_raw, q_nw);
+  double xw[3], yw[3], zw[3];
+  quat_to_wind_axes(q_nw, xw, yw, zw);
 
-  const double c_gam = std::cos(gamma), s_gam = std::sin(gamma);
-  const double c_chi = std::cos(chi), s_chi = std::sin(chi);
-  const double c_mu = std::cos(mu), s_mu = std::sin(mu);
+  const double alpha = std::clamp(x[kAlpha], p_.alpha_min_rad, p_.alpha_max_rad);
   const double c_alp = std::cos(alpha), s_alp = std::sin(alpha);
 
-  out.vel_ned_mps[0] = va * c_gam * c_chi + env.wind_ned_mps[0];
-  out.vel_ned_mps[1] = va * c_gam * s_chi + env.wind_ned_mps[1];
-  out.vel_ned_mps[2] = -va * s_gam + env.wind_ned_mps[2];
+  out.vel_ned_mps[0] = va * xw[0] + env.wind_ned_mps[0];
+  out.vel_ned_mps[1] = va * xw[1] + env.wind_ned_mps[1];
+  out.vel_ned_mps[2] = va * xw[2] + env.wind_ned_mps[2];
 
-  // R_{n/w} (속도좌표계 → NED) 열벡터: xw, yw, zw
-  const double xw[3] = {c_gam * c_chi, c_gam * s_chi, -s_gam};
-  const double y0[3] = {-s_chi, c_chi, 0.0};
-  const double z0[3] = {s_gam * c_chi, s_gam * s_chi, c_gam};
-  const double yw[3] = {c_mu * y0[0] + s_mu * z0[0], c_mu * y0[1] + s_mu * z0[1], c_mu * y0[2] + s_mu * z0[2]};
-  const double zw[3] = {-s_mu * y0[0] + c_mu * z0[0], -s_mu * y0[1] + c_mu * z0[1], -s_mu * y0[2] + c_mu * z0[2]};
-
-  // R_{n/b} = R_{n/w} * R_y(alpha), beta = 0 (기수 x_b = cos(alpha)*xw - sin(alpha)*zw, z_b = sin(alpha)*xw + cos(alpha)*zw)
-  double Rnb[9];
-  for (int r = 0; r < 3; ++r) {
-    Rnb[r * 3 + 0] = c_alp * xw[r] - s_alp * zw[r];
-    Rnb[r * 3 + 1] = yw[r];
-    Rnb[r * 3 + 2] = s_alp * xw[r] + c_alp * zw[r];
-  }
-  rot_to_quat(Rnb, out.quat_ned_frd);
+  // 오일러 경유 없이 직접 쿼터니언 곱: q_{n/b} = q_{n/w} ⊗ [cos(alpha/2), 0, sin(alpha/2), 0]
+  const double q_alpha[4] = {std::cos(0.5 * alpha), 0.0, std::sin(0.5 * alpha), 0.0};
+  double q_nb[4];
+  quat_mul(q_nw, q_alpha, q_nb);
+  norm_quat(q_nb, out.quat_ned_frd);
 
   // 속도축 롤각속도 + 협조선회 근사 각속도 (FRD)
   out.rate_frd_rps[0] = x[kRollRate] * c_alp;
   out.rate_frd_rps[1] = x[kAlphaDot];
   out.rate_frd_rps[2] = x[kRollRate] * s_alp;
 
-  const std::array<double, kInputSize> u_eval = {alpha, mu, pc_to_throttle(x[kPower])};
+  const double mu_now = std::atan2(yw[2], zw[2]);
+  const std::array<double, kInputSize> u_eval = {alpha, mu_now, pc_to_throttle(x[kPower])};
   compute_acc_ned(x, u_eval, env, out.acc_ned_mps2);
 }
 
@@ -391,19 +444,22 @@ void Dof5F16Model::from_kinematic(const KinematicSample& in, std::span<double> x
   geo::quat_to_euler(in.quat_ned_frd, yaw, pitch, roll);
   if (std::hypot(vn, ve) > 1e-6) {
     chi = std::atan2(ve, vn);
-    gamma = std::asin(std::clamp(-vd / std::max(speed, 1e-6), -0.99, 0.99));
+    gamma = std::asin(std::clamp(-vd / std::max(speed, 1e-6), -1.0, 1.0));
   } else {
     chi = yaw;
-    gamma = std::clamp(pitch, -1.52, 1.52);
+    gamma = pitch;
   }
   mu = wrap_pi(roll);
 
+  double q_nw[4];
+  geo::euler_to_quat(chi, gamma, mu, q_nw);
   const TrimResult trim = compute_trim(va, x[kAlt], gamma);
   x[kSpeed] = va;
-  x[kGamma] = std::clamp(gamma, -1.52, 1.52);
-  x[kHeading] = wrap_pi(chi);
+  x[kQw] = q_nw[0];
+  x[kQx] = q_nw[1];
+  x[kQy] = q_nw[2];
+  x[kQz] = q_nw[3];
   x[kAlpha] = trim.alpha_rad;
-  x[kBank] = mu;
   x[kRollRate] = 0.0;
   x[kPower] = trim.pa;
   x[kAlphaDot] = 0.0;
@@ -458,14 +514,17 @@ Dof5F16Model::TrimResult Dof5F16Model::make_trim_state(double lat_deg, double lo
                                                        std::span<double> x, std::span<double> u,
                                                        double gravity_mps2) const {
   const TrimResult tr = compute_trim(va_mps, alt_m, gamma_rad, gravity_mps2);
+  double q_nw[4];
+  geo::euler_to_quat(wrap_pi(chi_rad), gamma_rad, wrap_pi(mu_rad), q_nw);
   x[kLat] = lat_deg * kDegToRad;
   x[kLon] = lon_deg * kDegToRad;
   x[kAlt] = std::max(0.0, alt_m);
   x[kSpeed] = va_mps;
-  x[kGamma] = std::clamp(gamma_rad, -1.52, 1.52);
-  x[kHeading] = wrap_pi(chi_rad);
+  x[kQw] = q_nw[0];
+  x[kQx] = q_nw[1];
+  x[kQy] = q_nw[2];
+  x[kQz] = q_nw[3];
   x[kAlpha] = tr.alpha_rad;
-  x[kBank] = wrap_pi(mu_rad);
   x[kRollRate] = 0.0;
   x[kPower] = tr.pa;
   x[kAlphaDot] = 0.0;

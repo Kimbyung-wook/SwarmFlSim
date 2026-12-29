@@ -169,5 +169,7 @@ def test_all_three_checkpoints_load_and_fly_safely(ckpt_path: Path) -> None:
     pilot = RlBfmPilot.from_checkpoint(env.dyn, ckpt_path, wez_cfg=wez, deterministic=True)
     summary = env.run_episode(pilot, BaselineOpponent(env.dyn, mode="orbit"), setup="offensive", seed=77)
     assert not summary.nan_detected
+    assert not summary.stalled
     assert summary.blue_min_alt_m > params.hard_deck_m
+    assert summary.blue_min_speed_mps >= params.min_speed_mps
     assert summary.blue_avg_j_lambda > 75.0

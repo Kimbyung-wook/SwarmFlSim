@@ -12,12 +12,11 @@ from experiments.wvr_bfm_lab.bfm_pilot import BaselineOpponent, RuleBasedBfmPilo
 from experiments.wvr_bfm_lab.dof5_f16 import (
     ALPHA,
     ALT,
-    CHI,
     F16Dof5Dynamics,
-    GAMMA,
-    MU,
     VA,
     isa_atmosphere,
+    quat_norm,
+    wind_euler,
 )
 from experiments.wvr_bfm_lab.f16_params import F16Params
 from experiments.wvr_bfm_lab.gnc_5dof import F16GncController, GncCommand
@@ -71,7 +70,8 @@ def test_trim_and_free_flight_hold(alt_m: float, va_mps: float) -> None:
         x = dyn.step_rk4(x, u, dt=0.02)
     assert abs(x[ALT] - alt_m) < 0.2
     assert abs(x[VA] - va_mps) < 0.1
-    assert abs(x[GAMMA]) < 1e-3
+    assert abs(wind_euler(x)[1]) < 1e-3
+    assert abs(quat_norm(x) - 1.0) < 1e-6
 
 
 def test_aoa_and_g_limiter() -> None:
@@ -226,3 +226,62 @@ def test_rule_based_bfm_benchmark_suite() -> None:
     assert by_label["ADT  | RuleBFM vs Level (off)"].blue_wez_time_s > 0.5
     assert by_label["JANG | RuleBFM vs Level (off)"].winner == "blue"
     assert by_label["JANG | RuleBFM vs Orbit (off)"].blue_wez_time_s > 0.2
+
+
+def test_vertical_stall_natural_nose_over_no_25mps_lockup() -> None:
+    """수직 상승 저속 실속 시 25 m/s 무한 상승 고착 없이 자연 기수 하강(Nose-over) 발생 검증."""
+    dyn = F16Dof5Dynamics(F16Params.jang_2012())
+    # 고도 4000 m, 수직(+85 deg) 저속(65 m/s)에서 아이들·고받음각 인가
+    x = dyn.make_state(0.0, 0.0, 4000.0, 65.0, 0.0, gamma_rad=math.radians(85.0), mu_rad=0.0)
+    u = np.array([math.radians(20.0), 0.0, 0.0], dtype=float)
+    min_va = float(x[VA])
+    gammas = []
+    for _ in range(300):  # 6 s
+        x = dyn.step_rk4(x, u, dt=0.02)
+        min_va = min(min_va, float(x[VA]))
+        gammas.append(wind_euler(x)[1])
+    # 25 m/s 인위적 하한에 걸려 +85°에 고착되지 않고 기수가 수평 이하로 자연 하강해야 함
+    assert min_va < 50.0
+    assert min(gammas) < math.radians(30.0)
+
+
+def test_vertical_360_loop_quaternion_singularity_free() -> None:
+    """수직 360° 루프(Vertical Loop, +90° 수직 통과 + 배면 역방향 비행): NaN=0, ||q||=1±1e-6 검증."""
+    dyn = F16Dof5Dynamics(F16Params.jang_2012())
+    x = dyn.make_state(0.0, 0.0, 4000.0, 320.0, 0.0, gamma_rad=0.0, mu_rad=0.0)
+    u = np.array([math.radians(12.0), 0.0, 1.5], dtype=float)
+    max_q_err = 0.0
+    max_climb_sin = 0.0
+    min_vn = 1e9
+    for _ in range(450):  # 9 s
+        x = dyn.step_rk4(x, u, dt=0.02)
+        assert not np.isnan(x).any()
+        max_q_err = max(max_q_err, abs(quat_norm(x) - 1.0))
+        obs = dyn.observables(x, u)
+        max_climb_sin = max(max_climb_sin, float(-obs.vel_ned[2]) / max(1.0, float(x[VA])))
+        min_vn = min(min_vn, float(obs.vel_ned[0]))
+    assert max_q_err < 1e-6
+    assert max_climb_sin > 0.99      # +90° 수직 통과
+    assert min_vn < -100.0           # 상단 배면 역방향 비행 통과
+
+
+def test_stall_speed_instant_death_and_large_negative_penalty() -> None:
+    """실속 임계속도(50 m/s) 이하 진입 시 즉시 사망(blue_stalled) 및 대형 음수 페널티 검증."""
+    params = F16Params.jang_2012()
+    env = WvrBfmEnv(params=params, wez_cfg=GunWezConfig.jang_2012(), max_time_s=20.0, rta_enabled=False)
+    env.reset(seed=7, options={"setup": "offensive"})
+    # Blue를 고도 4000 m, 수직(+80 deg) 저속(58 m/s)에 배치하고 아이들 스로틀 강제 -> 실속 유도
+    env.blue_x = env.dyn.make_state(0.0, 0.0, 4000.0, 58.0, 0.0, gamma_rad=math.radians(80.0))
+    terminated = False
+    last_info: dict = {}
+    last_rew = 0.0
+    for _ in range(200):
+        _, last_rew, terminated, _, last_info = env.step(np.array([0.8, 0.0, -1.0, -1.0], dtype=np.float32))
+        if terminated:
+            break
+    assert terminated
+    assert last_info["reason"] == "blue_stalled"
+    assert last_info["winner"] == "red"
+    assert last_info["stalled"] is True
+    assert last_info["blue_min_speed_mps"] < params.min_speed_mps
+    assert last_rew <= -150.0

@@ -81,3 +81,18 @@ def test_tc_agt_199_hard_deck_rta_and_default_delegation() -> None:
     assert cap.max_speed_mps == pytest.approx(720.0)
     out2 = dfa.step(_make_nav(), dt_s=0.02)
     assert out2.WhichOneof("cmd") == "attitude"
+
+    # 저속·고피치(95 m/s, +35 deg 상승) 에너지 보호 RTA: 날개 수평(roll=0) + 최대 추력(1.5) + 언로드(저받음각)
+    fa2 = Dof5F16FlightAutonomy()
+    fa2.on_init("uav-f16-04", {"hard_deck_m": 304.8, "rta_enabled": True})
+    fa2.on_command(
+        vi_pb2.FlightCommand(
+            command_id="climb",
+            hsa=vi_pb2.HsaCommand(heading_deg=90.0, speed_mps=230.0, altitude_m=8000.0),
+        )
+    )
+    v_up = 95.0 * math.sin(math.radians(35.0))
+    v_hor = 95.0 * math.cos(math.radians(35.0))
+    out3 = fa2.step(_make_nav(alt=3000.0, vn=v_hor, ve=0.0, vd=-v_up, roll_rad=0.4), dt_s=0.02)
+    assert out3.attitude.roll_rad == pytest.approx(0.0, abs=1e-6)
+    assert out3.attitude.throttle == pytest.approx(1.5, abs=1e-6)

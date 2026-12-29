@@ -13,7 +13,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from .bfm_pilot import BaselineOpponent, RuleBasedBfmPilot
-from .dof5_f16 import ALT, CHI, F16Dof5Dynamics, GAMMA, MU, VA, X_E, X_N
+from .dof5_f16 import ALT, F16Dof5Dynamics, STATE_SIZE, VA, wind_euler
 from .f16_params import F16Params
 from .gnc_5dof import F16GncController, GncCommand
 from .gun_wez import GunWezConfig, GunWezModel, compute_wvr_geometry
@@ -43,10 +43,13 @@ class EpisodeSummary:
     red_wez_time_s: float
     blue_min_alt_m: float
     red_min_alt_m: float
+    blue_min_speed_mps: float
+    red_min_speed_mps: float
     blue_ammo_left: float
     red_ammo_left: float
     blue_avg_j_lambda: float
     red_avg_j_lambda: float
+    stalled: bool
     nan_detected: bool
 
 
@@ -85,8 +88,8 @@ class WvrBfmEnv:
         self.red_pilot: PilotProtocol = red_pilot or BaselineOpponent(self.dyn, mode="orbit")
 
         self.rng = np.random.default_rng(0)
-        self.blue_x = np.zeros(11, dtype=float)
-        self.red_x = np.zeros(11, dtype=float)
+        self.blue_x = np.zeros(STATE_SIZE, dtype=float)
+        self.red_x = np.zeros(STATE_SIZE, dtype=float)
         self.blue_health = 1.0
         self.red_health = 1.0
         self.sim_time = 0.0
@@ -95,6 +98,8 @@ class WvrBfmEnv:
         self.red_wez_time = 0.0
         self.blue_min_alt = 0.0
         self.red_min_alt = 0.0
+        self.blue_min_speed = 0.0
+        self.red_min_speed = 0.0
         self.blue_j_lambda_sum = 0.0
         self.red_j_lambda_sum = 0.0
         self.setup_name = "neutral"
@@ -147,6 +152,8 @@ class WvrBfmEnv:
         self.red_wez_time = 0.0
         self.blue_min_alt = float(self.blue_x[ALT])
         self.red_min_alt = float(self.red_x[ALT])
+        self.blue_min_speed = float(self.blue_x[VA])
+        self.red_min_speed = float(self.red_x[VA])
         self.blue_j_lambda_sum = 0.0
         self.red_j_lambda_sum = 0.0
         return self._get_obs(), {"setup": self.setup_name}
@@ -158,12 +165,13 @@ class WvrBfmEnv:
             b_obs.pos_ned, b_obs.vel_ned, b_obs.nose_ned,
             r_obs.pos_ned, r_obs.vel_ned, r_obs.nose_ned,
         )
+        _, b_gamma, b_mu = wind_euler(self.blue_x)
         obs = np.array([
             float(self.blue_x[ALT]) / 10000.0,
             float(self.blue_x[VA]) / 350.0,
-            float(self.blue_x[GAMMA]) / (0.5 * math.pi),
-            math.sin(float(self.blue_x[MU])),
-            math.cos(float(self.blue_x[MU])),
+            b_gamma / (0.5 * math.pi),
+            math.sin(b_mu),
+            math.cos(b_mu),
             b_obs.nz / 9.0,
             b_obs.mach / 2.0,
             geom.range_m / 5000.0,
@@ -206,6 +214,8 @@ class WvrBfmEnv:
 
         self.blue_min_alt = min(self.blue_min_alt, float(self.blue_x[ALT]))
         self.red_min_alt = min(self.red_min_alt, float(self.red_x[ALT]))
+        self.blue_min_speed = min(self.blue_min_speed, float(self.blue_x[VA]))
+        self.red_min_speed = min(self.red_min_speed, float(self.red_x[VA]))
 
         b_obs = self.dyn.observables(self.blue_x, u_blue)
         r_obs = self.dyn.observables(self.red_x, u_red)
@@ -248,15 +258,28 @@ class WvrBfmEnv:
 
         blue_deck = float(self.blue_x[ALT]) < self.params.hard_deck_m
         red_deck = float(self.red_x[ALT]) < self.params.hard_deck_m
+        stall_speed = self.params.min_speed_mps
+        blue_stall = float(self.blue_x[VA]) < stall_speed
+        red_stall = float(self.red_x[VA]) < stall_speed
 
         if blue_deck and not red_deck:
             terminated, winner, reason = True, "red", "blue_hard_deck"
-            reward -= 20.0
+            reward -= 200.0
         elif red_deck and not blue_deck:
             terminated, winner, reason = True, "blue", "red_hard_deck"
-            reward += 20.0
+            reward += 25.0
         elif blue_deck and red_deck:
             terminated, winner, reason = True, "draw", "both_hard_deck"
+            reward -= 200.0
+        elif blue_stall and not red_stall:
+            terminated, winner, reason = True, "red", "blue_stalled"
+            reward -= 200.0
+        elif red_stall and not blue_stall:
+            terminated, winner, reason = True, "blue", "red_stalled"
+            reward += 25.0
+        elif blue_stall and red_stall:
+            terminated, winner, reason = True, "draw", "both_stalled"
+            reward -= 200.0
         elif self.red_health <= 0.0 and self.blue_health > 0.0:
             terminated, winner, reason = True, "blue", "red_killed"
             reward += 25.0
@@ -286,6 +309,11 @@ class WvrBfmEnv:
             "red_rta": self.red_gnc.rta_active,
             "blue_j_lambda": geom.j_lambda,
             "red_j_lambda": red_geom.j_lambda,
+            "blue_min_speed_mps": self.blue_min_speed,
+            "red_min_speed_mps": self.red_min_speed,
+            "stalled": bool(blue_stall or red_stall),
+            "blue_stalled": blue_stall,
+            "red_stalled": red_stall,
             "nan_detected": nan_detected,
         }
         return self._get_obs(), float(reward), terminated, truncated, info
@@ -342,9 +370,12 @@ class WvrBfmEnv:
             red_wez_time_s=self.red_wez_time,
             blue_min_alt_m=self.blue_min_alt,
             red_min_alt_m=self.red_min_alt,
+            blue_min_speed_mps=self.blue_min_speed,
+            red_min_speed_mps=self.red_min_speed,
             blue_ammo_left=self.blue_gun.ammo,
             red_ammo_left=self.red_gun.ammo,
             blue_avg_j_lambda=self.blue_j_lambda_sum / max(1, self.step_count),
             red_avg_j_lambda=self.red_j_lambda_sum / max(1, self.step_count),
+            stalled=("stalled" in reason),
             nan_detected=nan_any,
         )

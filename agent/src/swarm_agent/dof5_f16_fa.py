@@ -326,18 +326,25 @@ class Dof5F16FlightAutonomy(FlightAutonomy):
             mu_c = max(-self.bank_max, min(self.bank_max, mu_c))
             nz_c = f_mag / G_MPS2
 
-        # 실속 / 과속 보호
+        # 실속 / 저속·고피치 에너지 보호 RTA / 과속 보호
         v_stall = math.sqrt(2.0 * w / max(rho * s_wing * cl_max, 1e-6))
         v_min_safe = max(self.v_min, 1.18 * v_stall)
         throttle_override: float | None = None
-        if va < v_min_safe:
-            nz_c = min(nz_c, max(1.0, 0.75 * nz_aero))
+        self._rta_active = False
+
+        if (va < 115.0 and gamma > math.radians(15.0)) or (va < 95.0 and gamma > 0.0):
+            # 저속·고피치 에너지 보호: 날개 수평 + 기수 하강(언로드) + 최대 추력
+            self._rta_active = True
+            mu_c = 0.0
+            nz_c = 0.25 if gamma > math.radians(25.0) else 0.55
+            throttle_override = self.p["max_throttle"]
+        elif va < max(v_min_safe, 105.0):
+            nz_c = min(nz_c, max(0.8, min(1.8, 0.70 * nz_aero)))
             throttle_override = self.p["max_throttle"]
         elif va > self.v_max * 0.96 or mach > 1.92:
             throttle_override = 0.0
 
-        # Hard Deck Auto-GCAS RTA
-        self._rta_active = False
+        # Hard Deck Auto-GCAS RTA (저고도 충돌 방지가 최우선)
         if self.rta_enabled:
             v_down = max(0.0, -va * math.sin(gamma))
             n_pull = max(2.0, min(7.0, 0.85 * nz_aero))

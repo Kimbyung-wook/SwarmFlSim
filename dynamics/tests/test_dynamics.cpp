@@ -960,7 +960,10 @@ void tc022() {
   for (int i = 0; i < 250; ++i) rk4.step(m, i * 0.02, 0.02, x, u, env);
   check_near(x[Dof5F16Model::kAlt], 5000.0, 1.0, "tc022 trim 5s alt");
   check_near(x[Dof5F16Model::kSpeed], 220.0, 0.2, "tc022 trim 5s speed");
-  check_near(x[Dof5F16Model::kGamma], 0.0, 1e-3, "tc022 trim 5s gamma");
+  double chi_tr = 0.0, gam_tr = 0.0, mu_tr = 0.0;
+  Dof5F16Model::wind_euler(x, chi_tr, gam_tr, mu_tr);
+  check_near(gam_tr, 0.0, 1e-3, "tc022 trim 5s gamma");
+  check_near(Dof5F16Model::quat_norm(x), 1.0, 1e-6, "tc022 trim 5s quat unit norm");
 
   // 3) 2차 받음각 임계감쇠(wn=4.0, zeta=1.0) 스텝 응답: 무오버슈트·수렴
   std::vector<double> x_aoa(m.state_size(), 0.0), u_aoa(m.input_size(), 0.0);
@@ -989,14 +992,14 @@ void tc022() {
   bad_cmd.mutable_kinematic()->set_speed_mps(200.0);
   check(!m.map_control(bad_cmd, u_mapped), "tc022 KinematicCmd rejected");
 
-  // 고속 풀업 시 수직 하중배수 9g 포화 확인 (dgamma <= (9g - g)/V)
+  // 고속 풀업 시 수직 하중배수 9g 포화 확인 (|a_z| <= (9g - g))
   std::vector<double> x_9g(m.state_size(), 0.0), u_9g(m.input_size(), 0.0);
   m.make_trim_state(37.5, 127.0, 1000.0, 450.0, 0.0, 0.0, 0.0, x_9g, u_9g);
   x_9g[Dof5F16Model::kAlpha] = m.params().alpha_max_rad;
-  std::vector<double> dx_9g(m.state_size(), 0.0);
-  m.derivatives(0.0, x_9g, u_9g, env, dx_9g);
-  const double max_dgam = (m.params().nz_max - 1.0) * env.gravity_mps2 / 450.0;
-  check(dx_9g[Dof5F16Model::kGamma] <= max_dgam + 1e-9, "tc022 9g normal force limiter active");
+  double acc_9g[3]{};
+  m.compute_acc_ned(x_9g, u_9g, env, acc_9g);
+  const double max_a_up = (m.params().nz_max - 1.0) * env.gravity_mps2;
+  check(-acc_9g[2] <= max_a_up + 1e-6, "tc022 9g normal force limiter active");
 
   // 5) RK45 vs RK4 정합 및 acc_ned_mps2 비영·유한차분 일치 (DEC-134)
   std::vector<double> x_rk4(m.state_size(), 0.0), u_man(m.input_size(), 0.0);
@@ -1013,7 +1016,12 @@ void tc022() {
   }
   check_near(x_rk4[Dof5F16Model::kAlt], x_rk45[Dof5F16Model::kAlt], 0.05, "tc022 rk4 vs rk45 alt");
   check_near(x_rk4[Dof5F16Model::kSpeed], x_rk45[Dof5F16Model::kSpeed], 0.02, "tc022 rk4 vs rk45 speed");
-  check_near(x_rk4[Dof5F16Model::kHeading], x_rk45[Dof5F16Model::kHeading], 1e-4, "tc022 rk4 vs rk45 chi");
+  double chi4 = 0.0, gam4 = 0.0, mu4 = 0.0;
+  double chi45 = 0.0, gam45 = 0.0, mu45 = 0.0;
+  Dof5F16Model::wind_euler(x_rk4, chi4, gam4, mu4);
+  Dof5F16Model::wind_euler(x_rk45, chi45, gam45, mu45);
+  check_near(chi4, chi45, 1e-4, "tc022 rk4 vs rk45 chi");
+  check_near(Dof5F16Model::quat_norm(x_rk45), 1.0, 1e-6, "tc022 rk45 quat unit norm");
 
   double acc[3]{};
   m.compute_acc_ned(x_rk4, u_man, env, acc);
@@ -1030,6 +1038,53 @@ void tc022() {
     const double fd = (ks1.vel_ned_mps[a] - ks0.vel_ned_mps[a]) / eps;
     check_near(acc[a], fd, 0.05, "tc022 acc_ned matches dv/dt");
   }
+
+  // 6) 수직 상승(T < W) 저속 실속: 25 m/s 고착 없이 감속 및 자연 기수 하강(Nose-over) 확인
+  std::vector<double> x_stall(m.state_size(), 0.0), u_stall(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 4000.0, 110.0, 0.0, 82.0 * geo::kDegToRad, 0.0, x_stall, u_stall);
+  x_stall[Dof5F16Model::kPower] = 0.0;
+  u_stall[Dof5F16Model::kAlphaCmd] = 15.0 * geo::kDegToRad;
+  u_stall[Dof5F16Model::kBankCmd] = 0.0;
+  u_stall[Dof5F16Model::kThrottleCmd] = 0.0;  // Idle (T < W)
+  double min_va_stall = x_stall[Dof5F16Model::kSpeed];
+  for (int i = 0; i < 600; ++i) {  // 12 s
+    rk4.step(m, i * 0.02, 0.02, x_stall, u_stall, env);
+    min_va_stall = std::min(min_va_stall, x_stall[Dof5F16Model::kSpeed]);
+  }
+  check(min_va_stall < 70.0, "tc022 vertical climb decelerates into low-speed stall regime");
+  double chi_st = 0.0, gam_st = 0.0, mu_st = 0.0;
+  Dof5F16Model::wind_euler(x_stall, chi_st, gam_st, mu_st);
+  check(gam_st < 0.0, "tc022 vertical climb naturally noses over (gamma < 0, no +87deg lock)");
+  check(x_stall[Dof5F16Model::kSpeed] > 26.0, "tc022 nose-over recovery accelerates out of stall (not stuck at 25 m/s)");
+
+  // 7) 수직 360° 루프(Vertical Loop, gamma > +90° 배면 비행 통과): 짐벌락·NaN 0, ||q|| = 1 ± 1e-6 검증
+  std::vector<double> x_loop(m.state_size(), 0.0), u_loop(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 4000.0, 320.0, 0.0, 0.0, 0.0, x_loop, u_loop);
+  u_loop[Dof5F16Model::kAlphaCmd] = 12.0 * geo::kDegToRad;
+  u_loop[Dof5F16Model::kThrottleCmd] = 1.5;
+  double max_q_err = 0.0;
+  double max_climb_sin = 0.0;
+  double min_vn_loop = 1e9;
+  bool any_nan = false;
+  for (int i = 0; i < 450; ++i) {  // 9 s
+    double chi_l = 0.0, gam_l = 0.0, mu_l = 0.0;
+    Dof5F16Model::wind_euler(x_loop, chi_l, gam_l, mu_l);
+    u_loop[Dof5F16Model::kBankCmd] = mu_l;  // 순수 수직 루프(무롤)
+    rk4.step(m, i * 0.02, 0.02, x_loop, u_loop, env);
+    for (double v : x_loop) {
+      if (!std::isfinite(v)) any_nan = true;
+    }
+    max_q_err = std::max(max_q_err, std::abs(Dof5F16Model::quat_norm(x_loop) - 1.0));
+    KinematicSample ks_l;
+    m.to_kinematic(x_loop, env, ks_l);
+    const double spd_l = std::max(1.0, x_loop[Dof5F16Model::kSpeed]);
+    max_climb_sin = std::max(max_climb_sin, -ks_l.vel_ned_mps[2] / spd_l);
+    min_vn_loop = std::min(min_vn_loop, ks_l.vel_ned_mps[0]);
+  }
+  check(!any_nan, "tc022 vertical 360 loop zero NaN");
+  check(max_q_err < 1e-6, "tc022 vertical 360 loop unit quaternion norm preserved");
+  check(max_climb_sin > 0.99, "tc022 vertical 360 loop passes through +90deg vertical");
+  check(min_vn_loop < -100.0, "tc022 vertical 360 loop passes inverted over top (v_N < -100 m/s)");
 }
 
 const Case kCases[] = {

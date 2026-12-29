@@ -17,17 +17,14 @@ import numpy as np
 from .dof5_f16 import (
     ALPHA,
     ALT,
-    CHI,
     F16Dof5Dynamics,
     G_MPS2,
-    GAMMA,
-    MU,
     PA,
-    PW,
     VA,
     X_E,
     X_N,
     isa_atmosphere,
+    wind_euler,
     wrap_pi,
 )
 from .gun_wez import compute_lead_aim_point
@@ -86,8 +83,7 @@ class F16GncController:
 
     def _accel_ned_to_btt(self, x: np.ndarray, acc_ned: np.ndarray) -> tuple[float, float]:
         """3D NED 가속도 명령 -> Bank-to-Turn (nz_cmd, mu_cmd) 정확 변환."""
-        chi = float(x[CHI])
-        gamma = float(x[GAMMA])
+        chi, gamma, _ = wind_euler(x)
         c_chi, s_chi = math.cos(chi), math.sin(chi)
         c_gam, s_gam = math.cos(gamma), math.sin(gamma)
 
@@ -111,8 +107,9 @@ class F16GncController:
         """3D Lead / Pure / Lag 추격 유도(비례항법 + 지향 보정) 가속도 명령."""
         pos = np.array([float(x[X_N]), float(x[X_E]), -float(x[ALT])], dtype=float)
         va = max(30.0, float(x[VA]))
-        c_gam, s_gam = math.cos(float(x[GAMMA])), math.sin(float(x[GAMMA]))
-        c_chi, s_chi = math.cos(float(x[CHI])), math.sin(float(x[CHI]))
+        chi, gamma, _ = wind_euler(x)
+        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
+        c_chi, s_chi = math.cos(chi), math.sin(chi)
         vel = np.array([va * c_gam * c_chi, va * c_gam * s_chi, -va * s_gam], dtype=float)
         v_unit = vel / va
 
@@ -169,8 +166,7 @@ class F16GncController:
         """Heading / Speed / Altitude(HSA) 외부 유도 -> 3D 직교 가속도 명령."""
         va = max(30.0, float(x[VA]))
         alt = float(x[ALT])
-        gamma = float(x[GAMMA])
-        chi = float(x[CHI])
+        chi, gamma, _ = wind_euler(x)
 
         # 방위각 오차 -> 수평 우측 횡가속도
         d_chi = wrap_pi(cmd.heading_rad - chi)
@@ -191,9 +187,8 @@ class F16GncController:
         """현재 상태 x 와 상위 명령 cmd 로부터 5-DoF 제어입력 [alpha_cmd, pw_cmd, throttle_cmd] 산출."""
         alt = max(0.0, float(x[ALT]))
         va = max(25.0, float(x[VA]))
-        gamma = float(x[GAMMA])
+        _, gamma, mu = wind_euler(x)
         alpha = float(x[ALPHA])
-        mu = float(x[MU])
         pa = float(x[PA])
 
         rho, a_sound, _ = isa_atmosphere(alt)
@@ -220,20 +215,31 @@ class F16GncController:
             acc = self._hsa_accel_ned(x, cmd)
             nz_c, mu_c = self._accel_ned_to_btt(x, acc)
 
-        # 2. 실속 / 과속 비행영역 보호
+        # 2. 실속 / 저속·고피치 에너지 보호 RTA / 과속 비행영역 보호
         v_stall_1g = math.sqrt(
             2.0 * self.p.mass_kg * G_MPS2 / max(rho * self.p.wing_area_m2 * self.dyn.cl_max(mach), 1e-6)
         )
         v_min_safe = max(self.p.min_speed_mps, 1.18 * v_stall_1g)
-        if va < v_min_safe:
+        self.rta_active = False
+
+        if self.rta_enabled and ((va < 115.0 and gamma > math.radians(15.0)) or (va < 95.0 and gamma > 0.0)):
+            # 저속·고피치 에너지 보호: 날개 수평 + 기수 하강(언로드) + 최대 추력으로 실속 방지
+            self.rta_active = True
+            mu_c = 0.0
+            pw_direct = max(
+                -self.p.roll_rate_max_rps,
+                min(self.p.roll_rate_max_rps, 5.0 * wrap_pi(0.0 - mu)),
+            )
+            nz_c = 0.25 if gamma > math.radians(25.0) else 0.55
+            throttle_direct = self.p.max_throttle
+        elif self.rta_enabled and va < max(v_min_safe, 105.0):
             # 저속 실속 보호: 하중배수 억제 및 최대 추력
-            nz_c = min(nz_c, max(1.0, 0.75 * nz_aero))
+            nz_c = min(nz_c, max(0.8, min(1.8, 0.70 * nz_aero)))
             throttle_direct = self.p.max_throttle
         elif mach > self.p.max_mach * 0.96 or qbar > self.p.max_qbar_pa * 0.95:
             throttle_direct = 0.0
 
-        # 3. Hard Deck 안전 래퍼 (Auto-GCAS RTA)
-        self.rta_active = False
+        # 3. Hard Deck 안전 래퍼 (Auto-GCAS RTA) — 저고도 충돌 방지가 최우선
         if self.rta_enabled:
             v_down = -va * math.sin(gamma)
             n_pull = max(2.0, min(7.0, 0.85 * nz_aero))

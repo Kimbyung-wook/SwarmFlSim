@@ -386,7 +386,10 @@ def train_sac_curriculum(
                         done = True
                         terminated_real = bool(terminated)
                         winner = str(info["winner"])
-                        if winner == "blue":
+                        reason = str(info["reason"])
+                        if reason in ("blue_hard_deck", "blue_stalled", "both_hard_deck", "both_stalled"):
+                            macro_rew -= 200.0
+                        elif winner == "blue":
                             macro_rew += 25.0
                         elif winner == "red":
                             macro_rew -= 25.0

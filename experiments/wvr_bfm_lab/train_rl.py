@@ -154,8 +154,13 @@ def main() -> None:
         avg_wez = float(np.mean([s.blue_wez_time_s for s in sums]))  # type: ignore[union-attr]
         avg_j = float(np.mean([s.blue_avg_j_lambda for s in sums]))  # type: ignore[union-attr]
         min_alt = min(s.blue_min_alt_m for s in sums)  # type: ignore[union-attr]
+        min_spd = min(s.blue_min_speed_mps for s in sums)  # type: ignore[union-attr]
+        stalls = sum(1 for s in sums if s.stalled)  # type: ignore[union-attr]
         nans = sum(1 for s in sums if s.nan_detected)  # type: ignore[union-attr]
-        print(f"  {c.upper():<6}: wins={wins}/7 | avg_WEZ={avg_wez:4.2f}s | avg_Jlam={avg_j:5.1f} | minAlt={min_alt:6.1f}m | NaN={nans}")
+        print(
+            f"  {c.upper():<6}: wins={wins}/7 | avg_WEZ={avg_wez:4.2f}s | avg_Jlam={avg_j:5.1f} | "
+            f"minAlt={min_alt:6.1f}m | minSpd={min_spd:5.1f}m/s | stalls={stalls} | NaN={nans}"
+        )
 
 
 if __name__ == "__main__":
