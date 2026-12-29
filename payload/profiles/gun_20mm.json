@@ -1,0 +1,21 @@
+{
+  "type": "gun_20mm",
+  "default": "m61a1",
+  "note": "M61A1 20mm 기관포 공개 기준 프로파일 (IMP-PAY-014, OPN-098). 사거리 500~3000 ft(152.4~914.4 m), 기본 시야 반각 2도(seeker_fov_deg=4.0, 재정의로 5도=10.0 등 설정 가능), 511발",
+  "profiles": {
+    "m61a1": {
+      "min_range_m": 152.4,
+      "max_range_m": 914.4,
+      "lock_range_m": 914.4,
+      "seeker_fov_deg": 4.0,
+      "seeker_el_deg": 0.0,
+      "launch_speed_mps": 1050.0,
+      "rounds_per_burst": 10.0,
+      "damage_per_burst": 1.0,
+      "max_flight_time_s": 1.0,
+      "arm_time_s": 0.0,
+      "proximity_m": 5.0,
+      "lethal_radius_m": 5.0
+    }
+  }
+}

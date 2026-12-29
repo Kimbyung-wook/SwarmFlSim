@@ -31,6 +31,9 @@ cbba_strike = "swarm_algorithms.cbba_strike:CbbaStrike"
 hybrid_flocking = "swarm_algorithms.hybrid_flocking:HybridFlocking"
 olfati_flocking = "swarm_algorithms.hybrid_flocking:OlfatiFlocking"
 acs_flocking = "swarm_algorithms.hybrid_flocking:AcsFlocking"
+# WVR 1:1 공중교전 BFM MA: 규칙 기반 & 순수 NumPy RL 추론 (IMP-AGT-091, IMP-AGT-092)
+bfm_rule = "swarm_algorithms.bfm_wvr:BfmRuleMA"
+bfm_rl = "swarm_algorithms.bfm_wvr:BfmRlMA"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }
@@ -42,3 +45,4 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/swarm_algorithms"]
+artifacts = ["src/swarm_algorithms/weights/*.npz"]

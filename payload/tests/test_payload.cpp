@@ -680,7 +680,7 @@ void tc_012() {
 void tc_013() {
   const auto& lib = ProfileLibrary::builtin();
   const auto types = lib.types();
-  check(types == std::vector<std::string>({"aam_short", "agm_short", "camera", "fpv", "jammer"}), "builtin types");
+  check(types == std::vector<std::string>({"aam_short", "agm_short", "camera", "fpv", "gun_20mm", "jammer"}), "builtin types");
   for (const char* p : {"eo_wide", "ea_generic", "agm_generic", "fpv_generic", "aam_generic", "site_generic"}) {
     const bool found = lib.has("camera", p) || lib.has("jammer", p) || lib.has("agm_short", p) ||
                        lib.has("fpv", p) || lib.has("aam_short", p);
@@ -1571,6 +1571,79 @@ void tc_023() {
         "ground impact emits ImpactEvent + KillEvent");
 }
 
+// TC-PAY-024: M61A1 20mm 기관포(gun_20mm) 프로파일·WEZ·범위/FOV 판정·즉시/누적 피해·탄약 511발·리셋 (IMP-PAY-014)
+void tc_024() {
+  const auto& lib = ProfileLibrary::builtin();
+  check(lib.has("gun_20mm", "m61a1"), "builtin gun_20mm/m61a1 exists");
+
+  // 1) 기본 즉시 격추(damage_per_burst=1.0), FOV 반각 2도(seeker_fov_deg=4.0), 탄약 511발
+  auto gun_p = pay("gun0", "gun_20mm", 511);
+  gun_p.set_profile("m61a1");
+  auto f16_spec = spec("f16-b", v1::ENTITY_KIND_UAV, {gun_p});
+  auto tgt_spec = spec("f16-r", v1::ENTITY_KIND_UAV);
+  PayloadSystem ps(lib, {f16_spec, tgt_spec}, nullptr, nullptr);
+
+  Ent f16{"f16-b", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, kOrigin, {220.0, 0.0, 0.0}, 0.0};
+  const auto st_f16 = to_input(f16).state;
+  const auto wez = ps.compute_wez("f16-b", "gun0", st_f16, std::nullopt, 1000, 1);
+  check(wez.has_value(), "gun_20mm compute_wez returns value");
+  if (wez) {
+    check_near(wez->fov_half_angle_rad(), 2.0 * geo::kDegToRad, 1e-9, "gun_20mm default fov_half = 2 deg");
+    const int mid = wez->range_max_aero_size() / 2;
+    check_near(wez->range_max_aero(mid).range_m(), 914.4, 1e-6, "gun_20mm Rmax = 914.4 m");
+    check(wez->range_minimum(mid).range_m() > 0.0 &&
+              wez->range_minimum(mid).range_m() <= wez->range_max_guidance(mid).range_m(),
+          "gun_20mm WEZ monotonic");
+  }
+
+  // 최소 사거리 미만(100 m) / 최대 사거리 초과(1000 m) / FOV 밖(3 deg > 2 deg) 거부
+  for (const auto& [az_deg, dist_m, expect_reason] : std::vector<std::tuple<double, double, const char*>>{
+           {0.0, 100.0, "out_of_range"},
+           {0.0, 1000.0, "out_of_range"},
+           {3.0, 500.0, "lock_failed"}}) {
+    Ent tgt{"f16-r", v1::ENTITY_KIND_UAV, v1::SIDE_RED, at(kOrigin, az_deg, dist_m), {200.0, 0.0, 0.0}, 0.0};
+    FrameInput in = frame_in(0, {f16, tgt});
+    in.strike_cmds.push_back(strike_target("f16-b", "gun0", "f16-r"));
+    const auto out = ps.step(in);
+    const auto sa = strikes(out, "f16-b");
+    check(sa.size() == 1 && sa[0]->state() == v1::STRIKE_STATE_REJECTED && sa[0]->reason() == expect_reason,
+          "gun_20mm out of WEZ rejected");
+    check(ps.loadout("f16-b")[0].count() == 511, "rejected gun burst preserves 511 rounds");
+  }
+
+  // WEZ 내(500 m, 정면 0 deg) 발사 → 즉시 격추, 탄약 511 -> 501
+  Ent tgt_ok{"f16-r", v1::ENTITY_KIND_UAV, v1::SIDE_RED, at(kOrigin, 0.0, 500.0), {200.0, 0.0, 0.0}, 0.0};
+  {
+    FrameInput in = frame_in(1, {f16, tgt_ok});
+    in.strike_cmds.push_back(strike_target("f16-b", "gun0", "f16-r"));
+    const auto out = ps.step(in);
+    check(out.killed.size() == 1 && out.killed[0] == "f16-r", "gun_20mm instant kill inside WEZ");
+    check(events_of(out, "launch").size() == 1 && events_of(out, "impact").size() == 1 &&
+              events_of(out, "kill").size() == 1,
+          "gun_20mm emits launch, impact, kill");
+    check(ps.loadout("f16-b")[0].count() == 501, "gun_20mm deducts 10 rounds per burst");
+  }
+
+  // 2) FOV 반각 5도(seeker_fov_deg=10.0) + 누적 피해(damage_per_burst=0.4 -> 3회 명중 시 격추)
+  auto gun_cum = pay("gun0", "gun_20mm", 511, {{"seeker_fov_deg", 10.0}, {"damage_per_burst", 0.4}});
+  gun_cum.set_profile("m61a1");
+  auto f16_cum = spec("f16-b", v1::ENTITY_KIND_UAV, {gun_cum});
+  PayloadSystem ps_cum(lib, {f16_cum, tgt_spec}, nullptr, nullptr);
+  Ent tgt_4deg{"f16-r", v1::ENTITY_KIND_UAV, v1::SIDE_RED, at(kOrigin, 4.0, 500.0), {200.0, 0.0, 0.0}, 0.0};
+  for (int shot = 1; shot <= 3; ++shot) {
+    FrameInput in = frame_in(static_cast<std::uint64_t>(shot), {f16, tgt_4deg});
+    in.strike_cmds.push_back(strike_target("f16-b", "gun0", "f16-r"));
+    const auto out = ps_cum.step(in);
+    if (shot < 3) {
+      check(out.killed.empty(), "gun_20mm cumulative damage below 1.0 does not kill yet");
+    } else {
+      check(out.killed.size() == 1 && out.killed[0] == "f16-r", "gun_20mm 3rd burst kills target");
+    }
+  }
+  ps_cum.reset();
+  check(ps_cum.loadout("f16-b")[0].count() == 511, "gun_20mm reset restores 511 rounds");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1586,7 +1659,7 @@ int main(int argc, char** argv) {
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
                         {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021},
-                        {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}};
+                        {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}, {"TC-PAY-024", tc_024}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

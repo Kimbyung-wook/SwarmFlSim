@@ -16,6 +16,10 @@ namespace {
 // 방위각 오프보어사이트 감쇄 계수 (cos 기반, 전 구간 양수·대칭·0 rad 최대)
 double off_boresight_factor(WeaponType type, double az_rad) {
   const double c = std::cos(az_rad);
+  if (type == WeaponType::kGun20mm) {
+    // 기관포: 좁은 보어사이트 콘(2~5°) 내에서 cos 감쇄 [0.90, 1.00]
+    return 0.90 + 0.10 * c;
+  }
   if (type == WeaponType::kFpv) {
     // FPV(전방위 발사): 완만한 cos 감쇄 [0.70, 1.00]
     return 0.85 + 0.15 * c;
@@ -96,6 +100,13 @@ v1::WeaponEngagementZone compute_wez(const WezInput& in) {
     nez_ratio = 0.58;
     pi_ratio = 0.74;
     opt_ratio = 0.82;
+  } else if (in.weapon_type == WeaponType::kGun20mm) {
+    v_ref_weapon = std::max(200.0, p.launch_speed_mps);
+    r_max_aero_0 = base_max_range;
+    r_min_0 = p.min_range_m > 0.0 ? p.min_range_m : 152.4;
+    nez_ratio = 0.55;
+    pi_ratio = 0.72;
+    opt_ratio = 0.85;
   } else {  // WeaponType::kFpv
     const double alt_factor = 1.0 + 0.15 * (1.0 - rho_ratio);
     const double v_ref = std::max(10.0, p.max_speed_mps);
@@ -135,7 +146,9 @@ v1::WeaponEngagementZone compute_wez(const WezInput& in) {
   // IMP-PAY-012 (DEC-119): range_max_guidance 상한을 on_strike_cmd 락온/최대사거리 계약 min(max_range_m, lock_range_m)과 일치시킨다.
   const double lock_cap = p.lock_range_m > 0.0 ? std::min(p.max_range_m, p.lock_range_m) : p.max_range_m;
   const double r_max_guid_0 = std::max(10.0, std::min(r_max_aero_0, lock_cap));
-  r_min_0 = std::clamp(r_min_0, 10.0, std::min(0.20 * r_max_aero_0, 0.5 * r_max_guid_0));
+  r_min_0 = (in.weapon_type == WeaponType::kGun20mm)
+                ? std::clamp(r_min_0, 10.0, 0.5 * r_max_guid_0)
+                : std::clamp(r_min_0, 10.0, std::min(0.20 * r_max_aero_0, 0.5 * r_max_guid_0));
 
   const double r_nez_0 = std::clamp(nez_ratio * r_max_aero_0, r_min_0, r_max_guid_0);
   const double r_pi_0 = std::clamp(pi_ratio * r_max_aero_0, r_nez_0, r_max_guid_0);

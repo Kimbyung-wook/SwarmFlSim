@@ -1345,20 +1345,21 @@ void test_load_validation() {
   CHECK(sim.state() == v1::SIM_RUN_STATE_RUNNING && !sim.load(one_uav()) && sim.status().scenario_name() == "ok");
 }
 
-// TC-CORE-029: 지원하지 않는 DoF(dof5)는 적재를 거부하고 Core는 계속 산다 (D-3, DEC-038, DEC-126으로 dof6은 지원)
+// TC-CORE-029: 지원하지 않는 DoF는 적재를 거부하고 Core는 계속 산다 (D-3, DEC-038, DEC-126 dof6, IMP-DYN-014 dof5 지원)
 void test_unsupported_dof() {
   InMemoryBus bus;
   core::SimCore sim(bus, core::wp2_provider(), quiet());
+  const auto unsupported = static_cast<v1::DynamicsKind>(99);
   {
     core::Scenario sc = one_uav();
     sc.name = "dof";
-    sc.entities[0].set_dynamics(v1::DYNAMICS_KIND_DOF5);
+    sc.entities[0].set_dynamics(unsupported);
     CHECK(!sim.load(sc));  // 예외 없이 거부
     CHECK(sim.state() == v1::SIM_RUN_STATE_IDLE);
   }
   CHECK(sim.load(one_uav()));
   core::Scenario sc = one_uav();
-  sc.entities[0].set_dynamics(v1::DYNAMICS_KIND_DOF5);
+  sc.entities[0].set_dynamics(unsupported);
   CHECK(!sim.load(sc) && sim.state() == v1::SIM_RUN_STATE_LOADED && sim.status().scenario_name() == "one");
 
   // LoadScenario 명령으로 받아도 같다

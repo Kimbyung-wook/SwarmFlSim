@@ -22,7 +22,7 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 | 영역 | 기능 | 상태 |
 |---|---|---|
 | 동역학 | 2-DoF(유니사이클), 3-DoF(질점 협조선회), 6-DoF(Aerosonde 강체, 공력·추진·ISA 대기밀도·트림·항법 가속도 `acceleration_ned_mps2`·구동기 지연, DEC-126·133·134), 바람 반영, 지면 충돌 | 구현 |
-| 동역학 | 5-DoF | 보류/제외 (`DEC-137`) — 재개 설계서 작성 완료([67_dof5_f16_design.md](67_dof5_f16_design.md), `OPN-098` 원문 파라미터 대기) |
+| 동역학 | 5-DoF (F-16, 장세아 2012 11상태·2차 받음각·9g/AOA 리미터·대류권+성층권 ISA·`AttitudeCmd` A안 계약 무변경, `IMP-DYN-014`, `TC-DYN-022`) | 구현 (`DEC-144`, [67_dof5_f16_design.md](67_dof5_f16_design.md)) |
 | 동역학 | 적분기 RK45(프레임 안 가변 스텝)·RK4, 50–100 Hz 고정 프레임 | 구현 |
 | 실행 | realtime / lockstep(시드 고정) / free-run, 일시정지·스텝·배속 | 구현. 같은 시드 lockstep은 truth, `LinkOutcome`, GCS 수신이 실행마다 같다. 외부 입력이 있는 Gateway 구성은 재현 대상이 아니다 |
 | 실행 | 여러 PC 분산 실행, 수백 대 규모 | 부분 (P4 단일 호스트 Release 300기 1.74×RT 달성, 4노드 분산 실측 대기). Win↔WSL2 2노드 분산(Zenoh `TC-QA-240`, `--l1-bus dds` `TC-QA-243`), Docker `distributed-4node`·분산 런처 `scripts/run_distributed.py`(`IMP-QA-245`, `TC-QA-245a`), 단일 호스트 `msvc-release` 300기 `lockstep`+브리지 v2+1 Hz 집계(`TC-QA-245~246`: **`1.74×RT`**/`11.48 ms`, `p95=18.39 ms`, 300/300 생존, 결정성 `0.00e+00 deg`, `DROPPED_BEFORE=0`) 통과. **Docker 4컨테이너(현 이미지 구버전) 및 실물 4대 PC 분산 300기 실측은 미수행** |
@@ -30,7 +30,7 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 | 알고리즘 | 링크 상실 시 기체 행동: GCS Heartbeat 감시, 정책 3종(제자리 선회 후 명령 대기, 복구 시 재개, 계속), 선회 진입 시 `PlanModificationRequest(LOST_LINK)` 발행 | 구현 (DEC-078, DEC-130) |
 | 공용 버스·배포 | 기본 Zenoh 공용 버스(`open_bus`) + A-GRA MA L1 선택적 Cyclone DDS 전송 백엔드(`--l1-bus dds`, `SwarmEnvelope`/`CalEnvelope`, Win↔Linux 크로스 OS 검증, DEC-142), 타 PC·OS 이식 설정(`scripts/env_setup.py`, `swarm.env`, `docs/61_portable_setup.md`), Ubuntu 26.04 LTS 멀티스테이지 Docker·Compose(`IMP-API-034`) | 구현 (DDS-Ready, DEC-142) |
 | 데이터링크 | 거리·SNR, 가시선(평지 또는 `--terrain-dem` DEM), 버스트 손실, 지연·지터, 대역폭 큐(우선순위 큐·고장 지연), 재밍 구역(수신단 기준, 자기 재밍 면제), 링크 두절 고장, 1 Hz `GcsHeartbeat` 50프레임 분산(DEC-136), `stowed` FPV 예약 슬롯 휴면·활성화(DEC-138), `--l1-bus dds` 듀얼 버스 연동(IMP-LNK-034), 1 Hz 집계기 `link/stats/aggregate`(`--outcome-mode both\|aggregate\|auto`, Top-64 문제 쌍·`p50`/`p95`·온디맨드 드릴다운, `IMP-LNK-035`, `TC-LNK-043`) | 구현 |
-| 센서·재머·시뮬레이션 이벤트 | 카메라 탐지(FOV·거리·가시선), 재밍 구역, 유도 객체(AAM/AGM/FPV) 발사·ISA 항력·도달·잔여비행시간(`time_to_impact_s`) 판정, 동적 교전영역(`WeaponEngagementZone`, 락온 상한 정합, DEC-119), 모기 발사 독립 FPV 외부 탄두 근접신관·지면충돌 판정(DEC-138) (WP8, Core 내장) | 구현 |
+| 센서·재머·시뮬레이션 이벤트 | 카메라 탐지(FOV·거리·가시선), 재밍 구역, 유도 객체(AAM/AGM/FPV) 발사·ISA 항력·도달·잔여비행시간(`time_to_impact_s`) 판정, 동적 교전영역(`WeaponEngagementZone`, 락온 상한 정합, DEC-119), 모기 발사 독립 FPV 외부 탄두 근접신관·지면충돌 판정(DEC-138), **M61A1 20mm 기관포(`gun_20mm`/`m61a1`, 511발, WEZ 즉시·누적 피해, DEC-144, `IMP-PAY-014`, `TC-PAY-024`)** (WP8, Core 내장) | 구현 |
 | 지형 | 평지, 한반도 DEM(Copernicus GLO-90) | 구현 |
 | UI | 2D/2.5D/3D 지도, 클릭·드래그 선택, 임무 명령(이동·선회 대기·레이스트랙 앵커 A/B 드래그·정찰·항로·추적·재밍·공중/지상 타격 지정·잔량 표시), 다각형 교전 기준 그리기, 편대·그룹, 기체별 매개변수(신규 MA 4종 폴백·`DEC-136` 경고), 절차적 3D 고정익 항공기 모델(`billboard`/`gltf3d` 토글, 50대+ LOD), 짐벌·미사일 추적/1인칭 시점(REQ-UI-007), 발사체 `TTI` 라벨 및 `WEZ` 부채꼴 토글, UTC 표시·`SystemStatus` 배지, `@swarm/shared`(`ui/shared/`) 공용 패키지 통합(OPN-032) | 구현 (`IMP-UI-101`, `IMP-UI-104`) |
 | UI | 시나리오 편집: GUI 시나리오 편집기(신규 MA 4종 프리셋·인라인 검증·지도 인터랙션 6종·`[편집]` 미리보기·JSON/Proto 왕복·브리지 경유 라이브 적용 `LoadScenario` 및 실행 중 역불러오기 `get sim/ctrl/scenario`) | 구현 (REQ-CFG-001, DEC-132, `IMP-UI-100`, `IMP-UI-103`) |
@@ -200,3 +200,4 @@ uv run python scripts/run_p0_demo.py live --monitor
 | 표준 적용 범위와 점검 결과 | 기준 [44](44_standards_conformance.md), 보고서 [45](45_standards_report.md), AMS-GRA 적용성 [46](46_amsgra_applicability.md), 점검 이력 [47](47_conformance_history.md), 하네스 기준 [48](48_agra_test_harness.md) |
 | 미결정·미진행·미구현 전수 검토 | [52_gap_audit_report.md](52_gap_audit_report.md) |
 | 차기 확장 설계 (P4 분산·P8 SITL·5-DoF F-16) | [65_p4_distributed_design.md](65_p4_distributed_design.md), [66_p8_sitl_design.md](66_p8_sitl_design.md), [67_dof5_f16_design.md](67_dof5_f16_design.md) |
+| WVR 공중전·BFM·DARPA ACE·다기종 조사 | [68_f16_bfm_wvr_research.md](68_f16_bfm_wvr_research.md), [69_darpa_ace_research.md](69_darpa_ace_research.md), [70_aircraft_bfm_manuals.md](70_aircraft_bfm_manuals.md) |

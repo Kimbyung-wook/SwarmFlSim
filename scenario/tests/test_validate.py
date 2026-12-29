@@ -130,14 +130,12 @@ def test_cli_validate(tmp_path, doc, capsys):
     assert "/run/frame_hz" in capsys.readouterr().out
 
 
-# TC-SCN-014: 미구현 DoF(dof5)는 검증 단계에서 거부하고, 구현된 DoF(dof2·dof3·dof6·scripted·static)는 통과한다 (IMP-SCN-011, IMP-SCN-014)
-@pytest.mark.parametrize("dyn", ["dof5"])
-def test_unimplemented_dynamics_rejected(doc, dyn):
-    _uav(doc)["dynamics"] = dyn
+# TC-SCN-014: 구현된 DoF(dof2·dof3·dof5·dof6·scripted·static) 모두 통과, 미지원 문자열은 스키마 거부 (IMP-SCN-011, IMP-SCN-014, IMP-SCN-018)
+def test_unimplemented_dynamics_rejected(doc):
+    _uav(doc)["dynamics"] = "dof9"
     issues = validate(doc)
-    hit = [i for i in issues if i.path == "/entities/1/dynamics"]
-    assert hit and "미구현(로드맵 P3)" in hit[0].message and dyn in hit[0].message, issues
-    with pytest.raises(ScenarioError, match="미구현"):
+    assert any(i.path == "/entities/1/dynamics" for i in issues), issues
+    with pytest.raises(ScenarioError):
         check(doc)
 
 
@@ -151,7 +149,22 @@ def test_implemented_dynamics_pass(doc, dyn):
 
 
 def test_dynamics_allowlist_single_place():
-    assert {"dof2", "dof3", "dof6"} <= IMPLEMENTED_DYNAMICS and "dof5" not in IMPLEMENTED_DYNAMICS
+    assert {"dof2", "dof3", "dof5", "dof6", "scripted", "static"} <= IMPLEMENTED_DYNAMICS
+
+
+# TC-SCN-025: 5-DoF F-16 + M61A1 gun_20mm + bfm_rule/bfm_rl + dof5_f16 시나리오 검증 (IMP-SCN-018, OPN-098)
+@pytest.mark.parametrize("ma_plugin", ["bfm_rule", "bfm_rl"])
+def test_tc_scn_025_dof5_f16_and_gun_20mm_valid(doc, ma_plugin):
+    ent = _uav(doc)
+    ent["dynamics"] = "dof5"
+    ent["airframe"] = "f16"
+    ent["autonomy"] = {"ma_plugin": ma_plugin, "fa_plugin": "dof5_f16"}
+    ent["payloads"] = [{"id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511}]
+    assert validate(doc) == []
+
+    # gun_20mm count=0 거부
+    ent["payloads"][0]["count"] = 0
+    assert any(i.path.endswith("/payloads/0/count") for i in validate(doc))
 
 
 # TC-SCN-021: Aerosonde 6-DoF 시나리오(dof6_pid / dof6_3loop + dynamics_params)가 검증·CLI를 통과한다 (IMP-SCN-014, DEC-126)
@@ -350,12 +363,12 @@ def test_deployed_fpv_validation_errors(doc):
     }]
     assert any(i.path == "/entities/0/payloads/0/deployed_link_profile" for i in validate(d))
 
-    # 3) 미구현 deployed_dynamics (dof5) 거부
+    # 3) 미지원 deployed_dynamics 거부 (dof5는 IMP-SCN-018에서 구현 완료)
     d = base_doc()
     d["entities"][0]["payloads"] = [{
         "id": "bay1", "type": "fpv", "profile": "generic", "count": 1,
         "deployed_autonomy": {"ma_plugin": "waypoint"},
-        "deployed_dynamics": "dof5",
+        "deployed_dynamics": "dof9",
     }]
     assert any(i.path == "/entities/0/payloads/0/deployed_dynamics" for i in validate(d))
 

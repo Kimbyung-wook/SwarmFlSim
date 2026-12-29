@@ -25,6 +25,10 @@ WeaponParams WeaponParams::from(WeaponType type, const ParamMap& m) {
     p.max_speed_mps = need(m, "max_speed_mps");
     p.max_accel_mps2 = need(m, "max_accel_mps2");
     p.tau_s = std::max(need(m, "tau_s"), 1e-3);
+  } else if (type == WeaponType::kGun20mm) {
+    p.min_range_m = need(m, "min_range_m");
+    p.rounds_per_burst = std::max(1.0, need(m, "rounds_per_burst"));
+    p.damage_per_burst = std::max(0.0, need(m, "damage_per_burst"));
   } else {
     p.thrust_accel_mps2 = need(m, "thrust_accel_mps2");
     p.burn_time_s = need(m, "burn_time_s");
