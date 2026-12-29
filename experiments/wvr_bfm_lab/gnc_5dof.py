@@ -239,11 +239,11 @@ class F16GncController:
             n_pull = max(2.0, min(7.0, 0.85 * nz_aero))
             h_stop = (
                 (max(0.0, v_down) ** 2) / (2.0 * (n_pull - 1.0) * G_MPS2)
-                + max(0.0, v_down) * 1.5
-                + 110.0
+                + max(0.0, v_down) * 1.8
+                + 165.0
             )
             margin = alt - self.p.hard_deck_m
-            if (margin < h_stop and gamma < 0.08) or (margin < 150.0 and gamma < 0.15):
+            if (margin < h_stop and gamma < 0.10) or (margin < 220.0 and gamma < 0.18):
                 self.rta_active = True
                 mu_c = 0.0
                 pw_direct = max(

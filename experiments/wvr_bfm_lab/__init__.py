@@ -8,6 +8,7 @@ from .dof5_f16 import F16Dof5Dynamics, isa_atmosphere
 from .f16_params import F16Params
 from .gnc_5dof import F16GncController, GncCommand
 from .gun_wez import GunWezConfig, GunWezModel, WvrGeometry, compute_wvr_geometry
+from .rl_policy import MlpActorCritic, RlBfmPilot, RunningMeanStd
 from .wvr_env import WvrBfmEnv
 
 __all__ = [
@@ -19,7 +20,10 @@ __all__ = [
     "GncCommand",
     "GunWezConfig",
     "GunWezModel",
+    "MlpActorCritic",
+    "RlBfmPilot",
     "RuleBasedBfmPilot",
+    "RunningMeanStd",
     "WvrBfmEnv",
     "WvrGeometry",
     "compute_wvr_geometry",
