@@ -240,14 +240,17 @@ def _save_gif(frames: list[Image.Image], path: Path, fps: int = 10, max_colors: 
 
 def render_battle_gif(
     trace: BattleTrace,
-    title: str,
+    blue_label: str,
+    red_label: str,
+    blue_short: str,
+    red_short: str,
     subtitle: str,
     out_path: Path,
     *,
     max_frames: int = 72,
     fps: int = 10,
 ) -> tuple[int, float]:
-    """비겹침 외부 범례·외부 HUD 스트립·속도/실속선 병기 1:1 교전 GIF 생성."""
+    """비겹침 외부 범례(정확한 BLUE/RED 모델명 명시)·외부 HUD 스트립·속도/실속선 병기 1:1 교전 GIF 생성."""
     n = len(trace.t)
     if n <= max_frames:
         idxs = list(range(n))
@@ -272,33 +275,36 @@ def render_battle_gif(
     rng_max = max(float(trace.rng_km.max()) * 1.18, 2.0)
 
     legend_handles = [
-        Line2D([0], [0], color=BLUE_COL, lw=2.2, label="Blue"),
-        Line2D([0], [0], color=RED_COL, lw=1.8, ls="--", label="Red"),
+        Line2D([0], [0], color=BLUE_COL, lw=2.2, label=blue_label),
+        Line2D([0], [0], color=RED_COL, lw=1.8, ls="--", label=red_label),
         Line2D([0], [0], color=GOLD_COL, marker="o", ls="None", markersize=5, label="WEZ Hit"),
         Line2D([0], [0], color=DECK_COL, lw=1.3, ls=":", label="Hard Deck 305m"),
-        Line2D([0], [0], color=ORANGE_COL, lw=1.4, ls="-.", label="Blue Speed (Stall 50m/s)"),
+        Line2D([0], [0], color=ORANGE_COL, lw=1.4, ls="-.", label=f"{blue_short} Speed (Stall 50m/s)"),
         Line2D([0], [0], color=GREEN_COL, lw=1.7, label="J_lambda"),
     ]
 
     images: list[Image.Image] = []
-    fig = plt.figure(figsize=(9.0, 5.1), facecolor=BG_FIG)
+    fig = plt.figure(figsize=(9.4, 5.3), facecolor=BG_FIG)
     gs = fig.add_gridspec(
         2, 2, width_ratios=[1.22, 1.0], wspace=0.34, hspace=0.40,
-        left=0.07, right=0.92, top=0.77, bottom=0.14,
+        left=0.07, right=0.92, top=0.74, bottom=0.14,
     )
     ax_map = fig.add_subplot(gs[:, 0])
     ax_alt = fig.add_subplot(gs[0, 1])
     ax_met = fig.add_subplot(gs[1, 1])
 
-    # 상단 고정 제목 + 외부 범례 (데이터 영역과 완전 분리)
-    fig.text(0.5, 0.955, f"{title}  |  {subtitle}", ha="center", va="top", fontsize=11, fontweight="bold", color=TEXT_COL)
+    # 상단 고정 제목 + 2행 외부 범례 (데이터 영역과 완전 분리)
+    fig.text(
+        0.5, 0.96, f"{blue_label}   vs   {red_label}   |   {subtitle}",
+        ha="center", va="top", fontsize=10.6, fontweight="bold", color=TEXT_COL,
+    )
     fig.legend(
-        handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.895),
-        ncol=6, fontsize=7.2, frameon=True, facecolor="#0f172a", edgecolor="#334155",
-        handlelength=1.6, columnspacing=0.9,
+        handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.905),
+        ncol=3, fontsize=7.6, frameon=True, facecolor="#0f172a", edgecolor="#334155",
+        handlelength=1.8, columnspacing=1.2,
     )
     hud_txt = fig.text(
-        0.5, 0.045, "", ha="center", va="center", fontsize=8.2, family="monospace", color=TEXT_COL,
+        0.5, 0.045, "", ha="center", va="center", fontsize=8.1, family="monospace", color=TEXT_COL,
         bbox=dict(boxstyle="round,pad=0.36", facecolor="#0f172a", edgecolor="#334155"),
     )
 
@@ -380,21 +386,29 @@ def render_battle_gif(
         ax_rng.tick_params(axis="y", colors=GOLD_COL, labelsize=7.8)
         ax_rng.spines["right"].set_color(GOLD_COL)
 
-        # 하단 전용 HUD 스트립 업데이트 (축 바깥)
+        # 하단 전용 HUD 스트립 업데이트 (축 바깥, 정확한 모델명 명시)
         min_v_so_far = float(trace.bva[: idx + 1].min())
         if is_end:
-            outcome = f"RESULT: {trace.summary.winner.upper()} WIN ({trace.summary.reason})" if trace.summary.winner == "blue" else f"RESULT: {trace.summary.winner.upper()} ({trace.summary.reason})"
+            if trace.summary.winner == "blue":
+                outcome = f"WINNER: BLUE ({blue_short}) [{trace.summary.reason}]"
+                bg_b, fg_b = GREEN_COL, "#0b1020"
+            elif trace.summary.winner == "red":
+                outcome = f"WINNER: RED ({red_short}) [{trace.summary.reason}]"
+                bg_b, fg_b = RED_COL, "#0b1020"
+            else:
+                outcome = f"RESULT: DRAW ({blue_short} vs {red_short}, {trace.summary.reason})"
+                bg_b, fg_b = "#334155", TEXT_COL
             hud_txt.set_text(
-                f"{outcome}  |  T={trace.t[idx]:4.1f}s  |  MinV={min_v_so_far:5.1f}m/s  |  "
-                f"WEZ={trace.summary.blue_wez_time_s:.2f}s  |  AvgJ={trace.summary.blue_avg_j_lambda:+.1f}"
+                f"{outcome} | T={trace.t[idx]:4.1f}s | MinV={min_v_so_far:5.1f}m/s | "
+                f"WEZ={trace.summary.blue_wez_time_s:.2f}s | AvgJ={trace.summary.blue_avg_j_lambda:+.1f}"
             )
-            hud_txt.get_bbox_patch().set_facecolor(GREEN_COL if trace.summary.winner == "blue" else "#334155")
-            hud_txt.set_color("#0b1020" if trace.summary.winner == "blue" else TEXT_COL)
+            hud_txt.get_bbox_patch().set_facecolor(bg_b)
+            hud_txt.set_color(fg_b)
         else:
             hud_txt.set_text(
                 f"T={trace.t[idx]:4.1f}s | Rng={trace.rng_km[idx]*1000:5.0f}m | "
-                f"V={trace.bva[idx]:5.1f}m/s (min {min_v_so_far:4.0f}) | "
-                f"HP B:{trace.bhp[idx]*100:3.0f}% R:{trace.rhp[idx]*100:3.0f}% | "
+                f"V({blue_short})={trace.bva[idx]:5.1f}m/s (min {min_v_so_far:4.0f}) | "
+                f"HP {blue_short}:{trace.bhp[idx]*100:3.0f}% {red_short}:{trace.rhp[idx]*100:3.0f}% | "
                 f"J={trace.bjlam[idx]:+5.1f} | WEZ:{'LOCK' if in_wez else '----'}"
             )
             hud_txt.get_bbox_patch().set_facecolor("#0f172a")
@@ -417,19 +431,19 @@ def render_progression_9panel(
     fig, axes = plt.subplots(3, 3, figsize=(12.0, 11.4), facecolor=BG_FIG)
     fig.suptitle(
         "RL Training Progression: Before (0%) vs Mid (50%) vs After (100%)\n"
-        "Matchup: JANG-2012 F-16 vs RuleBasedBfmPilot (Offensive Setup, 60s Limit)",
-        fontsize=12.2, fontweight="bold", color=TEXT_COL, y=0.975,
+        "BLUE = Evaluated RL Model (PPO / TRPO / SAC)   vs   RED = Opponent (RuleBFM, Offensive, 60s)",
+        fontsize=12.0, fontweight="bold", color=TEXT_COL, y=0.975,
     )
     legend_handles = [
-        Line2D([0], [0], color=BLUE_COL, lw=2.2, label="Blue Track"),
-        Line2D([0], [0], color=RED_COL, lw=1.7, ls="--", label="Red Track"),
+        Line2D([0], [0], color=BLUE_COL, lw=2.2, label="BLUE: Evaluated RL Model (PPO/TRPO/SAC)"),
+        Line2D([0], [0], color=RED_COL, lw=1.7, ls="--", label="RED: Opponent (RuleBFM)"),
         Line2D([0], [0], color=BLUE_COL, marker="o", ls="None", markersize=5, label="Start"),
         Line2D([0], [0], color=GOLD_COL, marker="o", ls="None", markersize=5, label="WEZ Hit"),
         Line2D([0], [0], color=GOLD_COL, marker="*", markeredgecolor="#ef4444", ls="None", markersize=9, label="Kill Splash"),
     ]
     fig.legend(
         handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.918),
-        ncol=5, fontsize=8.5, frameon=True, facecolor="#0f172a", edgecolor="#334155",
+        ncol=5, fontsize=7.9, frameon=True, facecolor="#0f172a", edgecolor="#334155",
     )
 
     algos = [("ppo", "PPO-Clip"), ("trpo", "TRPO"), ("sac", "SAC")]
@@ -512,9 +526,9 @@ def render_progression_sac_gif(
         bounds[k] = (cx - span, cx + span, cy - span, cy + span, span * 0.072)
 
     legend_handles = [
-        Line2D([0], [0], color=BLUE_COL, lw=2.2, label="Blue"),
-        Line2D([0], [0], color=RED_COL, lw=1.7, ls="--", label="Red"),
-        Line2D([0], [0], color=GOLD_COL, marker="*", markeredgecolor="#ef4444", ls="None", markersize=9, label="Kill"),
+        Line2D([0], [0], color=BLUE_COL, lw=2.2, label="BLUE: SAC (Evaluated RL)"),
+        Line2D([0], [0], color=RED_COL, lw=1.7, ls="--", label="RED: RuleBFM (Opponent)"),
+        Line2D([0], [0], color=GOLD_COL, marker="*", markeredgecolor="#ef4444", ls="None", markersize=9, label="Kill Splash"),
     ]
 
     images: list[Image.Image] = []
@@ -524,10 +538,10 @@ def render_progression_sac_gif(
         handles=legend_handles, loc="upper center", bbox_to_anchor=(0.5, 0.895),
         ncol=3, fontsize=8.2, frameon=True, facecolor="#0f172a", edgecolor="#334155",
     )
-    title_txt = fig.text(0.5, 0.96, "", ha="center", va="top", fontsize=11, fontweight="bold", color=TEXT_COL)
+    title_txt = fig.text(0.5, 0.96, "", ha="center", va="top", fontsize=10.8, fontweight="bold", color=TEXT_COL)
 
     for t_now in t_grid:
-        title_txt.set_text(f"SAC Learning Progression (Synchronized Replay)  |  T = {t_now:4.1f} s")
+        title_txt.set_text(f"BLUE: SAC (RL) Learning Progression  vs  RED: RuleBFM (Opponent)  |  T = {t_now:4.1f} s")
         for ax, (skey, slabel) in zip(axes, stages):
             ax.clear()
             tr = sac_traces[skey]
@@ -642,16 +656,17 @@ def render_learning_curves(
             ax.set_ylim(ymin - pad * 0.45, ymax + pad * 1.15)
             y_span = (ymax + pad * 1.15) - (ymin - pad * 0.45)
 
-        # 점 라벨 겹침 방지: 같은 x에서 y값이 근접하면 수직 오프셋 자동 분리
+        # 점 라벨 겹침 방지: 같은 x에서 근접하면 최저점은 아래(-13pt), 나머지는 위(+8pt / +19pt)로 분리
         for xi in xs:
             pts = sorted([(series_ys[ak][xi], ak, col) for ak, _, col, _ in styles], key=lambda p: p[0])
-            used_offsets: list[tuple[float, float]] = []
-            for yv, _ak, col in pts:
-                dy_pts = 8.0
-                for prev_y, prev_dy in used_offsets:
-                    if abs(yv - prev_y) < y_span * 0.08:
-                        dy_pts = prev_dy + 11.0
-                used_offsets.append((yv, dy_pts))
+            close_pair = len(pts) >= 2 and (pts[1][0] - pts[0][0]) < y_span * 0.10
+            for idx_p, (yv, _ak, col) in enumerate(pts):
+                if close_pair and idx_p == 0:
+                    dy_pts = -13.0
+                elif idx_p > 0 and (yv - pts[idx_p - 1][0]) < y_span * 0.08:
+                    dy_pts = 18.0 if idx_p == 2 else 8.0
+                else:
+                    dy_pts = 8.0
                 txt = f"{int(yv)}" if mkey == "wins" else f"{yv:.1f}"
                 ax.annotate(
                     txt, (xi, yv), textcoords="offset points", xytext=(0, dy_pts),
@@ -680,25 +695,29 @@ def render_5way_summary(
     five_stats: dict[str, dict[str, float]],
     out_path: Path,
 ) -> float:
-    """Random vs PPO vs TRPO vs SAC vs RuleBFM 5종 7대진 종합 비교 — 충분한 상단 여백·비가림."""
-    fig, axes = plt.subplots(1, 3, figsize=(12.4, 4.4), facecolor=BG_FIG)
+    """Random vs PPO vs TRPO vs SAC vs RuleBFM 5종 7대진 종합 비교 — 순위 배지·결론 부제·비가림."""
+    fig, axes = plt.subplots(1, 3, figsize=(12.8, 5.0), facecolor=BG_FIG)
+    trpo_s = five_stats["trpo"]
+    rule_s = five_stats["rule"]
     fig.suptitle(
-        "5-Way WVR BFM Algorithm Comparison (7-Case Benchmark, JANG-2012 F-16, 60s Limit)",
-        fontsize=12.2, fontweight="bold", color=TEXT_COL, y=0.97,
+        "5-Way WVR BFM Algorithm Comparison (7-Case Benchmark, JANG-2012 F-16, 60s Limit)\n"
+        f"Best Overall: RuleBFM ({int(rule_s['wins'])}/7 Wins, WEZ={rule_s['avg_wez']:.2f}s)  |  "
+        f"Best RL: TRPO ({int(trpo_s['wins'])}/7 Wins, J_lam={trpo_s['avg_jlam']:.1f}, WEZ={trpo_s['avg_wez']:.2f}s)",
+        fontsize=11.4, fontweight="bold", color=TEXT_COL, y=0.965,
     )
     algos = [
-        ("random", "Random", MUTED_COL),
-        ("ppo", "PPO", BLUE_COL),
-        ("trpo", "TRPO", PURPLE_COL),
-        ("sac", "SAC", GREEN_COL),
-        ("rule", "RuleBFM", ORANGE_COL),
+        ("random", "Random\n(Baseline)", MUTED_COL, "Baseline", False),
+        ("ppo", "PPO\n(#3 RL)", BLUE_COL, "#3 RL", False),
+        ("trpo", "TRPO\n★ #1 RL", PURPLE_COL, "#1 RL (Best)", True),
+        ("sac", "SAC\n(#2 RL)", GREEN_COL, "#2 RL", False),
+        ("rule", "RuleBFM\n★ #1 Overall", ORANGE_COL, "#1 Overall", True),
     ]
     x = np.arange(len(algos))
     names = [a[1] for a in algos]
     colors = [a[2] for a in algos]
 
     specs = [
-        ("wins", "Total Wins (/7)", (0, 8.4), "{:.0f}/7"),
+        ("wins", "Total Wins (/7)", (0, 9.0), "{:.0f}/7"),
         ("avg_wez", "Mean Gun WEZ Time (s)", None, "{:.2f}s"),
         ("avg_jlam", "Mean Angular Index J_lambda", None, "{:+.1f}"),
     ]
@@ -706,28 +725,40 @@ def render_5way_summary(
         ax.set_facecolor(BG_AX)
         ax.grid(True, axis="y", linestyle="--", alpha=0.4)
         vals = [five_stats[a[0]][mkey] for a in algos]
-        bars = ax.bar(x, vals, color=colors, width=0.56, edgecolor="#ffffff", linewidth=0.6)
+        bars = ax.bar(x, vals, color=colors, width=0.56, edgecolor="#ffffff", linewidth=0.7)
+        for bar, a in zip(bars, algos):
+            if a[4]:
+                bar.set_edgecolor(GOLD_COL)
+                bar.set_linewidth(2.2)
         ax.set_xticks(x)
-        ax.set_xticklabels(names, fontsize=8.8)
+        ax.set_xticklabels(names, fontsize=8.3)
+        for tick_lbl, a in zip(ax.get_xticklabels(), algos):
+            if a[4]:
+                tick_lbl.set_color(GOLD_COL)
+                tick_lbl.set_fontweight("bold")
         ax.set_title(title, fontsize=10, fontweight="bold", color=TEXT_COL, pad=8)
         if ylim:
             ax.set_ylim(*ylim)
             span = ylim[1] - ylim[0]
         else:
             lo = min(0.0, min(vals) * 1.25)
-            hi = max(vals) * 1.28 + 0.6
+            hi = max(vals) * 1.35 + 0.8
             ax.set_ylim(lo, hi)
             span = hi - lo
         ax.axhline(0, color=MUTED_COL, lw=0.7)
-        for bar, val in zip(bars, vals):
-            y_pos = val + (span * 0.03 if val >= 0 else -span * 0.04)
+        for bar, val, a in zip(bars, vals, algos):
+            y_pos = val + (span * 0.025 if val >= 0 else -span * 0.04)
             va = "bottom" if val >= 0 else "top"
+            lbl = fmt.format(val)
+            if mkey == "wins" and a[4]:
+                lbl = f"{lbl}\n[{a[3]}]"
             ax.text(
-                bar.get_x() + bar.get_width() / 2.0, y_pos, fmt.format(val),
-                ha="center", va=va, fontsize=8.2, fontweight="bold", color=TEXT_COL,
+                bar.get_x() + bar.get_width() / 2.0, y_pos, lbl,
+                ha="center", va=va, fontsize=8.0, fontweight="bold",
+                color=GOLD_COL if a[4] else TEXT_COL,
             )
 
-    fig.subplots_adjust(left=0.06, right=0.97, top=0.82, bottom=0.14, wspace=0.25)
+    fig.subplots_adjust(left=0.06, right=0.97, top=0.79, bottom=0.17, wspace=0.25)
     fig.savefig(out_path, dpi=140, facecolor=BG_FIG)
     plt.close(fig)
     return out_path.stat().st_size / 1024.0
@@ -740,11 +771,14 @@ def main() -> None:
     params = F16Params.jang_2012()
 
     # 1) 4종 교전 GIF 생성
-    print("[1/4] Rendering 4 battle GIFs (non-overlapping HUD + speed/stall)...", flush=True)
+    print("[1/4] Rendering 4 battle GIFs (explicit BLUE/RED model names + speed/stall)...", flush=True)
     battle_specs = [
         (
             "battle_rule_vs_orbit.gif",
-            "RuleBasedBfmPilot vs Orbit",
+            "BLUE: RuleBFM (FSM+BT)",
+            "RED: Orbit (Baseline)",
+            "RuleBFM",
+            "Orbit",
             "JANG-2012 F-16 (Offensive)",
             lambda d: RuleBasedBfmPilot(d, wez_jang),
             lambda d: BaselineOpponent(d, mode="orbit"),
@@ -753,7 +787,10 @@ def main() -> None:
         ),
         (
             "battle_sac_vs_rule.gif",
-            "SAC vs RuleBasedBfmPilot",
+            "BLUE: SAC (RL)",
+            "RED: RuleBFM (FSM+BT)",
+            "SAC",
+            "RuleBFM",
             "JANG-2012 F-16 (Offensive)",
             lambda d: RlBfmPilot.from_checkpoint(d, SAC_CKPT, wez_cfg=wez_jang, deterministic=True),
             lambda d: RuleBasedBfmPilot(d, wez_jang),
@@ -762,7 +799,10 @@ def main() -> None:
         ),
         (
             "battle_trpo_vs_evasive.gif",
-            "TRPO vs Evasive Turn",
+            "BLUE: TRPO (RL)",
+            "RED: Evasive (Baseline)",
+            "TRPO",
+            "Evasive",
             "JANG-2012 F-16 (Neutral)",
             lambda d: RlBfmPilot.from_checkpoint(d, TRPO_CKPT, wez_cfg=wez_jang, deterministic=True),
             lambda d: BaselineOpponent(d, mode="evasive_turn"),
@@ -771,7 +811,10 @@ def main() -> None:
         ),
         (
             "battle_ppo_vs_rule.gif",
-            "PPO-Clip vs RuleBasedBfmPilot",
+            "BLUE: PPO (RL)",
+            "RED: RuleBFM (FSM+BT)",
+            "PPO",
+            "RuleBFM",
             "JANG-2012 F-16 (Offensive)",
             lambda d: RlBfmPilot.from_checkpoint(d, DEFAULT_CKPT, wez_cfg=wez_jang, deterministic=True),
             lambda d: RuleBasedBfmPilot(d, wez_jang),
@@ -779,10 +822,10 @@ def main() -> None:
             103,
         ),
     ]
-    for fname, title, sub, b_fn, r_fn, setup, seed in battle_specs:
+    for fname, blbl, rlbl, bsh, rsh, sub, b_fn, r_fn, setup, seed in battle_specs:
         env_tmp = WvrBfmEnv(params=params, wez_cfg=wez_jang)
         tr = record_battle(b_fn(env_tmp.dyn), r_fn(env_tmp.dyn), setup=setup, seed=seed, wez_cfg=wez_jang)
-        nf, kb = render_battle_gif(tr, title, sub, OUT_DIR / fname)
+        nf, kb = render_battle_gif(tr, blbl, rlbl, bsh, rsh, sub, OUT_DIR / fname)
         print(
             f"  {fname:<32} {kb:6.1f} KB | {nf:2d} frames | {tr.summary.winner.upper()} "
             f"({tr.summary.duration_s:.1f}s, WEZ={tr.summary.blue_wez_time_s:.2f}s, "
