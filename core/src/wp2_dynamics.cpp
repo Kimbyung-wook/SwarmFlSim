@@ -65,8 +65,10 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof3Model::kBankCmd] = 0.0;
       u[dyn::Dof3Model::kClimbRateCmd] = x[dyn::Dof3Model::kSpeed] * std::sin(x[dyn::Dof3Model::kGamma]);
     } else if (const auto* d5 = dynamic_cast<const dyn::Dof5F16Model*>(&m)) {
+      double chi = 0.0, gam = 0.0, mu = 0.0;
+      dyn::Dof5F16Model::wind_euler(x, chi, gam, mu);
       u[dyn::Dof5F16Model::kAlphaCmd] = x[dyn::Dof5F16Model::kAlpha];
-      u[dyn::Dof5F16Model::kBankCmd] = x[dyn::Dof5F16Model::kBank];
+      u[dyn::Dof5F16Model::kBankCmd] = mu;
       u[dyn::Dof5F16Model::kThrottleCmd] = d5->pc_to_throttle(x[dyn::Dof5F16Model::kPower]);
     } else if (dynamic_cast<const dyn::Dof6Model*>(&m)) {
       u[dyn::Dof6Model::kAileronCmd] = x[dyn::Dof6Model::kAileron];

@@ -1,5 +1,6 @@
-// IMP-DYN-014 (OPN-098 A안, DEC-134): 장세아(2012) 11상태 5-DoF F-16 동역학 모델
-// - 상태(11): [lat(rad), lon(rad), alt(m), V_a(m/s), gamma(rad), chi(rad), alpha(rad), mu(rad), p_w(rad/s), P_a(0..100), alpha_dot(rad/s)]
+// IMP-DYN-014 (OPN-098 A안, DEC-134): 장세아(2012) 12상태 Wind-Quaternion 5-DoF F-16 동역학 모델
+// - 상태(12): [lat(rad), lon(rad), alt(m), V_a(m/s), qw, qx, qy, qz, alpha(rad), p_w(rad/s), P_a(0..100), alpha_dot(rad/s)]
+//   * (qw, qx, qy, qz): Wind→NED 단위 쿼터니언 q_{n/w} (짐벌락·1/cos(gamma) 특이점 완전 제거, 수직 360° 루프 지원)
 // - 입력(3): AttitudeCmd(pitch_rad = alpha_cmd, roll_rad = mu_cmd, throttle = delta_th in [0, 1.5])
 // - 대류권(<=11 km) + 성층권(11~20 km) ISA 표준 대기, 2차 받음각 동역학(wn=4.0, zeta=1.0), 9g/AOA 리미터, 해석적 관성 가속도 acc_ned_mps2
 #pragma once
@@ -20,10 +21,11 @@ class Dof5F16Model final : public DynamicsModel, public ErrorScaleProvider {
     kLon,
     kAlt,
     kSpeed,
-    kGamma,
-    kHeading,
+    kQw,
+    kQx,
+    kQy,
+    kQz,
     kAlpha,
-    kBank,
     kRollRate,
     kPower,
     kAlphaDot,
@@ -131,6 +133,10 @@ class Dof5F16Model final : public DynamicsModel, public ErrorScaleProvider {
                        double acc_ned[3]) const;
 
   const Params& params() const { return p_; }
+
+  // Wind-Quaternion 상태로부터 오일러각(chi, gamma, mu) 추출 및 쿼터니언 노름 조회 헬퍼
+  static void wind_euler(std::span<const double> x, double& chi_rad, double& gamma_rad, double& mu_rad);
+  static double quat_norm(std::span<const double> x);
 
   // 대류권(<=11 km) + 성층권(11~20 km) ISA 표준 대기
   static IsaState isa_atmosphere(double alt_m);

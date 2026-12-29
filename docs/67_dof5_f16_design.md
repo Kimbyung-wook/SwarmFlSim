@@ -44,23 +44,25 @@
 
 - **관성/지구 좌표계 (NED, 위첨자 $n$)**: 북-동-하 $(\hat{\mathbf{e}}_N, \hat{\mathbf{e}}_E, \hat{\mathbf{e}}_D)$. 위치 상태는 WGS84 위도·경도·MSL 고도 $(\varphi_{\text{lat}}, \lambda_{\text{lon}}, h)$로 적분한다(`dynamics/include/swarm/dyn/geo.hpp`).
 - **속도/바람 좌표계 (Wind frame, 위첨자 $w$)**: 기체 대기속도 벡터 $\mathbf{V}_a$ 방향을 $+\hat{\mathbf{x}}_w$로 두고, 방위각(heading/track) $\chi$, 비행경로각(flight-path angle) $\gamma$, 속도축 뱅크각(velocity-axis bank angle) $\mu$로 NED로부터 회전한다.
-- **동체 좌표계 (FRD, 위첨자 $b$)**: 전-우-하 $(\hat{\mathbf{x}}_b, \hat{\mathbf{y}}_b, \hat{\mathbf{z}}_b)$. 협조선회($\beta = 0$) 가정 하에서 속도 좌표계에서 받음각 $\alpha$만큼 $+\hat{\mathbf{y}}_w$ 축 회전해 얻는다:
+- **동체 좌표계 (FRD, 위첨자 $b$)**: 전-우-하 $(\hat{\mathbf{x}}_b, \hat{\mathbf{y}}_b, \hat{\mathbf{z}}_b)$. 협조선회($\beta = 0$) 가정 하에서 내부 자세는 **Wind-frame 단위 쿼터니언 $\mathbf{q}_{n/w} = [q_w, q_x, q_y, q_z]^\top$**으로 적분하며, 동체 자세 쿼터니언은 받음각 $\alpha$만큼 $+\hat{\mathbf{y}}_w$ 축 회전해 직접 산출한다:
   $$
-  \mathbf{R}_{n/b} = \mathbf{R}_{n/w}(\chi, \gamma, \mu)\,\mathbf{R}_y(\alpha)
+  \mathbf{q}_{n/b} = \mathbf{q}_{n/w} \otimes \mathbf{q}_y(\alpha), \qquad
+  \mathbf{R}_{n/b} = \mathbf{R}(\mathbf{q}_{n/w})\,\mathbf{R}_y(\alpha)
   $$
-  외부 출력 `KinematicSample.attitude`는 $\mathbf{R}_{n/b}$에서 추출한 단위 쿼터니언 $\mathbf{q} = [q_w, q_x, q_y, q_z]^\top$으로 제공한다.
+  외부 출력 `KinematicSample.attitude`는 $\mathbf{q}_{n/b}$를 그대로 제공하며, 사람 표시 및 외부 인터페이스 호환을 위한 오일러각 $(\phi, \theta, \psi)$ 및 경로각·방위각·뱅크각 $(\gamma, \chi, \mu)$ 변환을 함께 유지한다.
 
-### 2.2 상태변수 벡터 $\mathbf{x}$ 및 제어입력 벡터 $\mathbf{u}$ (`SLOT-01` 원문 확정)
+### 2.2 상태변수 벡터 $\mathbf{x}$ 및 제어입력 벡터 $\mathbf{u}$ (`SLOT-01` 원문 확정 · 12상태 쿼터니언 전환)
 
-장세아(2012) §2.1 및 부록 A(식 (A.1)~(A.15))의 **개선된 5자유도 운동방정식** 원문에 따라 상태벡터(연료소모 포함 11상태, 정질량 근사 시 10상태)와 제어입력 벡터(3입력)를 다음과 같이 확정한다.
+장세아(2012) §2.1 및 부록 A(식 (A.1)~(A.15))의 **개선된 5자유도 운동방정식** 원문은 오일러 경로각 $(\gamma, \chi, \mu)$ 기반 11상태이나, 본체 구현에서는 수직 기동 시 `1/cos(gamma)` 짐벌락 특이점을 제거하기 위해 $(\gamma, \chi, \mu)$ 3상태를 **Wind-frame 단위 쿼터니언 $\mathbf{q}_{n/w} = [q_w, q_x, q_y, q_z]^\top$** 4상태로 전환한 **12상태**(정질량 근사 시 11상태) 정식화를 채택한다.
 
 $$
-\mathbf{x} = \begin{bmatrix} \Phi & \Lambda & h & V & \gamma & \chi & \alpha & \dot{\alpha} & \mu & T & m \end{bmatrix}^\top \in \mathbb{R}^{11}
+\mathbf{x} = \begin{bmatrix} \Phi & \Lambda & h & V & q_w & q_x & q_y & q_z & \alpha & \dot{\alpha} & T & m \end{bmatrix}^\top \in \mathbb{R}^{12}
 $$
 
 - $(\Phi, \Lambda, h)$: WGS-84 측지 위도 $[\mathrm{rad}]$, 경도 $[\mathrm{rad}]$, MSL 고도 $[\mathrm{m}]$ ($R_e = 6{,}378{,}137\ \mathrm{m}$, $\epsilon = 0.0818191908426$)
-- $(V, \gamma, \chi)$: 속도 $[\mathrm{m/s}]$, 비행경로각 $[\mathrm{rad}]$, 속도 방위각 $[\mathrm{rad}]$
-- $(\alpha, \dot{\alpha}, \mu, T)$: 받음각 $[\mathrm{rad}]$ 및 변화율 $[\mathrm{rad/s}]$ (2차 단주기 동특성), 속도벡터 롤각 $[\mathrm{rad}]$ (1차 동특성), 실제 추력 $[\mathrm{N}]$ (1차 동특성)
+- $V$: 대기속도 $[\mathrm{m/s}]$
+- $\mathbf{q}_{n/w} = [q_w, q_x, q_y, q_z]^\top$: NED→Wind-frame 단위 쿼터니언 ($\|\mathbf{q}_{n/w}\| = 1$, 외부/표시용 $(\gamma, \chi, \mu)$ 복원 가능)
+- $(\alpha, \dot{\alpha}, T)$: 받음각 $[\mathrm{rad}]$ 및 변화율 $[\mathrm{rad/s}]$ (2차 단주기 동특성), 실제 추력 $[\mathrm{N}]$ (1차 동특성)
 - $m$: 기체 질량 $[\mathrm{kg}]$ ($\dot m = -\mathrm{SFC}(T)\,T$, 정질량 모드에서는 상수 $m = 8{,}272.6\ \mathrm{kg}$)
 
 원문 제어입력 벡터 $\mathbf{u} \in \mathbb{R}^3$ (§2.1 p.11, 부록 A p.102):
@@ -117,7 +119,10 @@ $$
 \frac{1}{\cos\alpha}\!\Big(p_{\max} + \dot\chi(\cos\alpha\sin\gamma + \cos\gamma\cos\mu\sin\alpha) - \dot\gamma\sin\alpha\sin\mu\Big)
 $$
 
-오일러 자세각 $(\phi, \theta, \psi)$는 원문 식 (2.10)~(2.14)/(A.9)~(A.13)에 따라 $C_n^b = C_2(\alpha) C_1(\mu) C_2(\gamma) C_3(\chi)$에서 추출하며(특이점 $|C_{13}|=1$ 시 $\phi=0$ 분기 포함), 동체 각속도 $(p, q, r)$는 원문 식 (2.17)으로 산출해 `KinematicSample.angular_rate_frd_rps`로 출력한다. 관성 가속도 $\mathbf{a}^n = \dot{\mathbf{v}}_a^n$ (`DEC-134`)는 $(\dot{V}_a, \dot\gamma, \dot\chi)$에서 해석적으로 산출해 수치 차분 잡음을 제거한다:
+> [!IMPORTANT]
+> **Wind-frame 단위 쿼터니언 자세 적분 (`1/cos(gamma)` 짐벌락 제거)**: 오일러 표현의 $\dot\chi \propto 1/\cos\gamma$는 수직 상승·강하($|\gamma| \to 90^\circ$)에서 수치 발산한다. 내부 적분에서는 Wind-frame 단위 기저 $(\hat{\mathbf{x}}_w, \hat{\mathbf{y}}_w, \hat{\mathbf{z}}_w)$와 Wind-frame 각속도 $\boldsymbol{\omega}_w = [p_w,\ q_w,\ r_w]^\top$로부터 쿼터니언 미분방정식 $\dot{\mathbf{q}}_{n/w} = \frac{1}{2}\,\mathbf{q}_{n/w} \otimes [0,\ p_w,\ q_w,\ r_w]^\top$을 적분하여 `1/cos(gamma)` 특이점을 완전히 제거하였으며, **수직 $360^\circ$ 루프(Immelmann/Split-S 포함) 무특이점 통과를 검증 완료**하였다. 동체 자세는 $\mathbf{q}_{n/b} = \mathbf{q}_{n/w} \otimes \mathbf{q}_y(\alpha)$로 직접 산출하고, 외부/사람 표시용 오일러각 $(\phi, \theta, \psi)$ 및 $(\gamma, \chi, \mu)$ 변환을 유지한다.
+
+오일러 자세각 $(\phi, \theta, \psi)$는 $\mathbf{q}_{n/b}$(원문 식 (2.10)~(2.14)/(A.9)~(A.13)의 $C_n^b = C_2(\alpha) C_1(\mu) C_2(\gamma) C_3(\chi)$와 동치)에서 표시용으로 변환하며, 동체 각속도 $(p, q, r)$는 Wind-frame 각속도 변환으로 산출해 `KinematicSample.angular_rate_frd_rps`로 출력한다. 관성 가속도 $\mathbf{a}^n = \dot{\mathbf{v}}_a^n$ (`DEC-134`)는 Wind-frame 힘 벡터에서 해석적으로 산출해 수치 차분 잡음을 제거한다:
 
 $$
 \mathbf{a}^n = \begin{bmatrix}
@@ -234,9 +239,10 @@ flowchart LR
 
 ### 3.3 비행영역 보호, Anti-Windup 및 게인 스케줄링
 
-- **비행영역 보호 (Envelope Protection)**:
+- **비행영역 보호 (Envelope Protection) 및 에너지 보호 RTA**:
   - **g-Limiter & AOA Limiter**: $n_{z,c} \in [n_{z,\min}, \min(n_{z,\max}, n_{z,\text{aero}}(\bar{q}, \alpha_{\max}))]$로 동시 제한해 실속 및 기체 파손 방지.
-  - **실속/과속 보호**: $V_a < 1.15\,V_{\text{stall}}(h, n_z)$이면 최대 상승각 $\gamma_c$ 하향 제한 및 최대 추력 인가; $M > M_{\max}$ 또는 $\bar{q} > \bar{q}_{\max}$이면 스로틀 아이들 및 피치업 보호.
+  - **저속 실속 자연 기수 하강 및 실속 사망 규칙**: 저속 영역($V < 75\ \mathrm{m/s}$)에서는 양력 상실에 따른 **자연 기수 하강(pitch-down)** 모멘트를 반영해 비물리적 수직 정지(hover)를 방지하며, 속도 하한 $V < 50\ \mathrm{m/s}$ 도달 시 **실속 사망(즉시 교전 종료)**으로 판정한다.
+  - **저속·고피치 에너지 보호 RTA**: $V_a < 1.15\,V_{\text{stall}}(h, n_z)$ 또는 저속·고피치 영역 진입 시 최대 상승각 $\gamma_c$ 하향 제한·기수 하강 유도 및 최대 추력(A/B) 인가로 비행 에너지를 강제 회복한다. $M > M_{\max}$ 또는 $\bar{q} > \bar{q}_{\max}$이면 스로틀 아이들 및 피치업 보호를 수행한다.
 - **Anti-Windup (AW)**: `docs/53_dof6_gnc_design.md` §4와 동일하게 모든 PI 블록 내부에 `Trim`·포화(`sat`)·Conditional Integration/Back-calculation AW를 일체 내장한다.
 - **게인 스케줄링**: NDI 구조 자체가 동압 $\bar{q}$와 마하수 $M$의 비선형성을 대부분 상쇄하므로, 잔여 동특성 보정용 게인($K_\mu, K_\gamma, K_V$)만 `DEC-133` **방식 B**($\bar{q}$ 1D 보간 + $1/V_a$ 해석식 + 스케줄링 변수 LPF $\tau = 0.3\ \mathrm{s}$)로 스케줄링한다.
 

@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from .dof5_f16 import ALPHA, ALT, CHI, F16Dof5Dynamics, GAMMA, MU, VA, X_E, X_N
+from .dof5_f16 import ALT, F16Dof5Dynamics, VA, wind_euler
 from .gnc_5dof import F16GncController, GncCommand
 from .gun_wez import GunWezConfig, compute_wvr_geometry
 
@@ -71,8 +71,7 @@ def extract_bfm_obs(
     )
 
     # 자기 속도(Wind, mu=0) 기준 부호 있는 상대 방위각(우+)·고각(상+)
-    chi = float(own_x[CHI])
-    gamma = float(own_x[GAMMA])
+    chi, gamma, mu = wind_euler(own_x)
     c_chi, s_chi = math.cos(chi), math.sin(chi)
     c_gam, s_gam = math.cos(gamma), math.sin(gamma)
     x0 = np.array([c_gam * c_chi, c_gam * s_chi, -s_gam], dtype=float)
@@ -89,7 +88,7 @@ def extract_bfm_obs(
         float(own_x[ALT]) / 10000.0,
         float(own_x[VA]) / 350.0,
         gamma / (0.5 * math.pi),
-        float(own_x[MU]) / math.pi,
+        mu / math.pi,
         own_obs.nz / 9.0,
         own_obs.mach / 2.0,
         rel_az / math.pi,
@@ -158,7 +157,7 @@ def decode_tactical_action(
     if p_norm > 1e-6:
         dir_u = perp / p_norm
     else:
-        chi = float(own_x[CHI])
+        chi, _, _ = wind_euler(own_x)
         dir_u = np.array([-math.sin(chi), math.cos(chi), 0.0], dtype=float)
 
     g_scale = 0.35 + 0.65 * 0.5 * (a[2] + 1.0)

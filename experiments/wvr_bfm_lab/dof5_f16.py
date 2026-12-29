@@ -1,19 +1,18 @@
-"""5-DoF F-16 동역학 모델 (docs/67_dof5_f16_design.md §2).
+"""5-DoF F-16 동역학 모델 (12상태 Wind-Quaternion, docs/67_dof5_f16_design.md §2).
 
-상태벡터 x (10):
-    [x_N, x_E, alt, V_a, gamma, chi, alpha, mu, p_w, P_a]
+상태벡터 x (12):
+    [x_N, x_E, alt, V_a, qw, qx, qy, qz, alpha, p_w, P_a, alpha_dot]
     - x_N, x_E: 지역 NED 평면 북·동 위치 [m]
     - alt: 고도(MSL, +위) [m]
     - V_a: 진대기속도 [m/s]
-    - gamma: 비행경로각 [rad]
-    - chi: 방위각 [rad]
+    - qw, qx, qy, qz: Wind→NED 단위 쿼터니언 q_{n/w} (짐벌락·1/cos(gamma) 특이점 완전 제거)
     - alpha: 받음각 [rad]
-    - mu: 속도축 뱅크각 [rad]
     - p_w: 속도축 롤각속도 [rad/s]
     - P_a: F-16 무차원 엔진 출력 상태 [0, 100]
+    - alpha_dot: 받음각 변화율 [rad/s] (2차 받음각 동역학)
 
 제어입력 u (3):
-    [alpha_cmd (rad), pw_cmd (rad/s), throttle_cmd (0..1)]
+    [alpha_cmd (rad), pw_cmd (rad/s), throttle_cmd (0..max_throttle)]
 """
 
 from __future__ import annotations
@@ -34,19 +33,20 @@ T_STRAT = 216.65
 R_AIR = 287.05
 GAMMA_AIR = 1.4
 
-# 상태 인덱스
+# 상태 인덱스 (12상태 Wind-Quaternion)
 X_N = 0
 X_E = 1
 ALT = 2
 VA = 3
-GAMMA = 4
-CHI = 5
-ALPHA = 6
-MU = 7
-PW = 8
-PA = 9
-ALPHA_DOT = 10
-STATE_SIZE = 11
+QW = 4
+QX = 5
+QY = 6
+QZ = 7
+ALPHA = 8
+PW = 9
+PA = 10
+ALPHA_DOT = 11
+STATE_SIZE = 12
 
 # 입력 인덱스
 U_ALPHA = 0
@@ -58,6 +58,61 @@ INPUT_SIZE = 3
 def wrap_pi(angle: float) -> float:
     """각도를 [-pi, pi] 범위로 정규화한다."""
     return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def euler_to_quat(chi: float, gamma: float, mu: float) -> np.ndarray:
+    """ZYX 오일러각 (yaw=chi, pitch=gamma, roll=mu) -> 단위 쿼터니언 [qw, qx, qy, qz]."""
+    cy, sy = math.cos(0.5 * chi), math.sin(0.5 * chi)
+    cp, sp = math.cos(0.5 * gamma), math.sin(0.5 * gamma)
+    cr, sr = math.cos(0.5 * mu), math.sin(0.5 * mu)
+    return np.array([
+        cr * cp * cy + sr * sp * sy,
+        sr * cp * cy - cr * sp * sy,
+        cr * sp * cy + sr * cp * sy,
+        cr * cp * sy - sr * sp * cy,
+    ], dtype=float)
+
+
+def norm_quat(q: np.ndarray) -> np.ndarray:
+    """쿼터니언 단위 정규화."""
+    n = float(math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]))
+    if n > 1e-12:
+        return q / n
+    return np.array([1.0, 0.0, 0.0, 0.0], dtype=float)
+
+
+def quat_mul(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """해밀턴 쿼터니언 곱 a ⊗ b."""
+    return np.array([
+        a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+        a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+        a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+        a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+    ], dtype=float)
+
+
+def quat_to_wind_axes(q: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """단위 쿼터니언 q_{n/w} -> 회전행렬 R_{n/w} 의 열벡터 (xw, yw, zw)."""
+    w, x, y, z = float(q[0]), float(q[1]), float(q[2]), float(q[3])
+    xw = np.array([1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + w * z), 2.0 * (x * z - w * y)], dtype=float)
+    yw = np.array([2.0 * (x * y - w * z), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z + w * x)], dtype=float)
+    zw = np.array([2.0 * (x * z + w * y), 2.0 * (y * z - w * x), 1.0 - 2.0 * (x * x + y * y)], dtype=float)
+    return xw, yw, zw
+
+
+def wind_euler(x: np.ndarray) -> tuple[float, float, float]:
+    """12상태 Wind-Quaternion 벡터로부터 사람·외부 표시용 오일러각 (chi, gamma, mu) [rad] 추출."""
+    q = norm_quat(x[QW : QZ + 1])
+    xw, yw, zw = quat_to_wind_axes(q)
+    gamma = math.asin(max(-1.0, min(1.0, float(-xw[2]))))
+    chi = math.atan2(float(xw[1]), float(xw[0]))
+    mu = math.atan2(float(yw[2]), float(zw[2]))
+    return chi, gamma, mu
+
+
+def quat_norm(x: np.ndarray) -> float:
+    """상태 벡터 내 Wind-Quaternion 노름 ||q_{n/w}||."""
+    return float(math.sqrt(x[QW] * x[QW] + x[QX] * x[QX] + x[QY] * x[QY] + x[QZ] * x[QZ]))
 
 
 def isa_atmosphere(alt_m: float) -> tuple[float, float, float]:
@@ -237,20 +292,22 @@ class F16Dof5Dynamics:
         return np.column_stack((xw, yw, zw))
 
     def nose_unit_ned(self, x: np.ndarray) -> np.ndarray:
-        """동체 기수(+x_b) 단위벡터를 NED로 반환한다 (beta=0 -> R_{n/w} R_y(alpha) e_x)."""
-        r_nw = self.wind_to_ned_matrix(float(x[CHI]), float(x[GAMMA]), float(x[MU]))
+        """동체 기수(+x_b) 단위벡터를 NED로 반환한다 (q_{n/b} = q_{n/w} ⊗ q_y(alpha))."""
+        q = norm_quat(x[QW : QZ + 1])
+        xw, _, zw = quat_to_wind_axes(q)
         ca, sa = math.cos(float(x[ALPHA])), math.sin(float(x[ALPHA]))
-        # R_y(alpha) * [1, 0, 0]^T = [cos(alpha), 0, -sin(alpha)]^T (FRD 기준 양의 받음각은 기수 위)
-        return r_nw @ np.array([ca, 0.0, -sa], dtype=float)
+        return ca * xw - sa * zw
 
     def derivatives(self, x: np.ndarray, u: np.ndarray) -> np.ndarray:
-        """상태 미분 dx/dt 를 계산한다."""
+        """특이점 없는 12상태 Wind-Quaternion 상태 미분 dx/dt 를 계산한다."""
         alt = max(0.0, float(x[ALT]))
-        va = max(25.0, float(x[VA]))
-        gamma = max(-1.52, min(1.52, float(x[GAMMA])))
-        chi = float(x[CHI])
+        va = max(5.0, float(x[VA]))
+        q_raw = np.array([float(x[QW]), float(x[QX]), float(x[QY]), float(x[QZ])], dtype=float)
+        q_sq = float(np.dot(q_raw, q_raw))
+        q = norm_quat(q_raw)
+        xw, yw, zw = quat_to_wind_axes(q)
+
         alpha = float(x[ALPHA])
-        mu = float(x[MU])
         pw = float(x[PW])
         pa = float(x[PA])
         alpha_dot = float(x[ALPHA_DOT]) if len(x) > ALPHA_DOT else 0.0
@@ -269,28 +326,45 @@ class F16Dof5Dynamics:
         thrust = self.thrust_from_pa(alt, mach, pa)
 
         m = self.p.mass_kg
-        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
-        c_chi, s_chi = math.cos(chi), math.sin(chi)
-        c_mu, s_mu = math.cos(mu), math.sin(mu)
         c_alp, s_alp = math.cos(alpha), math.sin(alpha)
 
+        # 저속 실속(V < 75 m/s) 양력 급감 및 실속 항력 증가
+        stall_ratio = min(1.0, max(0.0, (va - 35.0) / 40.0))
+        stall_lift_scale = stall_ratio * stall_ratio
+        lift_eff = lift * stall_lift_scale
+        drag_eff = drag + qbar * self.p.wing_area_m2 * 0.4 * (1.0 - stall_ratio)
+
         # 수직 하중배수 구조 포화 (안전 클램핑)
-        normal_force = lift + thrust * s_alp
+        normal_force = lift_eff + thrust * s_alp * stall_ratio
         max_nf = self.p.nz_max * m * G_MPS2
         min_nf = self.p.nz_min * m * G_MPS2
         normal_force = max(min_nf, min(max_nf, normal_force))
 
-        dn = va * c_gam * c_chi
-        de = va * c_gam * s_chi
-        dalt = va * s_gam
+        dn = va * float(xw[0])
+        de = va * float(xw[1])
+        dalt = -va * float(xw[2])
 
-        dva = (thrust * c_alp - drag) / m - G_MPS2 * s_gam
-        dgamma = (normal_force * c_mu - m * G_MPS2 * c_gam) / (m * va)
-        c_gam_safe = c_gam if abs(c_gam) >= 0.08 else math.copysign(0.08, c_gam if c_gam != 0.0 else 1.0)
-        dchi = (normal_force * s_mu) / (m * va * c_gam_safe)
+        # Wind 좌표계 중력 성분 g_w = R_{n/w}^T * [0, 0, g]^T
+        g_wx = G_MPS2 * float(xw[2])
+        g_wy = G_MPS2 * float(yw[2])
+        g_wz = G_MPS2 * float(zw[2])
+
+        dva = (thrust * c_alp - drag_eff) / m + g_wx
+        if x[VA] <= 5.0 and dva < 0.0:
+            dva = 0.0
+
+        # 특이점 없는 Wind 각속도 (p_w, q_w, r_w) — 1/cos(gamma) 완전 제거
+        qw_rate = (normal_force / m - g_wz) / va
+        if stall_ratio < 1.0 and float(xw[2]) < 0.0:
+            # 깊은 실속 시 중력에 의한 자연 기수 하강(Nose-over)
+            qw_rate -= (1.0 - stall_ratio) * (G_MPS2 / max(va, 15.0)) * (0.35 + 0.65 * (-float(xw[2])))
+        rw_rate = g_wy / va
+
+        # Wind-Quaternion 미분 + Baumgarte 정규화 (k_q = 10.0)
+        q_dot = 0.5 * quat_mul(q_raw, np.array([0.0, pw, qw_rate, rw_rate], dtype=float))
+        q_dot = q_dot + 10.0 * (1.0 - q_sq) * q_raw
 
         if self.p.alpha_dynamics_order >= 2:
-            # 장세아(2012) 2차 받음각 동역학: a_ddot + 2*zeta*wn*a_dot + wn^2*a = wn^2*a_cmd
             wn = self.p.omega_n_alpha
             zeta = self.p.zeta_alpha
             dalpha = max(-self.p.alpha_rate_max_rps, min(self.p.alpha_rate_max_rps, alpha_dot))
@@ -300,16 +374,18 @@ class F16Dof5Dynamics:
             dalpha = max(-self.p.alpha_rate_max_rps, min(self.p.alpha_rate_max_rps, dalpha))
             dalpha_dot = 0.0
 
-        dmu = pw
         dpw = (pw_cmd - pw) / max(self.p.tau_roll_s, 1e-3)
 
         pc = self.throttle_to_pc(throttle_cmd)
         dpa = (pc - pa) / max(self.p.tau_power_s, 1e-3)
 
-        return np.array([dn, de, dalt, dva, dgamma, dchi, dalpha, dmu, dpw, dpa, dalpha_dot], dtype=float)
+        return np.array(
+            [dn, de, dalt, dva, q_dot[0], q_dot[1], q_dot[2], q_dot[3], dalpha, dpw, dpa, dalpha_dot],
+            dtype=float,
+        )
 
     def step_rk4(self, x: np.ndarray, u: np.ndarray, dt: float = 0.02, substeps: int = 1) -> np.ndarray:
-        """고정 스텝 RK4 적분 (기본 50 Hz, 4차 정확도)."""
+        """고정 스텝 RK4 적분 (기본 50 Hz, 매 스텝 단위 쿼터니언 정규화)."""
         h = dt / max(1, substeps)
         s = np.array(x, dtype=float, copy=True)
         for _ in range(max(1, substeps)):
@@ -319,22 +395,20 @@ class F16Dof5Dynamics:
             k4 = self.derivatives(s + h * k3, u)
             s = s + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
             s[ALT] = max(0.0, s[ALT])
-            s[VA] = max(25.0, s[VA])
-            s[GAMMA] = max(-1.52, min(1.52, s[GAMMA]))
-            s[CHI] = wrap_pi(s[CHI])
+            s[VA] = max(5.0, s[VA])
+            s[QW : QZ + 1] = norm_quat(s[QW : QZ + 1])
             s[ALPHA] = max(self.p.alpha_min_rad, min(self.p.alpha_max_rad, s[ALPHA]))
             if s[ALPHA] <= self.p.alpha_min_rad or s[ALPHA] >= self.p.alpha_max_rad:
                 s[ALPHA_DOT] = 0.0
-            s[MU] = wrap_pi(s[MU])
             s[PA] = max(0.0, min(100.0, s[PA]))
         return s
 
     def observables(self, x: np.ndarray, u: np.ndarray | None = None) -> Observables5Dof:
         """현재 상태의 물리량 및 해석적 관성 가속도(DEC-134)를 반환한다."""
         alt = max(0.0, float(x[ALT]))
-        va = max(25.0, float(x[VA]))
-        gamma = float(x[GAMMA])
-        chi = float(x[CHI])
+        va = max(5.0, float(x[VA]))
+        q = norm_quat(x[QW : QZ + 1])
+        xw, yw, zw = quat_to_wind_axes(q)
         alpha = float(x[ALPHA])
         pa = float(x[PA])
 
@@ -342,31 +416,27 @@ class F16Dof5Dynamics:
         mach = va / a_sound
         qbar = 0.5 * rho * va * va
         cl, cd, _, _ = self.aero_coeffs(alpha, mach)
-        lift = qbar * self.p.wing_area_m2 * cl
-        drag = qbar * self.p.wing_area_m2 * cd
+        stall_ratio = min(1.0, max(0.0, (va - 35.0) / 40.0))
+        lift = qbar * self.p.wing_area_m2 * cl * (stall_ratio * stall_ratio)
+        drag = qbar * self.p.wing_area_m2 * (cd + 0.4 * (1.0 - stall_ratio))
         thrust = self.thrust_from_pa(alt, mach, pa)
         w = self.p.mass_kg * G_MPS2
-        nz = (lift + thrust * math.sin(alpha)) / w
-        nz = max(self.p.nz_min, min(self.p.nz_max, nz))
+        normal_force = max(self.p.nz_min * w, min(self.p.nz_max * w, lift + thrust * math.sin(alpha) * stall_ratio))
+        nz = normal_force / w
 
         es = alt + (va * va) / (2.0 * G_MPS2)
         ps = (thrust - drag) * va / w
         vc = self.corner_speed(alt, mach)
 
-        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
-        c_chi, s_chi = math.cos(chi), math.sin(chi)
         pos_ned = np.array([float(x[X_N]), float(x[X_E]), -alt], dtype=float)
-        vel_ned = np.array([va * c_gam * c_chi, va * c_gam * s_chi, -va * s_gam], dtype=float)
-        nose_ned = self.nose_unit_ned(x)
+        vel_ned = va * xw
+        nose_ned = math.cos(alpha) * xw - math.sin(alpha) * zw
 
-        u_eval = np.array([alpha, 0.0, self.pc_to_throttle(pa)], dtype=float) if u is None else u
-        dx = self.derivatives(x, u_eval)
-        dva, dgam, dchi = float(dx[VA]), float(dx[GAMMA]), float(dx[CHI])
-        acc_ned = np.array([
-            dva * c_gam * c_chi - va * dgam * s_gam * c_chi - va * dchi * c_gam * s_chi,
-            dva * c_gam * s_chi - va * dgam * s_gam * s_chi + va * dchi * c_gam * c_chi,
-            -dva * s_gam - va * dgam * c_gam,
-        ], dtype=float)
+        m = self.p.mass_kg
+        ax_w = (thrust * math.cos(alpha) - drag) / m + G_MPS2 * float(xw[2])
+        ay_w = G_MPS2 * float(yw[2])
+        az_w = -normal_force / m + G_MPS2 * float(zw[2])
+        acc_ned = ax_w * xw + ay_w * yw + az_w * zw
 
         return Observables5Dof(
             rho=rho,
@@ -442,9 +512,10 @@ class F16Dof5Dynamics:
         gamma_rad: float = 0.0,
         mu_rad: float = 0.0,
     ) -> np.ndarray:
-        """트림 받음각·엔진 출력으로 초기화된 11상태 벡터를 생성한다."""
+        """트림 받음각·엔진 출력·Wind-Quaternion 으로 초기화된 12상태 벡터를 생성한다."""
         trim = self.compute_trim(va_mps, alt_m, gamma_rad)
+        q = euler_to_quat(wrap_pi(chi_rad), gamma_rad, wrap_pi(mu_rad))
         return np.array(
-            [north_m, east_m, alt_m, va_mps, gamma_rad, wrap_pi(chi_rad), trim.alpha_rad, wrap_pi(mu_rad), 0.0, trim.pa, 0.0],
+            [north_m, east_m, alt_m, va_mps, q[0], q[1], q[2], q[3], trim.alpha_rad, 0.0, trim.pa, 0.0],
             dtype=float,
         )

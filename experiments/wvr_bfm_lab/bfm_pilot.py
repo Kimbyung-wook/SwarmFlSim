@@ -10,7 +10,7 @@ from enum import Enum
 
 import numpy as np
 
-from .dof5_f16 import ALT, CHI, F16Dof5Dynamics, GAMMA, VA, X_E, X_N, wrap_pi
+from .dof5_f16 import ALT, F16Dof5Dynamics, VA, X_E, X_N, wind_euler, wrap_pi
 from .gnc_5dof import GncCommand
 from .gun_wez import GunWezConfig, compute_wvr_geometry
 
@@ -229,7 +229,7 @@ class RuleBasedBfmPilot:
         v_corner: float,
     ) -> GncCommand:
         # 적기 방향 벡터로 좌/우 판별
-        chi = float(own_x[CHI])
+        chi, _, _ = wind_euler(own_x)
         y0 = np.array([-math.sin(chi), math.cos(chi), 0.0], dtype=float)
         rel = tgt_obs.pos_ned - own_obs.pos_ned
         turn_sign = 1.0 if float(np.dot(rel, y0)) >= 0.0 else -1.0
@@ -346,7 +346,7 @@ class BaselineOpponent:
         dt: float = 0.02,
     ) -> tuple[GncCommand, bool, dict[str, object]]:
         if self._init_heading is None:
-            self._init_heading = float(own_x[CHI])
+            self._init_heading = wind_euler(own_x)[0]
 
         if self.mode == "level":
             cmd = GncCommand(
@@ -361,7 +361,8 @@ class BaselineOpponent:
             nz_turn = 1.0 / max(math.cos(self.orbit_bank_rad), 0.25)
             # 고도 유지 미세 보정
             dh = self.cruise_alt_m - float(own_x[ALT])
-            nz_cmd = max(1.0, min(4.5, nz_turn + 0.002 * dh - 1.5 * float(own_x[GAMMA])))
+            _, gamma_now, _ = wind_euler(own_x)
+            nz_cmd = max(1.0, min(4.5, nz_turn + 0.002 * dh - 1.5 * gamma_now))
             cmd = GncCommand(
                 mode="maneuver",
                 nz_cmd=nz_cmd,
@@ -370,20 +371,26 @@ class BaselineOpponent:
             )
             return cmd, False, {"mode": "orbit"}
 
-        # "evasive_turn": 적이 2.5 km 이내로 접근하면 반대/직교 급선회 회피
+        # "evasive_turn": 적이 2.5 km 이내로 접근하면 수평 고기동 회피 선회 (수직 상승 폭주 방지)
         own_pos = np.array([float(own_x[X_N]), float(own_x[X_E]), -float(own_x[ALT])])
         tgt_pos = np.array([float(tgt_x[X_N]), float(tgt_x[X_E]), -float(tgt_x[ALT])])
         rel = tgt_pos - own_pos
         rng = float(np.linalg.norm(rel))
         if rng < 2500.0:
-            chi = float(own_x[CHI])
+            chi, gamma, _ = wind_euler(own_x)
             y0 = np.array([-math.sin(chi), math.cos(chi), 0.0])
             turn_sign = 1.0 if float(np.dot(rel, y0)) >= 0.0 else -1.0
+            # 고도·경로각을 수평 부근으로 유지하도록 뱅크각을 cos(mu) ≈ (cos(gamma) + d_gamma)/nz 로 정합
+            nz_ev = 4.5 if float(own_x[VA]) > 170.0 else 2.5
+            dh = self.cruise_alt_m - float(own_x[ALT])
+            gamma_des = max(-0.20, min(0.20, 0.0012 * dh))
+            cos_mu_req = max(0.05, min(0.95, (math.cos(gamma) + 2.2 * (gamma_des - gamma)) / nz_ev))
+            mu_ev = turn_sign * math.acos(cos_mu_req)
             cmd = GncCommand(
                 mode="maneuver",
-                nz_cmd=5.5,
-                mu_cmd=turn_sign * 72.0 * DEG2RAD,
-                speed_mps=225.0,
+                nz_cmd=nz_ev,
+                mu_cmd=mu_ev,
+                speed_mps=230.0,
             )
             return cmd, False, {"mode": "evasive_turn", "evading": True}
 
