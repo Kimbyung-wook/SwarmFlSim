@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -30,6 +31,9 @@
 
 namespace swarm::lnk {
 
+// IMP-LNK-035 (OPN-034, DEC-093): Raw link/outcome 발행 방식. 기본 kBoth는 기존 동작(Raw 전수) + 1 Hz 집계 추가.
+enum class OutcomeMode { kBoth, kAggregate, kAuto };
+
 struct DatalinkConfig {
   std::string participant_id = "datalink-0";  // FrameDone 발행 ID. 비우면 FrameDone을 보내지 않는다
   std::uint64_t seed = 0;                     // LoadScenario.run.seed, Start.seed가 0이 아니면 덮어쓴다
@@ -43,6 +47,11 @@ struct DatalinkConfig {
   std::size_t max_routes_per_tick = 20000;   // 틱당 처리하는 (메시지, 수신자) 쌍 상한. 남은 것은 다음 틱으로 넘긴다
   std::size_t max_in_flight = 100000;        // 전송 중 목록 상한
   std::size_t max_overflow_outcomes = 1000;  // 틱당 폭주 폐기 LinkOutcome 상한. 넘는 분은 건수만 기록한다
+  OutcomeMode outcome_mode = OutcomeMode::kBoth;  // kAuto: 통신 엔티티 <= auto_threshold면 kBoth, 초과면 kAggregate
+  std::size_t auto_threshold = 50;
+  double aggregate_period_s = 1.0;  // link/stats/aggregate 창 길이(시뮬레이션 시각). 0이면 집계 끔
+  std::size_t aggregate_top_k = 64;  // hot_pairs 상한
+  std::size_t max_watch = 10;        // 집계 모드 온디맨드 Raw 엔티티 상한
   std::map<std::string, LinkProfile> profiles;  // 내장 프로파일에 더하거나 덮어쓴다
   std::function<void(const std::string&)> log;
 };
@@ -81,6 +90,9 @@ class Datalink {
   std::size_t in_flight() const;
   std::size_t pending() const;
   PairState pair_state(const std::string& a, const std::string& b) const;
+  // 집계 모드에서 Raw link/outcome을 발행할 엔티티(src 또는 dst)를 지정한다. 상한 max_watch (IMP-LNK-035)
+  void watch_outcomes(const std::vector<std::string>& ids);
+  bool raw_outcomes_enabled() const;  // 시험용: 유효 모드가 Raw 전수 발행인가
 
  private:
   struct Node {
@@ -193,6 +205,9 @@ class Datalink {
   void outcome_locked(const std::string& src, const std::string& dst, const v1::LinkEnvelope& env, std::size_t size,
                       v1::DropReason reason, std::uint64_t tx_us, std::uint64_t rx_us, std::vector<Out>& out);
   void log(const std::string& msg) const;
+  void count_tx_locked(const Pending& p);
+  void publish_aggregate_locked(std::vector<Out>& out);
+  void reset_aggregate_locked();
 
   void publish(std::vector<Out>& out);
   // DEC-037: lockstep 시나리오를 적재했으면 FrameDone{frame=0} 준비 신호를 보낸다
@@ -258,6 +273,27 @@ class Datalink {
   std::uint32_t state_seq_ = 0;
   mutable std::map<std::string, bool, std::less<>> warned_;
   v1::LinkState state_msg_;  // emit_state_locked가 매번 모든 필드를 다시 쓴다. 할당 재사용 (IMP-LNK-026)
+
+  // IMP-LNK-035: 1 Hz 집계기. 엔티티는 src 기준으로 센다
+  struct EntAcc {
+    std::uint32_t tx = 0, deliv = 0, drop = 0, qmax = 0;
+    std::uint64_t bytes = 0;
+    std::map<std::uint32_t, std::uint32_t> reasons;
+    std::vector<float> lat;
+  };
+  struct PairAcc {
+    std::uint32_t deliv = 0, drop = 0;
+    std::map<std::uint32_t, std::uint32_t> reasons;
+    std::vector<float> lat;
+  };
+  bool emit_raw_ = true;
+  bool emit_agg_ = true;
+  std::map<std::string, EntAcc> agg_ent_;
+  std::map<std::pair<std::string, std::string>, PairAcc> agg_pair_;
+  std::vector<float> agg_lat_;
+  std::uint64_t agg_start_us_ = 0;
+  std::set<std::string> watched_;
+  std::uint32_t agg_seq_ = 0;
 
   std::mutex shutdown_mu_;
   std::condition_variable shutdown_cv_;

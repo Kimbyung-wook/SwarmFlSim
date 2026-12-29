@@ -148,3 +148,107 @@ services:
       - /bin/sh
       - -lc
       - "npm install && npm run dev -- --host 0.0.0.0 --port 5174"
+
+  # ── 선택 프로필: distributed-4node (P4-C 4노드 300기 분산 배치, docs/65_p4_distributed_design.md §2) ──
+  # 기동 예: docker compose --profile distributed-4node up -d
+  dist-node2:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["distributed-4node"]
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+      SWARM_OUTCOME_MODE: ${SWARM_OUTCOME_MODE:-auto}
+    ports:
+      - "8765:8765"
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        /app/build/linux-dds/datalink/swarm_datalink
+        --participant datalink-0
+        --outcome-mode "${SWARM_OUTCOME_MODE:-auto}"
+        $$L1_ARG
+        --no-multicast
+        --listen tcp/0.0.0.0:17460 &
+        sleep 1 &&
+        exec uv run --no-sync python -m swarm_bridge.cli
+        --host 0.0.0.0
+        --port 8765
+        --no-multicast
+        --listen tcp/0.0.0.0:17461
+        --connect tcp/127.0.0.1:17460
+
+  dist-node3:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["distributed-4node"]
+    depends_on:
+      - dist-node2
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 2 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        E0=$$(seq -f "uav-%03g" 1 50 | paste -sd, -);
+        E1=$$(seq -f "uav-%03g" 51 100 | paste -sd, -);
+        E2=$$(seq -f "uav-%03g" 101 150 | paste -sd, -);
+        uv run --no-sync python -m swarm_agent.cli --participant agent-node3-0 --entities "$$E0" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17462 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 &
+        uv run --no-sync python -m swarm_agent.cli --participant agent-node3-1 --entities "$$E1" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17463 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/127.0.0.1:17462 &
+        exec uv run --no-sync python -m swarm_agent.cli --participant agent-node3-2 --entities "$$E2" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17464 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/127.0.0.1:17462 --connect tcp/127.0.0.1:17463
+
+  dist-node4:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["distributed-4node"]
+    depends_on:
+      - dist-node2
+      - dist-node3
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 3 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        E0=$$(seq -f "uav-%03g" 151 200 | paste -sd, -);
+        E1=$$(seq -f "uav-%03g" 201 250 | paste -sd, -);
+        E2=$$(seq -f "uav-%03g" 251 300 | paste -sd, -);
+        uv run --no-sync python -m swarm_agent.cli --participant agent-node4-0 --entities "$$E0" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17465 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/dist-node3:17462 --connect tcp/dist-node3:17463 --connect tcp/dist-node3:17464 &
+        uv run --no-sync python -m swarm_agent.cli --participant agent-node4-1 --entities "$$E1" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17466 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/dist-node3:17462 --connect tcp/dist-node3:17463 --connect tcp/dist-node3:17464 --connect tcp/127.0.0.1:17465 &
+        exec uv run --no-sync python -m swarm_agent.cli --participant agent-node4-2 --entities "$$E2" $$L1_ARG --no-multicast --listen tcp/0.0.0.0:17467 --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/dist-node3:17462 --connect tcp/dist-node3:17463 --connect tcp/dist-node3:17464 --connect tcp/127.0.0.1:17465 --connect tcp/127.0.0.1:17466
+
+  dist-node1:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["distributed-4node"]
+    depends_on:
+      - dist-node2
+      - dist-node3
+      - dist-node4
+    environment:
+      SWARM_SCENARIO: ${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}
+      SWARM_RUN_MODE: ${SWARM_RUN_MODE:-lockstep}
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 5 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        uv run --no-sync swarm-scenario export "${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}" --out /tmp/scenario.pb &&
+        /app/build/linux-dds/logger/swarm_logger record --out /tmp/dist-node1.mcap $$L1_ARG --no-multicast --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/dist-node3:17462 --connect tcp/dist-node3:17463 --connect tcp/dist-node3:17464 --connect tcp/dist-node4:17465 --connect tcp/dist-node4:17466 --connect tcp/dist-node4:17467 &
+        exec /app/build/linux-dds/core/swarm_core
+        --scenario /tmp/scenario.pb
+        --autostart
+        --mode "${SWARM_RUN_MODE:-lockstep}"
+        --no-multicast
+        --listen tcp/0.0.0.0:17468
+        --connect tcp/dist-node2:17460
+        --connect tcp/dist-node2:17461
+        --connect tcp/dist-node3:17462
+        --connect tcp/dist-node3:17463
+        --connect tcp/dist-node3:17464
+        --connect tcp/dist-node4:17465
+        --connect tcp/dist-node4:17466
+        --connect tcp/dist-node4:17467

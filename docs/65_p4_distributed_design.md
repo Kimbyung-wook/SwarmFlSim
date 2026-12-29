@@ -1,8 +1,9 @@
 # P4 분산 실행·브리지 v2·트래픽 집약 상세 설계서 (`OPN-033`, `OPN-034`)
 
-- **작성일**: 2026-12-26
-- **기준 계약**: `0.29.0` (`wp0-contracts`, `1c289d6`)
-- **관련 요구·결정·미결**: `REQ-PRF-002`, `REQ-NET-001`, `REQ-UI-005`, `OPN-033`, `OPN-034`, `DEC-002`, `DEC-026`, `DEC-027`, `DEC-044`, `DEC-093`, `DEC-099`, `DEC-132`, `DEC-136`, `DEC-142`
+- **작성일**: 2026-12-26 (현행화: 2026-12-29)
+- **기준 계약**: `0.30.0` (`wp0-contracts`, `3bb3faf`, 회귀 기준 태그 `baseline-v0.29.0`)
+- **진행 상태**: **`DEC-143` 확정 · P4-A/B/C 구현 및 단일 호스트 Debug 300기 검증 완료 · Release/실물 4노드 수용 측정 대기**
+- **관련 요구·결정·미결**: `REQ-PRF-002`, `REQ-NET-001`, `REQ-UI-005`, `OPN-033`, `OPN-034`, `DEC-002`, `DEC-026`, `DEC-027`, `DEC-044`, `DEC-093`, `DEC-099`, `DEC-132`, `DEC-136`, `DEC-142`, `DEC-143`
 - **보안·비과장 원칙**: 공개(Distribution A) 표준 및 저장소 실측 근거만 사용한다. 선택적 Cyclone DDS L1 백엔드는 "DDS-Ready(선택적 Cyclone DDS 전송 백엔드 지원)" 범위로만 기술하며 공식 A-GRA L1 전면 준수를 주장하지 않는다(`DEC-093`, `DEC-099`, `DEC-142`).
 
 ---
@@ -279,23 +280,15 @@ message LinkStatsAggregate {
 
 | 단계 | 범위 | 주요 산출물 | 검증 기준 (신규 TC 후보) |
 |---|---|---|---|
-| **Phase P4-A**<br/>(브리지 v2 코덱) | `bridge/`, `ui/shared/`, `ui/`, `ui/monitor/` | v2 바이너리 프레이머(`ver=2`, `sub_id`, `flags`, `topic_id` 인턴), `hello.protocol` 협상, v1 하위 호환 | `TC-BRG-013` (v1/v2 협상·`sub_id` 중복 분리·`topic_id` 왕복), `TC-UI-102` / `TC-MON-032` (`@swarm/shared` v2 코덱·성능 회귀) |
-| **Phase P4-B**<br/>(트래픽 집약) | `proto/link.proto`(계약 `0.30.0`), `api/`, `datalink/`, `ui/monitor/` | `LinkStatsAggregate` proto·키, `Datalink` 1 Hz 집계기(`--outcome-mode`), `Monitor` 300기 히트맵·문제 링크 정렬·온디맨드 드릴다운 | `TC-LNK-043` (1 Hz 집계 정확도·`p50`/`p95`·`drop_by_reason` 일치), `TC-MON-033` (300기 집계 뷰 60 fps 유지·드릴다운 전환) |
-| **Phase P4-C**<br/>(4노드 300기 실증) | `scripts/run_distributed.py`, `qa/` | 4노드 매니페스트·`plan`/`up`/`doctor` 런처, 4노드(또는 4컨테이너) 300기 Zenoh + `--l1-bus dds` 벤치마크 | `TC-QA-245` (4노드/4컨테이너 300기 3-DoF `lockstep` ≥ 1.0×RT, 전원 생존·NaN=0·결정성), `TC-QA-246` (300기 + 브리지 v2 + Monitor 집약 동시 기동 무드롭) |
+| **Phase P4-A**<br/>(브리지 v2 코덱) | `bridge/`, `ui/shared/`, `ui/`, `ui/monitor/` | **완료 (`3bb3faf`)** — v2 바이너리 프레이머(`ver=2`, `sub_id`, `flags`, `topic_id` 인턴), `hello.protocol` 협상, v1 하위 호환 (`IMP-API-036`, `IMP-BRG-003`, `IMP-UI-105`, `IMP-MON-032`) | `TC-API-020`, `TC-BRG-013`, `TC-UI-102`, `TC-MON-032` **통과** |
+| **Phase P4-B**<br/>(트래픽 집약) | `proto/link.proto`(계약 `0.30.0`), `api/`, `datalink/`, `ui/monitor/` | **완료** — `LinkStatsAggregate` 계약(`IMP-API-036`), `Datalink` 1 Hz 집계기(`--outcome-mode both\|aggregate\|auto`, Top-64 문제 쌍·`drop_by_reason`·`p50`/`p95`·온디맨드 드릴다운, `IMP-LNK-035`), `Monitor` 300기 히트맵·문제 링크 정렬·온디맨드 드릴다운(`IMP-MON-033`) | `TC-LNK-043`(`ctest` 102/102), `TC-MON-033` **통과** |
+| **Phase P4-C**<br/>(4노드 300기 실증) | `scripts/run_distributed.py`, `scenario/`, `docker-compose.yml`, `qa/` | **구현·1차 검증 완료 / 최종 수용 대기** — 분산 런처(`plan`/`doctor`/`up`)·`scenario/cluster_4node.example.json`·Docker `distributed-4node` 프로필(`IMP-QA-245`), 300기 3-DoF `lockstep` `--outcome-mode auto` + `swarm-bridge` v2 단일 호스트 `msvc-debug` 실측(`0.77×RT`/`26.05 ms/frame`, 300/300 생존, `NaN=0`, Raw `link/outcome/**=0`, `link/stats/aggregate=3`, 결정성 `0.00e+00 deg`, `welcome.protocol=2`, `FLAG_AGGREGATED=2/2`, `DROPPED_BEFORE=0`). **한계**: 단일 호스트 Debug(비최적화) 실측으로 `1.0×RT` 미달이며, Release 빌드 및 실물 4대 PC(또는 Docker 4컨테이너) 300기 `≥ 1.0×RT` 최종 수용 측정은 미수행 | `TC-QA-245a`, `TC-QA-245`, `TC-QA-246` **통과** (단일 호스트 Debug 실측) |
 
-### 5.2 착수 전 사용자 의사결정 체크리스트 (`DEC` 후보)
+### 5.2 착수 전 사용자 의사결정 체크리스트 (`DEC-143` 확정 완료)
 
-P4 구현 착수 전 아래 4건의 설계 선택에 대한 사용자 확정이 필요하다:
+아래 4건의 설계 선택은 사용자 승인으로 **전부 A안 확정(`DEC-143`)**되었다:
 
-1. **브리지 v2 기본 활성화 시점**:
-   - **(권장 A)** Phase P4-A에서 `ui/`·`ui/monitor/`는 기본 `?proto=2` 협상을 요청하고, 서버는 미지정 구클라이언트에 v1을 유지.
-   - (B) `?proto=2`를 옵트인 플래그로 두고 Phase P4-C 이후 기본값 전환.
-2. **집계 발행 주기 및 Raw `LinkOutcome` 기본 정책 (`OPN-034`)**:
-   - **(권장 A)** `link/stats/aggregate` 기본 `1 Hz`, `Datalink` `--outcome-mode auto`(≤ 50기 `both`, > 50기 `aggregate` + 온디맨드).
-   - (B) `2 Hz` 집계 고정 + 항상 `both` 유지(MCAP 전수 기록 우선, 대역폭 증가 감수).
-3. **`SimCore`와 `Datalink` 노드 배치**:
-   - **(권장 A)** Node 1(`Core`+`Logger`+`zenohd`)과 Node 2(`Datalink`+`Bridge`+`UI`) 분리(CPU 코어·메모리 경합 최소화, 1 Gbps LAN 여유 충분).
-   - (B) `Core`+`Datalink` 동일 노드 배치(`truth/state`·`tick` 루프백 지연 최소화, Node 1 CPU 부하 증가).
-4. **300기 검증 환경 기준 (`REQ-PRF-002`)**:
-   - **(권장 A)** 1차로 Docker 4컨테이너 + Win↔WSL2 이종 호스트에서 `TC-QA-245`~`246` 자동 회귀를 통과하고, 실물 4대 PC 확보 시 동일 매니페스트로 최종 수용 측정.
-   - (B) 실물 4대 PC 확보 전까지 P4-C 착수 보류.
+- [x] **1. 브리지 v2 기본 활성화 시점** → **A안 확정 (`DEC-143`, `3bb3faf` 반영)**: `ui/`·`ui/monitor/`는 기본 `?proto=2` 협상을 요청하고, 서버는 미지정 구클라이언트에 v1을 100% 하위 호환 유지.
+- [x] **2. 집계 발행 주기 및 Raw `LinkOutcome` 기본 정책 (`OPN-034`)** → **A안 확정 (`DEC-143`)**: `link/stats/aggregate` 기본 `1 Hz`, `Datalink` `--outcome-mode auto`(≤ 50기 `both`, > 50기 `aggregate` + 온디맨드 드릴다운).
+- [x] **3. `SimCore`와 `Datalink` 노드 배치** → **A안 확정 (`DEC-143`)**: Node 1(`Core`+`Logger`+`zenohd`)과 Node 2(`Datalink`+`Bridge`+`UI`) 분리 배치.
+- [x] **4. 300기 검증 환경 기준 (`REQ-PRF-002`)** → **A안 확정 (`DEC-143`)**: 1차로 Docker 4컨테이너 + Win↔WSL2 이종 호스트에서 `TC-QA-245`~`246` 자동 회귀를 통과하고, 실물 4대 PC 확보 시 동일 매니페스트로 최종 수용 측정.

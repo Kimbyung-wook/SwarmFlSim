@@ -1,0 +1,13 @@
+{
+  "scenario": "scenario/examples/p0_demo_20.json",
+  "run_mode": "lockstep",
+  "l1_bus": "zenoh",
+  "dds_domain": 0,
+  "router_endpoint": "tcp/192.168.0.11:7447",
+  "nodes": {
+    "node1": {"ip": "192.168.0.11", "processes": ["router", "core", "logger"], "entity_range": ""},
+    "node2": {"ip": "192.168.0.12", "processes": ["datalink", "bridge", "ui", "monitor"], "entity_range": ""},
+    "node3": {"ip": "192.168.0.13", "processes": ["agent", "agent", "agent", "gateway"], "entity_range": "uav-001..uav-150"},
+    "node4": {"ip": "192.168.0.14", "processes": ["agent", "agent", "agent"], "entity_range": "uav-151..uav-300"}
+  }
+}
