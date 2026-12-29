@@ -14,7 +14,9 @@ from experiments.wvr_bfm_lab.f16_params import F16Params
 from experiments.wvr_bfm_lab.gun_wez import GunWezConfig
 from experiments.wvr_bfm_lab.rl_policy import MlpActorCritic, RlBfmPilot, RunningMeanStd
 from experiments.wvr_bfm_lab.rl_ppo import PpoConfig, train_ppo_curriculum
-from experiments.wvr_bfm_lab.train_rl import DEFAULT_CKPT, RandomTacticalPilot
+from experiments.wvr_bfm_lab.rl_sac import SacConfig, train_sac_curriculum
+from experiments.wvr_bfm_lab.rl_trpo import TrpoConfig, train_trpo_curriculum
+from experiments.wvr_bfm_lab.train_rl import DEFAULT_CKPT, SAC_CKPT, TRPO_CKPT, RandomTacticalPilot
 from experiments.wvr_bfm_lab.wvr_env import WvrBfmEnv
 
 
@@ -104,3 +106,68 @@ def test_trained_checkpoint_outperforms_random_baseline() -> None:
     assert s_ev.blue_min_alt_m > params.hard_deck_m
     assert s_ev.winner == "blue"
     assert s_ev.blue_wez_time_s >= 2.0
+
+
+def test_trpo_mini_update_and_npz_roundtrip(tmp_path: Path) -> None:
+    cfg = TrpoConfig(
+        phase1_iters=1,
+        phase2_iters=0,
+        phase3_iters=0,
+        episodes_per_iter=1,
+        train_max_time_s=4.0,
+    )
+    ckpt = tmp_path / "mini_trpo.npz"
+    pol, rms, hist = train_trpo_curriculum(cfg, seed=13, save_path=ckpt)
+    assert ckpt.exists()
+    assert ckpt.stat().st_size < 200 * 1024
+    assert hist.total_env_steps > 0
+    assert math.isfinite(hist.phase_logs[0]["vf_loss"])
+    assert hist.phase_logs[0]["kl"] <= cfg.max_kl + 1e-6
+
+    pol2, rms2, meta = MlpActorCritic.load_npz(ckpt)
+    assert meta["algo"] == "trpo"
+    obs = np.linspace(-0.4, 0.4, 18, dtype=np.float32)
+    a1, _, _ = pol.act(rms.normalize(obs), deterministic=True)
+    a2, _, _ = pol2.act(rms2.normalize(obs), deterministic=True)
+    assert np.allclose(a1, a2, atol=1e-6)
+
+
+def test_sac_mini_update_and_npz_roundtrip(tmp_path: Path) -> None:
+    cfg = SacConfig(
+        phase1_episodes=2,
+        phase2_episodes=0,
+        phase3_episodes=0,
+        warmup_steps=16,
+        updates_per_episode=3,
+        batch_size=16,
+        train_max_time_s=4.0,
+    )
+    ckpt = tmp_path / "mini_sac.npz"
+    pol, rms, hist = train_sac_curriculum(cfg, seed=17, save_path=ckpt)
+    assert ckpt.exists()
+    assert ckpt.stat().st_size < 200 * 1024
+    assert hist.total_env_steps > 0
+    assert math.isfinite(hist.phase_logs[-1]["q_loss"])
+    assert math.isfinite(hist.phase_logs[-1]["actor_loss"])
+    assert hist.phase_logs[-1]["alpha"] > 0.0
+
+    pol2, rms2, meta = MlpActorCritic.load_npz(ckpt)
+    assert meta["algo"] == "sac"
+    obs = np.linspace(-0.4, 0.4, 18, dtype=np.float32)
+    a1, _, _ = pol.act(rms.normalize(obs), deterministic=True)
+    a2, _, _ = pol2.act(rms2.normalize(obs), deterministic=True)
+    assert np.allclose(a1, a2, atol=1e-6)
+
+
+@pytest.mark.parametrize("ckpt_path", [DEFAULT_CKPT, TRPO_CKPT, SAC_CKPT])
+def test_all_three_checkpoints_load_and_fly_safely(ckpt_path: Path) -> None:
+    assert ckpt_path.exists(), f"Checkpoint missing: {ckpt_path}"
+    assert ckpt_path.stat().st_size < 200 * 1024
+    params = F16Params.jang_2012()
+    wez = GunWezConfig.jang_2012()
+    env = WvrBfmEnv(params=params, wez_cfg=wez, max_time_s=20.0)
+    pilot = RlBfmPilot.from_checkpoint(env.dyn, ckpt_path, wez_cfg=wez, deterministic=True)
+    summary = env.run_episode(pilot, BaselineOpponent(env.dyn, mode="orbit"), setup="offensive", seed=77)
+    assert not summary.nan_detected
+    assert summary.blue_min_alt_m > params.hard_deck_m
+    assert summary.blue_avg_j_lambda > 75.0
