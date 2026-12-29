@@ -2,7 +2,7 @@
 
 - **작성일**: 2026-12-26 (현행화: 2026-12-29)
 - **기준 계약**: `0.30.0` (`wp0-contracts`, `3bb3faf`, 회귀 기준 태그 `baseline-v0.29.0`)
-- **진행 상태**: **`DEC-143` 확정 · P4-A/B/C 구현 및 단일 호스트 Debug 300기 검증 완료 · Release/실물 4노드 수용 측정 대기**
+- **진행 상태**: **`DEC-143` 확정 · P4-A/B/C 구현 및 단일 호스트 Release 300기 `1.74×RT` 달성 · Docker 4컨테이너/실물 4노드 분산 실측 대기**
 - **관련 요구·결정·미결**: `REQ-PRF-002`, `REQ-NET-001`, `REQ-UI-005`, `OPN-033`, `OPN-034`, `DEC-002`, `DEC-026`, `DEC-027`, `DEC-044`, `DEC-093`, `DEC-099`, `DEC-132`, `DEC-136`, `DEC-142`, `DEC-143`
 - **보안·비과장 원칙**: 공개(Distribution A) 표준 및 저장소 실측 근거만 사용한다. 선택적 Cyclone DDS L1 백엔드는 "DDS-Ready(선택적 Cyclone DDS 전송 백엔드 지원)" 범위로만 기술하며 공식 A-GRA L1 전면 준수를 주장하지 않는다(`DEC-093`, `DEC-099`, `DEC-142`).
 
@@ -282,7 +282,7 @@ message LinkStatsAggregate {
 |---|---|---|---|
 | **Phase P4-A**<br/>(브리지 v2 코덱) | `bridge/`, `ui/shared/`, `ui/`, `ui/monitor/` | **완료 (`3bb3faf`)** — v2 바이너리 프레이머(`ver=2`, `sub_id`, `flags`, `topic_id` 인턴), `hello.protocol` 협상, v1 하위 호환 (`IMP-API-036`, `IMP-BRG-003`, `IMP-UI-105`, `IMP-MON-032`) | `TC-API-020`, `TC-BRG-013`, `TC-UI-102`, `TC-MON-032` **통과** |
 | **Phase P4-B**<br/>(트래픽 집약) | `proto/link.proto`(계약 `0.30.0`), `api/`, `datalink/`, `ui/monitor/` | **완료** — `LinkStatsAggregate` 계약(`IMP-API-036`), `Datalink` 1 Hz 집계기(`--outcome-mode both\|aggregate\|auto`, Top-64 문제 쌍·`drop_by_reason`·`p50`/`p95`·온디맨드 드릴다운, `IMP-LNK-035`), `Monitor` 300기 히트맵·문제 링크 정렬·온디맨드 드릴다운(`IMP-MON-033`) | `TC-LNK-043`(`ctest` 102/102), `TC-MON-033` **통과** |
-| **Phase P4-C**<br/>(4노드 300기 실증) | `scripts/run_distributed.py`, `scenario/`, `docker-compose.yml`, `qa/` | **구현·1차 검증 완료 / 최종 수용 대기** — 분산 런처(`plan`/`doctor`/`up`)·`scenario/cluster_4node.example.json`·Docker `distributed-4node` 프로필(`IMP-QA-245`), 300기 3-DoF `lockstep` `--outcome-mode auto` + `swarm-bridge` v2 단일 호스트 `msvc-debug` 실측(`0.77×RT`/`26.05 ms/frame`, 300/300 생존, `NaN=0`, Raw `link/outcome/**=0`, `link/stats/aggregate=3`, 결정성 `0.00e+00 deg`, `welcome.protocol=2`, `FLAG_AGGREGATED=2/2`, `DROPPED_BEFORE=0`). **한계**: 단일 호스트 Debug(비최적화) 실측으로 `1.0×RT` 미달이며, Release 빌드 및 실물 4대 PC(또는 Docker 4컨테이너) 300기 `≥ 1.0×RT` 최종 수용 측정은 미수행 | `TC-QA-245a`, `TC-QA-245`, `TC-QA-246` **통과** (단일 호스트 Debug 실측) |
+| **Phase P4-C**<br/>(4노드 300기 실증) | `scripts/run_distributed.py`, `scenario/`, `docker-compose.yml`, `qa/` | **구현·단일 호스트 Release 300기 `1.74×RT` 달성 / 4노드 분산 실측 대기** — 분산 런처(`plan`/`doctor`/`up`)·`scenario/cluster_4node.example.json`·Docker `distributed-4node` 프로필(`IMP-QA-245`), 300기 3-DoF `lockstep` `--outcome-mode auto` + `swarm-bridge` v2 단일 Windows 호스트 `msvc-release` 실측(Release `ctest` 102/102 14.83 s): **`1.74×RT`**(`11.48 ms/frame`, `p95 = 18.39 ms`, `≥ 1.0×RT` 달성), 300/300 생존, `NaN=0`, Raw `link/outcome/**=0`, `link/stats/aggregate=3`, 결정성 `0.00e+00 deg`, `welcome.protocol=2`, `FLAG_AGGREGATED=2/2`, `DROPPED_BEFORE=0`. **한계**: Docker 4컨테이너(현 이미지 구버전) 및 실물 4대 PC 분산 300기 실측은 미수행 | `TC-QA-245a`, `TC-QA-245`, `TC-QA-246` **통과** (`msvc-release` `1.74×RT`) |
 
 ### 5.2 착수 전 사용자 의사결정 체크리스트 (`DEC-143` 확정 완료)
 
