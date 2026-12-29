@@ -6,6 +6,7 @@ import { EntityKind as EK, Side as SD } from "../gen/swarm/v1/entity_pb";
 import type { LinkEnvelope, LinkOutcome, LinkState } from "../gen/swarm/v1/link_pb";
 import type { L1Interface } from "../gen/swarm/v1/options_pb";
 import type { SimStatus } from "../gen/swarm/v1/sim_pb";
+import { fromProtoAggregate, type LinkStatsAggregateView } from "./aggregateView";
 import { Aggregator } from "./aggregator";
 import type { BusEvent, Direction } from "./decode";
 import { decodeBusFrame } from "./decode";
@@ -68,6 +69,10 @@ export class MonitorStore {
   readonly entities = new Map<string, EntityInfo>();
   readonly linkStates = new Map<string, LinkState>();
   readonly msgTypes = new Set<string>();
+  /** 최신 link/stats/aggregate 집계 스냅샷 (계약 0.30.0, OPN-034) */
+  latestAggregate: LinkStatsAggregateView | null = null;
+  /** 브리지 v2 DROPPED_BEFORE 감지 누적 */
+  droppedBeforeCount = 0;
   /** tx 엔벨로프 색인: `${key}#${seq}` */
   private readonly txIndex = new Map<string, EnvelopeRecord>();
   status: SimStatus | undefined;
@@ -138,6 +143,13 @@ export class MonitorStore {
     switch (ev.kind) {
       case "outcome":
         return this.onOutcome(ev.outcome);
+      case "statsAggregate": {
+        const view = fromProtoAggregate(ev.aggregate);
+        this.latestAggregate = view;
+        for (const e of view.entities) this.seen(e.entityId);
+        if (view.simTimeUs > 0n) this.onClock(Number(view.simTimeUs));
+        return;
+      }
       case "envelope":
         return this.onEnvelope(ev.dir, ev.entity, ev.key, ev.env);
       case "linkState": {
@@ -281,6 +293,7 @@ export class MonitorStore {
     this.echo.clear();
     this.txRing.clear();
     this.txIndex.clear();
+    this.latestAggregate = null;
     this.version++;
   }
 }

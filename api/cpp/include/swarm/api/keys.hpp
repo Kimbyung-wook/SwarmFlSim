@@ -89,6 +89,8 @@ inline std::string control_batch(std::string_view participant) {
   return "onboard_batch/ControlBatch/" + std::string(participant);
 }
 
+inline constexpr std::string_view kLinkStatsAggregate = "link/stats/aggregate";
+
 inline std::string link_outcome(const std::string& src, const std::string& dst) {
   return "link/outcome/" + check_entity_id(src) + "/" + check_entity_id(dst);
 }

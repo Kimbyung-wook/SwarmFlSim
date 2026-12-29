@@ -7,8 +7,8 @@ import { file_swarm_v1_c2 } from "../gen/swarm/v1/c2_pb";
 import { file_swarm_v1_common } from "../gen/swarm/v1/common_pb";
 import { file_swarm_v1_entity } from "../gen/swarm/v1/entity_pb";
 import { file_swarm_v1_fa } from "../gen/swarm/v1/fa_pb";
-import type { LinkEnvelope, LinkOutcome, LinkState } from "../gen/swarm/v1/link_pb";
-import { file_swarm_v1_link, LinkEnvelopeSchema, LinkOutcomeSchema, LinkStateSchema } from "../gen/swarm/v1/link_pb";
+import type { LinkEnvelope, LinkOutcome, LinkState, LinkStatsAggregate } from "../gen/swarm/v1/link_pb";
+import { file_swarm_v1_link, LinkEnvelopeSchema, LinkOutcomeSchema, LinkStateSchema, LinkStatsAggregateSchema } from "../gen/swarm/v1/link_pb";
 import { file_swarm_v1_mp } from "../gen/swarm/v1/mp_pb";
 import { file_swarm_v1_ms } from "../gen/swarm/v1/ms_pb";
 import { file_swarm_v1_p2p } from "../gen/swarm/v1/p2p_pb";
@@ -37,6 +37,7 @@ export type Direction = "tx" | "rx";
 
 export type BusEvent =
   | { kind: "outcome"; key: string; outcome: LinkOutcome }
+  | { kind: "statsAggregate"; key: string; aggregate: LinkStatsAggregate }
   | { kind: "linkState"; key: string; state: LinkState }
   | { kind: "envelope"; key: string; dir: Direction; entity: string; iface: string; msg: string; env: LinkEnvelope }
   | { kind: "truth"; key: string; frame: TruthFrame }
@@ -74,6 +75,7 @@ export function decodeBusFrame(f: BusFrame): BusEvent {
   };
   try {
     if (k.startsWith("link/outcome/")) return { kind: "outcome", key: k, outcome: decode(LinkOutcomeSchema) };
+    if (k === "link/stats/aggregate") return { kind: "statsAggregate", key: k, aggregate: decode(LinkStatsAggregateSchema) };
     if (k.startsWith("link/state/")) return { kind: "linkState", key: k, state: decode(LinkStateSchema) };
     if (k.startsWith("swarm/")) {
       const sk = parseSwarmKey(k);

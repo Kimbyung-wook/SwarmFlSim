@@ -99,3 +99,43 @@ message LinkProfile {
   optional uint32 queue_len = 14;        // 0이면 무제한
   GilbertElliottParams ge = 15;          // 있으면 네 값 모두 덮어쓴다
 }
+
+// 1 Hz 창 엔티티별 송수신·손실 집계 (OPN-034, 계약 0.30.0)
+message EntityLinkStats {
+  string entity_id = 1;
+  uint32 tx_packets = 2;                   // 창 내 송신 패킷 수
+  uint32 delivered_outcomes = 3;           // 수신자별 전달 성공 수
+  uint32 dropped_outcomes = 4;             // 수신자별 손실 합계
+  uint64 tx_bytes = 5;                     // 송신 페이로드 바이트 합
+  map<uint32, uint32> drop_by_reason = 6;  // DropReason enum 값 -> 건수
+  float latency_p50_ms = 7;                // 전달 지연 중앙값 (ms)
+  float latency_p95_ms = 8;                // 전달 지연 95백분위 (ms)
+  uint32 queue_depth_max = 9;              // 창 내 송신 큐 최대 길이
+}
+
+// 문제 링크 쌍(손실률 > 임계치 또는 상위 Top-K) 요약 (OPN-034, 계약 0.30.0)
+message PairLinkStats {
+  string src = 1;
+  string dst = 2;
+  uint32 delivered = 3;
+  uint32 dropped = 4;
+  DropReason top_drop_reason = 5;
+  float latency_p95_ms = 6;
+  float snr_db_avg = 7;
+}
+
+// 키: link/stats/aggregate (1 Hz 발행, MAPPING_CLASS_SIM, OPN-034, 계약 0.30.0)
+message LinkStatsAggregate {
+  option (mapping) = MAPPING_CLASS_SIM;
+
+  Header header = 1;                       // sim_time_us = 창 종료 시각
+  uint64 window_us = 2;                    // 집계 창 길이 (기본 1,000,000 us)
+  uint32 total_tx_packets = 3;
+  uint32 total_delivered = 4;
+  uint32 total_dropped = 5;
+  map<uint32, uint32> total_drop_by_reason = 6;
+  float global_latency_p50_ms = 7;
+  float global_latency_p95_ms = 8;
+  repeated EntityLinkStats entities = 9;   // 전체 활성 엔티티
+  repeated PairLinkStats hot_pairs = 10;   // 손실률/지연 상위 Top-K (기본 K=64)
+}

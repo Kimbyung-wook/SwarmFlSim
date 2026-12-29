@@ -1,7 +1,7 @@
 # 프로젝트 개괄
 
 - 바로 돌려 보려면 §6으로 간다. 구현 범위는 §2, 진행 상태는 §8에 있다.
-- 기준: 계약 0.29.0, 로드맵 P0·P1·P2·P3·P5·P6 완료(2026-12-26). 운용 시나리오 S1~S6 실스택 검증(수행률 98%, 45.0/46), UI 단독 100%(26/26), 무장 AAM/AGM/FPV·모기 발사 독립 FPV, 선택적 Cyclone DDS L1 백엔드(Win↔Linux 크로스 OS 분산 포함), UI 4종 RBAC·GUI 시나리오 편집기·`@swarm/shared` 통합까지 완료.
+- 기준: 계약 0.30.0, 로드맵 P0·P1·P2·P3·P5·P6 완료, P4 브리지 v2·Monitor 300기 집계 뷰 완료 및 분산 300기 진행 중(2026-12-29). 운용 시나리오 S1~S6 실스택 검증(수행률 98%, 45.0/46), UI 단독 100%(26/26), 무장 AAM/AGM/FPV·모기 발사 독립 FPV, 선택적 Cyclone DDS L1 백엔드(Win↔Linux 크로스 OS 분산 포함), UI 4종 RBAC·GUI 시나리오 편집기·`@swarm/shared`·브리지 프로토콜 v2(v1 하위 호환) 통합 완료.
 - 설계 근거는 [제안 계획서](00_proposal.md)와 [등록부](02_registry.md), 계약은 [10_contracts.md](10_contracts.md)가 기준이다.
 
 ## 1. 목적과 범위
@@ -25,17 +25,17 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 | 동역학 | 5-DoF | 보류/제외 (DEC-137) |
 | 동역학 | 적분기 RK45(프레임 안 가변 스텝)·RK4, 50–100 Hz 고정 프레임 | 구현 |
 | 실행 | realtime / lockstep(시드 고정) / free-run, 일시정지·스텝·배속 | 구현. 같은 시드 lockstep은 truth, `LinkOutcome`, GCS 수신이 실행마다 같다. 외부 입력이 있는 Gateway 구성은 재현 대상이 아니다 |
-| 실행 | 여러 PC 분산 실행, 수백 대 규모 | 부분 (P4). Win↔WSL2 2노드 분산 실행(Zenoh `TC-QA-240`, `--l1-bus dds` `TC-QA-243`) 및 Ubuntu 26.04 LTS Docker 패키징(`IMP-API-034`) 검증 완료. 4대 PC 300대 규모는 미착수 |
+| 실행 | 여러 PC 분산 실행, 수백 대 규모 | 부분 (P4 구현·1차 검증 완료, 수용 측정 대기). Win↔WSL2 2노드 분산(Zenoh `TC-QA-240`, `--l1-bus dds` `TC-QA-243`), Docker `distributed-4node`·분산 런처 `scripts/run_distributed.py`(`IMP-QA-245`, `TC-QA-245a`), 단일 호스트 `msvc-debug` 300기 `lockstep`+브리지 v2+1 Hz 집계(`TC-QA-245~246`, `0.77×RT`, 300/300 생존, 결정성 `0.00e+00 deg`) 통과. **Release 빌드 및 실물 4대 PC(또는 Docker 4컨테이너) 300기 `≥ 1.0×RT` 최종 수용 측정은 미수행** |
 | 알고리즘 | 기본 MA 12종(별칭 포함 13개: `hold`, `waypoint`, `formation`, `flocking`/`flocking_basic`, `approval_demo`, `bt_mission`, `fpv_terminal`, `coop_strike`, `cbba_strike`, `hybrid_flocking`, `olfati_flocking`, `acs_flocking`, 예제 3종 합계 16개 엔트리포인트), CBBA 분산 경매·ORCA/APF/CBF 충돌회피·Olfati-Saber·VFG 유도·Hybrid ACS+APF+VFG(`IMP-AGT-084~087`), 양방향 자율 재계획 `PlanModificationRequest`(`DEC-130`, `IMP-AGT-088~089`), 경량 BT·계층형 계획기(DEC-120), Raft 리더 자동 재선출(DEC-115), 론모어 탐색(DEC-116), COP 융합·자동 재지정(DEC-117), 패키지·그룹 관리(DEC-118), 3D WEZ·재접근 재발사·표적별 자동 무장(IMP-AGT-075), 모기 발사 독립 FPV 종말 돌입(`fpv_terminal`, DEC-138), 기본 FA(HSA·Waypoint·선회·레이스트랙) 및 6-DoF 이중 유도·제어법칙(`dof6_pid`/`dof6_3loop`, 방식 B 게인 스케줄링, DEC-126·133) | 구현 |
 | 알고리즘 | 링크 상실 시 기체 행동: GCS Heartbeat 감시, 정책 3종(제자리 선회 후 명령 대기, 복구 시 재개, 계속), 선회 진입 시 `PlanModificationRequest(LOST_LINK)` 발행 | 구현 (DEC-078, DEC-130) |
 | 공용 버스·배포 | 기본 Zenoh 공용 버스(`open_bus`) + A-GRA MA L1 선택적 Cyclone DDS 전송 백엔드(`--l1-bus dds`, `SwarmEnvelope`/`CalEnvelope`, Win↔Linux 크로스 OS 검증, DEC-142), 타 PC·OS 이식 설정(`scripts/env_setup.py`, `swarm.env`, `docs/61_portable_setup.md`), Ubuntu 26.04 LTS 멀티스테이지 Docker·Compose(`IMP-API-034`) | 구현 (DDS-Ready, DEC-142) |
-| 데이터링크 | 거리·SNR, 가시선(평지 또는 `--terrain-dem` DEM), 버스트 손실, 지연·지터, 대역폭 큐(우선순위 큐·고장 지연), 재밍 구역(수신단 기준, 자기 재밍 면제), 링크 두절 고장, 1 Hz `GcsHeartbeat` 50프레임 분산(DEC-136), `stowed` FPV 예약 슬롯 휴면·활성화(DEC-138), `--l1-bus dds` 듀얼 버스 연동(IMP-LNK-034) | 구현 |
+| 데이터링크 | 거리·SNR, 가시선(평지 또는 `--terrain-dem` DEM), 버스트 손실, 지연·지터, 대역폭 큐(우선순위 큐·고장 지연), 재밍 구역(수신단 기준, 자기 재밍 면제), 링크 두절 고장, 1 Hz `GcsHeartbeat` 50프레임 분산(DEC-136), `stowed` FPV 예약 슬롯 휴면·활성화(DEC-138), `--l1-bus dds` 듀얼 버스 연동(IMP-LNK-034), 1 Hz 집계기 `link/stats/aggregate`(`--outcome-mode both\|aggregate\|auto`, Top-64 문제 쌍·`p50`/`p95`·온디맨드 드릴다운, `IMP-LNK-035`, `TC-LNK-043`) | 구현 |
 | 센서·재머·시뮬레이션 이벤트 | 카메라 탐지(FOV·거리·가시선), 재밍 구역, 유도 객체(AAM/AGM/FPV) 발사·ISA 항력·도달·잔여비행시간(`time_to_impact_s`) 판정, 동적 교전영역(`WeaponEngagementZone`, 락온 상한 정합, DEC-119), 모기 발사 독립 FPV 외부 탄두 근접신관·지면충돌 판정(DEC-138) (WP8, Core 내장) | 구현 |
 | 지형 | 평지, 한반도 DEM(Copernicus GLO-90) | 구현 |
 | UI | 2D/2.5D/3D 지도, 클릭·드래그 선택, 임무 명령(이동·선회 대기·레이스트랙 앵커 A/B 드래그·정찰·항로·추적·재밍·공중/지상 타격 지정·잔량 표시), 다각형 교전 기준 그리기, 편대·그룹, 기체별 매개변수(신규 MA 4종 폴백·`DEC-136` 경고), 절차적 3D 고정익 항공기 모델(`billboard`/`gltf3d` 토글, 50대+ LOD), 짐벌·미사일 추적/1인칭 시점(REQ-UI-007), 발사체 `TTI` 라벨 및 `WEZ` 부채꼴 토글, UTC 표시·`SystemStatus` 배지, `@swarm/shared`(`ui/shared/`) 공용 패키지 통합(OPN-032) | 구현 (`IMP-UI-101`, `IMP-UI-104`) |
 | UI | 시나리오 편집: GUI 시나리오 편집기(신규 MA 4종 프리셋·인라인 검증·지도 인터랙션 6종·`[편집]` 미리보기·JSON/Proto 왕복·브리지 경유 라이브 적용 `LoadScenario` 및 실행 중 역불러오기 `get sim/ctrl/scenario`) | 구현 (REQ-CFG-001, DEC-132, `IMP-UI-100`, `IMP-UI-103`) |
 | UI | 역할별 권한(RBAC): Bridge 서버 강제 + UI 패널 게이트 4종 역할(`admin`/`operator`/`approver`/`observer`, `control`→`admin` 정규화, `?gcs=` 공백 시 `observer` 강등) 및 Bridge `get` 조회 프록시(`sim/ctrl/scenario`, `sim/ctrl/agent_state`) | 구현 (DEC-020, DEC-109, DEC-141, `IMP-BRG-001~002`, `IMP-UI-102`) |
-| Traffic Monitor | 엔티티별 트래픽 통계, 손실 사유, 시퀀스 타임라인, 메시지 해석 (실시간·재생), `@swarm/shared` 공용 코덱·계약 `0.29.0` 스키마 공유(`IMP-MON-031`) | 구현 |
+| Traffic Monitor | 엔티티별 트래픽 통계, 손실 사유, 시퀀스 타임라인, 메시지 해석 (실시간·재생), 브리지 v2 협상·`DROPPED_BEFORE` 경고, `LinkStatsAggregate`(`link/stats/aggregate`) 300기 히트맵·그룹 접기·40기 페이지네이션·온디맨드 드릴다운(`DEC-143`, `IMP-MON-031~033`) | 구현 |
 | 기록·재생 | 전 채널 MCAP 기록, 배속 재생, `--l1-bus dds` 듀얼 버스 기록(`IMP-LOG-015`) | 구현 |
 | A-GRA Gateway | 1단계: GCS가 받은 기체 상태(VI·C2·P2P·MS·MP)를 UCI 메시지로 LA-CAL에 발행(`PositionReport`·`MA_FlightCapabilityStatus`·`SubsystemStatus` `uci_also` 포함, DEC-072·141). 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 유도 객체 `MunitionInFlight`(DEC-129), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 기체 측 DMS(`MA_TxDataPayloadCommand`, DEC-141), 외부 입력 거부 오류 보고(`MA_CommErrorReport`, DEC-140)를 내보낸다. 늦게 붙은 외부 시스템에는 변화 보고 마지막 값 및 `sim/ctrl/agent_state` 스냅샷 복구(DEC-089·141)를 제공한다. 2단계: 외부 `MA_Task`/`MA_TaskPlan` 캐싱 및 정식 3단 작업 흐름(`MA_TaskCommand` `hold`·`return_to_base`·`strike`·`move_to`·취소, `MA_MissionPlan.TaskPlanID` 해석, DEC-139), 승인 응답 `MA_ApprovalRequestStatus`, 패키지 구성 `MA_PackageManagementCommand`, 임무 계획 `MA_RoutePlan`·`MA_MissionPlan`(`ApplicableToIDs` 4분기, DEC-128), RBAC(`MA_OperatorRole`·`MA_Authorization`, DEC-141), 양방향 `MA_PlanModificationRequest`/`MA_PlanModificationRequestStatus`(DEC-130, 계약 0.29.0) 송수신 | 구현 (P6 완료, DEC-074·125·130·139~141, `IMP-GW-060~061`) |
 | 표준 점검 | UCI·A-GRA·OMS/LA-CAL·AMS-GRA 적용을 자체 도구로 점검(C1~C7, C5 DataRequest-2/ActionRequest-2 터미널 불변식 DEC-130 포함), 실행마다 이력을 남긴다. 주간 정기 감사 스킬(`.agents/skills/standards-audit`, DEC-127) | 구현 (DEC-092~095, DEC-127, DEC-130). 공식 적합성 시험을 대신하지 않는다. AMS-GRA는 준수가 아니라 개념 차용이다(DEC-093) |
@@ -61,7 +61,7 @@ flowchart LR
 | Sim Core | 프레임 진행, 실행 모드, 엔티티 상태, 동역학 적분, 지면 충돌, 센서·재머·시뮬레이션 이벤트 판정, 고장 주입 | C++20 |
 | Datalink | `tx` 메시지에 링크 모델을 적용해 `rx`로 전달, 메시지마다 전달·손실 사유 발행 | C++20 |
 | Vehicle Agent | 한 프로세스가 여러 기체를 맡는다. 기체마다 MA·FA 플러그인을 돌리고 L1 포트를 제공한다. VI 상태와 임무장비 상태를 GCS에 자동 보고한다(DEC-071, DEC-051) | Python |
-| 브리지 | 브라우저를 버스에 붙인다. 구독 다운샘플, 4종 역할 RBAC 발행 인가(`DEC-020`), `get` 조회 프록시(`DEC-109`/`141`) | Python |
+| 브리지 | 브라우저를 버스에 붙인다. 프로토콜 v2(4 B 고정 헤더·`topic_def` 인턴·v1 하위 호환, `DEC-143`, `IMP-BRG-003`), 구독 다운샘플·`filter_entities`, 4종 역할 RBAC 발행 인가(`DEC-020`), `get` 조회 프록시(`DEC-109`/`141`) | Python |
 | GCS/UI, Traffic Monitor | 지도·명령, 트래픽 분석 | TypeScript |
 | Logger/Replay | 모든 키를 MCAP으로 기록, 버스로 재발행 | C++20 |
 | A-GRA Gateway | GCS 쪽 지상 참여자. 내부 메시지 ⇄ UCI 변환, XSD 검증 | Python |
@@ -143,7 +143,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | `datalink/` | WP4 | 링크 모델과 중계 | `swarm_datalink` |
 | `bridge/` | WP5 | WebSocket 브리지 | `swarm-bridge` |
 | `ui/` | WP5 | GCS/UI (3D 지도, 4종 RBAC, GUI 시나리오 편집기) | `npm run dev` (포트 5173) |
-| `ui/shared/` | WP5 | `@swarm/shared` 공용 브리지 프레임 코덱·포맷·계약 `0.29.0` proto 생성물 (`OPN-032`) | — |
+| `ui/shared/` | WP5 | `@swarm/shared` 공용 브리지 v1/v2 프레임 코덱·포맷·계약 `0.30.0` proto 생성물 (`OPN-032`, `OPN-033`) | — |
 | `ui/monitor/` | WP6 | Traffic Monitor | `npm run dev` (포트 5174) |
 | `scenario/` | WP7 | 시나리오 JSON Schema, 검증·변환, 예제 | `swarm-scenario validate/show/export` |
 | `logger/` | WP7 | MCAP 기록·재생 | `swarm_logger record/replay/info` |
@@ -158,7 +158,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 
 ## 8. 진행 상태
 
-완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-12-26 기준이다.
+완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-12-29 기준이다.
 
 | 단계 | 완료 기준 | 상태 | 근거 |
 |---|---|---|---|
@@ -166,7 +166,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | P1 | 3-DoF 편대 기본 알고리즘, Traffic Monitor 기본 화면, 가속 벤치마크 1차 | 완료 | DEC-087. 판정 구성(3-DoF 100대 waypoint, lockstep 최대 배속, Agent 1개, Logger 켬, 긴 창 7,500 프레임, 서로 다른 시간대 2묶음 6회 중앙값)에서 12.43배(1.61 ms)다. TC-QA-148~154([21_qa_report.md §34](21_qa_report.md#34-26차-측정-p1-판정-재측정-dec-086-개선-뒤-2026-11-15)). 남은 관찰 O-42: E 코어에 배치되면 한 번 실행이 10배 아래로 떨어질 수 있다. 그 뒤 기체별 구독(DEC-100)과 발행자 캐시(DEC-108)를 거친 최신 측정은 QA 39차 판정 구성 6회 중앙값 10.57배(1.892 ms), 배경 부하가 들기 전 4회 10.94배다([21_qa_report.md §49.7](21_qa_report.md#497-p1-판정-구성-tc-qa-220)). 10배까지 여유는 약 5%다 |
 | P2 | GCS 재밍, 개별 기체 두절, 링크 상실 행동 시연 | 완료 | DEC-085. 실스택 판정 TC-QA-119~126([21_qa_report.md §30](21_qa_report.md#30-22차-판정-p2-gcs-재밍개별-두절링크-상실-행동-2026-11-10)). O-34는 DEC-101로 해소, O-36·O-37은 설계대로 정리(QA 36차) |
 | P3 | Aerosonde 6-DoF가 VI 제어 모드 추종, RK45/RK4 오차 비교 | 완료 | DEC-126, DEC-133~135, DEC-137. `dof6` Aerosonde 강체 동역학(ISA 표준 대기·`acceleration_ned_mps2`, `IMP-DYN-011~013`, `TC-DYN-018~021`), 이중 유도·제어법칙(`dof6_pid` Cascade PID·`dof6_3loop` Three-Loop Topology L1/PN/PNG·방식 B 게인 스케줄링·anti-windup·bumpless, `IMP-AGT-073~074`, `TC-AGT-178~182`), 설계 명세(`docs/53_dof6_gnc_design.md`), `scenario` `dof6` 검증(`IMP-SCN-014`, `TC-SCN-021`). `5-DoF`는 보류/제외(DEC-137) |
-| P4 | 4대 PC에 분산해 300대 실행 | 부분 (분산 2노드 검증) | Win↔WSL2 2노드 양방향 분산 실행(Zenoh `TC-QA-240`, `--l1-bus dds` `TC-QA-243`) 및 Ubuntu 26.04 LTS Docker 패키징(`IMP-API-034`, `TC-API-018`) 검증 완료. 4대 PC 300대 규모는 미착수(단일 PC 100기 부하 시험·1 Hz 50프레임 분산 `DEC-136` 완료) |
+| P4 | 4대 PC에 분산해 300대 실행 | 부분 (P4-A/B/C 구현·Debug 300기 검증 완료 · Release/실물 4노드 수용 대기) | `DEC-143` 확정([65_p4_distributed_design.md](65_p4_distributed_design.md)). 계약 `0.30.0`(`IMP-API-036`), 브리지 v2(`IMP-BRG-003`/`IMP-UI-105`/`IMP-MON-032`), Datalink 1 Hz 집계기(`IMP-LNK-035`, `TC-LNK-043`, `ctest` 102/102), Monitor 300기 집계 뷰(`IMP-MON-033`), 분산 런처 `scripts/run_distributed.py`·Docker `distributed-4node`(`IMP-QA-245`, `TC-QA-245a`), 단일 호스트 `msvc-debug` 300기 `lockstep`+브리지 v2 실측(`TC-QA-245~246`: `0.77×RT`/`26.05 ms`, 300/300 생존, `NaN=0`, Raw `link/outcome/**=0`, 결정성 `0.00e+00 deg`, `FLAG_AGGREGATED=2/2`, `DROPPED_BEFORE=0`) 통과. **단일 호스트 Debug 비최적화 실측으로 `1.0×RT` 미달이며, Release 빌드 및 실물 4대 PC(또는 Docker 4컨테이너) 300기 `≥ 1.0×RT` 최종 수용 측정은 미수행** |
 | P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 완료 | WP8 Payload Core 통합(동적 WEZ·잔여비행시간·ISA 항력, DEC-119·129·133), AAM/AGM/FPV 무장 교전 실스택 E2E(`TC-QA-225~226`, `weapon_engage_demo.json`), 모기 발사 독립 FPV 예약 슬롯 실스택 E2E(`DEC-138`, `TC-QA-227~228`), S1~S6 운용 시나리오 실스택 E2E(`TC-QA-232~239`) 통과 |
 | P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 계약 0.25.0~0.29.0에서 패키지·`ALL`/`NON` 대상 확장(DEC-128), `MA_SystemNotification`(DEC-122), `MA_WEZ`(DEC-119), `MA_Raft*`(DEC-115), `MA_PackageManagementCommand`(DEC-118), `StrikeActivity.MunitionInFlight`(DEC-129), 루트 uv workspace 통합(DEC-125), 외부 `MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)`·`TaskPlanID` 3단 작업 흐름(DEC-139), `MA_CommErrorReport`(DEC-140), 기체 측 DMS·`uci_also` 확장·RBAC·late-join `sim/ctrl/agent_state` 복구(DEC-141), 양방향 `MA_PlanModificationRequest`/`Status`(DEC-130, `IMP-GW-060~061`, `TC-GW-095`)까지 완료 |
 | P7 | L1 컴플라이언스 하네스 통과 | 미착수 (외부 하네스 대기) | 선택적 Cyclone DDS L1 전송 백엔드(DDS-Ready, `DEC-142`, `IMP-API-031/033`, `TC-QA-242/243`)는 선행 구현·검증 완료. 공식 A-GRA v6.0 하네스 입수 전까지 전면 준수 미주장(`DEC-099`) |

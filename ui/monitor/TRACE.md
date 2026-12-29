@@ -38,6 +38,8 @@
 | IMP-MON-029 | 브리지 주소 쿼리를 `bridge=`로 받고 `url=`은 별칭으로 유지, 둘 다 있으면 `bridge=` 우선 | `src/App.tsx` | DEC-091, DEC-027 | TC-MON-017 |
 | IMP-MON-030 | `EchoPanel`의 `LinkEnvelope` 표시에 `publisher` 추가 및 `MonitorStore.txIndex`에 `publisher` 포함(다중 발행자 seq 축출 충돌 해소), 브리지 프로토콜 불일치 시 재접속 중단 | `src/components/EchoPanel.tsx`, `src/model/store.ts`, `src/bridge/source.ts` | DEC-077, DEC-027 | TC-MON-018 |
 | IMP-MON-031 | `@swarm/shared` 공용 패키지 통합: `src/bridge/frame.ts`가 `ui/shared/src/bridgeFrame.ts` 단일 코덱·`get_reply` 파서를 재사용하고, `src/model/{format.ts,labels.ts}`가 `ui/shared/src/`를 참조하며, `scripts/gen-proto.mjs`가 단일 원천(`ui/shared/src/gen/`) 계약 `0.29.0` 생성물을 동기화 (`tsconfig.json` `paths`, `vite.config.ts` `alias`) | `src/bridge/{frame.ts,source.ts}`, `src/model/{format.ts,labels.ts}`, `scripts/gen-proto.mjs`, `tsconfig.json`, `vite.config.ts` | OPN-032, REQ-UI-005 | TC-MON-031 |
+| IMP-MON-032 | P4-A 브리지 v2 협상·v1 폴백·`DROPPED_BEFORE`·온디맨드 드릴다운(`link/outcome/<id>/**`, 최대 10대): `BridgeSource` `protocol=2` 요청(기본 `?proto=2`, 미지정 구호출 1 유지), `sub_ack`/`topic_def` 캐시, `MONITOR_AGGREGATE_SUBSCRIPTIONS`, `Header` 프로토콜 배지·큐 드롭 경고+집계 전환 버튼 | `src/bridge/{frame.ts,source.ts}`, `src/components/Header.tsx`, `src/App.tsx` | OPN-033, OPN-034, DEC-027 | TC-MON-032 |
+| IMP-MON-033 | P4-B 300기 집계 뷰(계약 `0.30.0` `LinkStatsAggregate`): `decode.ts`/`store.ts` `link/stats/aggregate` 해석·적재, `aggregateView.ts`(`hotFirstSort`, `buildGroupRollups`, `paginateEntities`, `lossHeatColor`, `fromProtoAggregate`, `buildMockAggregate300`), `AggregateHeatmap.tsx`(히트맵·그룹 요약·40기 페이지네이션·드릴다운 토글), `laneOrderPaged` | `src/model/{decode.ts,store.ts,aggregateView.ts,timeline.ts}`, `src/components/AggregateHeatmap.tsx`, `src/App.tsx`, `src/styles.css`, `vite.config.ts` | OPN-034, REQ-UI-005, REQ-PRF-002 | TC-MON-033 |
 
 ## 시험 (TC)
 
@@ -62,8 +64,10 @@
 | TC-MON-017 | readConfig: `bridge=`·`url=` 별칭·우선순위·빈 값 기본 주소 (4건) | `src/config.test.ts` | IMP-MON-029 | 통과 |
 | TC-MON-018 | 다중 `publisher` 같은 `seq` 축출 시 `txIndex` 충돌 없음, 프로토콜 버전 불일치 시 재접속 중단 (1+1건) | `src/model/store.test.ts`, `src/bridge/source.test.ts` | IMP-MON-030 | 통과 |
 | TC-MON-031 | `@swarm/shared` 단일 브리지 프레임 코덱 왕복·`get_reply` 파싱, 공용 포맷·라벨 참조, 계약 `0.29.0` `PlanModificationRequest`/`PlanModificationStatus`/`AgentStateSnapshot` 스키마 공유 검증 (2건) | `src/shared.test.ts` | IMP-MON-031 | 통과 |
+| TC-MON-032 | `readConfig` 기본 `proto=2`·`?proto=1`/`?agg=1`, `BridgeSource` v2 `sub_ack`/`topic_def`·첫 프레임 캐시→4B 조회·`DROPPED_BEFORE`·온디맨드 드릴다운(최대 10대 제한·`unsub`) (2건) | `src/p4.test.tsx` | IMP-MON-032 | 통과 |
+| TC-MON-033 | `LinkStatsAggregate` 바이너리 디코드→`MonitorStore.latestAggregate`·초기화, 300기 `hotFirstSort`(pinned+손실률 우선)·`buildGroupRollups` 접기/펼치기·40기 페이지네이션·`laneOrderPaged`·`AggregateHeatmap`/`Header` SSR 렌더링 (2건) | `src/p4.test.tsx` | IMP-MON-033 | 통과 |
 
-`vitest run`: 12개 파일 67건 통과. `tsc --noEmit`: 통과. `npm run build`: 통과.
+`vitest run`: 13개 파일 71건 통과. `tsc --noEmit`: 통과. `npm run build`: 통과.
 
 ## 부하 측정 (TC-MON-009)
 

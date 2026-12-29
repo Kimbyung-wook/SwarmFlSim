@@ -15,6 +15,10 @@
 #include "swarm/api/keys.hpp"
 #include "swarm/v1/c2.pb.h"
 
+namespace {
+constexpr std::string_view kOutcomeWatchKey = "sim/ctrl/link_outcome_watch";  // IMP-LNK-035
+}  // namespace
+
 namespace swarm::lnk {
 namespace {
 
@@ -64,6 +68,8 @@ Datalink::Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg, Bu
   }
   profiles_ = base_profiles_;
   seed_ = cfg_.seed;
+  emit_raw_ = cfg_.outcome_mode != OutcomeMode::kAggregate;
+  emit_agg_ = cfg_.aggregate_period_s > 0.0;
 
   subs_.push_back(l1_bus_.subscribe(keys::kTxAll, [this](const Sample& s) { on_tx(s); }));
   subs_.push_back(bus_.subscribe(keys::kTruthState, [this](const Sample& s) { on_truth(s); }));
@@ -72,6 +78,22 @@ Datalink::Datalink(Bus& bus, const dyn::Terrain* terrain, DatalinkConfig cfg, Bu
   subs_.push_back(bus_.subscribe(std::string(keys::kSimCtrlScenario), [this](const Sample& s) { on_scenario(s); }));
   subs_.push_back(bus_.subscribe(keys::kClockTick, [this](const Sample& s) { on_tick(s); }));
   subs_.push_back(bus_.subscribe("sim/clock/done/*", [this](const Sample& s) { on_done(s); }));
+  // IMP-LNK-035: 집계 모드 온디맨드 Raw. payload는 쉼표·공백 구분 엔티티 ID 목록(빈 목록이면 해제)
+  subs_.push_back(bus_.subscribe(kOutcomeWatchKey, [this](const Sample& s) {
+    std::vector<std::string> ids;
+    std::string cur;
+    for (const auto b : s.payload) {
+      const char c = static_cast<char>(b);
+      if (c == ',' || c == ' ' || c == '\n' || c == '\r' || c == ';') {
+        if (!cur.empty()) ids.push_back(cur);
+        cur.clear();
+      } else {
+        cur += c;
+      }
+    }
+    if (!cur.empty()) ids.push_back(cur);
+    watch_outcomes(ids);
+  }));
 }
 
 Datalink::~Datalink() { subs_.clear(); }
@@ -434,6 +456,7 @@ void Datalink::run_tick() {
       const std::size_t n = route_count_locked(batch[done]);
       if (done > 0 && routes + n > cfg_.max_routes_per_tick) break;
       routes += n;
+      count_tx_locked(batch[done]);
       process_locked(batch[done], out);
     }
     if (done < batch.size()) {
@@ -450,6 +473,7 @@ void Datalink::run_tick() {
     heartbeats_locked(out);
     deliver_locked(out);
     flush_overflow_locked(out);
+    publish_aggregate_locked(out);
     publish_states_locked(out);
   }
   publish(out);
@@ -560,6 +584,17 @@ void Datalink::reset_locked() {
   state_plan_ = {};
   heartbeat_plan_ = {};
   for (auto& hb : heartbeats_) hb.sequence = 0;
+  // IMP-LNK-035: 유효 outcome 모드 결정. 집계 누적 초기화
+  {
+    std::size_t comm = 0;
+    for (const auto& [id, n] : nodes_)
+      if (comm_node(n)) ++comm;
+    OutcomeMode m = cfg_.outcome_mode;
+    if (m == OutcomeMode::kAuto) m = comm <= cfg_.auto_threshold ? OutcomeMode::kBoth : OutcomeMode::kAggregate;
+    emit_raw_ = m == OutcomeMode::kBoth;
+    emit_agg_ = cfg_.aggregate_period_s > 0.0;
+  }
+  reset_aggregate_locked();
 }
 
 Datalink::Node& Datalink::node_locked(const std::string& id) {
@@ -939,6 +974,25 @@ void Datalink::emit_state_locked(const Node& a, const Node& b, std::vector<Out>&
 void Datalink::outcome_locked(const std::string& src, const std::string& dst, const v1::LinkEnvelope& env,
                               std::size_t size, v1::DropReason reason, std::uint64_t tx_us, std::uint64_t rx_us,
                               std::vector<Out>& out) {
+  if (emit_agg_) {
+    const bool delivered = reason == v1::DROP_REASON_NONE;
+    const float lat = delivered && rx_us >= tx_us ? static_cast<float>(static_cast<double>(rx_us - tx_us) * 1e-3) : 0.0f;
+    EntAcc& ea = agg_ent_[src];
+    PairAcc& pa = agg_pair_[{src, dst}];
+    if (delivered) {
+      ++ea.deliv;
+      ++pa.deliv;
+      ea.lat.push_back(lat);
+      pa.lat.push_back(lat);
+      agg_lat_.push_back(lat);
+    } else {
+      ++ea.drop;
+      ++pa.drop;
+      ++ea.reasons[static_cast<std::uint32_t>(reason)];
+      ++pa.reasons[static_cast<std::uint32_t>(reason)];
+    }
+  }
+  if (!emit_raw_ && watched_.find(src) == watched_.end() && watched_.find(dst) == watched_.end()) return;
   v1::LinkOutcome o;
   o.set_src(src);
   o.set_dst(dst);
@@ -971,6 +1025,134 @@ void Datalink::publish(std::vector<Out>& out) {
     Bus& target = std::string_view(o.key).starts_with("swarm/") ? l1_bus_ : bus_;
     target.put(o.key, std::span(reinterpret_cast<const std::uint8_t*>(o.bytes.data()), o.bytes.size()), o.encoding);
   }
+}
+
+// ---- IMP-LNK-035: 1 Hz 링크 집계 (OPN-034) ----
+
+bool Datalink::raw_outcomes_enabled() const {
+  std::lock_guard lock(mu_);
+  return emit_raw_;
+}
+
+void Datalink::watch_outcomes(const std::vector<std::string>& ids) {
+  std::lock_guard lock(mu_);
+  watched_.clear();
+  for (const auto& id : ids) {
+    if (watched_.size() >= cfg_.max_watch) break;
+    if (keys::is_valid_entity_id(id)) watched_.insert(id);
+  }
+}
+
+void Datalink::reset_aggregate_locked() {
+  agg_ent_.clear();
+  agg_pair_.clear();
+  agg_lat_.clear();
+  agg_start_us_ = 0;
+  agg_seq_ = 0;
+}
+
+void Datalink::count_tx_locked(const Pending& p) {
+  if (!emit_agg_) return;
+  EntAcc& ea = agg_ent_[p.src];
+  ++ea.tx;
+  ea.bytes += p.size;
+}
+
+namespace {
+float percentile(std::vector<float>& v, double q) {
+  if (v.empty()) return 0.0f;
+  std::sort(v.begin(), v.end());
+  std::size_t idx = static_cast<std::size_t>(std::ceil(q * static_cast<double>(v.size())));
+  if (idx > 0) --idx;
+  return v[std::min(idx, v.size() - 1)];
+}
+std::uint32_t top_reason(const std::map<std::uint32_t, std::uint32_t>& m) {
+  std::uint32_t best = 0, n = 0;
+  for (const auto& [r, c] : m)
+    if (c > n) {
+      best = r;
+      n = c;
+    }
+  return best;
+}
+}  // namespace
+
+void Datalink::publish_aggregate_locked(std::vector<Out>& out) {
+  if (!emit_agg_) return;
+  std::map<std::string, std::uint32_t> depth;
+  for (const auto& p : pending_) ++depth[p.src];
+  for (const auto& [e, n] : depth) {
+    EntAcc& ea = agg_ent_[e];
+    ea.qmax = std::max(ea.qmax, n);
+  }
+  const std::uint64_t period_us = static_cast<std::uint64_t>(cfg_.aggregate_period_s * 1e6);
+  if (period_us == 0 || now_us_ < agg_start_us_ + period_us) return;
+
+  v1::LinkStatsAggregate agg;
+  agg.mutable_header()->set_sim_time_us(now_us_);
+  agg.mutable_header()->set_seq(++agg_seq_);
+  agg.set_window_us(now_us_ - agg_start_us_);
+  std::uint32_t tx = 0, deliv = 0, drop = 0;
+  std::map<std::uint32_t, std::uint32_t> reasons;
+  for (auto& [id, ea] : agg_ent_) {
+    auto* e = agg.add_entities();
+    e->set_entity_id(id);
+    e->set_tx_packets(ea.tx);
+    e->set_delivered_outcomes(ea.deliv);
+    e->set_dropped_outcomes(ea.drop);
+    e->set_tx_bytes(ea.bytes);
+    for (const auto& [r, c] : ea.reasons) {
+      (*e->mutable_drop_by_reason())[r] = c;
+      reasons[r] += c;
+    }
+    e->set_latency_p50_ms(percentile(ea.lat, 0.50));
+    e->set_latency_p95_ms(percentile(ea.lat, 0.95));
+    e->set_queue_depth_max(ea.qmax);
+    tx += ea.tx;
+    deliv += ea.deliv;
+    drop += ea.drop;
+  }
+  agg.set_total_tx_packets(tx);
+  agg.set_total_delivered(deliv);
+  agg.set_total_dropped(drop);
+  for (const auto& [r, c] : reasons) (*agg.mutable_total_drop_by_reason())[r] = c;
+  agg.set_global_latency_p50_ms(percentile(agg_lat_, 0.50));
+  agg.set_global_latency_p95_ms(percentile(agg_lat_, 0.95));
+
+  struct Hot {
+    double loss;
+    std::uint32_t drop;
+    const std::pair<std::string, std::string>* key;
+    PairAcc* acc;
+  };
+  std::vector<Hot> hot;
+  for (auto& [k, pa] : agg_pair_) {
+    if (pa.drop == 0) continue;
+    const double loss = static_cast<double>(pa.drop) / static_cast<double>(pa.drop + pa.deliv);
+    if (loss > 0.05) hot.push_back(Hot{loss, pa.drop, &k, &pa});
+  }
+  std::sort(hot.begin(), hot.end(), [](const Hot& a, const Hot& b) {
+    if (a.loss != b.loss) return a.loss > b.loss;
+    if (a.drop != b.drop) return a.drop > b.drop;
+    return *a.key < *b.key;
+  });
+  if (hot.size() > cfg_.aggregate_top_k) hot.resize(cfg_.aggregate_top_k);
+  for (const auto& h : hot) {
+    auto* pr = agg.add_hot_pairs();
+    pr->set_src(h.key->first);
+    pr->set_dst(h.key->second);
+    pr->set_delivered(h.acc->deliv);
+    pr->set_dropped(h.acc->drop);
+    pr->set_top_drop_reason(static_cast<v1::DropReason>(top_reason(h.acc->reasons)));
+    pr->set_latency_p95_ms(percentile(h.acc->lat, 0.95));
+    pr->set_snr_db_avg(0.0f);  // 판정 시점 SNR은 누적하지 않는다(미지원)
+  }
+  const bool active = tx != 0 || deliv != 0 || drop != 0;
+  if (active) out.push_back(Out{std::string(keys::kLinkStatsAggregate), agg.SerializeAsString(), encoding_of<v1::LinkStatsAggregate>()});
+  agg_ent_.clear();
+  agg_pair_.clear();
+  agg_lat_.clear();
+  agg_start_us_ = now_us_;
 }
 
 }  // namespace swarm::lnk

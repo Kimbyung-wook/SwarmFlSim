@@ -75,6 +75,9 @@ def control_batch(participant: str) -> str:
 
 
 # 데이터링크 관측
+LINK_STATS_AGGREGATE = "link/stats/aggregate"
+
+
 def link_outcome(src: str, dst: str) -> str:
     return f"link/outcome/{check_entity_id(src)}/{check_entity_id(dst)}"
 

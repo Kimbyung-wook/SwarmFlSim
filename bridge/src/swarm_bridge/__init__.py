@@ -1,6 +1,20 @@
-"""WP5 WebSocket 브리지 (DEC-027, DEC-020). 프로토콜은 docs/10_contracts.md §3.5 "브리지 프로토콜 v1"."""
+"""WP5 WebSocket 브리지 (DEC-027, DEC-020, OPN-033). 프로토콜은 docs/10_contracts.md §3.5."""
 
-from .frame import FrameError, decode_frame, encode_frame
+from .frame import (
+    FLAG_AGGREGATED,
+    FLAG_COMPRESSED,
+    FLAG_DROPPED_BEFORE,
+    FLAG_HAS_KEY,
+    FLAG_HAS_TOPIC_ID,
+    PROTO_V1,
+    PROTO_V2,
+    FrameError,
+    V2Frame,
+    decode_frame,
+    decode_frame_v2,
+    encode_frame,
+    encode_frame_v2,
+)
 from .rbac import (
     ACCEPTED_ROLES,
     GET_ALLOWED_KEYS,
@@ -13,22 +27,33 @@ from .rbac import (
     publish_allowed,
     resolve_effective_role,
 )
-from .server import DEFAULT_PORT, PROTOCOL_VERSION, WS_PATH, BridgeOptions, BridgeServer
+from .server import DEFAULT_PORT, MAX_PROTOCOL_VERSION, PROTOCOL_VERSION, WS_PATH, BridgeOptions, BridgeServer
 
 __all__ = [
     "ACCEPTED_ROLES",
     "DEFAULT_PORT",
+    "FLAG_AGGREGATED",
+    "FLAG_COMPRESSED",
+    "FLAG_DROPPED_BEFORE",
+    "FLAG_HAS_KEY",
+    "FLAG_HAS_TOPIC_ID",
     "GET_ALLOWED_KEYS",
+    "MAX_PROTOCOL_VERSION",
+    "PROTO_V1",
+    "PROTO_V2",
     "PROTOCOL_VERSION",
     "ROLE_PERMISSIONS",
     "VALID_ROLES",
+    "V2Frame",
     "WS_PATH",
     "BridgeOptions",
     "BridgeServer",
     "FrameError",
     "check_publish",
     "decode_frame",
+    "decode_frame_v2",
     "encode_frame",
+    "encode_frame_v2",
     "get_allowed",
     "normalize_role",
     "permissions_for",

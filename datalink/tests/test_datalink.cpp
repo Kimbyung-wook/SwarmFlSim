@@ -2698,6 +2698,77 @@ void tc041() {
   check(!post_reset_fpv, "reset restores stowed state (zero rx/link_state for stowed FPV)");
 }
 
+// TC-LNK-043: 1 Hz 링크 집계 LinkStatsAggregate, --outcome-mode both/aggregate/auto, 온디맨드 watch (IMP-LNK-035, OPN-034)
+void tc043() {
+  auto ents = []() {
+    return std::vector<Ent>{{"uav-001"}, {"uav-002", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 10000.0},
+                            {"uav-003", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, 30000.0}};
+  };
+  auto run = [&](OutcomeMode mode, std::size_t threshold, std::vector<v1::LinkStatsAggregate>& aggs,
+                 bool watch) -> std::size_t {
+    DatalinkConfig cfg;
+    cfg.outcome_mode = mode;
+    cfg.auto_threshold = threshold;
+    Rig r(ents(), cfg);
+    auto sub = r.bus.subscribe(std::string(keys::kLinkStatsAggregate),
+                               [&](const Sample& s) { aggs.push_back(parse<v1::LinkStatsAggregate>(s)); });
+    r.tick();
+    for (int i = 0; i < 60; ++i) {
+      r.tx("uav-001", {"uav-002"});
+      r.tx("uav-001", {"uav-003"});
+      r.tick();
+    }
+    const std::size_t before = r.outcomes.size();
+    if (watch) {
+      const std::string ids = "uav-003";
+      r.bus.put(std::string("sim/ctrl/link_outcome_watch"),
+                std::span(reinterpret_cast<const std::uint8_t*>(ids.data()), ids.size()), "text/plain");
+      r.tx("uav-001", {"uav-003"});
+      r.tick();
+      r.tick();
+      return r.outcomes.size() - before;
+    }
+    return before;
+  };
+
+  std::vector<v1::LinkStatsAggregate> a_both, a_agg, a_auto_small, a_auto_big, a_watch;
+  const std::size_t raw_both = run(OutcomeMode::kBoth, 50, a_both, false);
+  const std::size_t raw_agg = run(OutcomeMode::kAggregate, 50, a_agg, false);
+  const std::size_t raw_auto_small = run(OutcomeMode::kAuto, 50, a_auto_small, false);
+  const std::size_t raw_auto_big = run(OutcomeMode::kAuto, 2, a_auto_big, false);
+  const std::size_t raw_watch = run(OutcomeMode::kAggregate, 50, a_watch, true);
+
+  check(raw_both > 0, "both: Raw outcome 발행");
+  check(raw_agg == 0, "aggregate: Raw outcome 없음");
+  check(raw_auto_small > 0, "auto <= 임계: both");
+  check(raw_auto_big == 0, "auto > 임계: aggregate");
+  check(raw_watch > 0, "aggregate + watch: 지정 엔티티 Raw만 온디맨드 발행");
+
+  for (const auto* aggs : {&a_both, &a_agg, &a_auto_big}) {
+    check(!aggs->empty(), "집계 발행됨");
+    if (aggs->empty()) continue;
+    const auto& g = aggs->front();
+    check(g.window_us() >= 1000000, "창 길이 >= 1 s");
+    check(g.total_delivered() > 0, "전달 건수 > 0");
+    check(g.total_dropped() > 0, "손실 건수 > 0");
+    check(g.total_tx_packets() > 0, "송신 건수 > 0");
+    check(g.total_drop_by_reason().count(static_cast<std::uint32_t>(v1::DROP_REASON_OUT_OF_RANGE)) == 1,
+          "drop_by_reason OUT_OF_RANGE");
+    check(g.entities_size() >= 1 && g.entities(0).entity_id() == "uav-001", "엔티티별 집계");
+    bool hot = false;
+    for (const auto& pr : g.hot_pairs())
+      if (pr.src() == "uav-001" && pr.dst() == "uav-003" && pr.top_drop_reason() == v1::DROP_REASON_OUT_OF_RANGE)
+        hot = true;
+    check(hot, "문제 쌍 uav-001→uav-003");
+    check(g.hot_pairs_size() <= 64, "Top-64 상한");
+    check(g.global_latency_p95_ms() >= g.global_latency_p50_ms(), "p95 >= p50");
+  }
+  // 결정성: 같은 입력이면 집계 바이트가 같다
+  std::vector<v1::LinkStatsAggregate> again;
+  run(OutcomeMode::kAggregate, 50, again, false);
+  check(again.size() == a_agg.size() && !again.empty() && again[0].SerializeAsString() == a_agg[0].SerializeAsString(),
+        "집계 결정성");
+}
 // TC-LNK-042: 분리된 sim_bus / l1_bus 격리 검증 (IMP-LNK-034, DEC-142)
 void tc042() {
   InMemoryBus sim_bus;
@@ -2797,7 +2868,7 @@ const Case kCases[] = {
     {"TC-LNK-027", tc027}, {"TC-LNK-028", tc028}, {"TC-LNK-029", tc029},
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
     {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
-    {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041}, {"TC-LNK-042", tc042},
+    {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041}, {"TC-LNK-042", tc042}, {"TC-LNK-043", tc043},
 };
 
 }  // namespace

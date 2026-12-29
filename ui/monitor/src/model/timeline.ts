@@ -57,6 +57,39 @@ export function laneOrder(items: readonly LinkOutcome[], pinned: Iterable<string
   return [...first, ...rest].slice(0, maxLanes);
 }
 
+/**
+ * IMP-MON-033: 40레인 초과 페이지네이션 + 문제 링크(hotIds) 우선 레인 순서 (OPN-034, docs/65 §4.3)
+ */
+export function laneOrderPaged(
+  items: readonly LinkOutcome[],
+  pinned: Iterable<string>,
+  opts: { page?: number; pageSize?: number; hotIds?: Iterable<string> } = {},
+): { lanes: string[]; page: number; totalPages: number; totalLanes: number } {
+  const set = new Set<string>();
+  for (const o of items) {
+    set.add(o.src);
+    set.add(o.dst);
+  }
+  const pinSet = new Set([...pinned].filter((id) => set.has(id)));
+  const hotSet = new Set([...(opts.hotIds ?? [])].filter((id) => set.has(id) && !pinSet.has(id)));
+  const rest = [...set].filter((id) => !pinSet.has(id) && !hotSet.has(id));
+  rest.sort((a, b) => {
+    const ga = a.startsWith("gcs-") ? 0 : 1;
+    const gb = b.startsWith("gcs-") ? 0 : 1;
+    return ga - gb || a.localeCompare(b);
+  });
+  const ordered = [...pinSet, ...hotSet, ...rest];
+  const pageSize = Math.max(1, opts.pageSize ?? 40);
+  const totalPages = Math.max(1, Math.ceil(ordered.length / pageSize));
+  const page = Math.max(0, Math.min(opts.page ?? 0, totalPages - 1));
+  return {
+    lanes: ordered.slice(page * pageSize, (page + 1) * pageSize),
+    page,
+    totalPages,
+    totalLanes: ordered.length,
+  };
+}
+
 export interface Arrow {
   o: LinkOutcome;
   x1: number;

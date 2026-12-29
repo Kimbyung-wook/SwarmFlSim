@@ -45,6 +45,7 @@ export function Header(props: {
   onFreeze: () => void;
   onClear: () => void;
   onToggleView: () => void;
+  onSwitchAggregate?: () => void;
   onMockRestart?: () => void;
 }) {
   const { store, status, load } = props;
@@ -58,6 +59,7 @@ export function Header(props: {
       </button>
       <span className={`conn conn-${status.state}`} title={status.detail}>
         {props.sourceName === "mock" ? "목" : "브리지"} · {CONN_LABEL[status.state]}
+        {status.protocol ? ` · v${status.protocol}` : ""}
         {status.contract ? ` · 계약 ${status.contract}` : ""}
       </span>
       <span className="sep" />
@@ -89,6 +91,14 @@ export function Header(props: {
       {store.ignored > 0 && (
         <span className="kv warn" title={store.lastIgnored}>
           무시 {store.ignored}
+        </span>
+      )}
+      {store.droppedBeforeCount > 0 && (
+        <span className="kv warn" title="브리지 송신 큐 포화로 드롭 발생 (v2 DROPPED_BEFORE). 집계 모드 전환을 권장합니다">
+          큐 드롭 {store.droppedBeforeCount}
+          {props.onSwitchAggregate && (
+            <button type="button" className="btn-inline" onClick={props.onSwitchAggregate}>집계 전환</button>
+          )}
         </span>
       )}
       <button onClick={props.onFreeze} className={props.frozen ? "on" : ""}>
