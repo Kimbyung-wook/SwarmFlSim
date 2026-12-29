@@ -6,6 +6,23 @@
 
 ---
 
+## 0. 한눈에 보는 결론: 어느 모델이 가장 좋은가?
+
+> [!IMPORTANT]
+> - **전체 1위 (Best Overall)**: **`RuleBFM`** (`6 / 7`승, 평균 WEZ `3.28 s`) — 결정론적 교범 규칙(FSM+BT) 기반 안정성·격추율 최고
+> - **강화학습(RL) 1위 (Best RL)**: **`TRPO`** (`3 / 7`승, 평균 WEZ `1.29 s`, 평균 각도 지수 $J_\lambda = 89.1$ 최고) — 3종 RL 중 승수·WEZ·각도 우세 모두 1위
+> - **공통 색상 규칙**: 이 문서의 모든 차트·교전 영상(GIF)에서 **`BLUE(파랑) = 평가 대상 모델`**, **`RED(빨강) = 상대기(RuleBFM / Orbit / Evasive)`**이다.
+
+| 순위 | 모델명 | 구분 | 7대진 승수 | 평균 WEZ 체류 | 평균 각도 지수 $J_\lambda$ | 최저 속도 `MinV` | 한 줄 평가 |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **전체 1위** | **RuleBFM** | 규칙 기반 (FSM+BT) | **`6 / 7`** | **`3.28 s`** | `86.2` | `123.4 m/s` | 전체 최고 승률·가장 긴 기총 사격 창 확보 |
+| **RL 1위** | **TRPO** | 강화학습 (On-Policy KL) | **`3 / 7`** | **`1.29 s`** | **`89.1`** | `158.1 m/s` | RL 3종 중 승수·WEZ·각도 우세 모두 1위, Self-Play 망각 최소 |
+| **RL 2위** | **SAC** | 강화학습 (Off-Policy MaxEnt) | `2 / 7` | `1.02 s` | `85.4` | **`163.1 m/s`** | 에너지 보존(최저 속도) 1위, Mid(50%) 단계 `6/7` 달성 |
+| **RL 3위** | **PPO** | 강화학습 (On-Policy Clip) | `1 / 7` | `0.91 s` | `88.2` | `155.2 m/s` | 높은 각도 우세($88.2$), Mid(50%) 단계 `6/7` 달성 |
+| 대조군 | **Random** | 미학습 무작위 정책 | `0 / 7` | `0.00 s` | `63.7` | `114.9 m/s` | 학습 전 기준선 (전패, WEZ 미진입) |
+
+---
+
 ## 1. 한눈에 보는 WVR 공중교전 현황 요약
 
 | 단계 | 범위 및 핵심 산출물 | 현황 |
@@ -18,11 +35,11 @@
 
 | 정책 | 구분 / 특성 | 승수 (7대진) | 평균 WEZ 체류 | 평균 각도 지수 $J_\lambda$ | 최저 속도 `MinV` (실속 건수) |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **Random** (기준선) | 미학습 무작위 정책 | `0 / 7` | `0.00 s` | `65.1` | `114.9 m/s` (0건) |
-| **PPO** (On-Policy Clip) | Clipped Surrogate + GAE | `1 / 7` | `0.84 s` | `87.8` | `155.2 m/s` (0건) |
-| **TRPO** (On-Policy KL) | KL 신뢰영역 (CG + Line Search) | **`3 / 7`** | **`1.33 s`** | **`89.0`** | `158.1 m/s` (0건) |
-| **SAC** (Off-Policy MaxEnt) | Twin-Q + 자동 온도 최대 엔트로피 | `2 / 7` | `1.20 s` | `85.4` | **`163.1 m/s`** (0건) |
-| **RuleBFM** (규칙 FSM+BT) | 결정론적 교범 규칙 | **`6 / 7`** | **`3.31 s`** | `85.6` | `123.4 m/s` (0건) |
+| **Random** (기준선) | 미학습 무작위 정책 | `0 / 7` | `0.00 s` | `63.7` | `114.9 m/s` (0건) |
+| **PPO** (On-Policy Clip) | Clipped Surrogate + GAE | `1 / 7` | `0.91 s` | `88.2` | `155.2 m/s` (0건) |
+| **TRPO** (On-Policy KL) | KL 신뢰영역 (CG + Line Search) | **`3 / 7`** | **`1.29 s`** | **`89.1`** | `158.1 m/s` (0건) |
+| **SAC** (Off-Policy MaxEnt) | Twin-Q + 자동 온도 최대 엔트로피 | `2 / 7` | `1.02 s` | `85.4` | **`163.1 m/s`** (0건) |
+| **RuleBFM** (규칙 FSM+BT) | 결정론적 교범 규칙 | **`6 / 7`** | **`3.28 s`** | `86.2` | `123.4 m/s` (0건) |
 
 > [!NOTE]
 > 모든 PNG/GIF 시각화에서는 **범례와 HUD를 축 바깥으로 분리해 데이터 비가림(비겹침)**을 보장하며, 고도 패널에 **속도 곡선과 실속 한계선(`50 m/s`)을 병기**하여 저속 에너지 관리 상태를 한눈에 확인할 수 있다.
@@ -89,31 +106,39 @@ flowchart LR
 
 ### 4.1 RuleBFM vs 선회 적기 (`battle_rule_vs_orbit.gif`)
 
+- **대진: `BLUE = RuleBFM (FSM+BT)` vs `RED = Orbit (Baseline)`**
+
 ![RuleBFM vs Orbit](img/wvr_bfm/battle_rule_vs_orbit.gif)
 
-- **실측 결과**: **BLUE(RuleBFM) WIN** (`32.0 s`, BLUE WEZ `2.02 s`, $J_\lambda = 96.5$, `MinV = 220.7 m/s`, `MinAlt = 2,972 m`).
+- **실측 결과**: **WINNER: BLUE (`RuleBFM`)** (`32.0 s`, BLUE WEZ `2.02 s`, $J_\lambda = 96.5$, `MinV = 220.7 m/s`, `MinAlt = 2,972 m`).
 - **관전 포인트**: `Lag Pursuit`으로 선회 안쪽 접근률을 제어한 뒤 `Lead Pursuit`으로 매끄럽게 전환하며, 높은 에너지(`MinV = 220.7 m/s`)를 유지한 채 적기 6시 후방을 장악·격추한다.
 
 ### 4.2 SAC vs RuleBFM (`battle_sac_vs_rule.gif`)
 
+- **대진: `BLUE = SAC (RL)` vs `RED = RuleBFM (FSM+BT)`**
+
 ![SAC vs RuleBFM](img/wvr_bfm/battle_sac_vs_rule.gif)
 
-- **실측 결과**: **DRAW** (`60.0 s`, BLUE WEZ `1.34 s`, $J_\lambda = 85.6$, `MinV = 172.4 m/s`, `MinAlt = 2,346 m`).
-- **관전 포인트**: 실속 사망 규칙 적용 이후 규칙 기반 BFM 조종사를 상대로 에너지 마진(`MinV = 172.4 m/s`)과 각도 우세($J_\lambda = 85.6$)를 유지하며 `1.34 s`간 WEZ에 진입했으나, 연속 2초 격추 조건에는 미달해 60초 무승부로 종료된다.
+- **실측 결과**: **DRAW (`SAC` vs `RuleBFM`)** (`60.0 s`, BLUE WEZ `0.84 s`, $J_\lambda = 85.6$, `MinV = 175.1 m/s`, `MinAlt = 2,875 m`).
+- **관전 포인트**: 실속 사망 규칙 적용 이후 규칙 기반 BFM 조종사를 상대로 에너지 마진(`MinV = 175.1 m/s`)과 각도 우세($J_\lambda = 85.6$)를 유지하며 `0.84 s`간 WEZ에 진입했으나, 연속 2초 격추 조건에는 미달해 60초 무승부로 종료된다.
 
 ### 4.3 TRPO vs 회피 선회 적기 (`battle_trpo_vs_evasive.gif`)
 
+- **대진: `BLUE = TRPO (RL)` vs `RED = Evasive (Baseline)`**
+
 ![TRPO vs Evasive](img/wvr_bfm/battle_trpo_vs_evasive.gif)
 
-- **실측 결과**: **BLUE(TRPO) WIN** (`31.4 s`, BLUE WEZ `3.10 s`, $J_\lambda = 72.1$, **`MinV = 158.1 m/s`**, `MinAlt = 2,898 m`).
-- **관전 포인트**: 이전 오일러 버전에서 관측되던 저속 수직 실속 기동이 쿼터니언 전환 및 실속 사망 규칙($V < 50\ \mathrm{m/s}$)으로 **완전 해소**되어, 전 구간 `158.1 m/s` 이상의 정상 선회 속도를 유지하며 `31.4 s` 만에 적기를 격추한다.
+- **실측 결과**: **WINNER: BLUE (`TRPO`)** (`31.9 s`, BLUE WEZ `3.10 s`, $J_\lambda = 73.0$, **`MinV = 160.7 m/s`**, `MinAlt = 2,898 m`).
+- **관전 포인트**: 이전 오일러 버전에서 관측되던 저속 수직 실속 기동이 쿼터니언 전환 및 실속 사망 규칙($V < 50\ \mathrm{m/s}$)으로 **완전 해소**되어, 전 구간 `160.7 m/s` 이상의 정상 선회 속도를 유지하며 `31.9 s` 만에 적기를 격추한다.
 
 ### 4.4 PPO vs RuleBFM (`battle_ppo_vs_rule.gif`)
 
+- **대진: `BLUE = PPO (RL)` vs `RED = RuleBFM (FSM+BT)`**
+
 ![PPO vs RuleBFM](img/wvr_bfm/battle_ppo_vs_rule.gif)
 
-- **실측 결과**: **DRAW** (`60.0 s`, BLUE WEZ `3.86 s`, $J_\lambda = 84.2$, `MinV = 173.8 m/s`, `MinAlt = 3,110 m`).
-- **관전 포인트**: 규칙 기반 BFM 조종사를 상대로 안정적인 고도(`MinAlt = 3,110 m`)·속도(`MinV = 173.8 m/s`)와 누적 `3.86 s`의 긴 WEZ 포착 및 각도 우세($J_\lambda = 84.2$)를 유지했으나, 단발 연속 2초 유지 조건에는 미달해 60초 무승부로 종료된다.
+- **실측 결과**: **DRAW (`PPO` vs `RuleBFM`)** (`60.0 s`, BLUE WEZ `4.32 s`, $J_\lambda = 83.9$, `MinV = 168.7 m/s`, `MinAlt = 2,936 m`).
+- **관전 포인트**: 규칙 기반 BFM 조종사를 상대로 안정적인 고도(`MinAlt = 2,936 m`)·속도(`MinV = 168.7 m/s`)와 누적 `4.32 s`의 긴 WEZ 포착 및 각도 우세($J_\lambda = 83.9$)를 유지했으나, 단발 연속 2초 유지 조건에는 미달해 60초 무승부로 종료된다.
 
 ---
 
