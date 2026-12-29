@@ -392,6 +392,17 @@ class RlBfmPilot:
         policy, rms, _ = MlpActorCritic.load_npz(path)
         return cls(dyn=dyn, policy=policy, obs_rms=rms, wez_cfg=wez_cfg, deterministic=deterministic)
 
+    @classmethod
+    def from_checkpoint(
+        cls,
+        dyn: F16Dof5Dynamics,
+        path: str | Path,
+        wez_cfg: GunWezConfig | None = None,
+        deterministic: bool = True,
+    ) -> RlBfmPilot:
+        """PPO/TRPO/SAC 공용 `.npz` 체크포인트 로더 (`from_npz` 별칭)."""
+        return cls.from_npz(dyn=dyn, path=path, wez_cfg=wez_cfg, deterministic=deterministic)
+
     def reset(self) -> None:
         self._rng = np.random.default_rng(self._seed)
         self._rta_gnc.reset()
