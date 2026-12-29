@@ -1,0 +1,450 @@
+"""5-DoF F-16 동역학 모델 (docs/67_dof5_f16_design.md §2).
+
+상태벡터 x (10):
+    [x_N, x_E, alt, V_a, gamma, chi, alpha, mu, p_w, P_a]
+    - x_N, x_E: 지역 NED 평면 북·동 위치 [m]
+    - alt: 고도(MSL, +위) [m]
+    - V_a: 진대기속도 [m/s]
+    - gamma: 비행경로각 [rad]
+    - chi: 방위각 [rad]
+    - alpha: 받음각 [rad]
+    - mu: 속도축 뱅크각 [rad]
+    - p_w: 속도축 롤각속도 [rad/s]
+    - P_a: F-16 무차원 엔진 출력 상태 [0, 100]
+
+제어입력 u (3):
+    [alpha_cmd (rad), pw_cmd (rad/s), throttle_cmd (0..1)]
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from .f16_params import F16Params
+
+G_MPS2 = 9.80665
+RHO_0 = 1.225
+T_0 = 288.15
+LAPSE_RATE = 0.0065
+TROPOPAUSE_M = 11000.0
+T_STRAT = 216.65
+R_AIR = 287.05
+GAMMA_AIR = 1.4
+
+# 상태 인덱스
+X_N = 0
+X_E = 1
+ALT = 2
+VA = 3
+GAMMA = 4
+CHI = 5
+ALPHA = 6
+MU = 7
+PW = 8
+PA = 9
+ALPHA_DOT = 10
+STATE_SIZE = 11
+
+# 입력 인덱스
+U_ALPHA = 0
+U_PW = 1
+U_THROTTLE = 2
+INPUT_SIZE = 3
+
+
+def wrap_pi(angle: float) -> float:
+    """각도를 [-pi, pi] 범위로 정규화한다."""
+    return (angle + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def isa_atmosphere(alt_m: float) -> tuple[float, float, float]:
+    """대류권(<=11 km) + 성층권(11~20 km) ISA 표준 대기모델 (DEC-133 정합).
+
+    Returns:
+        (rho [kg/m^3], speed_of_sound [m/s], temperature [K])
+    """
+    h = max(0.0, min(20000.0, float(alt_m)))
+    if h <= TROPOPAUSE_M:
+        temp = T_0 - LAPSE_RATE * h
+        rho = RHO_0 * (temp / T_0) ** (G_MPS2 / (LAPSE_RATE * R_AIR) - 1.0)
+    else:
+        temp = T_STRAT
+        rho_11 = RHO_0 * (T_STRAT / T_0) ** (G_MPS2 / (LAPSE_RATE * R_AIR) - 1.0)
+        rho = rho_11 * math.exp(-G_MPS2 * (h - TROPOPAUSE_M) / (R_AIR * T_STRAT))
+    a_sound = math.sqrt(GAMMA_AIR * R_AIR * temp)
+    return rho, a_sound, temp
+
+
+def _interp1d(x: float, xs: np.ndarray, ys: np.ndarray) -> float:
+    return float(np.interp(x, xs, ys))
+
+
+def _interp2d(y: float, x: float, ys: np.ndarray, xs: np.ndarray, grid: np.ndarray) -> float:
+    """간단한 이중 선형 보간 (클램핑 포함)."""
+    y_c = float(np.clip(y, ys[0], ys[-1]))
+    x_c = float(np.clip(x, xs[0], xs[-1]))
+    iy = int(np.searchsorted(ys, y_c, side="right")) - 1
+    ix = int(np.searchsorted(xs, x_c, side="right")) - 1
+    iy = max(0, min(len(ys) - 2, iy))
+    ix = max(0, min(len(xs) - 2, ix))
+    ty = (y_c - ys[iy]) / max(ys[iy + 1] - ys[iy], 1e-12)
+    tx = (x_c - xs[ix]) / max(xs[ix + 1] - xs[ix], 1e-12)
+    v00 = grid[iy, ix]
+    v01 = grid[iy, ix + 1]
+    v10 = grid[iy + 1, ix]
+    v11 = grid[iy + 1, ix + 1]
+    return float((1.0 - ty) * ((1.0 - tx) * v00 + tx * v01) + ty * ((1.0 - tx) * v10 + tx * v11))
+
+
+@dataclass(frozen=True)
+class Observables5Dof:
+    """현재 5-DoF 상태에서 유도되는 물리 관측량."""
+
+    rho: float
+    mach: float
+    qbar: float
+    cl: float
+    cd: float
+    lift_n: float
+    drag_n: float
+    thrust_n: float
+    nz: float
+    specific_energy_m: float
+    specific_excess_power_mps: float
+    corner_speed_mps: float
+    pos_ned: np.ndarray
+    vel_ned: np.ndarray
+    nose_ned: np.ndarray
+    acc_ned: np.ndarray
+
+
+@dataclass(frozen=True)
+class TrimResult5Dof:
+    """정상 직선/상승 트림 계산 결과."""
+
+    alpha_rad: float
+    throttle: float
+    pa: float
+    thrust_n: float
+    drag_n: float
+    residual: float
+    ok: bool
+
+
+class F16Dof5Dynamics:
+    """5-DoF F-16 동역학 플랜트 (협조선회 beta=0)."""
+
+    def __init__(self, params: F16Params | None = None) -> None:
+        self.p = params or F16Params()
+        self._aero_m = np.asarray(self.p.aero_mach_grid, dtype=float)
+        self._cl0 = np.asarray(self.p.cl_0_table, dtype=float)
+        self._cla = np.asarray(self.p.cl_alpha_table, dtype=float)
+        self._clmax = np.asarray(self.p.cl_max_table, dtype=float)
+        self._cd0 = np.asarray(self.p.cd_0_table, dtype=float)
+        self._k_ind = np.asarray(self.p.k_induced_table, dtype=float)
+
+        self._t_alt = np.asarray(self.p.thrust_alt_grid_m, dtype=float)
+        self._t_mach = np.asarray(self.p.thrust_mach_grid, dtype=float)
+        self._t_idle = np.asarray(self.p.thrust_idle_n, dtype=float)
+        self._t_mil = np.asarray(self.p.thrust_mil_n, dtype=float)
+        self._t_max = np.asarray(self.p.thrust_max_n, dtype=float)
+
+    def aero_coeffs(self, alpha_rad: float, mach: float) -> tuple[float, float, float, float]:
+        """(C_L, C_D, C_L0, C_L_alpha) 를 반환한다."""
+        cl0 = _interp1d(mach, self._aero_m, self._cl0)
+        cla = _interp1d(mach, self._aero_m, self._cla)
+        cl_max = _interp1d(mach, self._aero_m, self._clmax)
+        cd0 = _interp1d(mach, self._aero_m, self._cd0)
+        k_ind = _interp1d(mach, self._aero_m, self._k_ind)
+
+        cl_lin = cl0 + cla * alpha_rad
+        # 고받음각 부드러운 실속 포화 (tanh 블렌딩)
+        cl = float(cl_max * math.tanh(cl_lin / max(cl_max, 1e-6)))
+        cd = float(cd0 + k_ind * (cl - self.p.cl_min_drag) ** 2)
+        return cl, cd, cl0, cla
+
+    def cl_max(self, mach: float) -> float:
+        return _interp1d(mach, self._aero_m, self._clmax)
+
+    def thrust_bounds(self, alt_m: float, mach: float) -> tuple[float, float, float]:
+        """(T_idle, T_mil, T_max) [N] 을 반환한다."""
+        t_idle = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_idle)
+        t_mil = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_mil)
+        t_max = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_max)
+        return t_idle, t_mil, t_max
+
+    def thrust_from_pa(self, alt_m: float, mach: float, pa: float) -> float:
+        """Stevens & Lewis P_a in [0, 100] 추력 보간식."""
+        pa_c = max(0.0, min(100.0, float(pa)))
+        t_idle, t_mil, t_max = self.thrust_bounds(alt_m, mach)
+        if pa_c < 50.0:
+            return t_idle + (t_mil - t_idle) * (pa_c / 50.0)
+        return t_mil + (t_max - t_mil) * ((pa_c - 50.0) / 50.0)
+
+    def throttle_to_pc(self, throttle: float) -> float:
+        """스로틀 [0, max_throttle] -> 목표 엔진 출력 P_c [0, 100]."""
+        th = max(0.0, min(self.p.max_throttle, float(throttle)))
+        split = self.p.mil_throttle_split
+        if th <= split:
+            return 50.0 * (th / max(split, 1e-6))
+        return 50.0 + 50.0 * ((th - split) / max(self.p.max_throttle - split, 1e-6))
+
+    def pc_to_throttle(self, pc: float) -> float:
+        """목표 엔진 출력 P_c [0, 100] -> 스로틀 [0, max_throttle]."""
+        pc_c = max(0.0, min(100.0, float(pc)))
+        split = self.p.mil_throttle_split
+        if pc_c <= 50.0:
+            return split * (pc_c / 50.0)
+        return split + (self.p.max_throttle - split) * ((pc_c - 50.0) / 50.0)
+
+    def invert_thrust(self, alt_m: float, mach: float, thrust_cmd_n: float) -> float:
+        """요구 추력 [N] 을 스로틀 [0, max_throttle] 로 역보간한다."""
+        t_idle, t_mil, t_max = self.thrust_bounds(alt_m, mach)
+        if thrust_cmd_n <= t_idle:
+            return 0.0
+        if thrust_cmd_n >= t_max:
+            return self.p.max_throttle
+        if thrust_cmd_n <= t_mil:
+            pc = 50.0 * (thrust_cmd_n - t_idle) / max(t_mil - t_idle, 1e-6)
+        else:
+            pc = 50.0 + 50.0 * (thrust_cmd_n - t_mil) / max(t_max - t_mil, 1e-6)
+        return self.pc_to_throttle(pc)
+
+    def corner_speed(self, alt_m: float, mach_hint: float = 0.7) -> float:
+        """주어진 고도에서의 F-16 코너 속도 V_c(h) [m/s]."""
+        rho, _, _ = isa_atmosphere(alt_m)
+        cl_m = self.cl_max(mach_hint)
+        w = self.p.mass_kg * G_MPS2
+        return math.sqrt(2.0 * self.p.nz_max * w / max(rho * self.p.wing_area_m2 * cl_m, 1e-6))
+
+    @staticmethod
+    def wind_to_ned_matrix(chi: float, gamma: float, mu: float) -> np.ndarray:
+        """속도(Wind) 좌표계 -> NED 회전행렬 R_{n/w}."""
+        c_chi, s_chi = math.cos(chi), math.sin(chi)
+        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
+        c_mu, s_mu = math.cos(mu), math.sin(mu)
+
+        # x_w (속도 방향), y_w (우측), z_w (하방)
+        xw = np.array([c_gam * c_chi, c_gam * s_chi, -s_gam], dtype=float)
+        # mu=0 일 때 수평 우측 벡터
+        y0 = np.array([-s_chi, c_chi, 0.0], dtype=float)
+        z0 = np.array([s_gam * c_chi, s_gam * s_chi, c_gam], dtype=float)
+        yw = c_mu * y0 + s_mu * z0
+        zw = -s_mu * y0 + c_mu * z0
+        return np.column_stack((xw, yw, zw))
+
+    def nose_unit_ned(self, x: np.ndarray) -> np.ndarray:
+        """동체 기수(+x_b) 단위벡터를 NED로 반환한다 (beta=0 -> R_{n/w} R_y(alpha) e_x)."""
+        r_nw = self.wind_to_ned_matrix(float(x[CHI]), float(x[GAMMA]), float(x[MU]))
+        ca, sa = math.cos(float(x[ALPHA])), math.sin(float(x[ALPHA]))
+        # R_y(alpha) * [1, 0, 0]^T = [cos(alpha), 0, -sin(alpha)]^T (FRD 기준 양의 받음각은 기수 위)
+        return r_nw @ np.array([ca, 0.0, -sa], dtype=float)
+
+    def derivatives(self, x: np.ndarray, u: np.ndarray) -> np.ndarray:
+        """상태 미분 dx/dt 를 계산한다."""
+        alt = max(0.0, float(x[ALT]))
+        va = max(25.0, float(x[VA]))
+        gamma = max(-1.52, min(1.52, float(x[GAMMA])))
+        chi = float(x[CHI])
+        alpha = float(x[ALPHA])
+        mu = float(x[MU])
+        pw = float(x[PW])
+        pa = float(x[PA])
+        alpha_dot = float(x[ALPHA_DOT]) if len(x) > ALPHA_DOT else 0.0
+
+        alpha_cmd = max(self.p.alpha_min_rad, min(self.p.alpha_max_rad, float(u[U_ALPHA])))
+        pw_cmd = max(-self.p.roll_rate_max_rps, min(self.p.roll_rate_max_rps, float(u[U_PW])))
+        throttle_cmd = max(0.0, min(self.p.max_throttle, float(u[U_THROTTLE])))
+
+        rho, a_sound, _ = isa_atmosphere(alt)
+        mach = va / a_sound
+        qbar = 0.5 * rho * va * va
+
+        cl, cd, _, _ = self.aero_coeffs(alpha, mach)
+        lift = qbar * self.p.wing_area_m2 * cl
+        drag = qbar * self.p.wing_area_m2 * cd
+        thrust = self.thrust_from_pa(alt, mach, pa)
+
+        m = self.p.mass_kg
+        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
+        c_chi, s_chi = math.cos(chi), math.sin(chi)
+        c_mu, s_mu = math.cos(mu), math.sin(mu)
+        c_alp, s_alp = math.cos(alpha), math.sin(alpha)
+
+        # 수직 하중배수 구조 포화 (안전 클램핑)
+        normal_force = lift + thrust * s_alp
+        max_nf = self.p.nz_max * m * G_MPS2
+        min_nf = self.p.nz_min * m * G_MPS2
+        normal_force = max(min_nf, min(max_nf, normal_force))
+
+        dn = va * c_gam * c_chi
+        de = va * c_gam * s_chi
+        dalt = va * s_gam
+
+        dva = (thrust * c_alp - drag) / m - G_MPS2 * s_gam
+        dgamma = (normal_force * c_mu - m * G_MPS2 * c_gam) / (m * va)
+        c_gam_safe = c_gam if abs(c_gam) >= 0.08 else math.copysign(0.08, c_gam if c_gam != 0.0 else 1.0)
+        dchi = (normal_force * s_mu) / (m * va * c_gam_safe)
+
+        if self.p.alpha_dynamics_order >= 2:
+            # 장세아(2012) 2차 받음각 동역학: a_ddot + 2*zeta*wn*a_dot + wn^2*a = wn^2*a_cmd
+            wn = self.p.omega_n_alpha
+            zeta = self.p.zeta_alpha
+            dalpha = max(-self.p.alpha_rate_max_rps, min(self.p.alpha_rate_max_rps, alpha_dot))
+            dalpha_dot = wn * wn * (alpha_cmd - alpha) - 2.0 * zeta * wn * alpha_dot
+        else:
+            dalpha = (alpha_cmd - alpha) / max(self.p.tau_alpha_s, 1e-3)
+            dalpha = max(-self.p.alpha_rate_max_rps, min(self.p.alpha_rate_max_rps, dalpha))
+            dalpha_dot = 0.0
+
+        dmu = pw
+        dpw = (pw_cmd - pw) / max(self.p.tau_roll_s, 1e-3)
+
+        pc = self.throttle_to_pc(throttle_cmd)
+        dpa = (pc - pa) / max(self.p.tau_power_s, 1e-3)
+
+        return np.array([dn, de, dalt, dva, dgamma, dchi, dalpha, dmu, dpw, dpa, dalpha_dot], dtype=float)
+
+    def step_rk4(self, x: np.ndarray, u: np.ndarray, dt: float = 0.02, substeps: int = 1) -> np.ndarray:
+        """고정 스텝 RK4 적분 (기본 50 Hz, 4차 정확도)."""
+        h = dt / max(1, substeps)
+        s = np.array(x, dtype=float, copy=True)
+        for _ in range(max(1, substeps)):
+            k1 = self.derivatives(s, u)
+            k2 = self.derivatives(s + 0.5 * h * k1, u)
+            k3 = self.derivatives(s + 0.5 * h * k2, u)
+            k4 = self.derivatives(s + h * k3, u)
+            s = s + (h / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+            s[ALT] = max(0.0, s[ALT])
+            s[VA] = max(25.0, s[VA])
+            s[GAMMA] = max(-1.52, min(1.52, s[GAMMA]))
+            s[CHI] = wrap_pi(s[CHI])
+            s[ALPHA] = max(self.p.alpha_min_rad, min(self.p.alpha_max_rad, s[ALPHA]))
+            if s[ALPHA] <= self.p.alpha_min_rad or s[ALPHA] >= self.p.alpha_max_rad:
+                s[ALPHA_DOT] = 0.0
+            s[MU] = wrap_pi(s[MU])
+            s[PA] = max(0.0, min(100.0, s[PA]))
+        return s
+
+    def observables(self, x: np.ndarray, u: np.ndarray | None = None) -> Observables5Dof:
+        """현재 상태의 물리량 및 해석적 관성 가속도(DEC-134)를 반환한다."""
+        alt = max(0.0, float(x[ALT]))
+        va = max(25.0, float(x[VA]))
+        gamma = float(x[GAMMA])
+        chi = float(x[CHI])
+        alpha = float(x[ALPHA])
+        pa = float(x[PA])
+
+        rho, a_sound, _ = isa_atmosphere(alt)
+        mach = va / a_sound
+        qbar = 0.5 * rho * va * va
+        cl, cd, _, _ = self.aero_coeffs(alpha, mach)
+        lift = qbar * self.p.wing_area_m2 * cl
+        drag = qbar * self.p.wing_area_m2 * cd
+        thrust = self.thrust_from_pa(alt, mach, pa)
+        w = self.p.mass_kg * G_MPS2
+        nz = (lift + thrust * math.sin(alpha)) / w
+        nz = max(self.p.nz_min, min(self.p.nz_max, nz))
+
+        es = alt + (va * va) / (2.0 * G_MPS2)
+        ps = (thrust - drag) * va / w
+        vc = self.corner_speed(alt, mach)
+
+        c_gam, s_gam = math.cos(gamma), math.sin(gamma)
+        c_chi, s_chi = math.cos(chi), math.sin(chi)
+        pos_ned = np.array([float(x[X_N]), float(x[X_E]), -alt], dtype=float)
+        vel_ned = np.array([va * c_gam * c_chi, va * c_gam * s_chi, -va * s_gam], dtype=float)
+        nose_ned = self.nose_unit_ned(x)
+
+        u_eval = np.array([alpha, 0.0, self.pc_to_throttle(pa)], dtype=float) if u is None else u
+        dx = self.derivatives(x, u_eval)
+        dva, dgam, dchi = float(dx[VA]), float(dx[GAMMA]), float(dx[CHI])
+        acc_ned = np.array([
+            dva * c_gam * c_chi - va * dgam * s_gam * c_chi - va * dchi * c_gam * s_chi,
+            dva * c_gam * s_chi - va * dgam * s_gam * s_chi + va * dchi * c_gam * c_chi,
+            -dva * s_gam - va * dgam * c_gam,
+        ], dtype=float)
+
+        return Observables5Dof(
+            rho=rho,
+            mach=mach,
+            qbar=qbar,
+            cl=cl,
+            cd=cd,
+            lift_n=lift,
+            drag_n=drag,
+            thrust_n=thrust,
+            nz=nz,
+            specific_energy_m=es,
+            specific_excess_power_mps=ps,
+            corner_speed_mps=vc,
+            pos_ned=pos_ned,
+            vel_ned=vel_ned,
+            nose_ned=nose_ned,
+            acc_ned=acc_ned,
+        )
+
+    def compute_trim(self, va_mps: float, alt_m: float, gamma_rad: float = 0.0) -> TrimResult5Dof:
+        """정상 직선/일정 경로각 트림 (alpha, throttle, P_a) 을 반복 계산한다."""
+        rho, a_sound, _ = isa_atmosphere(alt_m)
+        mach = va_mps / a_sound
+        qbar = 0.5 * rho * va_mps * va_mps
+        w = self.p.mass_kg * G_MPS2
+        q_s = max(qbar * self.p.wing_area_m2, 1e-6)
+
+        alpha = 0.05
+        thrust = 0.2 * w
+        for _ in range(30):
+            cl_req = (w * math.cos(gamma_rad) - thrust * math.sin(alpha)) / q_s
+            _, cd, cl0, cla = self.aero_coeffs(alpha, mach)
+            cl_m = self.cl_max(mach)
+            ratio = max(-0.98, min(0.98, cl_req / max(cl_m, 1e-6)))
+            cl_lin_req = cl_m * math.atanh(ratio)
+            alpha_new = (cl_lin_req - cl0) / max(cla, 1e-6)
+            alpha_new = max(self.p.alpha_min_rad, min(self.p.alpha_max_rad, alpha_new))
+            _, cd_new, _, _ = self.aero_coeffs(alpha_new, mach)
+            drag_new = q_s * cd_new
+            thrust_new = (drag_new + w * math.sin(gamma_rad)) / max(math.cos(alpha_new), 0.2)
+            if abs(alpha_new - alpha) < 1e-10 and abs(thrust_new - thrust) < 1e-6:
+                alpha, thrust = alpha_new, thrust_new
+                break
+            alpha, thrust = alpha_new, thrust_new
+
+        throttle = self.invert_thrust(alt_m, mach, thrust)
+        pa = self.throttle_to_pc(throttle)
+        t_actual = self.thrust_from_pa(alt_m, mach, pa)
+        cl, cd, _, _ = self.aero_coeffs(alpha, mach)
+        lift = q_s * cl
+        drag = q_s * cd
+        res_v = abs((t_actual * math.cos(alpha) - drag) / self.p.mass_kg - G_MPS2 * math.sin(gamma_rad))
+        res_g = abs((lift + t_actual * math.sin(alpha) - w * math.cos(gamma_rad)) / (self.p.mass_kg * va_mps))
+        residual = math.hypot(res_v, res_g * va_mps)
+        return TrimResult5Dof(
+            alpha_rad=alpha,
+            throttle=throttle,
+            pa=pa,
+            thrust_n=t_actual,
+            drag_n=drag,
+            residual=residual,
+            ok=residual < 1e-3,
+        )
+
+    def make_state(
+        self,
+        north_m: float,
+        east_m: float,
+        alt_m: float,
+        va_mps: float,
+        chi_rad: float,
+        gamma_rad: float = 0.0,
+        mu_rad: float = 0.0,
+    ) -> np.ndarray:
+        """트림 받음각·엔진 출력으로 초기화된 11상태 벡터를 생성한다."""
+        trim = self.compute_trim(va_mps, alt_m, gamma_rad)
+        return np.array(
+            [north_m, east_m, alt_m, va_mps, gamma_rad, wrap_pi(chi_rad), trim.alpha_rad, wrap_pi(mu_rad), 0.0, trim.pa, 0.0],
+            dtype=float,
+        )

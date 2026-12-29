@@ -12,7 +12,9 @@
 | **BFM 표준 교과서** | **Robert L. Shaw** (1985) | *Fighter Combat: Tactics and Maneuvering*, Naval Institute Press | AA/ATA/HCA/TCA 기하학, 1-Circle vs 2-Circle, Lead/Pure/Lag Pursuit, BFM 기동 라이브러리 |
 | **DARPA ADT / WVR WEZ** | **Adrian P. Pope et al.** (Lockheed Martin / USAF, 2021) | *Hierarchical Reinforcement Learning for Air Combat at DARPA's AlphaDogfight Trials*, *IEEE Trans. on AI* ([arXiv:2105.00990](https://arxiv.org/abs/2105.00990)) | 기총 WEZ(500–3,000 ft, $2^\circ$ 콘), Gun Snap, 거리 비례 연속 손상 모델, 최저 고도(Hard Deck) 종료 조건 |
 | **규칙·BT 기반 BFM** | **Kwangjin Yang, Songhyon Kim, Younggun Lee, Changyoung Jang, Yong-Duk Kim** (2023/2024) | *Manual-Based Automated Maneuvering Decisions for Air-to-Air Combat*, *J. Aerosp. Inf. Syst.*, Vol. 21, No. 1 ([DOI: 10.2514/1.I011234](https://doi.org/10.2514/1.I011234)) | OBFM/DBFM/HABFM 상황 판별, FSM 상태 폭발 한계와 Behavior Tree(BT) 비교 |
-| **국내 5-DoF BFM** | **장세아 (Se-Ah Jang)** (인하대학교 박사학위논문, 2012, 지도교수 최기영) | 《공중전 모의용 BFM 기반 조종사 인공지능 모델 연구》 (RISS 공개 초록) | 5-DoF 전투기 모델 기반 WVR 1:1 공격/방어 BFM 기동 분류 및 상황 인자 기반 기동 결정 구조 |
+| **국내 5-DoF BFM** | **장세아 (Se-Ah Jang)** (인하대학교 박사학위논문, 2012년 2월, 지도교수 최기영) | 《공중전 모의용 BFM 기반 조종사 인공지능 모델 연구》 (`[UCI]I804:23009-200000243362`, CC BY-NC-SA 2.0 KR) | 5-DoF F-16 모델(`SLOT-01~06` 확정), BFM 8종(공격 6·방어 2) 유도·3층 MLP 기동 선택, 각도 성능 지수 $J_\lambda$, M61 기총 2초 유지 격추 규칙 |
+| **국내 규칙기반 BT BFM** | **이민석, 오지현, 김천영, 배정호, 김용덕, 지철규** (국방과학연구소, 2022) | 「공대공 전투 모의를 위한 규칙기반 AI 교전 모델 개발」, *한국군사과학기술학회지(J. KIMST)*, Vol. 25, No. 6, pp. 637–647 ([DOI: 10.9766/KIMST.2022.25.6.637](https://doi.org/10.9766/KIMST.2022.25.6.637)) | OBFM/DBFM/HABFM 22종 기동 BT + Genetic-Fuzzy 우세 판단 + 3D 가상 추적점 제어 + JSBSim 6-DOF, 기총 WEZ($2^\circ$, 3,000 ft, health gauge, Hard Deck 1,000 ft), 인간 조종사 10전 10승 |
+| **국내 MUM-T AHP** | **정병호, 오지현, 설현주, 황성인** (공군사관학교·ADD·충남대, 2022) | 「AHP 기법을 이용한 무인기 자율기능 우선순위 도출: 유무인 협업 공대공 교전을 중심으로」, *한국산업경영시스템학회지(J. KSIE)*, Vol. 45, No. 1, pp. 10–19 ([DOI: 10.11627/jksie.2022.45.1.010](https://doi.org/10.11627/jksie.2022.45.1.010)) | 유무인 협업(MUM-T) 공대공 교전 자율기능 3대분류·18중분류·69소분류 AHP 우선순위 (조종사 10 + 개발자 10) 및 모듈형 자율 아키텍처 근거 |
 | **M61A1 공개 제원** | General Dynamics Ordnance and Tactical Systems (GD-OTS 공개 제원) | M61A1 20mm Vulcan Rotary Cannon Public Specifications | 발사속도(6,000/4,000 rpm), 포구초속(1,030–1,050 m/s), F-16 탑재 탄수(511발) |
 
 ---
@@ -145,3 +147,21 @@ stateDiagram-v2
 | **Defensive (DBFM)** | $\mathrm{AA} > 120^\circ$, $\mathrm{ATA}_t < 45^\circ$, $R < 3\ \mathrm{km}$ | 1) $R < 1.2\ \mathrm{km},\ \mathrm{ATA}_t < 15^\circ$(적 WEZ 임박): 적기 방향 **Break Turn** ($n_{z,\max}$)<br>2) $R < 600\ \mathrm{m}$, 적기 고속 접근: **Flat/Rolling Scissors** (오버슈트 유도)<br>3) 고도 여유($h > 2\ \mathrm{km}$) + 저속: **Split-S**로 에너지 회복 및 시선각속도 교란 | 적기 $\mathrm{ATA}_t$ 확대 및 시선각속도 극대화 |
 | **Neutral (HABFM)** | 정면 교차($\mathrm{HCA} > 120^\circ$) 또는 우열 미확정 | 1) 교차 전($R \in [2, 6]\ \mathrm{km}$): 코너 속도($V_c$) 조정 + **Lead Turn**<br>2) 교차 직후: F-16 에너지 우위($\Delta E_s \ge 0$) 시 **Two-Circle Rate Fight** 유도(지속 선회율 극대화); 저속 근접 시 **One-Circle** 대응 | 2-Circle 선회율 우위 확보 후 OBFM 전환 |
 | **Disengage** | 잔탄 0, 연료/체력 임계, 또는 C2 중단 | 적기 반대 방위 **Split-S / Vertical Extension** + 최대 추력(애프터버너) 이탈 | $R > 6\ \mathrm{km}$ 안전 거리 확보 |
+
+### 4.3 국내 선행 연구 보강: ADD 규칙기반 BT 모델(이민석 외, 2022) 및 MUM-T AHP 우선순위(정병호 외, 2022)
+
+1. **이민석 외(2022, ADD, `10.9766/KIMST.2022.25.6.637`) — Stage 1 `bfm_pilot` 설계 직접 보강**:
+   - **3계층 구조**: 상황인식(Range, AA, HCA, ATA + 연료·에너지 → `OBFM`/`DBFM`/`HABFM` 3분류) → 행위 모델(총 **22종 기동** — 공동 12, OBFM 5, DBFM 2, HABFM 3 — **Behavior Tree** + 모호한 우세·연료·에너지 기준을 튜닝하는 **Genetic-Fuzzy**) → 조종 제어 모델(**3D 가상 추적점 생성** → JSBSim 6-DOF Stick/Throttle/Rudder 제어).
+   - **핵심 BT 분기 규칙(Fig. 3)**:
+     - `OBFM`: 적기 6시 연장선(3,000 ft) `Lag Pursuit` 접근 → `MSL WEZ` / `Gun Range` 진입 시 사격 → 미격추 시 `Control Zone` 유지 및 AA/HCA 감소 추격.
+     - `HABFM`: 수평 여유 `Room > 3,000 ft` & E-M 차트 고에너지 시 **Two-Circle**, 저에너지·근접 시 **One-Circle** → `180°`/`90°` Winning Cue 달성 시 `Pull to HUD` 또는 `Scissors`.
+     - `DBFM`: `MSL WEZ` 진입 시 `Initial Break Turn` + `PWR MAX` → 적기 위치(`Lag`/`Pure`/`Lead`) 판별 → `3D Collision Course` / `Gun Defense Maneuver` → `Jinking` / 오버슈트 유도.
+   - **WVR 교전 판정·검증 기준**: 기수 전방 **$2^\circ$ 원뿔, 최대 $3{,}000\ \mathrm{ft}$** 내 체류 시 `health gauge` 차감, 교전 제한시간 `300초`, **Hard Deck $1{,}000\ \mathrm{ft}$ 이하 즉시 패배** (DARPA ADT 규칙과 동일). 공군 조종사 2명 대상 총 10전 **100% 승률**을 달성하며 BT의 실시간 의사결정 가시화·검증성을 입증(단, 반복 교전 시 인간 조종사의 규칙 적응 한계 → 2단계 RL 확장 근거).
+
+2. **정병호 외(2022, 공사·ADD·충남대, `10.11627/jksie.2022.45.1.010`) — MUM-T 공대공 자율기능 우선순위**:
+   - 전투기 조종사 10명·항공기 개발자 10명(유효 20명, $CR \le 0.1$) AHP 분석 결과, 유무인 협업 공대공 교전 자율기능 **대분류 3계층 우선순위**는 **1위 인지(0.453) > 2위 제어(0.281) > 3위 판단(0.266)**으로 나타났다(조종사는 0.361/0.322/0.317로 균형 중시, 개발자는 인지 0.544 과반 중시).
+   - **계층별 최우선 기능(종합 가중치 상위)**:
+     - **인지**: `1.5 위협상황 인지(0.121)` (적 무기 접근 `0.046`, 적 레이더 탐지 `0.039`, 전자공격 `0.035`), `1.6 항공기 상태 이상유무(0.094)`, `1.3 비행경로·위치(0.072)`.
+     - **판단**: `2.5 위협상황 판단(0.065)`, `2.2 이동물체 식별·회피(0.041)`, `2.6 무장·장착장비 사용 판단(0.038)` (`2.6.1 효과적 무장 종류 판단 0.023` 소분류 1위).
+     - **제어**: `3.2 무장·장착장비 사용(0.067)`, `3.1 이동·비행제어(0.063)`, `3.3 자율기능 상실 제어(0.056)` (`3.3.1 원격통제 시행 0.032`, `3.2.2 공대공 무장 사용 0.025`, `3.4.2 적기 무장사용 자동경고 0.024`, `3.5.1 이동간 자동 위치정보 공유 0.023`).
+   - **아키텍처 시사점**: 필수 공통 자율기능(위협 인지·자체 고장 진단·원격통제 폴백·위치/경고 공유)을 코어 플랫폼에 두고, 공대공·공대지·ISR 전술 기능을 **모듈형 플러그인으로 확장**하는 전략을 권고 — `SwarmFlSim`의 A-GRA L1 + 교체형 `MA/FA` 플러그인 구조(`DEC-013`) 및 `LostLinkGuard`/`SystemNotification` 설계와 직접 정합한다.

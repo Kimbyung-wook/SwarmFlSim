@@ -47,3 +47,6 @@ CMakeUserPresets.json
 # 에이전트 분석·다이어그램 도구 산출물
 .archify/
 graphify-out/
+
+# 로컬 참고 논문 PDF (저작권 원문 비추적)
+ref/

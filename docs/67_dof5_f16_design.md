@@ -7,13 +7,13 @@
 `SwarmFlSim`은 `DEC-137`에서 `5-DoF` 동역학 모델(`REQ-DYN-001`) 구현을 일시 보류하고 `2/3/6-DoF(Aerosonde)` 체계로 P3를 완결하였다. 그러나 고속 제트/전투기급 기동(고기동 선회, 고하중배수, 에너지 기동)을 다수 기체 군집 시뮬레이션에서 실시간 이상으로 모사하려면, 3-DoF 질점 모델의 물리 충실도 한계와 6-DoF 강체 모델의 공력 테이블·연산 부하 사이의 균형점인 **5-DoF F-16 모델**이 필요하다. 본 문서는 사용자 요청에 따라 `DEC-137`을 재개(`OPN-098` 후보)하기 위한 **장세아 박사 학위논문 기반 5-DoF F-16 동역학·제어법칙 상세 설계**와 `SwarmFlSim` 편입 아키텍처를 정의한다.
 
 > [!IMPORTANT]
-> **원문 검증 및 비날조 원칙**: 본 설계서는 웹 검색으로 실제 확인된 서지·공개 초록 및 공개 F-16 원전 문헌(NASA TP-1538, Stevens & Lewis, Sonneveldt)에 근거한 **구조와 방정식**을 먼저 정식화한다. 웹으로 원문 전문·부록 열람이 불가능한 장세아(2012) 논문의 고유 수치 표(간략화 공력계수·추력 테이블·조종성 파라미터 등)는 추정·날조하지 않고 **§2.6 원문 확인 필요 파라미터 체크리스트**에 슬롯으로 분리 명시한다.
+> **원문 PDF 검증 완료 (2026-12-29)**: 인하대학교 dCollection 공개 박사학위논문 원문(장세아, 2012년 2월, `[UCI]I804:23009-200000243362`, CC BY-NC-SA 2.0 KR)의 본문(§2·§3·§4·§5)과 부록 A(개선된 5자유도 운동 방정식)를 직접 확인하여 **§2.6 `SLOT-01~06` 전체를 원문 수식·수치로 확정**하였다. (참고: 원문은 Free FALCON 기반 공력·추력 곡선 그래프만 수록하고 원본 CSV 표는 미수록이므로, 그래프에서 확인된 격자·경계치와 NASA TP-1538/Stevens & Lewis 원전 데이터를 명확히 구분 표기한다.)
 
 ### 1.2 문헌 조사 결과 (확인된 서지)
 
 | 구분 | 저자 / 기관 | 제목 및 서지 | 확인된 핵심 내용 | 비고 |
 | :--- | :--- | :--- | :--- | :--- |
-| **핵심 기준 학위논문** | **장세아 (Se-Ah Jang)**, 지도교수 최기영 / 인하대학교 대학원 항공공학과 | **《공중전 모의용 BFM 기반 조종사 인공지능 모델 연구》** (*Study of Intelligent Pilot Model Based on Basic Fighter Maneuvering for Air Combat Simulation*), 박사학위논문, 2012년 (소장: 인하대 도서관, RISS) | 공중 교전 모의 시 연산 용량 한계와 제한된 공력 데이터를 극복하면서도 실제 전투기(F-16급) 특성을 충실히 표현하기 위해 **간략화된 공력·추력 모델을 포함한 개선된 5자유도(5-DOF) 시뮬레이션 모델**을 제안하고, **Full Flight Simulator(FFS)와의 비교로 적합도·비행성(Flying Quality)을 검증**함. 이를 바탕으로 WVR 1:1 교전에서 BFM·인공신경망 기반 지능형 조종사 모델을 구현. | 공개 초록 확인 완료; **본문·부록 PDF 미열람(파라미터 대입 대기)** |
+| **핵심 기준 학위논문** | **장세아 (Se-Ah Jang)**, 지도교수 최기영 / 인하대학교 대학원 항공우주공학과 | **《공중전 모의용 BFM 기반 조종사 인공지능 모델 연구》** (*Study of Intelligent Pilot Model Based on Basic Fighter Maneuvering for Air Combat Simulation*), 공학박사학위 논문, 2012년 2월 (`[UCI]I804:23009-200000243362`, CC BY-NC-SA 2.0 KR) | 옆미끄럼각 $\beta=0$ 개선 5자유도(5-DOF) 모델(받음각 2차·롤각/추력 1차 동특성, 오일러 자세각 복원, 동체 롤각속도→$\dot\mu$ 제한), 6-DoF LQR FFS 적합도 비교(20초 최대 위치오차 10 m, 방위각 $2^\circ$), MIL-HDBK-1797 Flying Quality 가이드라인, BFM 8종(공격 6·방어 2) 유도·3층 MLP 기동결정 및 M61 기총 WVR 교전 시뮬레이션. | **원문 PDF(133쪽) 전수 확인 완료 (`SLOT-01~06` 확정)** |
 | **연계 국내 학술 연구** | 장세아·최기영 등 (인하대 / ADD / 한국항공우주학회·KCI·SICE) | 스트랩다운 탐색기 유도탄 유도루프·유해루프(Parasite Loop) 보상 및 안정성 해석(KSAS/SICE), 항공기 충돌 회피 경고(CFIT) 알고리듬(KSAS), 인하대 최기영 연구실 5-DOF 항공기 운동 모델 계열(BADA 기반 5-DOF 등) | 유도루프 안정성, 고기동 전투기 궤적 예측, 5-DOF 항공기 운동 모델·제어기 구성의 연구 맥락을 교차 확인. | 연구 배경 교차 확인 |
 | **F-16 공개 원전 ①** | **Nguyen, L. T. et al.** (NASA Langley) | *Simulator Study of Stall/Post-Stall Characteristics of a Fighter Airplane With Relaxed Longitudinal Static Stability*, **NASA TP-1538**, 1979 | F-16 고받음각 풍동 데이터, 기준 기체 제원($W=20{,}500\ \mathrm{lb}$, $S=300\ \mathrm{ft}^2$, $b=30\ \mathrm{ft}$, $\bar{c}=11.32\ \mathrm{ft}$, $x_{cg,\mathrm{ref}}=0.35\bar{c}$, 관성모멘트 $I_{xx}, I_{yy}, I_{zz}, I_{xz}$) 및 완화 정안정성(RSS) 특성 원전. | 공개 원전(Distribution A) |
 | **F-16 공개 원전 ②** | **Stevens, B. L. & Lewis, F. L.** (3판 Johnson, E. N.) | *Aircraft Control and Simulation*, Wiley | NASA TP-1538 기반 F-16 비선형 6-DOF 방정식과 무차원 엔진 출력 상태 $P_a \in [0, 100]$ ($P_a=50$ 기준 `idle`–`mil`–`max` 3-테이블 선형보간) 추진 모델 정식화. | 공개 교과서 |
@@ -50,27 +50,30 @@
   $$
   외부 출력 `KinematicSample.attitude`는 $\mathbf{R}_{n/b}$에서 추출한 단위 쿼터니언 $\mathbf{q} = [q_w, q_x, q_y, q_z]^\top$으로 제공한다.
 
-### 2.2 상태변수 벡터 $\mathbf{x}$ 및 제어입력 벡터 $\mathbf{u}$
+### 2.2 상태변수 벡터 $\mathbf{x}$ 및 제어입력 벡터 $\mathbf{u}$ (`SLOT-01` 원문 확정)
 
-표준 5-DoF 전투기 동역학(협조선회 $\beta = 0$, 종/횡 응답 1차~2차 동역학 + 엔진 추력 지연 포함) 기준 상태벡터(10상태 기본형, 종축 피치각속도 $q$ 명시 시 11상태 확장형)를 다음과 같이 정의한다.
-
-$$
-\mathbf{x} = \begin{bmatrix} \varphi_{\text{lat}} & \lambda_{\text{lon}} & h & V_a & \gamma & \chi & \alpha & \mu & p_w & P_a \end{bmatrix}^\top \in \mathbb{R}^{10}
-$$
-
-- $(\varphi_{\text{lat}}, \lambda_{\text{lon}}, h)$: 위도 $[\mathrm{rad}]$, 경도 $[\mathrm{rad}]$, MSL 고도 $[\mathrm{m}]$
-- $(V_a, \gamma, \chi)$: 진대기속도(TAS) $[\mathrm{m/s}]$, 비행경로각 $[\mathrm{rad}]$, 대기속도 방위각 $[\mathrm{rad}]$
-- $(\alpha, \mu, p_w)$: 받음각 $[\mathrm{rad}]$, 속도축 뱅크각 $[\mathrm{rad}]$, 속도축 롤각속도 $[\mathrm{rad/s}]$
-- $P_a \in [0, 100]$: F-16 무차원 엔진 출력 상태(또는 정규화 추력 상태 $\delta_T \in [0, 1]$)
-
-제어입력 벡터 $\mathbf{u} \in \mathbb{R}^3$ (5-DoF 협조선회 최소 입력):
+장세아(2012) §2.1 및 부록 A(식 (A.1)~(A.15))의 **개선된 5자유도 운동방정식** 원문에 따라 상태벡터(연료소모 포함 11상태, 정질량 근사 시 10상태)와 제어입력 벡터(3입력)를 다음과 같이 확정한다.
 
 $$
-\mathbf{u} = \begin{bmatrix} \alpha_c \ (\text{또는 } n_{z,c}) & \mu_c \ (\text{또는 } p_{w,c}) & \delta_{T,c} \end{bmatrix}^\top
+\mathbf{x} = \begin{bmatrix} \Phi & \Lambda & h & V & \gamma & \chi & \alpha & \dot{\alpha} & \mu & T & m \end{bmatrix}^\top \in \mathbb{R}^{11}
 $$
+
+- $(\Phi, \Lambda, h)$: WGS-84 측지 위도 $[\mathrm{rad}]$, 경도 $[\mathrm{rad}]$, MSL 고도 $[\mathrm{m}]$ ($R_e = 6{,}378{,}137\ \mathrm{m}$, $\epsilon = 0.0818191908426$)
+- $(V, \gamma, \chi)$: 속도 $[\mathrm{m/s}]$, 비행경로각 $[\mathrm{rad}]$, 속도 방위각 $[\mathrm{rad}]$
+- $(\alpha, \dot{\alpha}, \mu, T)$: 받음각 $[\mathrm{rad}]$ 및 변화율 $[\mathrm{rad/s}]$ (2차 단주기 동특성), 속도벡터 롤각 $[\mathrm{rad}]$ (1차 동특성), 실제 추력 $[\mathrm{N}]$ (1차 동특성)
+- $m$: 기체 질량 $[\mathrm{kg}]$ ($\dot m = -\mathrm{SFC}(T)\,T$, 정질량 모드에서는 상수 $m = 8{,}272.6\ \mathrm{kg}$)
+
+원문 제어입력 벡터 $\mathbf{u} \in \mathbb{R}^3$ (§2.1 p.11, 부록 A p.102):
+
+$$
+\mathbf{u} = \begin{bmatrix} \alpha_{\text{cmd}} & \mu_{\text{cmd}} & \delta_{th} \end{bmatrix}^\top, \qquad \delta_{th} \in [0.0,\ 1.5]
+$$
+
+- $\delta_{th} \in (0.0,\ 1.0]$: 애프터버너 미사용 군용 출력(Military Power, MIL)
+- $\delta_{th} \in (1.0,\ 1.5]$: 애프터버너 사용 최대 출력(Maximum Power, A/B)
 
 > [!NOTE]
-> `proto/swarm/v1/fa.proto`의 기존 `AttitudeCmd`(`roll_rad, pitch_rad, yaw_rate_rps, throttle`)와의 매핑 방식 및 `Fighter5DofCmd` 확장 여부는 **§4.2 (`OPN-098` 검토 항목)**에서 별도로 다룬다.
+> `proto/swarm/v1/fa.proto`의 기존 `AttitudeCmd`(`roll_rad, pitch_rad, yaw_rate_rps, throttle ∈ [0,1]`)와의 매핑 방식(특히 $\delta_{th} \in [0, 1.5]$ 정규화 여부) 및 `Fighter5DofCmd` 확장 여부는 **§4.2 (`OPN-098`)**에서 다룬다.
 
 ### 2.3 병진 및 회전(자세) 운동방정식
 
@@ -96,17 +99,25 @@ $$
 
 여기서 수직 하중배수(normal load factor)는 $n_z = \dfrac{L + T\sin\alpha}{m g}$로 정의되며, 수평 정상 협조선회($\dot\gamma = 0,\ \gamma = 0$) 시 $n_z = 1/\cos\mu$, $\dot\chi = (g/V_a)\tan\mu$로 3-DoF 협조선회와 정확히 일치한다.
 
-회전(자세) 동역학은 F-16 FBW(Fly-By-Wire) 폐루프 비행성(Flying Quality)을 반영하는 1차/2차 응답 모델로 구성한다(구체 차수·시정수는 장세아 2012 원문으로 확정):
+회전(자세) 및 추력 동역학은 장세아(2012) 식 (2.1)~(2.3) / 부록 A 식 (A.1)~(A.4) 및 §5.1.1(p.78) 확정 파라미터를 그대로 따른다:
 
 $$
 \begin{aligned}
-\dot{\alpha} &= \mathrm{sat}_{\pm\dot\alpha_{\max}}\!\left(\frac{\mathrm{sat}_{[\alpha_{\min},\,\alpha_{\max}]}(\alpha_c) - \alpha}{\tau_\alpha}\right), \\
-\dot{\mu} &= p_w, \\
-\dot{p}_w &= \frac{\mathrm{sat}_{\pm p_{\max}}(p_{w,c}) - p_w}{\tau_p} \quad \Big(\text{또는 } \dot\mu = \mathrm{sat}_{\pm p_{\max}}\!\left(\frac{\mu_c - \mu}{\tau_\mu}\right)\Big)
+\ddot{\alpha} + 2\zeta_\alpha \omega_{n_\alpha}\dot{\alpha} + \omega_{n_\alpha}^2 \alpha &= \omega_{n_\alpha}^2 \alpha_{\text{cmd}}, \qquad |\alpha| \le \alpha_{\max} \quad (\omega_{n_\alpha} = 4.0\ \mathrm{rad/s},\ \zeta_\alpha = 1.0), \\
+\dot{\mu} &= \frac{\mu_{\text{cmd}} - \mu}{\tau_\phi}, \qquad \tau_\phi = 0.1\ \mathrm{s}, \\
+\dot{T} &= \frac{T_{\text{cmd}} - T}{\tau_{th}}, \qquad \tau_{th} = 0.2\ \mathrm{s}
 \end{aligned}
 $$
 
-협조선회 구속($\dot\beta = 0$) 하의 동체 각속도 $(p, q, r)$는 자세 운동학에서 역산해 `KinematicSample.angular_rate_frd_rps`로 출력하며, 관성 가속도 $\mathbf{a}^n = \dot{\mathbf{v}}_a^n$ (`DEC-134`)는 $(\dot{V}_a, \dot\gamma, \dot\chi)$에서 해석적으로 산출해 수치 차분 잡음을 제거한다:
+속도축 롤각속도 $\dot\mu$는 동체 롤각속도 한계 $p \in [p_{\min}, p_{\max}]$ ($p_{\max} = L_{\delta_a} b / L_p = 200^\circ/\mathrm{s}$, §2.1 식 (2.18)~(2.20) / (A.4))로부터 다음 부등식으로 제한한다:
+
+$$
+\frac{1}{\cos\alpha}\!\Big(p_{\min} + \dot\chi(\cos\alpha\sin\gamma + \cos\gamma\cos\mu\sin\alpha) - \dot\gamma\sin\alpha\sin\mu\Big)
+\le \dot{\mu} \le
+\frac{1}{\cos\alpha}\!\Big(p_{\max} + \dot\chi(\cos\alpha\sin\gamma + \cos\gamma\cos\mu\sin\alpha) - \dot\gamma\sin\alpha\sin\mu\Big)
+$$
+
+오일러 자세각 $(\phi, \theta, \psi)$는 원문 식 (2.10)~(2.14)/(A.9)~(A.13)에 따라 $C_n^b = C_2(\alpha) C_1(\mu) C_2(\gamma) C_3(\chi)$에서 추출하며(특이점 $|C_{13}|=1$ 시 $\phi=0$ 분기 포함), 동체 각속도 $(p, q, r)$는 원문 식 (2.17)으로 산출해 `KinematicSample.angular_rate_frd_rps`로 출력한다. 관성 가속도 $\mathbf{a}^n = \dot{\mathbf{v}}_a^n$ (`DEC-134`)는 $(\dot{V}_a, \dot\gamma, \dot\chi)$에서 해석적으로 산출해 수치 차분 잡음을 제거한다:
 
 $$
 \mathbf{a}^n = \begin{bmatrix}
@@ -125,53 +136,49 @@ $$
    a(h) = \sqrt{1.4 \times 287.05\,T(h)}, \qquad M = \frac{V_a}{a(h)}
    $$
 
-2. **공력 모델 (양력 $L$, 항력 $D$)**:
+2. **공력 모델 (양력 $L$, 항력 $D$ — `SLOT-02`/`03` 원문 확정)**:
    $$
-   L = \bar{q} S C_L(\alpha, M), \qquad D = \bar{q} S C_D(\alpha, M)
+   L = \bar{q} S C_L(M, \alpha), \qquad D = \bar{q} S C_D(M, \alpha)
    $$
-   - 5-DoF 간략화 기본 구조(파라미터 슬롯화):
-     $$
-     C_L(\alpha, M) = C_{L_0}(M) + C_{L_\alpha}(M)\,\alpha \quad (\text{고받음각 실속 영역 비선형 테이블/블렌딩 지원})
-     $$
-     $$
-     C_D(\alpha, M) = C_{D_0}(M) + K(M)\,(C_L - C_{L,\min D})^2 \quad (\text{또는 } C_D(\alpha, M)\text{ 2D 테이블})
-     $$
-   - F-16 공개 기준 기하·질량 상수(NASA TP-1538 / Stevens & Lewis, SI 환산):
-     $m = 9{,}298.6\ \mathrm{kg}$ ($20{,}500\ \mathrm{lb}$), $S = 27.87\ \mathrm{m}^2$ ($300\ \mathrm{ft}^2$), $b = 9.144\ \mathrm{m}$ ($30\ \mathrm{ft}$), $\bar{c} = 3.450\ \mathrm{m}$ ($11.32\ \mathrm{ft}$).
+   - 원문 §2.2(p.18): 6-DoF 적합도 비교에서는 Stevens & Lewis F-16의 엘리베이터 $\delta_e = 0$ 조건 $C_L, C_D$ 테이블 사용.
+   - 원문 §5.1.1(그림 5.5·5.6, p.76~77): 통합 교전 시뮬레이션은 **Free FALCON F-16** 2D 테이블 사용 — 마하수 7점 $M \in \{0, 0.2, 0.8, 0.9, 1.0, 1.1, 2.5\}$, 받음각 $\alpha \in [-20^\circ, +90^\circ]$.
+     - $C_L(M, \alpha)$: $\alpha = 0^\circ$에서 $0$, $\alpha \in [-10^\circ, +20^\circ]$ 선형 기울기 $C_{L_\alpha} \approx 0.070/\mathrm{deg}$ ($\approx 4.0/\mathrm{rad}$), $\alpha \approx 35^\circ\text{–}40^\circ$ 정점 $C_{L,\max} \approx 1.9\text{–}1.95$, $\alpha = 90^\circ$에서 $0$.
+     - $C_D(M, \alpha)$: $\alpha = 0^\circ$에서 아음속($M \le 0.8$) $C_{D_0} \approx 0.02\text{–}0.04$ / 천·초음속($M \ge 1.0$) $0.06\text{–}0.08$, $\alpha = 10^\circ$에서 $0.12\text{–}0.18$, $\alpha = 20^\circ$에서 $0.35\text{–}0.48$, $\alpha = 40^\circ$에서 $1.10\text{–}1.35$.
+   - 기체 질량·기하 상수: 장세아(2012) 표 5.1 확정 질량 **$m = 8{,}272.6\ \mathrm{kg}$** (참고: NASA TP-1538 / Stevens & Lewis 기준 $m = 9{,}298.6\ \mathrm{kg}$, $S = 27.87\ \mathrm{m}^2$, $b = 9.144\ \mathrm{m}$, $\bar{c} = 3.450\ \mathrm{m}$, $x_{cg} = 0.35\bar{c}$).
 
-3. **추진 모델 (F-16 터보팬 $T(h, M, P_a)$ 및 1차 지연)**:
-   - Stevens & Lewis / NASA TP-1538 표준 구조: 스로틀 명령 $\delta_{T,c} \in [0, 1]$을 목표 출력 $P_c(\delta_{T,c}) \in [0, 100]$으로 사상(군용 출력 경계 $\delta_T \approx 0.77 \leftrightarrow P_c = 50$, 애프터버너 $50 < P_c \le 100$)하고, 1차 지연 $\dot{P}_a = (P_c - P_a)/\tau_P$을 적분한다.
+3. **추진 모델 (F-16 터보팬 $T_{\text{cmd}}(h, M, \delta_{th})$ 및 1차 지연 — `SLOT-04` 원문 확정)**:
+   - 장세아(2012) §2.1(p.12)·부록 A(p.103)·§5.1.1(p.75~78) 확정 수식:
    $$
-   T(h, M, P_a) = \begin{cases}
-   T_{\text{idle}}(h, M) + \big(T_{\text{mil}}(h, M) - T_{\text{idle}}(h, M)\big)\dfrac{P_a}{50}, & P_a < 50 \\[8pt]
-   T_{\text{mil}}(h, M) + \big(T_{\text{max}}(h, M) - T_{\text{mil}}(h, M)\big)\dfrac{P_a - 50}{50}, & P_a \ge 50
-   \end{cases}
+   T_{\text{cmd}} = \begin{cases}
+   \delta_{th}\,T_{\max,\text{MIL}}(h, M), & 0.0 < \delta_{th} \le 1.0 \\[6pt]
+   T_{\max,\text{MIL}}(h, M) + \dfrac{\delta_{th} - 1.0}{0.5}\big(T_{\max,\text{A/B}}(h, M) - T_{\max,\text{MIL}}(h, M)\big), & 1.0 < \delta_{th} \le 1.5
+   \end{cases}, \qquad
+   \dot{T} = \frac{T_{\text{cmd}} - T}{0.2}
    $$
-   - 장세아(2012) 논문이 간략화 해석식 $T(h, M, \delta_T) = \delta_T\,T_{\max}(h, M)$을 사용하는 경우에도 동일 인터페이스(`ThrustTable` 또는 `SimpleThrust`)로 교체 가능하게 설계한다.
+   - Free FALCON 고도 8점 격자(그림 5.3·5.4): $h \in \{0,\ 1524,\ 3048,\ 4572,\ 6096,\ 10668,\ 15240,\ 21336\}\ \mathrm{m}$, $M \in [0, 4.0]$. 해면($0\ \mathrm{m}$) 기준 MIL $\approx 75\text{–}205\ \mathrm{kN}$, A/B $\approx 125\text{–}295\ \mathrm{kN}$; 고도 $10{,}668\ \mathrm{m}$ 기준 MIL $\approx 33\text{–}88\ \mathrm{kN}$, A/B $\approx 45\text{–}218\ \mathrm{kN}$.
 
-### 2.5 비행영역 및 구동기 포화·변화율 제한
+### 2.5 비행영역 및 구동기 포화·변화율 제한 (`SLOT-06` 원문 확정)
 
-| 제한 항목 | 기호 | F-16 일반 운용 범위 (참고 기준) | 비고 |
+| 제한 항목 | 기호 | 장세아(2012) 원문 확정치 | 출처 (원문 페이지) |
 | :--- | :---: | :--- | :--- |
-| 받음각 | $\alpha$ | $[-10^\circ,\ +25^\circ]$ (FLCS 리미터 기준) | 원문 제한치 대입 가능 |
-| 수직 하중배수 | $n_z$ | $[-3.0\,g,\ +9.0\,g]$ | 구조 하중 한계 |
-| 속도축 롤각속도 | $p_w$ | $\pm 180^\circ/\mathrm{s} \sim \pm 324^\circ/\mathrm{s}$ | 고동압/고AOA 스케줄링 |
-| 대기속도 / 마하수 | $V_a,\ M$ | $V_{\min}(h) \sim V_{\max}$ ($M \le 2.0$, $q_{\max}$ 제한) | 실속·과속 보호 연동 |
-| 고도 | $h$ | $0 \sim 15{,}000\ \mathrm{m}$ | 성층권 ISA 적용 |
-| 엔진 출력 변화율 | $\dot{P}_a$ | $\tau_P \approx 0.2 \sim 1.0\ \mathrm{s}$ (구간별 가변) | Stevens & Lewis `rtau` 정합 |
+| 기체 질량 | $m$ | **$8{,}272.6\ \mathrm{kg}$** | 표 5.1 (p.78) |
+| 대기속도 | $V$ | **$50 \sim 720\ \mathrm{m/s}$** | 표 5.1, 그림 5.7 (p.77~78) |
+| 최고 고도 | $h$ | **$0 \sim 20{,}000\ \mathrm{m}$** | 표 5.1, 그림 5.7 (p.77~78) |
+| 최대 하중계수 | $n_{\max}$ | **$9.0\,g$** (비교군 RED $6.0\,g$) | §5.2 (p.80), 그림 5.13 |
+| 최대 롤각속도 | $p_{\max}$ | **$200^\circ/\mathrm{s}$** (비교군 RED $50^\circ/\mathrm{s}$) | §2.3.2 (p.33), §5.5 (p.92) |
+| 받음각 | $\alpha$ | 교전 운용 $[-10^\circ,\ +20^\circ]$ (공력 곡선 $[-20^\circ, +90^\circ]$) | 그림 5.5·5.13·5.31 |
+| 비행성 동특성 | $\omega_{n_\alpha},\ \zeta_\alpha,\ \tau_\phi,\ \tau_{th}$ | **$\omega_{n_\alpha} = 4.0\ \mathrm{rad/s},\ \zeta_\alpha = 1.0,\ \tau_\phi = 0.1\ \mathrm{s},\ \tau_{th} = 0.2\ \mathrm{s}$** | §5.1.1 (p.78), MIL-HDBK-1797 |
 
-### 2.6 원문 확인 필요 파라미터 체크리스트 (장세아 2012 PDF 대입 슬롯)
+### 2.6 원문 파라미터 확정 현황 (`SLOT-01~06` 전수 확정 완료)
 
-웹 검색으로 원문 전문·부록을 직접 열람할 수 없으므로, 아래 항목은 **사용자/팀이 장세아(2012) 박사학위논문 원문 PDF를 확보한 뒤 즉시 대입할 파라미터 슬롯**으로 고정한다. 원문 확보 전 임시 검증이 필요할 경우에만 공개 NASA TP-1538 / Stevens & Lewis 수치로 프로토타입을 구동하고 출처를 명시한다.
-
-| 슬롯 ID | 항목 | 확인 필요 내용 (장세아 2012 원문/부록) | 임시 대체 가능 여부 (공개 원전) |
-| :--- | :--- | :--- | :--- |
-| `SLOT-01` | 5-DoF 상태·입력 정식화 | 본문의 정확한 5-DoF 상태벡터($\alpha, \mu$ vs $\theta, \phi$ vs $q$ 포함 여부) 및 입력 채널 정의 | 가능 (표준 $\beta=0$ 5-DoF) |
-| `SLOT-02` | 기체 질량·기하 상수 | $m, S, b, \bar{c}$ (전투 중량/연료 조건 포함) | 가능 (NASA TP-1538 기준값) |
-| `SLOT-03` | 간략화 공력계수 표/수식 | $C_L(\alpha, M)$, $C_{D_0}(M)$, $K(M)$ 또는 $C_D(\alpha, M)$ 테이블 및 천음속 항력 상승 구간 | **원문 확인 필수** (임시: NASA TP-1538 기반 다항 근사) |
-| `SLOT-04` | 간략화 추력 모델 표/수식 | $T_{\text{idle}}, T_{\text{mil}}, T_{\text{max}}(h, M)$ 테이블 및 엔진 시정수 $\tau_P$ | 가능 (Stevens & Lewis Table 3.5-2) |
-| `SLOT-05` | 비행성(Flying Quality) 동역학 | $\tau_\alpha, \tau_p$ (또는 2차 감쇠비 $\zeta$, 고유진동수 $\omega_n$), FFS 적합도 검증 기준 기동·오차 한계 | **원문 확인 필수** |
-| `SLOT-06` | 비행영역 리미터 경계 | $\alpha_{\min/\max}, n_{z,\min/\max}, \dot\alpha_{\max}, p_{\max}$ 및 마하/동압별 스케줄링 곡선 | 가능 (F-16 FLCS 공개 기준치) |
+| 슬롯 ID | 항목 | 장세아(2012) 원문 확정 내용 | 상태 |
+| :--- | :--- | :--- | :---: |
+| `SLOT-01` | 5-DoF 상태·입력 정식화 | 11상태 $(\Phi, \Lambda, h, V, \gamma, \chi, \alpha, \dot\alpha, \mu, T, m)$, 3입력 $(\alpha_{\text{cmd}}, \mu_{\text{cmd}}, \delta_{th} \in [0, 1.5])$, $\alpha$ 2차·$\mu, T$ 1차, 식 (A.4) $\dot\mu$ 제한 및 식 (A.9~A.13) 오일러각 복원 | **확정** |
+| `SLOT-02` | 기체 질량·기하 상수 | $m = 8{,}272.6\ \mathrm{kg}$ (표 5.1 Free FALCON), 날개면적 $S = 27.87\ \mathrm{m}^2$ ($x_{cg}=0.35\bar{c}$, §2.2 Stevens & Lewis F-16 기준) | **확정** |
+| `SLOT-03` | 간략화 공력계수 표/수식 | $C_L(M, \alpha), C_D(M, \alpha)$ 2D 테이블($M \in \{0, 0.2, 0.8, 0.9, 1.0, 1.1, 2.5\}$, $\alpha \in [-20^\circ, +90^\circ]$, Free FALCON 그림 5.5·5.6 및 §2.2 $\delta_e=0$ 6-DoF 테이블) | **확정** *(그래프 디지타이징 표 사용)* |
+| `SLOT-04` | 간략화 추력 모델 표/수식 | $\delta_{th} \in (0, 1]$ MIL 선형 / $(1, 1.5]$ A/B 선형, 1차 지연 $\tau_{th} = 0.2\ \mathrm{s}$, Free FALCON 고도 8점($0\text{–}21{,}336\ \mathrm{m}$)×마하 2D 테이블(그림 5.3·5.4) | **확정** *(그래프 디지타이징 표 사용)* |
+| `SLOT-05` | 비행성(Flying Quality) 동역학 | MIL-HDBK-1797 Class IV CAT A Level 1 ($\omega_{n_{sp}} \in [1, 19]\ \mathrm{rad/s}, \zeta_{sp} \in [0.35, 1.30], \tau_p \le 1.0\ \mathrm{s}$); 통합 모델 확정치 **$\omega_{n_\alpha}=4.0\ \mathrm{rad/s}, \zeta_\alpha=1.0, \tau_\phi=0.1\ \mathrm{s}, \tau_{th}=0.2\ \mathrm{s}$**; 6-DoF FFS 검증($V=153\ \mathrm{m/s}, h=914\ \mathrm{m}, 20\ \mathrm{s}$): 위치오차 $\le 10\ \mathrm{m}$, 방위각 $\le 2^\circ$ | **확정** |
+| `SLOT-06` | 비행영역 리미터 경계 | $V \in [50, 720]\ \mathrm{m/s}$, $h \le 20{,}000\ \mathrm{m}$, $n_{\max} = 9.0\,g$, $p_{\max} = 200^\circ/\mathrm{s}$, 교전 $\alpha \in [-10^\circ, +20^\circ]$ | **확정** |
 
 ---
 
@@ -257,7 +264,15 @@ flowchart LR
 | **안 A (계약 무변경)** | 기존 `AttitudeCmd` 재사용 (`roll_rad` $\leftarrow \mu_c$, `pitch_rad` $\leftarrow \alpha_c$, `yaw_rate_rps = 0`, `throttle` $\leftarrow \delta_{T,c}$) | WP0 계약 `0.30.0` 변경 없음, 기존 직렬화/로거 100% 호환 | 필드명(`pitch_rad`)과 물리 의미($\alpha_c$ 또는 $n_{z,c}$) 간 미세 불일치(문서화 필요) |
 | **안 B (계약 소폭 확장)** | `ControlOutput.oneof cmd`에 `Fighter5DofCmd { double alpha_rad / load_factor_nz; double bank_rad / roll_rate_rps; double throttle; }` 추가 | 물리 의미가 1:1 명확, 향후 BFM 직접 기동 명령 확장 용이 | WP0 계약 버전 상향(`0.31.0`) 및 C++/Python proto 재생성 필요 |
 
-> **권고**: 장세아(2012) 원문 PDF에서 5-DoF 플랜트 입력 정의(`SLOT-01`)를 확인한 직후, 입력이 자세각 기반이면 **안 A**, 하중배수/롤율 기반이면 **안 B**를 `OPN-098`로 사용자 승인 후 착수한다.
+> **권고 (`SLOT-01` 확정 반영)**: 원문 5-DoF 플랜트 입력이 자세/받음각 기반 $(\alpha_{\text{cmd}}, \mu_{\text{cmd}}, \delta_{th} \in [0, 1.5])$으로 확정되었으므로, **안 A**를 채택하면 WP0 계약 무변경으로 즉시 구현 가능하다(`roll_rad ← μ_cmd`, `pitch_rad ← α_cmd`, `throttle ← δ_th / 1.5` 정규화). 반면 $\delta_{th} \in [0, 1.5]$와 `alpha_rad`의 명시적 의미를 코드 수준에서 분리하려면 **안 B**(`Fighter5DofCmd`)를 선택한다. 최종 선택은 `OPN-098`로 사용자 승인 후 착수한다.
+
+### 4.4 장세아(2012) BFM 기동 라이브러리 및 교전 판정 규칙 요약 (§3~§5)
+
+- **BFM 기동 8종**: 공격 6종(`Lag Pursuit`, `Pure Pursuit`, `Lead Pursuit`, `Low yo-yo`, `High yo-yo`, `Head-on`, 기본=`Lag Pursuit`) + 방어 2종(`Basic Defense` 최대지속선회 $T\cos\alpha=D$, `Break Turn` $\gamma \le 0$ 최대 하중 $n_{\max}$ 코너속도, 기본=`Basic Defense`).
+- **공격/방어 4영역 (§4.2, $\lambda_B + \epsilon_R = \lambda_R + \epsilon_B = 180^\circ$)**: A(`Offensive/Neutral`: $\epsilon_B < 90^\circ, \lambda_B \ge 90^\circ$), B(`Defensive`: $\epsilon_B \ge 90^\circ, \lambda_B \ge 90^\circ$), C(`Offensive`: $\lambda_B < 90^\circ$), D(`Head-on`: $\text{HCA} \ge 135^\circ$).
+- **각도 성능 평가 지수 (§4.4, 식 4.9~4.10)**: $J_{\lambda k}(B) = 50(1 - \lambda_{k,\text{BLUE}}/180^\circ) + 50(1 - \epsilon_{k,\text{BLUE}}/180^\circ) \in [0, 100]$, 누적 $IJ_\lambda(B) = (\sum J_k \Delta t)/T$.
+- **무장(M61A1/A2 20 mm 기총) 및 격추 판정 (§3.1.3·§5.1·표 5.2)**: 발사속도 6,000 rpm, 유효 사거리 $< 2{,}000\ \mathrm{ft}$ ($\approx 610\ \mathrm{m}$), 기총 원뿔 반각 $5^\circ$(일반 최대 $5{,}000\ \mathrm{ft}$), **발사 조건 2초 연속 만족 시 격추·교전 종료**.
+- **기동 결정 3층 MLP (§4.5, 표 4.1~4.2)**: 공격용(입력 5개 → 3층 tansig → 출력 6개, Levenberg-Marquardt), 방어용(입력 2개 → 3층 tansig/purelin/tansig → 출력 2개).
 
 ### 4.3 검증 계획 (`TC-DYN-*`, `TC-AGT-*`)
 
