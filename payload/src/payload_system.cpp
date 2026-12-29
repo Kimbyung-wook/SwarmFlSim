@@ -129,6 +129,7 @@ Cat category(const std::string& type, WeaponType& wt) {
   if (type == "aam_short") { wt = WeaponType::kAam; return Cat::kWeapon; }
   if (type == "agm_short") { wt = WeaponType::kAgm; return Cat::kWeapon; }
   if (type == "fpv") { wt = WeaponType::kFpv; return Cat::kWeapon; }
+  if (type == "gun_20mm") { wt = WeaponType::kGun20mm; return Cat::kWeapon; }
   throw std::invalid_argument("payload: unknown type '" + type + "'");
 }
 
@@ -185,6 +186,7 @@ struct PayloadSystem::Impl {
   std::map<std::string, Weapon> weapons;
   std::map<std::string, ArmedExternal> armed_external;  // IMP-PAY-013 (DEC-138)
   std::set<std::string> killed;
+  std::map<std::string, double> gun_damage;  // IMP-PAY-014: gun_20mm 누적 피해 (>=1.0이면 격추)
   std::uint64_t step_count = 0;
   std::uint64_t next_wez_us = 0;  // DEC-119: 다음 1 Hz WEZ 발행 시각(모의 µs)
 
@@ -340,11 +342,12 @@ struct PayloadSystem::Impl {
       if (it == bodies.end() || !it->second.alive || it->first == c.entity) return reject("unknown_target");
       const Vec3 r = ned_between(sh.pos, it->second.pos);
       const double range = norm(r);
-      if (!std::isfinite(range) || range > p.max_range_m) return reject("out_of_range");
+      if (!std::isfinite(range) || range > p.max_range_m || (p.min_range_m > 0.0 && range < p.min_range_m))
+        return reject("out_of_range");
       if (range > p.lock_range_m || !in_launch_fov(r) || !visible(sh.pos, it->second.pos)) return reject("lock_failed");
       tgt = {true, it->second.pos, it->second.vel};
     } else if (c.msg.has_aim_point()) {
-      if (s->wtype == WeaponType::kAam) return reject("no_target");
+      if (s->wtype == WeaponType::kAam || s->wtype == WeaponType::kGun20mm) return reject("no_target");
       const Geo aim = to_geo(c.msg.aim_point());
       if (!std::isfinite(aim.lat_deg) || !std::isfinite(aim.lon_deg) || !std::isfinite(aim.alt_m) ||
           aim.lat_deg < -90.0 || aim.lat_deg > 90.0 || aim.lon_deg < -180.0 || aim.lon_deg > 180.0)
@@ -359,6 +362,40 @@ struct PayloadSystem::Impl {
       return reject("no_target");
     }
     Carrier& car = carriers.at(c.entity);
+    // IMP-PAY-014: M61A1 20mm 기관포 — 기총 WEZ 내 표적 즉시/누적 피해 판정 (비행 객체 미생성)
+    if (s->wtype == WeaponType::kGun20mm) {
+      const std::uint32_t burst =
+          std::min<std::uint32_t>(s->count, std::max<std::uint32_t>(1, static_cast<std::uint32_t>(std::lround(p.rounds_per_burst))));
+      s->count -= burst;
+      car.loadout_dirty = true;
+      const std::string wid = next_weapon_id(car);
+      const std::string& tid = c.msg.target_id();
+      strike_activity(c.entity, pid, wid, v1::STRIKE_STATE_LAUNCHED, "", t_us, corr, 0.0);
+      auto& le = *event(t_us, c.entity).mutable_launch();
+      le.set_shooter(c.entity);
+      le.set_weapon_entity(wid);
+      le.set_target_id(tid);
+
+      Body& tb = bodies.at(tid);
+      auto& im = *event(t_us, wid).mutable_impact();
+      im.set_weapon_entity(wid);
+      put_geo(tb.pos, im.mutable_position());
+      im.set_lethal_radius_m(p.lethal_radius_m);
+
+      double& dmg = gun_damage[tid];
+      dmg += p.damage_per_burst;
+      if (dmg >= 1.0 - 1e-9 && tb.alive) {
+        im.add_killed(tid);
+        auto& ke = *event(t_us, wid).mutable_kill();
+        ke.set_entity_id(tid);
+        ke.set_cause("impact");
+        tb.alive = false;
+        killed.insert(tid);
+        out->killed.push_back(tid);
+      }
+      strike_activity(c.entity, pid, wid, v1::STRIKE_STATE_IMPACT, "gun_hit", t_us, corr);
+      return;
+    }
     --s->count;
     car.loadout_dirty = true;
     const Vec3 launch_vel = sh.vel + p.launch_speed_mps * frd_to_ned(sh.quat, {1.0, 0.0, 0.0});
@@ -730,6 +767,7 @@ void PayloadSystem::reset() {
   impl_->armed_external.clear();
   impl_->spawned_ids.clear();
   impl_->killed.clear();
+  impl_->gun_damage.clear();
   impl_->step_count = 0;
   impl_->next_wez_us = 0;
 }

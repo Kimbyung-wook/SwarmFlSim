@@ -13,11 +13,12 @@
 
 namespace swarm::payload {
 
-enum class WeaponType { kAam, kAgm, kFpv };
+enum class WeaponType { kAam, kAgm, kFpv, kGun20mm };
 
 // 프로파일 키와 같은 이름. 형식에 따라 쓰지 않는 값은 0
 struct WeaponParams {
   double max_range_m = 0.0;        // 발사 가능 거리 (발사 시 표적·조준점까지)
+  double min_range_m = 0.0;        // 최소 사거리 (gun_20mm 등, 0이면 제한 없음)
   double lock_range_m = 0.0;       // 락온 거리 (표적 지정 시)
   double seeker_fov_deg = 0.0;     // 탐색기 전체 시야각. 360 이상이면 각도 판정 없음
   double seeker_el_deg = 0.0;      // 발사 전 락온 판정 축의 기체 기준 고각
@@ -34,6 +35,8 @@ struct WeaponParams {
   double arm_time_s = 0.0;         // 근접 신관 활성까지 시간
   double proximity_m = 0.0;        // 근접 신관 거리
   double lethal_radius_m = 0.0;    // 살상반경 (DEC-012)
+  double rounds_per_burst = 1.0;   // gun_20mm 1회 발사당 소모 탄수
+  double damage_per_burst = 1.0;   // gun_20mm 1회 명중당 누적 피해 (>=1.0이면 격추)
 
   static WeaponParams from(WeaponType type, const ParamMap& m);
 };

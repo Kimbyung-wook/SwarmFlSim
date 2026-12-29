@@ -4,6 +4,7 @@
 #include <cmath>
 #include <stdexcept>
 
+#include "swarm/dyn/dof5_f16.hpp"
 #include "swarm/dyn/models.hpp"
 #include "swarm/dyn/terrain.hpp"
 
@@ -20,6 +21,7 @@ struct AirframeRow {
 constexpr AirframeRow kAirframes[] = {
     {"skywalker_x8", 12.0, 28.0, 45.0},
     {"aerosonde", 18.0, 32.0, 45.0},
+    {"f16", 50.0, 720.0, 85.0},
 };
 
 }  // namespace
@@ -62,6 +64,10 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof3Model::kSpeedCmd] = x[dyn::Dof3Model::kSpeed];
       u[dyn::Dof3Model::kBankCmd] = 0.0;
       u[dyn::Dof3Model::kClimbRateCmd] = x[dyn::Dof3Model::kSpeed] * std::sin(x[dyn::Dof3Model::kGamma]);
+    } else if (const auto* d5 = dynamic_cast<const dyn::Dof5F16Model*>(&m)) {
+      u[dyn::Dof5F16Model::kAlphaCmd] = x[dyn::Dof5F16Model::kAlpha];
+      u[dyn::Dof5F16Model::kBankCmd] = x[dyn::Dof5F16Model::kBank];
+      u[dyn::Dof5F16Model::kThrottleCmd] = d5->pc_to_throttle(x[dyn::Dof5F16Model::kPower]);
     } else if (dynamic_cast<const dyn::Dof6Model*>(&m)) {
       u[dyn::Dof6Model::kAileronCmd] = x[dyn::Dof6Model::kAileron];
       u[dyn::Dof6Model::kElevatorCmd] = x[dyn::Dof6Model::kElevator];
@@ -74,12 +80,18 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof2Model::kSpeedCmd] = d2->params().min_speed_mps;
     else if (const auto* d3 = dynamic_cast<const dyn::Dof3Model*>(&m))
       u[dyn::Dof3Model::kSpeedCmd] = d3->params().min_speed_mps;
+    else if (dynamic_cast<const dyn::Dof5F16Model*>(&m))
+      u[dyn::Dof5F16Model::kThrottleCmd] = 0.0;
     else if (dynamic_cast<const dyn::Dof6Model*>(&m))
       u[dyn::Dof6Model::kThrottleCmd] = 0.0;
   };
   // IMP-CORE-034 (DEC-134): 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산
   p.compute_acc_ned = [](const dyn::DynamicsModel& m, std::span<const double> x, std::span<const double> u,
                          const dyn::Environment& env, double acc_ned[3]) -> bool {
+    if (const auto* d5 = dynamic_cast<const dyn::Dof5F16Model*>(&m)) {
+      d5->compute_acc_ned(x, u, env, acc_ned);
+      return true;
+    }
     if (const auto* d6 = dynamic_cast<const dyn::Dof6Model*>(&m)) {
       d6->compute_acc_ned(x, u, env, acc_ned);
       return true;

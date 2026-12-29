@@ -50,6 +50,10 @@ class DefaultFlightAutonomy(FlightAutonomy):
     def on_init(self, entity_id: str, params: Mapping[str, Any]) -> vi_pb2.FlightCapability:
         self.entity_id = entity_id
         self._dof6 = None
+        if params.get("dynamics") == "DYNAMICS_KIND_DOF5":
+            from .dof5_f16_fa import Dof5F16FlightAutonomy
+            self._dof6 = Dof5F16FlightAutonomy()
+            return self._dof6.on_init(entity_id, params)
         if params.get("dynamics") == "DYNAMICS_KIND_DOF6":
             from .dof6_fa import Dof6PidFlightAutonomy
             self._dof6 = Dof6PidFlightAutonomy()

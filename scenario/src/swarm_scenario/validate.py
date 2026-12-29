@@ -29,8 +29,8 @@ _DEPLOYED_FIELDS = (
 )
 
 
-# IMP-SCN-011, IMP-SCN-014 (DEC-126): Core가 받는 동역학 종류. dof6(Aerosonde 6-DoF) 구현 완료, dof5만 미구현
-IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof6", "scripted", "static"})
+# IMP-SCN-011, IMP-SCN-014, IMP-SCN-018 (DEC-126, OPN-098): Core가 받는 동역학 종류 (dof5 F-16 구현 완료)
+IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static"})
 
 
 @dataclass(frozen=True)

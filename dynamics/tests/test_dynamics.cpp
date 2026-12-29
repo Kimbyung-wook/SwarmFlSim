@@ -15,6 +15,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "swarm/dyn/dof5_f16.hpp"
 #include "swarm/dyn/factory.hpp"
 #include "swarm/dyn/geo.hpp"
 #include "swarm/dyn/integrators.hpp"
@@ -364,7 +365,7 @@ void tc012() {
   check(make_model(swarm::v1::DYNAMICS_KIND_DOF3)->dof() == 3, "tc012 kind dof3");
   check(make_model(swarm::v1::DYNAMICS_KIND_DOF2)->dof() == 2, "tc012 kind dof2");
   check(make_model(swarm::v1::DYNAMICS_KIND_DOF6)->dof() == 6, "tc012 kind dof6");
-  check(make_model(swarm::v1::DYNAMICS_KIND_DOF5) == nullptr, "tc012 kind dof5 reserved");
+  check(make_model(swarm::v1::DYNAMICS_KIND_DOF5)->dof() == 5, "tc012 kind dof5");
   check(make_model(swarm::v1::DYNAMICS_KIND_STATIC) == nullptr, "tc012 kind static");
 
   auto m = make_model("dof3", {{"max_bank_rad", 0.5}});
@@ -937,12 +938,106 @@ void tc021() {
   }
 }
 
+// ---------------------------------------------------------------- TC-DYN-022 5-DoF F-16 (IMP-DYN-014, OPN-098)
+void tc022() {
+  Dof5F16Model m;
+  Environment env;
+
+  // 1) 대류권 + 성층권 ISA 확인
+  const auto isa0 = Dof5F16Model::isa_atmosphere(0.0);
+  const auto isa15 = Dof5F16Model::isa_atmosphere(15000.0);
+  check_near(isa0.rho_kgpm3, 1.225, 1e-4, "tc022 isa sea level rho");
+  check_near(isa15.temp_k, 216.65, 1e-6, "tc022 isa stratosphere temp");
+  check(isa15.rho_kgpm3 > 0.15 && isa15.rho_kgpm3 < 0.25, "tc022 isa 15km rho range");
+
+  // 2) 트림 수렴 및 5 s 평형 유지
+  std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+  const auto tr = m.make_trim_state(37.5, 127.0, 5000.0, 220.0, 0.0, 0.0, 0.0, x, u);
+  check(tr.ok && tr.residual < 1e-3, "tc022 trim converged");
+  check(tr.throttle > 0.0 && tr.throttle <= 1.5, "tc022 trim throttle valid");
+
+  Rk4Integrator rk4(Rk4Integrator::Config{0.005});
+  for (int i = 0; i < 250; ++i) rk4.step(m, i * 0.02, 0.02, x, u, env);
+  check_near(x[Dof5F16Model::kAlt], 5000.0, 1.0, "tc022 trim 5s alt");
+  check_near(x[Dof5F16Model::kSpeed], 220.0, 0.2, "tc022 trim 5s speed");
+  check_near(x[Dof5F16Model::kGamma], 0.0, 1e-3, "tc022 trim 5s gamma");
+
+  // 3) 2차 받음각 임계감쇠(wn=4.0, zeta=1.0) 스텝 응답: 무오버슈트·수렴
+  std::vector<double> x_aoa(m.state_size(), 0.0), u_aoa(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 5000.0, 200.0, 0.0, 0.0, 0.0, x_aoa, u_aoa);
+  const double target_alpha = 10.0 * geo::kDegToRad;
+  u_aoa[Dof5F16Model::kAlphaCmd] = target_alpha;
+  double max_alpha = x_aoa[Dof5F16Model::kAlpha];
+  for (int i = 0; i < 150; ++i) {
+    rk4.step(m, i * 0.02, 0.02, x_aoa, u_aoa, env);
+    max_alpha = std::max(max_alpha, x_aoa[Dof5F16Model::kAlpha]);
+  }
+  check(max_alpha <= target_alpha + 2e-3, "tc022 critically damped alpha no overshoot");
+  check_near(x_aoa[Dof5F16Model::kAlpha], target_alpha, 2e-3, "tc022 alpha converges to cmd");
+
+  // 4) AttitudeCmd 매핑(OPN-098 A안) 및 AOA/스로틀 클램프 + 9g 리미터
+  swarm::v1::ControlOutput cmd;
+  cmd.mutable_attitude()->set_pitch_rad(1.0);   // > +20 deg -> 클램프
+  cmd.mutable_attitude()->set_roll_rad(1.0);    // mu_cmd
+  cmd.mutable_attitude()->set_throttle(2.5);    // > 1.5 -> 클램프
+  std::vector<double> u_mapped(m.input_size(), 0.0);
+  check(m.map_control(cmd, u_mapped), "tc022 map_control AttitudeCmd accepted");
+  check_near(u_mapped[Dof5F16Model::kAlphaCmd], m.params().alpha_max_rad, 1e-12, "tc022 alpha_cmd clamped +20deg");
+  check_near(u_mapped[Dof5F16Model::kBankCmd], 1.0, 1e-12, "tc022 bank_cmd mapped");
+  check_near(u_mapped[Dof5F16Model::kThrottleCmd], 1.5, 1e-12, "tc022 throttle clamped 1.5");
+  swarm::v1::ControlOutput bad_cmd;
+  bad_cmd.mutable_kinematic()->set_speed_mps(200.0);
+  check(!m.map_control(bad_cmd, u_mapped), "tc022 KinematicCmd rejected");
+
+  // 고속 풀업 시 수직 하중배수 9g 포화 확인 (dgamma <= (9g - g)/V)
+  std::vector<double> x_9g(m.state_size(), 0.0), u_9g(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 1000.0, 450.0, 0.0, 0.0, 0.0, x_9g, u_9g);
+  x_9g[Dof5F16Model::kAlpha] = m.params().alpha_max_rad;
+  std::vector<double> dx_9g(m.state_size(), 0.0);
+  m.derivatives(0.0, x_9g, u_9g, env, dx_9g);
+  const double max_dgam = (m.params().nz_max - 1.0) * env.gravity_mps2 / 450.0;
+  check(dx_9g[Dof5F16Model::kGamma] <= max_dgam + 1e-9, "tc022 9g normal force limiter active");
+
+  // 5) RK45 vs RK4 정합 및 acc_ned_mps2 비영·유한차분 일치 (DEC-134)
+  std::vector<double> x_rk4(m.state_size(), 0.0), u_man(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 4000.0, 230.0, 0.2, 0.0, 0.0, x_rk4, u_man);
+  u_man[Dof5F16Model::kAlphaCmd] = 8.0 * geo::kDegToRad;
+  u_man[Dof5F16Model::kBankCmd] = 45.0 * geo::kDegToRad;
+  u_man[Dof5F16Model::kThrottleCmd] = 1.2;
+  std::vector<double> x_rk45 = x_rk4;
+
+  Rk45Integrator rk45(Rk45Integrator::Config{1e-7, 1e-8});
+  for (int i = 0; i < 50; ++i) {
+    rk4.step(m, i * 0.02, 0.02, x_rk4, u_man, env);
+    rk45.step(m, i * 0.02, 0.02, x_rk45, u_man, env);
+  }
+  check_near(x_rk4[Dof5F16Model::kAlt], x_rk45[Dof5F16Model::kAlt], 0.05, "tc022 rk4 vs rk45 alt");
+  check_near(x_rk4[Dof5F16Model::kSpeed], x_rk45[Dof5F16Model::kSpeed], 0.02, "tc022 rk4 vs rk45 speed");
+  check_near(x_rk4[Dof5F16Model::kHeading], x_rk45[Dof5F16Model::kHeading], 1e-4, "tc022 rk4 vs rk45 chi");
+
+  double acc[3]{};
+  m.compute_acc_ned(x_rk4, u_man, env, acc);
+  const double acc_norm = std::sqrt(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2]);
+  check(acc_norm > 5.0, "tc022 maneuvering acc_ned non-zero");
+
+  KinematicSample ks0, ks1;
+  m.to_kinematic(x_rk4, env, ks0);
+  std::vector<double> x_eps = x_rk4;
+  const double eps = 1e-4;
+  rk4.step(m, 0.0, eps, x_eps, u_man, env);
+  m.to_kinematic(x_eps, env, ks1);
+  for (int a = 0; a < 3; ++a) {
+    const double fd = (ks1.vel_ned_mps[a] - ks0.vel_ned_mps[a]) / eps;
+    check_near(acc[a], fd, 0.05, "tc022 acc_ned matches dv/dt");
+  }
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
     {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
-    {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020}, {"TC-DYN-021", tc021},
+    {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020}, {"TC-DYN-021", tc021}, {"TC-DYN-022", tc022},
 };
 
 }  // namespace

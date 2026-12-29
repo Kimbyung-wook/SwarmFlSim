@@ -10,9 +10,9 @@ SwarmFlSim은 **공중 기체 자율(MA/FA) ↔ 불완전 데이터링크·공�
 
 | 영역 | 주요 기능 |
 |---|---|
-| **비행 동역학·시간 엔진** | 2-DoF(유니사이클), 3-DoF(질점 협조선회), **6-DoF Aerosonde 강체 동역학**(공력·추진·ISA 대기·트림·구동기 지연), 한반도 DEM(Copernicus GLO-90), 고정 프레임(50–100 Hz) + 가변 스텝 RK45/RK4, `realtime` / 시드 고정 `lockstep` / `free-run` 모드 |
+| **비행 동역학·시간 엔진** | 2-DoF(유니사이클), 3-DoF(질점 협조선회), **5-DoF F-16**(장세아 2012 11상태·2차 받음각·9g/AOA 리미터, `DEC-144`), **6-DoF Aerosonde 강체 동역학**(공력·추진·ISA 대기·트림·구동기 지연), 한반도 DEM(Copernicus GLO-90), 고정 프레임(50–100 Hz) + 가변 스텝 RK45/RK4, `realtime` / 시드 고정 `lockstep` / `free-run` 모드 |
 | **자율 알고리즘(MA·FA)** | 기본 MA 12종(별칭 포함 13개: `hold`, `waypoint`, `formation`, `flocking`/`flocking_basic`, `approval_demo`, `bt_mission`, `fpv_terminal`, `coop_strike`, **`cbba_strike`**, **`hybrid_flocking`**, **`olfati_flocking`**, **`acs_flocking`**) + 예제 3종(합계 16개 엔트리포인트), CBBA 분산 경매·ORCA/APF/CBF 충돌회피·VFG 유도, 경량 BT·계층형 계획기, Raft 리더 재선출, COP 융합·자동 재지정, 양방향 자율 재계획(`PlanModificationRequest`, `DEC-130`), 6-DoF 이중 유도·제어법칙(`dof6_pid` Cascade PID / `dof6_3loop` Three-Loop Topology) |
-| **탑재장비·무장 (WP8)** | EO/IR 카메라 탐지(FOV·거리·LOS), 재밍 구역, 동적 교전영역(WEZ), 유도 무장(**AAM / AGM / 모기 발사 독립 FPV**) 발사·ISA 항력·잔여비행시간(`TTI`)·근접신관 판정 |
+| **탑재장비·무장 (WP8)** | EO/IR 카메라 탐지(FOV·거리·LOS), 재밍 구역, 동적 교전영역(WEZ), 유도 무장(**AAM / AGM / 모기 발사 독립 FPV**) 발사·ISA 항력·잔여비행시간(`TTI`)·근접신관 판정 및 **M61A1 20mm 기관포(`gun_20mm`, `DEC-144`)** |
 | **데이터링크·공용 버스 (WP4·WP0)** | 모든 공중↔지상 C2 및 기체 간 P2P 메시지가 `Datalink Emulator` 경유(거리·SNR·LOS, 지연·지터·버스트 손실·대역폭 큐, 재밍 구역, 링크 상실 정책 3종). 기본 Zenoh 버스 외 **A-GRA MA L1 선택적 Cyclone DDS 전송 백엔드 지원 (DDS-Ready, `DEC-142`, Win↔Linux 크로스 OS 검증 완료)** |
 | **지상국 3D UI & 관측** | **CesiumJS 2D/3D GCS UI**(RTS식 선택·명령, **4종 역할 기반 권한 RBAC(`DEC-020`)**, **GUI 시나리오 편집기 고도화(`REQ-CFG-001`, 지도 드래그·항로·재밍·다각형·라이브 적용/역불러오기)**, 절차적 3D 고정익 항공기 모델, 레이스트랙 앵커 드래그, 다각형 교전 기준, 짐벌/미사일 추적 시점, WEZ·TTI 전시), **WebSocket 브리지 프로토콜 v2(4 B 고정 헤더·v1 하위 호환, `DEC-143`)**, **`@swarm/shared`(`ui/shared/`) 공용 패키지(`OPN-032`)**, **Traffic Monitor**(300기 `LinkStatsAggregate` 히트맵·그룹 접기·온디맨드 드릴다운), **MCAP 전 채널 기록·결정론적 재생** |
 | **외부 표준 연동 (WP9)** | **A-GRA Gateway**를 통해 GCS 수신 상태를 공개 A-GRA 6.0a XSD 검증 후 UCI 2.5 메시지로 OMS 2.5(LA-CAL)에 발행하고 외부 C2/MP 명령(`MA_Task`/`MA_TaskPlan`/`MA_MissionPlan`, 양방향 `MA_PlanModificationRequest`/`Status`, `MA_OperatorRole`/`MA_Authorization` RBAC, `MA_CommErrorReport`)을 송수신 |
@@ -112,7 +112,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 |---|---|---|---|
 | `proto/`, `api/`, `bus/`, `scripts/` | WP0 | Protobuf 스키마(`swarm.v1`), 키 체계, 플러그인 API, `open_bus` 공용 버스, 실행·생성 스크립트 | `gen_proto.py`, `run_p0_demo.py` |
 | `core/` | WP1 | 프레임 스케줄러, 엔티티 저장소, `lockstep` 시간 동기 | `swarm_core` |
-| `dynamics/` | WP2 | 2/3/6-DoF 동역학 모델, RK45/RK4 적분기, 한반도 DEM 지형 | (`core` 링크) |
+| `dynamics/` | WP2 | 2/3/5/6-DoF 동역학 모델(5-DoF F-16·6-DoF Aerosonde), RK45/RK4 적분기, 한반도 DEM 지형 | (`core` 링크) |
 | `agent/`, `algorithms/` | WP3 | 다기체 Agent 런타임, L1 포트, 기본 MA·FA 플러그인(`dof6_pid`/`dof6_3loop`) | `swarm-agent` |
 | `datalink/` | WP4 | RF 링크·재밍·대역폭 모델, 전달·손실 사유 태깅 | `swarm_datalink` |
 | `bridge/`, `ui/`, `ui/shared/` | WP5 | WebSocket 브리지(프로토콜 v2·RBAC·`get` 프록시), CesiumJS 2D/3D GCS UI, `@swarm/shared` 공용 패키지(`OPN-032`) | `swarm-bridge`, `ui` (`:5173`) |
@@ -133,7 +133,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | 역할 | 추천 읽기 순서 |
 |---|---|
 | **운용자**<br/>(시나리오·실행·UI·재생) | 1. [프로젝트 개괄](docs/40_overview.md) → 2. [사용자 매뉴얼](docs/42_user/README.md) ([빠른 시작](docs/42_user/02_quickstart.md) · [시나리오](docs/42_user/03_scenario.md) · [UI 조작](docs/42_user/05_ui.md)) → 3. [전장 운용 시나리오(S1~S6)](docs/50_operational_scenarios.md) |
-| **알고리즘 연구자**<br/>(MA/FA 플러그인·GNC) | 1. [개발자 매뉴얼 3장(아키텍처)](docs/41_dev/03_architecture.md) → 2. [4장(MA 플러그인)](docs/41_dev/04_ma_plugin.md) & [5장(FA 플러그인)](docs/41_dev/05_fa_plugin.md) → 3. [군집 알고리즘 근거 문헌](docs/62_swarm_algorithms_lit.md), [6-DoF GNC 설계](docs/53_dof6_gnc_design.md) & [5-DoF F-16 설계](docs/67_dof5_f16_design.md) |
+| **알고리즘 연구자**<br/>(MA/FA 플러그인·GNC·WVR) | 1. [개발자 매뉴얼 3장(아키텍처)](docs/41_dev/03_architecture.md) → 2. [4장(MA 플러그인)](docs/41_dev/04_ma_plugin.md) & [5장(FA 플러그인)](docs/41_dev/05_fa_plugin.md) → 3. [군집 알고리즘 근거 문헌](docs/62_swarm_algorithms_lit.md), [6-DoF GNC 설계](docs/53_dof6_gnc_design.md) & [5-DoF F-16 설계](docs/67_dof5_f16_design.md) → 4. [F-16 BFM/WVR 문헌](docs/68_f16_bfm_wvr_research.md), [DARPA ACE 조사](docs/69_darpa_ace_research.md), [다기종 BFM 교범 비교](docs/70_aircraft_bfm_manuals.md) & [WVR 공중교전 시각 보고서](docs/71_wvr_bfm_visual_report.md) |
 | **표준·게이트웨이 개발자**<br/>(A-GRA/UCI/OMS/DDS) | 1. [표준 적용 점검 기준](docs/44_standards_conformance.md) → 2. [표준 적합성 보고서](docs/45_standards_report.md) & [AMS-GRA 적용성](docs/46_amsgra_applicability.md) → 3. [L1 Cyclone DDS 설계](docs/60_dds_l1_design.md), [Gateway 운용 안내](docs/42_user/09_gateway.md) & [WP9 개발 안내](docs/41_dev/08_wp/gateway.md) |
 | **코어·플랫폼 개발자**<br/>(WP 기여·계약·UI·QA) | 1. [WP0 계약](docs/10_contracts.md) & [이식 설치 가이드](docs/61_portable_setup.md) → 2. [제안 계획서](docs/00_proposal.md) & [등록부](docs/02_registry.md) → 3. [UI RBAC 설계](docs/63_ui_rbac_design.md), [GUI 시나리오 편집기 설계](docs/64_gui_scenario_editor_design.md), [P4 분산·브리지 v2 설계](docs/65_p4_distributed_design.md) & [P8 SITL 설계](docs/66_p8_sitl_design.md) → 4. [관점별 아키텍처](docs/43_architecture_views.md) & [QA 보고서](docs/21_qa_report.md) |
 

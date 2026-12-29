@@ -158,6 +158,8 @@ flowchart LR
 | TC-AGT-195 | VFG 3종(직선 `MoveTo` 0.00 m, 원형 `Hold` CW/CCW 11.05 m, 레이스트랙 5.58 m) + `no_strike`(`R=180 m`) CA 3종 침범 0건 우회 완료 + 실행 중 `SetParams` 전환·거부 + lockstep 2회 바이트 결정성 + L1 AST 경계 점검 | `tests/test_alg_hybrid_flocking.py` | IMP-AGT-085, IMP-AGT-086 | Pass |
 | TC-AGT-196 | 기존 `flocking.py` `ca_mode="none"` 바이트 동일 하위 호환 + `apf`/`orca`/`cbf` 8기 대향·합류 충돌 0건(`min_sep` 74.36 / 72.04 / 72.05 m, `Φ` ≥ 0.9976) 및 실행 중 `SetParams` 동적 전환 | `tests/test_alg_flocking_ca.py` | IMP-AGT-087 | Pass (5/5) |
 | TC-AGT-198 | MA 자율 재계획(`auto_retarget`→`AUTO_RETARGET`, `lost_link` 선회→`LOST_LINK`) `PlanModificationRequest` MP 발행, 외부 요청 작업 취소/추가 적용 및 중복 요청 단일 `COMPLETED`·유효성 오류 `REJECTED` 회신 | `tests/test_alg_plan_mod.py` | IMP-AGT-089, DEC-130 | Pass (3/3) |
+| TC-AGT-200 | `bfm_rule` WVR MA: entry point 등록, L1 `Detection` 기반 4-상태 FSM+BT 추격 HSA 발행, WEZ 진입 시 `gun_20mm` `StrikeCommand` 발행 및 `j_lambda` MD 기록 | `tests/test_alg_bfm_wvr.py` | IMP-AGT-091, DEC-013 | Pass |
+| TC-AGT-201 | `bfm_rl` WVR MA: 내장 순수 NumPy `.npz` 3종(`sac`/`trpo`/`ppo`) 결정론적 추론·기총 발사 및 A-GRA L1 경계 AST 점검(금지 import·버스 키 리터럴 0건) | `tests/test_alg_bfm_wvr.py` | IMP-AGT-092, DEC-013 | Pass |
 
 실스택 계측(2026-12-04, QA 41차 `docs/21_qa_report.md` §50, `msvc-release`, `TC-QA-221`): 100대 `dof3` `flocking` lockstep에서 `peer_broadcast_hz` 5.0 Hz → 0.31~0.35×(21차 기준선 0.27×), 2.0 Hz → 0.61~0.69×, 1.0 Hz → **1.16~1.22×**(실시간 초과). `SWARM_AGENT_PROFILE` 분해 결과 프레임 시간의 60~73%가 `outside_agent`(Datalink $O(N^2)$ 팬아웃 및 Zenoh 기체별 800구독 배송)이며 `Flocking.on_step_batch` 자체는 병목이 아님을 확인.
 
