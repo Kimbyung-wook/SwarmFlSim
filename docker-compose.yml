@@ -47,7 +47,7 @@ services:
       - datalink
       - agent
     ports:
-      - "8765:8765"
+      - "${SWARM_BRIDGE_PORT:-8765}:8765"
     command:
       - /bin/bash
       - -lc
@@ -158,7 +158,7 @@ services:
       SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
       SWARM_OUTCOME_MODE: ${SWARM_OUTCOME_MODE:-auto}
     ports:
-      - "8765:8765"
+      - "${SWARM_BRIDGE_PORT:-8765}:8765"
     command:
       - /bin/bash
       - -lc
@@ -228,20 +228,34 @@ services:
       - dist-node4
     environment:
       SWARM_SCENARIO: ${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}
+      SWARM_SCENARIO_PB: ${SWARM_SCENARIO_PB:-}
       SWARM_RUN_MODE: ${SWARM_RUN_MODE:-lockstep}
+      SWARM_RATE: ${SWARM_RATE:-}
+      SWARM_FRAMES: ${SWARM_FRAMES:-}
       SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+    volumes:
+      - ./qa/out:/qa_out
     command:
       - /bin/bash
       - -lc
       - >
-        sleep 5 &&
-        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
-        uv run --no-sync swarm-scenario export "${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}" --out /tmp/scenario.pb &&
+        sleep 6;
+        L1_ARG=""; [ "$$SWARM_L1_BUS" = "dds" ] && L1_ARG="--l1-bus dds";
+        RATE_ARG=""; [ -n "$$SWARM_RATE" ] && RATE_ARG="--rate $$SWARM_RATE";
+        FRAMES_ARG=""; [ -n "$$SWARM_FRAMES" ] && FRAMES_ARG="--frames $$SWARM_FRAMES";
+        if [ -n "$$SWARM_SCENARIO_PB" ]; then
+          SCEN_PB="$$SWARM_SCENARIO_PB";
+        else
+          SCEN_PB="/tmp/scenario.pb";
+          uv run --no-sync swarm-scenario export "$$SWARM_SCENARIO" --out "$$SCEN_PB" || exit 1;
+        fi;
         /app/build/linux-dds/logger/swarm_logger record --out /tmp/dist-node1.mcap $$L1_ARG --no-multicast --connect tcp/dist-node2:17460 --connect tcp/dist-node2:17461 --connect tcp/dist-node3:17462 --connect tcp/dist-node3:17463 --connect tcp/dist-node3:17464 --connect tcp/dist-node4:17465 --connect tcp/dist-node4:17466 --connect tcp/dist-node4:17467 &
         exec /app/build/linux-dds/core/swarm_core
-        --scenario /tmp/scenario.pb
+        --scenario "$$SCEN_PB"
         --autostart
-        --mode "${SWARM_RUN_MODE:-lockstep}"
+        --mode "$$SWARM_RUN_MODE"
+        $$RATE_ARG
+        $$FRAMES_ARG
         --no-multicast
         --listen tcp/0.0.0.0:17468
         --connect tcp/dist-node2:17460

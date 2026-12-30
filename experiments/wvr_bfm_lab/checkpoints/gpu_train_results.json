@@ -1,0 +1,475 @@
+{
+  "device": "cuda",
+  "gpu_name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "torch_version": "2.6.0+cu124",
+  "cuda_available": true,
+  "1v1_ppo": {
+    "algo": "ppo",
+    "total_env_steps": 286314,
+    "elapsed_s": 270.7,
+    "baseline": {
+      "wins": 1,
+      "avg_wez_s": 0.906,
+      "avg_j_lambda": 88.2,
+      "min_alt_m": 2847.6,
+      "min_speed_mps": 160.8,
+      "stalls": 0,
+      "nans": 0
+    },
+    "candidate": {
+      "wins": 3,
+      "avg_wez_s": 7.483,
+      "avg_j_lambda": 90.15,
+      "min_alt_m": 2861.5,
+      "min_speed_mps": 160.3,
+      "stalls": 0,
+      "nans": 0
+    },
+    "updated": false,
+    "note": "7대진 3/7(WEZ 7.48s) 달성했으나 기존 pytest 회귀 게이트(evasive_turn neutral seed=102 >= 2.0s) 미통과로 기존 체크포인트 유지"
+  },
+  "1v1_sac": {
+    "algo": "sac",
+    "total_env_steps": 142629,
+    "elapsed_s": 142.14,
+    "baseline": {
+      "wins": 2,
+      "avg_wez_s": 1.017,
+      "avg_j_lambda": 85.37,
+      "min_alt_m": 2456.2,
+      "min_speed_mps": 165.0,
+      "stalls": 0,
+      "nans": 0
+    },
+    "candidate": {
+      "wins": 4,
+      "avg_wez_s": 1.523,
+      "avg_j_lambda": 87.66,
+      "min_alt_m": 2709.9,
+      "min_speed_mps": 155.9,
+      "stalls": 0,
+      "nans": 0
+    },
+    "updated": true
+  },
+  "mappo_2v2": {
+    "formation": "2v2",
+    "transferred_from_2v2": false,
+    "total_agent_steps": 467010,
+    "elapsed_s": 615.07,
+    "ckpt_kb": 98.4,
+    "eval": {
+      "n_agents": 2,
+      "n_episodes": 6,
+      "teams": {
+        "random": {
+          "wins": 0,
+          "draws": 3,
+          "win_rate": 0.0,
+          "avg_blue_alive": 1.17,
+          "avg_red_alive": 2.0,
+          "avg_wez_s": 0.0,
+          "avg_j_lambda": 46.6,
+          "min_alt_m": 498.0,
+          "min_speed_mps": 105.8,
+          "blue_stalls": 0,
+          "mac_count": 0,
+          "nans": 0
+        },
+        "mappo": {
+          "wins": 5,
+          "draws": 1,
+          "win_rate": 0.833,
+          "avg_blue_alive": 2.0,
+          "avg_red_alive": 0.83,
+          "avg_wez_s": 5.6,
+          "avg_j_lambda": 68.21,
+          "min_alt_m": 1719.1,
+          "min_speed_mps": 110.5,
+          "blue_stalls": 0,
+          "mac_count": 0,
+          "nans": 0
+        },
+        "rule": {
+          "wins": 2,
+          "draws": 1,
+          "win_rate": 0.333,
+          "avg_blue_alive": 1.33,
+          "avg_red_alive": 1.5,
+          "avg_wez_s": 2.34,
+          "avg_j_lambda": 61.68,
+          "min_alt_m": 2302.6,
+          "min_speed_mps": 107.2,
+          "blue_stalls": 0,
+          "mac_count": 0,
+          "nans": 0
+        }
+      }
+    },
+    "history": [
+      {
+        "iter": 1,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 3.81,
+        "avg_j": 75.97,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 2,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 2.75,
+        "avg_j": 73.65,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 3,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 2.42,
+        "avg_j": 74.11,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 4,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 2.45,
+        "avg_j": 75.22,
+        "mac": 1,
+        "stalls": 0
+      },
+      {
+        "iter": 5,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 2.91,
+        "avg_j": 73.85,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 6,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.22,
+        "avg_j": 76.17,
+        "mac": 1,
+        "stalls": 0
+      },
+      {
+        "iter": 7,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 3.42,
+        "avg_j": 75.4,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 8,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 3.55,
+        "avg_j": 72.91,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 9,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 4.69,
+        "avg_j": 75.86,
+        "mac": 1,
+        "stalls": 0
+      },
+      {
+        "iter": 10,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 3.37,
+        "avg_j": 76.68,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 11,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.34,
+        "avg_j": 79.8,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 12,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.02,
+        "avg_j": 77.36,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 13,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 3.47,
+        "avg_j": 70.0,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 14,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.167,
+        "wez_s": 3.76,
+        "avg_j": 66.96,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 15,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 2.27,
+        "avg_j": 65.78,
+        "mac": 4,
+        "stalls": 0
+      },
+      {
+        "iter": 16,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 3.42,
+        "avg_j": 68.99,
+        "mac": 3,
+        "stalls": 0
+      },
+      {
+        "iter": 17,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.333,
+        "wez_s": 3.24,
+        "avg_j": 68.33,
+        "mac": 0,
+        "stalls": 0
+      },
+      {
+        "iter": 18,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 2.39,
+        "avg_j": 66.16,
+        "mac": 3,
+        "stalls": 0
+      },
+      {
+        "iter": 19,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 4.49,
+        "avg_j": 69.75,
+        "mac": 1,
+        "stalls": 0
+      },
+      {
+        "iter": 20,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 2.36,
+        "avg_j": 66.67,
+        "mac": 0,
+        "stalls": 0
+      }
+    ]
+  },
+  "mappo_4v4": {
+    "formation": "4v4",
+    "transferred_from_2v2": true,
+    "total_agent_steps": 536936,
+    "elapsed_s": 860.44,
+    "ckpt_kb": 98.4,
+    "eval": {
+      "n_agents": 4,
+      "n_episodes": 6,
+      "teams": {
+        "random": {
+          "wins": 0,
+          "draws": 2,
+          "win_rate": 0.0,
+          "avg_blue_alive": 2.5,
+          "avg_red_alive": 4.0,
+          "avg_wez_s": 0.07,
+          "avg_j_lambda": 51.79,
+          "min_alt_m": 390.9,
+          "min_speed_mps": 113.8,
+          "blue_stalls": 0,
+          "mac_count": 0,
+          "nans": 0
+        },
+        "mappo": {
+          "wins": 3,
+          "draws": 2,
+          "win_rate": 0.5,
+          "avg_blue_alive": 3.33,
+          "avg_red_alive": 2.5,
+          "avg_wez_s": 10.84,
+          "avg_j_lambda": 64.77,
+          "min_alt_m": 573.2,
+          "min_speed_mps": 51.9,
+          "blue_stalls": 0,
+          "mac_count": 1,
+          "nans": 0
+        },
+        "rule": {
+          "wins": 3,
+          "draws": 1,
+          "win_rate": 0.5,
+          "avg_blue_alive": 2.83,
+          "avg_red_alive": 3.0,
+          "avg_wez_s": 5.62,
+          "avg_j_lambda": 61.15,
+          "min_alt_m": 1162.4,
+          "min_speed_mps": 109.8,
+          "blue_stalls": 0,
+          "mac_count": 1,
+          "nans": 0
+        }
+      }
+    },
+    "history": [
+      {
+        "iter": 1,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 6.02,
+        "avg_j": 71.66,
+        "mac": 3,
+        "stalls": 0
+      },
+      {
+        "iter": 2,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.14,
+        "avg_j": 71.67,
+        "mac": 3,
+        "stalls": 0
+      },
+      {
+        "iter": 3,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 3.78,
+        "avg_j": 69.14,
+        "mac": 3,
+        "stalls": 0
+      },
+      {
+        "iter": 4,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 7.03,
+        "avg_j": 71.76,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 5,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.58,
+        "avg_j": 71.86,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 6,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.167,
+        "wez_s": 4.39,
+        "avg_j": 70.27,
+        "mac": 4,
+        "stalls": 0
+      },
+      {
+        "iter": 7,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 7.01,
+        "avg_j": 72.03,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 8,
+        "stage": "stage1_vs_rule",
+        "win_rate": 0.0,
+        "wez_s": 4.38,
+        "avg_j": 71.29,
+        "mac": 2,
+        "stalls": 0
+      },
+      {
+        "iter": 9,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 4.2,
+        "avg_j": 67.29,
+        "mac": 6,
+        "stalls": 0
+      },
+      {
+        "iter": 10,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.167,
+        "wez_s": 3.58,
+        "avg_j": 65.01,
+        "mac": 7,
+        "stalls": 0
+      },
+      {
+        "iter": 11,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.333,
+        "wez_s": 5.59,
+        "avg_j": 67.13,
+        "mac": 4,
+        "stalls": 0
+      },
+      {
+        "iter": 12,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 3.72,
+        "avg_j": 66.16,
+        "mac": 1,
+        "stalls": 0
+      },
+      {
+        "iter": 13,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 3.52,
+        "avg_j": 65.04,
+        "mac": 5,
+        "stalls": 0
+      },
+      {
+        "iter": 14,
+        "stage": "stage2_selfplay",
+        "win_rate": 0.0,
+        "wez_s": 3.83,
+        "avg_j": 64.07,
+        "mac": 5,
+        "stalls": 0
+      }
+    ]
+  }
+}
