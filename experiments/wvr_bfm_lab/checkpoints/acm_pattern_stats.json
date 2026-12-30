@@ -1,0 +1,16 @@
+{
+  "2v2": {
+    "Drag & Bag": 0.0,
+    "Bracket / Pincer": 36.7,
+    "Engaged / Free Fighter": 0.7,
+    "Defensive Split": 0.0,
+    "Mutual Support": 62.7
+  },
+  "4v4": {
+    "Drag & Bag": 10.3,
+    "Bracket / Pincer": 5.2,
+    "Engaged / Free Fighter": 18.6,
+    "Defensive Split": 34.6,
+    "Mutual Support": 31.3
+  }
+}
