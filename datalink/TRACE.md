@@ -74,6 +74,7 @@ flowchart LR
 | IMP-LNK-033 | 모기 발사 독립 FPV 예약 슬롯(`stowed`): `Node::stowed`/`initial_stowed` 추가, `stowed` 중 `comm_node`·`emit_heartbeat_locked` 제외(브로드캐스트·`link/state`·`GcsHeartbeat` 0건), `on_truth`(`alive=true`)·`on_event`(`SpawnEvent`) 수신 시 활성화, `kReset` 시 `initial_stowed` 복원 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp` | DEC-138, DEC-078, DEC-084, REQ-LNK-002 |
 | IMP-LNK-034 | A-GRA MA L1 듀얼 버스 연동(`--l1-bus`, Phase 2): `Datalink(..., Bus* l1_bus = nullptr)` 추가(`l1_bus_`로 `swarm/*/tx/**` 구독 및 `swarm/**` 발행 분리, 내부 `sim/**`·`truth/**`·`link/**`는 `bus_` 유지), `swarm_datalink` CLI `open_l1_bus()` 연동 및 lockstep 시나리오 시 `dds_reliable_all=true` 자동 설정, 다중 토픽 DDS lockstep 인과 보장을 위한 프레임별 `peer_sent_` 및 미래 `tx_time_us` 제외 장벽 보강 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp`, `src/main.cpp` | DEC-142, DEC-044, REQ-NET-001, REQ-STD-001 |
 | IMP-LNK-035 | 1 Hz 링크 집계기(`link/stats/aggregate`, `LinkStatsAggregate`) 및 `--outcome-mode <both|aggregate|auto>` / `--aggregate-period <s>`: 기본 `both`(기존 Raw `link/outcome/**` 전수 발행 100% 하위 호환 + 1 Hz 집계 추가), `auto`(통신 엔티티 ≤ 50기 `both`, 초과 `aggregate`), `aggregate`(집계만 발행, `sim/ctrl/link_outcome_watch` 온디맨드 watch 최대 10기만 Raw 발행). `EntityLinkStats`(`drop_by_reason`, `p50`/`p95`, `queue_depth_max`) 및 손실률 > 5% 상위 Top-64 `hot_pairs` 집계, lockstep 결정론 유지 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp`, `src/main.cpp` | OPN-034, REQ-PRF-002, REQ-UI-005, DEC-005, DEC-093 |
+| IMP-LNK-036 | P2P 멀티홉 중계 옵션(`DatalinkConfig::multihop_max_hops`, CLI `--multihop-max-hops <N>`, 기본 `1` = 기존 단홉 100% 하위 호환): `N >= 2`이고 `IFACE_P2P` 직접 링크가 거리/LOS로 실패할 때 살아 있는 아군 피어를 BFS 최단경로(`max_hops` 상한·루프 방지·홉별 지연/버킷/GE 합산)로 중계 전달 | `include/swarm/lnk/emulator.hpp`, `src/emulator.cpp`, `src/main.cpp` | REQ-LNK-001, REQ-LNK-004, DEC-005 |
 
 ## 시험 (TC)
 
@@ -122,6 +123,7 @@ flowchart LR
 | TC-LNK-041 | 모기 발사 독립 FPV 예약 슬롯(`stowed`): 미발사 중 `GcsHeartbeat`·`LinkOutcome`·`link/state` 0건 → `SpawnEvent` deploy 활성화(`GcsHeartbeat` seq 1부터·브로드캐스트·`link/state UP`) → `fpv_default` 재밍 구역 `JAMMED` 적용 → `Reset` 시 `stowed=true` 복원 | `tests/test_datalink.cpp` | IMP-LNK-033, DEC-138, DEC-078 | 통과 (msvc-debug/release, 2026-12-06) |
 | TC-LNK-042 | 분리된 `sim_bus`/`l1_bus` 격리 검증: `l1_bus` `swarm/*/tx/**`만 수신·`l1_bus` `swarm/*/rx/**`·`GcsHeartbeat` 발행, `sim_bus` `tx` 무시, `link/**`·`sim/clock/done/*`는 `sim_bus` 전용 | `tests/test_datalink.cpp` | IMP-LNK-034, DEC-142 | 통과 (msvc-release & Ubuntu 26.04, 2026-12-25) |
 | TC-LNK-043 | 1 Hz 링크 집계(`LinkStatsAggregate`) 검증: `--outcome-mode` `both`(기본 하위 호환)/`aggregate`/`auto`(임계치 ≤50 vs 초과) Raw 발행 전환, 온디맨드 `sim/ctrl/link_outcome_watch` 지정 엔티티 Raw 발행, `window_us >= 1 s`, `drop_by_reason`(`OUT_OF_RANGE`), `entities`, Top-64 `hot_pairs`, `p95 >= p50`, 동일 입력 2회 직렬화 바이트 결정성 일치 | `tests/test_datalink.cpp` | IMP-LNK-035, OPN-034, REQ-PRF-002, REQ-UI-005 | 통과 (msvc-debug, 2026-12-29) |
+| TC-LNK-044 | P2P 멀티홉 중계 검증: 3노드 체인 `max_hops=1` `OUT_OF_RANGE` 손실 vs `max_hops=2` 중계 전달(2홉 지연 합산 ≥ 40 ms), 4노드(3홉) 체인 `max_hops=2` 차단 vs `max_hops=3` 전달(지연 ≥ 60 ms) | `tests/test_datalink.cpp` | IMP-LNK-036, DEC-005 | 통과 (msvc-release, 2026-12-30) |
 
 ## 제약과 다음 단계
 

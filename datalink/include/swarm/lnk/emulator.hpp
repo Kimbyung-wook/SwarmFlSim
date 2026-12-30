@@ -52,6 +52,8 @@ struct DatalinkConfig {
   double aggregate_period_s = 1.0;  // link/stats/aggregate 창 길이(시뮬레이션 시각). 0이면 집계 끔
   std::size_t aggregate_top_k = 64;  // hot_pairs 상한
   std::size_t max_watch = 10;        // 집계 모드 온디맨드 Raw 엔티티 상한
+  // IMP-LNK-036: P2P 멀티홉 중계 최대 홉 수 (기본 1 = 기존 단홉 100% 하위 호환)
+  std::size_t multihop_max_hops = 1;
   std::map<std::string, LinkProfile> profiles;  // 내장 프로파일에 더하거나 덮어쓴다
   std::function<void(const std::string&)> log;
 };

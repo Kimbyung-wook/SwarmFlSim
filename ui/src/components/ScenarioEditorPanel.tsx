@@ -3,6 +3,9 @@ import { useMemo, useRef, useState } from "react";
 import type { GeoPoint } from "../model/commands";
 import {
   AIRFRAME_PRESETS,
+  BFM_CIRCLES,
+  BFM_POLICY_ALGOS,
+  BFM_WEZ_PRESETS,
   CA_MODES,
   DYNAMICS_KINDS,
   EDITOR_MAP_TOOLS,
@@ -22,6 +25,8 @@ import {
   createDefaultScenario,
   createEntity,
   createPayload,
+  createWvrF162v2MappoDemo,
+  createWvrHeteroDemo,
   duplicateEntity,
   isWeaponPayloadType,
   parseScenarioJson,
@@ -204,6 +209,33 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
           }}
         >
           초기화
+        </button>
+      </div>
+
+      <div className="se-actions" aria-label="WVR 데모 프리셋">
+        <button
+          type="button"
+          onClick={() => {
+            setImportError(null);
+            const demo = createWvrF162v2MappoDemo();
+            onChange(demo);
+            setSelectedIdx(1);
+            onNotice?.(`WVR 데모 프리셋 로드: ${demo.name}`);
+          }}
+        >
+          2:2 F-16 MAPPO WVR
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setImportError(null);
+            const demo = createWvrHeteroDemo();
+            onChange(demo);
+            setSelectedIdx(1);
+            onNotice?.(`WVR 다기종 프리셋 로드: ${demo.name}`);
+          }}
+        >
+          2:2 다기종 F-16/F/A-18/F-15
         </button>
       </div>
 
@@ -838,6 +870,79 @@ export function ScenarioEditorPanel(p: ScenarioEditorPanelProps) {
                   />
                 </label>
               )}
+            </div>
+          )}
+
+          {selected.autonomy?.ma_plugin === "bfm_rule" && (
+            <div className="se-grid se-grid-3">
+              <label>
+                선호 선회 (preferred_circle)
+                <select
+                  value={String(selected.autonomy.ma_params?.preferred_circle ?? "two_circle")}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: {
+                          ...cur.autonomy,
+                          ma_params: { ...cur.autonomy?.ma_params, preferred_circle: e.target.value },
+                        },
+                      })),
+                    )
+                  }
+                >
+                  {BFM_CIRCLES.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                WEZ 프리셋 (wez_preset)
+                <select
+                  value={String(selected.autonomy.ma_params?.wez_preset ?? "jang_2012")}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: {
+                          ...cur.autonomy,
+                          ma_params: { ...cur.autonomy?.ma_params, wez_preset: e.target.value },
+                        },
+                      })),
+                    )
+                  }
+                >
+                  {BFM_WEZ_PRESETS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
+
+          {selected.autonomy?.ma_plugin === "bfm_rl" && (
+            <div className="se-grid se-grid-3">
+              <label>
+                정책 알고리즘 (policy_algo)
+                <select
+                  value={String(selected.autonomy.ma_params?.policy_algo ?? "mappo_2v2")}
+                  onChange={(e) =>
+                    onChange(
+                      updateEntity(doc, safeIdx, (cur) => ({
+                        ...cur,
+                        autonomy: {
+                          ...cur.autonomy,
+                          ma_params: { ...cur.autonomy?.ma_params, policy_algo: e.target.value },
+                        },
+                      })),
+                    )
+                  }
+                >
+                  {BFM_POLICY_ALGOS.map((m) => (
+                    <option key={m} value={m}>{m}</option>
+                  ))}
+                </select>
+              </label>
             </div>
           )}
 

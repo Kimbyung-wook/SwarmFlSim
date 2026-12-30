@@ -37,15 +37,18 @@ struct Args {
   double stats_s = 0.0;  // record: 이 주기(초)마다 큐 길이·드롭 수를 stderr에 낸다
   std::size_t max_queue_messages = swarm::logger::RecorderOptions{}.max_queue_messages;
   std::size_t max_queue_mib = swarm::logger::RecorderOptions{}.max_queue_bytes >> 20;
+  swarm::logger::Compression compression = swarm::logger::Compression::kNone;
+  double start_s = -1.0;
+  double end_s = -1.0;
 };
 
 int usage() {
   std::fprintf(stderr,
                "usage:\n"
                "  swarm_logger info <file.mcap>\n"
-               "  swarm_logger record --out <file.mcap> [--key <expr>] [--stats <s>]\n"
+               "  swarm_logger record --out <file.mcap> [--key <expr>] [--stats <s>] [--compression none|lz4|zstd]\n"
                "                       [--max-queue-messages <n>] [--max-queue-mib <n>] [bus options]\n"
-               "  swarm_logger replay <file.mcap> [--rate <x>] [--key <expr>] [bus options] [--dry-run]\n"
+               "  swarm_logger replay <file.mcap> [--rate <x>] [--key <expr>] [--start-s <s>] [--end-s <s>] [bus options] [--dry-run]\n"
                "bus options:\n%s",
                swarm::bus::kBusUsage);
   return 2;
@@ -69,6 +72,14 @@ bool parse(int argc, char** argv, Args& a) {
     else if (s == "--stats") a.stats_s = std::stod(value());
     else if (s == "--max-queue-messages") a.max_queue_messages = std::stoull(value());
     else if (s == "--max-queue-mib") a.max_queue_mib = std::stoull(value());
+    else if (s == "--compression") {
+      const std::string c = value();
+      if (c == "none") a.compression = swarm::logger::Compression::kNone;
+      else if (c == "lz4") a.compression = swarm::logger::Compression::kLz4;
+      else if (c == "zstd") a.compression = swarm::logger::Compression::kZstd;
+      else throw std::invalid_argument("invalid --compression: " + c);
+    } else if (s == "--start-s") a.start_s = std::stod(value());
+    else if (s == "--end-s") a.end_s = std::stod(value());
     else if (!s.starts_with("--") && a.file.empty()) a.file = s;
     else return false;
   }
@@ -91,7 +102,8 @@ int cmd_record(const Args& a) {
   swarm::logger::Recorder rec(*bus, a.file,
                               {.keyexpr = a.key,
                                .max_queue_messages = a.max_queue_messages,
-                               .max_queue_bytes = a.max_queue_mib << 20},
+                               .max_queue_bytes = a.max_queue_mib << 20,
+                               .compression = a.compression},
                               l1_bus.get());
   std::printf("recording %s -> %s (l1_bus=%s, Ctrl+C to stop)\n", a.key.c_str(), a.file.c_str(),
               l1_bus ? a.bus.l1_backend.c_str() : "(shared)");
@@ -140,8 +152,9 @@ int cmd_replay(const Args& a) {
     while (!st.stop_requested() && !g_interrupted) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     stop.request_stop();
   });
-  const auto stats = swarm::logger::replay(*bus, a.file, {.rate = a.dry_run ? 0.0 : a.rate, .keyexpr = a.key},
-                                           stop.get_token(), l1_bus.get());
+  const auto stats = swarm::logger::replay(
+      *bus, a.file, {.rate = a.dry_run ? 0.0 : a.rate, .keyexpr = a.key, .start_s = a.start_s, .end_s = a.end_s},
+      stop.get_token(), l1_bus.get());
   watch.request_stop();
   std::printf("replayed %llu messages (skipped %llu)%s\n", static_cast<unsigned long long>(stats.messages),
               static_cast<unsigned long long>(stats.skipped), stats.stopped ? ", interrupted" : "");

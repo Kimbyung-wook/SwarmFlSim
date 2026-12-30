@@ -2852,6 +2852,85 @@ void tc042() {
   check(l1_internal.empty(), "dual-bus: no link/** or sim/clock/done/* leaked on l1_bus");
 }
 
+// ---- TC-LNK-044: P2P 멀티홉 중계 옵션(IMP-LNK-036) — max_hops=1 손실 vs max_hops=2 전달 + 홉 지연 합산 + 최대홉/루프 차단 ----
+void tc044() {
+  auto run_chain = [](std::size_t max_hops, int n_nodes, double spacing_m) {
+    InMemoryBus bus;
+    std::vector<v1::LinkEnvelope> rx_dst;
+    std::vector<v1::LinkOutcome> outcomes;
+    const std::string dst_id = "uav-00" + std::to_string(n_nodes);
+    auto sr = bus.subscribe("swarm/" + dst_id + "/rx/**", [&](const Sample& s) {
+      rx_dst.push_back(parse<v1::LinkEnvelope>(s));
+    });
+    auto so = bus.subscribe("link/outcome/**", [&](const Sample& s) {
+      outcomes.push_back(parse<v1::LinkOutcome>(s));
+    });
+
+    DatalinkConfig cfg;
+    cfg.state_period_s = 0.0;
+    cfg.heartbeat_hz = 0.0;
+    cfg.multihop_max_hops = max_hops;
+    LinkProfile p = clean_profile();
+    p.max_range_m = 1500.0;
+    p.latency_ms = 20.0;  // 홉당 20 ms
+    p.jitter_ms = 0.0;
+    cfg.profiles["short"] = p;
+
+    Datalink dl(bus, nullptr, cfg);
+    v1::Scenario sc;
+    sc.set_name("multihop-p2p");
+    sc.mutable_run()->set_mode(v1::RUN_MODE_LOCKSTEP);
+    sc.mutable_run()->set_seed(11);
+    for (int i = 1; i <= n_nodes; ++i) {
+      auto* e = sc.add_entities();
+      e->set_id("uav-00" + std::to_string(i));
+      e->set_kind(v1::ENTITY_KIND_UAV);
+      e->set_side(v1::SIDE_BLUE);
+      e->set_link_profile("short");
+      auto* pos = e->mutable_initial()->mutable_position();
+      pos->set_lat_deg(kLat0 + ((i - 1) * spacing_m) / kMPerDegLat);
+      pos->set_lon_deg(kLon0);
+      pos->set_alt_m(500.0);
+    }
+    dl.load(sc);
+
+    v1::LinkEnvelope env;
+    env.mutable_header()->set_source("uav-001");
+    env.mutable_header()->set_sim_time_us(0);
+    env.mutable_header()->set_seq(1);
+    env.add_dst(dst_id);
+    env.set_iface(v1::L1_INTERFACE_P2P);
+    env.set_msg_type("swarm.v1.PeerStatus");
+    env.set_payload("relay-hello");
+    put(bus, keys::tx("uav-001", keys::Iface::P2P, "PeerStatus"), env);
+
+    for (std::uint64_t f = 0; f < 10; ++f) {
+      v1::ClockTick tk;
+      tk.set_frame(f);
+      tk.set_sim_time_us(f * 20000);
+      tk.set_dt_us(20000);
+      tk.set_mode(v1::RUN_MODE_LOCKSTEP);
+      put(bus, std::string(keys::kClockTick), tk);
+    }
+    return std::pair{rx_dst, outcomes};
+  };
+
+  // 3노드 체인 (uav-001 --1km-- uav-002 --1km-- uav-003, 직접 2km > 1.5km)
+  const auto [rx1, out1] = run_chain(1, 3, 1000.0);
+  check(rx1.empty(), "tc044 max_hops=1 direct out-of-range drops");
+  check(!out1.empty() && out1.back().reason() == v1::DROP_REASON_OUT_OF_RANGE, "tc044 max_hops=1 drop OUT_OF_RANGE");
+
+  const auto [rx2, out2] = run_chain(2, 3, 1000.0);
+  check(rx2.size() == 1 && rx2[0].payload() == "relay-hello", "tc044 max_hops=2 relayed via uav-002");
+  check(rx2[0].rx_time_us() >= 40000, "tc044 2-hop accumulated latency >= 40 ms");
+
+  // 4노드 체인 (3홉 필요) -> max_hops=2는 차단, max_hops=3은 전달(지연 >= 60 ms)
+  const auto [rx3_blocked, _o3b] = run_chain(2, 4, 1000.0);
+  check(rx3_blocked.empty(), "tc044 3-hop chain blocked when max_hops=2");
+  const auto [rx3_ok, _o3k] = run_chain(3, 4, 1000.0);
+  check(rx3_ok.size() == 1 && rx3_ok[0].rx_time_us() >= 60000, "tc044 3-hop chain delivered with >= 60 ms latency");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -2869,6 +2948,7 @@ const Case kCases[] = {
     {"TC-LNK-030", tc030}, {"TC-LNK-031", tc031}, {"TC-LNK-032", tc032}, {"TC-LNK-033", tc033}, {"TC-LNK-034", tc034},
     {"TC-LNK-035", tc035}, {"TC-LNK-036", tc036}, {"TC-LNK-037", tc037}, {"TC-LNK-038", tc038}, {"TC-LNK-039", tc039},
     {"TC-LNK-040", tc040}, {"TC-LNK-041", tc041}, {"TC-LNK-042", tc042}, {"TC-LNK-043", tc043},
+    {"TC-LNK-044", tc044},
 };
 
 }  // namespace

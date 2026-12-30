@@ -242,13 +242,39 @@ struct Recorder::Impl {
   static constexpr std::size_t kCoalesceMessages = 256;
 };
 
+bool compression_supported(Compression c) {
+  switch (c) {
+    case Compression::kNone: return true;
+    case Compression::kLz4:
+#ifdef MCAP_COMPRESSION_NO_LZ4
+      return false;
+#else
+      return true;
+#endif
+    case Compression::kZstd:
+#ifdef MCAP_COMPRESSION_NO_ZSTD
+      return false;
+#else
+      return true;
+#endif
+  }
+  return false;
+}
+
 Recorder::Recorder(Bus& bus, const std::filesystem::path& path, RecorderOptions opts, Bus* l1_bus)
     : impl_(std::make_unique<Impl>()) {
   ensure_swarm_descriptors();
   impl_->opts = std::move(opts);
+  if (!compression_supported(impl_->opts.compression)) {
+    throw std::invalid_argument("mcap compression not supported in this build");
+  }
   mcap::McapWriterOptions wopts("");
   wopts.library = "swarm-logger";
-  wopts.compression = mcap::Compression::None;
+  switch (impl_->opts.compression) {
+    case Compression::kNone: wopts.compression = mcap::Compression::None; break;
+    case Compression::kLz4: wopts.compression = mcap::Compression::Lz4; break;
+    case Compression::kZstd: wopts.compression = mcap::Compression::Zstd; break;
+  }
   // IMP-LOG-011: 메시지 색인은 청크마다 채널 수만큼 writer 메모리에 쌓여 부하에 비례해 RSS가 늘어난다 (QA-006)
   wopts.noMessageIndex = !impl_->opts.message_index;
   if (const auto st = impl_->writer.open(path.string(), wopts); !st.ok())
@@ -363,6 +389,8 @@ ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOpti
   Reader reader(path);
   std::map<mcap::ChannelId, std::string> encodings;
   bool first = true;
+  bool seen_any = false;
+  std::uint64_t file_log0 = 0;
   std::uint64_t log0 = 0, wall0 = 0;
   std::function<void(std::uint64_t)> wait = opts.wait_until;
   if (!wait) {
@@ -377,12 +405,25 @@ ReplayStats replay(Bus& bus, const std::filesystem::path& path, const ReplayOpti
       stats.stopped = true;
       return false;
     }
+    const auto t = mv.message.logTime;
+    if (!seen_any) {
+      file_log0 = t;
+      seen_any = true;
+    }
+    // IMP-LOG-016: 시간축 Seek 필터링 (첫 메시지 log_time 기준 상대 시각 [s])
+    const double rel_s = static_cast<double>(t - file_log0) * 1e-9;
+    if (opts.end_s >= 0.0 && rel_s > opts.end_s) {
+      return false;
+    }
+    if (opts.start_s >= 0.0 && rel_s < opts.start_s) {
+      ++stats.skipped;
+      return true;
+    }
     const auto& ch = *mv.channel;
     if (!keys::keyexpr_matches(opts.keyexpr, ch.topic)) {
       ++stats.skipped;
       return true;
     }
-    const auto t = mv.message.logTime;
     if (first) {
       log0 = t;
       wall0 = opts.now();

@@ -38,6 +38,10 @@ std::string_view protobuf_type_of(std::string_view encoding);
 // swarm.v1 생성 코드가 정적 라이브러리에서 빠지지 않게 디스크립터를 등록한다
 void ensure_swarm_descriptors();
 
+// IMP-LOG-016: MCAP 청크 압축 포맷 (기본 kNone = 하위 호환)
+enum class Compression { kNone, kLz4, kZstd };
+bool compression_supported(Compression c);
+
 struct RecorderOptions {
   std::string keyexpr = "**";
   ClockNs clock = system_clock_ns;
@@ -46,6 +50,8 @@ struct RecorderOptions {
   std::size_t max_queue_bytes = 64u << 20;
   // IMP-LOG-011: MCAP 메시지 색인 기록 여부. 켜면 채널이 많을 때 writer가 색인을 쥐고 RSS가 부하에 비례해 는다
   bool message_index = false;
+  // IMP-LOG-016: MCAP 청크 압축 포맷 (기본 kNone)
+  Compression compression = Compression::kNone;
 };
 
 struct RecorderStats {
@@ -83,6 +89,9 @@ struct ReplayOptions {
   std::string keyexpr = "**";
   ClockNs now = steady_clock_ns;
   std::function<void(std::uint64_t until_ns)> wait_until;  // 비우면 now 기준으로 잔다
+  // IMP-LOG-016: 시간축 Seek [초] (첫 메시지 log_time 기준 상대 시각, 음수면 미적용)
+  double start_s = -1.0;
+  double end_s = -1.0;
 };
 
 struct ReplayStats {

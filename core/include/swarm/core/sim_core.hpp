@@ -41,6 +41,9 @@ namespace swarm::core {
 using NavNoiseFn = std::function<void(const std::string& entity_id, v1::NavigationReport& nav, std::mt19937_64& rng)>;
 using LogFn = std::function<void(const std::string&)>;
 
+// IMP-CORE-040: 시드 결정론적 가우시안 항법 잡음 훅 생성 (pos_sigma_m[m], vel_sigma_mps[m/s])
+NavNoiseFn make_gaussian_nav_noise(double pos_sigma_m, double vel_sigma_mps);
+
 struct CoreConfig {
   std::string participant_id = "core-0";  // 발행 Header.source
   std::vector<std::string> participants;  // lockstep 장벽 참여자. 시나리오의 participants와 합친다
@@ -49,6 +52,11 @@ struct CoreConfig {
   std::uint64_t stop_after_frames = 0;    // 0이 아니면 이 프레임에 도달한 뒤 정지(STOPPED)
   // IMP-CORE-031: 벽시계 UTC(Unix epoch µs). 비우면 std::chrono::system_clock. 시험에서 바꿔 끼운다 (DEC-098)
   std::function<std::int64_t()> utc_now_us;
+  // IMP-CORE-039: 연료/배터리 실소모율 [1/s] (기본 0.0 = 기존 1.0 고정 100% 하위 호환)
+  double fuel_burn_rate_per_s = 0.0;
+  // IMP-CORE-040: NavigationReport 가우시안 잡음 σ (기본 0.0 = 무잡음, nav_noise 미지정 시 자동 연결)
+  double nav_noise_pos_m = 0.0;
+  double nav_noise_vel_mps = 0.0;
 };
 
 class SimCore {

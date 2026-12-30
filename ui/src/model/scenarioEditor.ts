@@ -25,7 +25,7 @@ import {
 
 export type ScenarioRunMode = "realtime" | "lockstep" | "freerun";
 export type ScenarioDynamicsKind = "dof2" | "dof3" | "dof5" | "dof6" | "scripted" | "static";
-export type ScenarioPayloadType = "camera" | "jammer" | "aam_short" | "agm_short" | "fpv";
+export type ScenarioPayloadType = "camera" | "jammer" | "aam_short" | "agm_short" | "fpv" | "gun_20mm";
 
 /** 편집기 지도 인터랙션 도구 모드 (docs/64 §2.1) */
 export type EditorMapTool =
@@ -162,6 +162,7 @@ export const SIDES: readonly ScenarioSide[] = ["blue", "red", "neutral"];
 export const DYNAMICS_KINDS: readonly ScenarioDynamicsKind[] = [
   "dof2",
   "dof3",
+  "dof5",
   "dof6",
   "scripted",
   "static",
@@ -175,7 +176,17 @@ export const RUN_MODE_LABELS: Record<ScenarioRunMode, string> = {
   freerun: "자유 실행 (freerun)",
 };
 
-export const AIRFRAME_PRESETS: readonly string[] = ["", "skywalker_x8", "aerosonde"];
+export const DOF5_AIRFRAMES = ["f16", "fa18", "f15", "red_degraded"] as const;
+
+export const AIRFRAME_PRESETS: readonly string[] = [
+  "",
+  "skywalker_x8",
+  "aerosonde",
+  "f16",
+  "fa18",
+  "f15",
+  "red_degraded",
+];
 
 export const MA_PLUGINS: readonly string[] = [
   "",
@@ -189,11 +200,16 @@ export const MA_PLUGINS: readonly string[] = [
   "olfati_flocking",
   "acs_flocking",
   "fpv_terminal",
+  "bfm_rule",
+  "bfm_rl",
   "hold",
 ];
 
 export const CA_MODES = ["none", "apf", "orca", "cbf"] as const;
 export const VFG_MODES = ["auto", "straight", "orbit", "racetrack"] as const;
+export const BFM_CIRCLES = ["two_circle", "one_circle", "vertical"] as const;
+export const BFM_WEZ_PRESETS = ["jang_2012", "darpa_adt"] as const;
+export const BFM_POLICY_ALGOS = ["sac", "trpo", "ppo", "mappo_2v2", "mappo_4v4"] as const;
 
 export const FLOCKING_MA_PLUGINS = new Set([
   "flocking",
@@ -202,7 +218,7 @@ export const FLOCKING_MA_PLUGINS = new Set([
   "acs_flocking",
 ]);
 
-/** 신규 MA 4종 기본 프리셋 (docs/64 §3.1) */
+/** 신규 MA 4종 + BFM 2종 기본 프리셋 (docs/64 §3.1, IMP-UI-106) */
 export const MA_PARAM_PRESETS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   cbba_strike: {
     max_bundle: 3,
@@ -236,9 +252,20 @@ export const MA_PARAM_PRESETS: Readonly<Record<string, Readonly<Record<string, u
     cs_beta: 0.35,
     peer_broadcast_hz: 1.0,
   },
+  bfm_rule: {
+    preferred_circle: "two_circle",
+    wez_preset: "jang_2012",
+    wez_r_max_m: 610.0,
+    wez_cone_deg: 5.0,
+  },
+  bfm_rl: {
+    policy_algo: "mappo_2v2",
+    wez_r_max_m: 610.0,
+    wez_cone_deg: 5.0,
+  },
 };
 
-export const FA_PLUGINS: readonly string[] = ["", "dof6_pid", "dof6_3loop"];
+export const FA_PLUGINS: readonly string[] = ["", "dof5_f16", "dof6_pid", "dof6_3loop"];
 
 export const PAYLOAD_TYPES: readonly ScenarioPayloadType[] = [
   "camera",
@@ -246,6 +273,7 @@ export const PAYLOAD_TYPES: readonly ScenarioPayloadType[] = [
   "aam_short",
   "agm_short",
   "fpv",
+  "gun_20mm",
 ];
 
 export const PAYLOAD_TYPE_LABELS: Record<ScenarioPayloadType, string> = {
@@ -254,9 +282,10 @@ export const PAYLOAD_TYPE_LABELS: Record<ScenarioPayloadType, string> = {
   aam_short: "단거리 공대공 (AAM)",
   agm_short: "단거리 공대지 (AGM)",
   fpv: "자폭 드론 (FPV)",
+  gun_20mm: "M61A1 20mm 기관포",
 };
 
-const WEAPON_PAYLOAD_TYPES = new Set<ScenarioPayloadType>(["aam_short", "agm_short", "fpv"]);
+const WEAPON_PAYLOAD_TYPES = new Set<ScenarioPayloadType>(["aam_short", "agm_short", "fpv", "gun_20mm"]);
 
 export function isWeaponPayloadType(t: ScenarioPayloadType): boolean {
   return WEAPON_PAYLOAD_TYPES.has(t);
@@ -618,7 +647,7 @@ export function editorPreviewOverlay(doc: ScenarioDocument, selectedIdx = -1): O
 
 /** 기존 탑재장비와 겹치지 않는 페이로드 ID 제안 */
 export function nextPayloadId(payloads: readonly ScenarioPayloadSpec[], type: ScenarioPayloadType): string {
-  const prefix = type === "camera" ? "cam" : type === "jammer" ? "jam" : "sta";
+  const prefix = type === "camera" ? "cam" : type === "jammer" ? "jam" : type === "gun_20mm" ? "gun" : "sta";
   const used = new Set(payloads.map((p) => p.id));
   for (let i = 0; i <= 99; i++) {
     const cand = `${prefix}${i}`;
@@ -643,7 +672,229 @@ export function createPayload(
       return { id, type, profile: "agm_generic", count: 2 };
     case "fpv":
       return { id, type, profile: "fpv_generic", count: 2 };
+    case "gun_20mm":
+      return { id, type, profile: "m61a1", count: 511 };
   }
+}
+
+/** IMP-UI-106: 원클릭 WVR 데모 프리셋 — 2:2 F-16 MAPPO (wvr_f16_2v2_mappo_demo.json 정합) */
+export function createWvrF162v2MappoDemo(): ScenarioDocument {
+  return {
+    schema_version: "0.1",
+    name: "wvr-f16-2v2-mappo-demo",
+    description: "5-DoF F-16 2:2 WVR 공중교전 실스택 시연: BLUE 2기(bfm_rl mappo_2v2) vs RED 2기(bfm_rule), gun_20mm + camera, dof5_f16 FA",
+    map: {
+      origin: { lat_deg: 37.5, lon_deg: 128.45, alt_m: 0.0 },
+      extent: { south_deg: 37.0, north_deg: 38.0, west_deg: 127.9, east_deg: 129.0 },
+    },
+    run: {
+      mode: "lockstep",
+      frame_hz: 50,
+      seed: 20261230,
+      rate: 10.0,
+      duration_s: 30.0,
+    },
+    entities: [
+      {
+        id: "gcs-01",
+        kind: "gcs",
+        side: "blue",
+        dynamics: "static",
+        initial: { position: { lat_deg: 37.5, lon_deg: 128.45, alt_m: 100.0 } },
+        link_profile: "ideal",
+      },
+      {
+        id: "blue-1",
+        kind: "uav",
+        side: "blue",
+        dynamics: "dof5",
+        airframe: "f16",
+        initial: { position: { lat_deg: 37.5, lon_deg: 128.446, alt_m: 3200.0 }, velocity_ned_mps: { x: 235.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rl",
+          fa_plugin: "dof5_f16",
+          ma_params: { policy_algo: "mappo_2v2", wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 0.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "blue-2",
+        kind: "uav",
+        side: "blue",
+        dynamics: "dof5",
+        airframe: "f16",
+        initial: { position: { lat_deg: 37.498, lon_deg: 128.454, alt_m: 3350.0 }, velocity_ned_mps: { x: 235.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rl",
+          fa_plugin: "dof5_f16",
+          ma_params: { policy_algo: "mappo_2v2", wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 0.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "red-1",
+        kind: "uav",
+        side: "red",
+        dynamics: "dof5",
+        airframe: "f16",
+        initial: { position: { lat_deg: 37.515, lon_deg: 128.448, alt_m: 3050.0 }, velocity_ned_mps: { x: 215.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rule",
+          fa_plugin: "dof5_f16",
+          ma_params: { preferred_circle: "two_circle", wez_preset: "jang_2012", wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 180.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "red-2",
+        kind: "uav",
+        side: "red",
+        dynamics: "dof5",
+        airframe: "f16",
+        initial: { position: { lat_deg: 37.517, lon_deg: 128.456, alt_m: 3150.0 }, velocity_ned_mps: { x: 215.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rule",
+          fa_plugin: "dof5_f16",
+          ma_params: { preferred_circle: "two_circle", wez_preset: "jang_2012", wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 180.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+    ],
+  };
+}
+
+/** IMP-UI-106: 원클릭 WVR 데모 프리셋 — 2:2 다기종 F-16/F/A-18/F-15 (wvr_hetero_f16_fa18_f15_demo.json 정합) */
+export function createWvrHeteroDemo(): ScenarioDocument {
+  return {
+    schema_version: "0.1",
+    name: "wvr-hetero-f16-fa18-f15-demo",
+    description: "다기종 2:2 WVR 공중교전 실스택 시연: BLUE(F-16 Rate + F/A-18 Radius) vs RED(F-15 Energy + F/A-18 Radius), gun_20mm + camera, dof5_f16 FA",
+    map: {
+      origin: { lat_deg: 37.5, lon_deg: 128.45, alt_m: 0.0 },
+      extent: { south_deg: 37.0, north_deg: 38.0, west_deg: 127.9, east_deg: 129.0 },
+    },
+    run: {
+      mode: "lockstep",
+      frame_hz: 50,
+      seed: 20261231,
+      rate: 10.0,
+      duration_s: 30.0,
+    },
+    entities: [
+      {
+        id: "gcs-01",
+        kind: "gcs",
+        side: "blue",
+        dynamics: "static",
+        initial: { position: { lat_deg: 37.5, lon_deg: 128.45, alt_m: 100.0 } },
+        link_profile: "ideal",
+      },
+      {
+        id: "blue-f16",
+        kind: "uav",
+        side: "blue",
+        dynamics: "dof5",
+        airframe: "f16",
+        initial: { position: { lat_deg: 37.5, lon_deg: 128.445, alt_m: 3200.0 }, velocity_ned_mps: { x: 235.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rl",
+          fa_plugin: "dof5_f16",
+          ma_params: { policy_algo: "mappo_2v2", wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 0.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "blue-fa18",
+        kind: "uav",
+        side: "blue",
+        dynamics: "dof5",
+        airframe: "fa18",
+        initial: { position: { lat_deg: 37.498, lon_deg: 128.455, alt_m: 3100.0 }, velocity_ned_mps: { x: 215.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rule",
+          fa_plugin: "dof5_f16",
+          ma_params: { preferred_circle: "one_circle", wez_preset: "jang_2012", corner_speed_mps: 200.0, wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 0.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "red-f15",
+        kind: "uav",
+        side: "red",
+        dynamics: "dof5",
+        airframe: "f15",
+        initial: { position: { lat_deg: 37.518, lon_deg: 128.447, alt_m: 3400.0 }, velocity_ned_mps: { x: -245.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rule",
+          fa_plugin: "dof5_f16",
+          ma_params: { preferred_circle: "vertical", wez_preset: "jang_2012", corner_speed_mps: 250.0, wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 180.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+      {
+        id: "red-fa18",
+        kind: "uav",
+        side: "red",
+        dynamics: "dof5",
+        airframe: "fa18",
+        initial: { position: { lat_deg: 37.52, lon_deg: 128.457, alt_m: 3150.0 }, velocity_ned_mps: { x: -215.0, y: 0.0, z: 0.0 } },
+        payloads: [
+          { id: "cam0", type: "camera", profile: "eo_wide" },
+          { id: "gun0", type: "gun_20mm", profile: "m61a1", count: 511 },
+        ],
+        autonomy: {
+          ma_plugin: "bfm_rule",
+          fa_plugin: "dof5_f16",
+          ma_params: { preferred_circle: "one_circle", wez_preset: "jang_2012", corner_speed_mps: 200.0, wez_r_max_m: 610.0, wez_cone_deg: 5.0, search_heading_deg: 180.0 },
+          fa_params: { hard_deck_m: 304.8, rta_enabled: true },
+        },
+        link_profile: "ideal",
+        controlling_gcs: "gcs-01",
+      },
+    ],
+  };
 }
 
 export function addPayload(entity: ScenarioEntitySpec, payload: ScenarioPayloadSpec): ScenarioEntitySpec {
@@ -779,9 +1030,34 @@ export function validateScenario(doc: ScenarioDocument): ValidationIssue[] {
       warn(`${ep}.autonomy.fa_plugin`, `'${e.id}'는 6-DoF 기체이므로 fa_plugin에 dof6_pid 또는 dof6_3loop 사용을 권장합니다.`);
     }
 
-    // 신규 MA 4종 파라미터 검증 (docs/64 §3.1)
+    if (e.dynamics === "dof5") {
+      if (e.airframe && !(DOF5_AIRFRAMES as readonly string[]).includes(e.airframe)) {
+        warn(
+          `${ep}.airframe`,
+          `'${e.id}'는 5-DoF 기체이므로 airframe에 ${DOF5_AIRFRAMES.join("/")} 사용을 권장합니다.`,
+        );
+      }
+      if (e.autonomy?.fa_plugin && e.autonomy.fa_plugin !== "dof5_f16") {
+        warn(`${ep}.autonomy.fa_plugin`, `'${e.id}'는 5-DoF 기체이므로 fa_plugin에 dof5_f16 사용을 권장합니다.`);
+      }
+    }
+
+    // 신규 MA 4종 + BFM 2종 파라미터 검증 (docs/64 §3.1, IMP-UI-106)
     const ma = e.autonomy?.ma_plugin ?? "";
     const mp = e.autonomy?.ma_params ?? {};
+    if (ma === "bfm_rule") {
+      if (mp.preferred_circle !== undefined && (typeof mp.preferred_circle !== "string" || !(BFM_CIRCLES as readonly string[]).includes(mp.preferred_circle))) {
+        err(`${ep}.autonomy.ma_params.preferred_circle`, `'${e.id}' preferred_circle은 ${BFM_CIRCLES.join("|")} 중 하나여야 합니다.`);
+      }
+      if (mp.wez_preset !== undefined && (typeof mp.wez_preset !== "string" || !(BFM_WEZ_PRESETS as readonly string[]).includes(mp.wez_preset))) {
+        err(`${ep}.autonomy.ma_params.wez_preset`, `'${e.id}' wez_preset은 ${BFM_WEZ_PRESETS.join("|")} 중 하나여야 합니다.`);
+      }
+    }
+    if (ma === "bfm_rl") {
+      if (mp.policy_algo !== undefined && (typeof mp.policy_algo !== "string" || !(BFM_POLICY_ALGOS as readonly string[]).includes(mp.policy_algo))) {
+        err(`${ep}.autonomy.ma_params.policy_algo`, `'${e.id}' policy_algo는 ${BFM_POLICY_ALGOS.join("|")} 중 하나여야 합니다.`);
+      }
+    }
     if (FLOCKING_MA_PLUGINS.has(ma)) {
       flockingCount++;
       const hz = mp.peer_broadcast_hz;

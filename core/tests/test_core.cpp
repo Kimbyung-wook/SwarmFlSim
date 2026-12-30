@@ -3265,6 +3265,135 @@ void test_lockstep_ready_anchor_no_spurious_overrun() {
   CHECK(sim.frame() == 3 && sim.frame_overruns() == 1);
 }
 
+// TC-CORE-056: energy_frac 실소모 모델(IMP-CORE-039) — 기본 0.0 무변화(1.0 유지), >0 시 소모·고갈 시 추력 차단
+void test_fuel_burn_model() {
+  auto make_sc = [] {
+    core::Scenario sc;
+    sc.name = "fuel-burn";
+    sc.mode = v1::RUN_MODE_FREERUN;
+    sc.rate = 0.0;
+    sc.frame_hz = 50;
+    sc.seed = 42;
+    v1::EntitySpec e;
+    e.set_id("uav-001");
+    e.set_kind(v1::ENTITY_KIND_UAV);
+    e.set_side(v1::SIDE_BLUE);
+    e.set_dynamics(v1::DYNAMICS_KIND_DOF3);
+    e.set_airframe("skywalker_x8");
+    e.mutable_initial()->mutable_position()->set_lat_deg(37.5);
+    e.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+    e.mutable_initial()->mutable_position()->set_alt_m(500.0);
+    e.mutable_initial()->mutable_velocity_ned_mps()->set_x(25.0);
+    e.mutable_initial()->mutable_attitude()->set_w(1.0);
+    sc.entities.push_back(e);
+    return sc;
+  };
+
+  // (1) 기본값 fuel_burn_rate_per_s == 0.0 -> energy_frac == 1.0 고정, 속도 유지
+  {
+    InMemoryBus bus;
+    double last_energy_ss = -1.0;
+    double last_energy_tf = -1.0;
+    auto s1 = bus.subscribe("onboard/uav-001/SystemStatus", [&](const Sample& s) {
+      last_energy_ss = decode<v1::SystemStatus>(s).energy_frac();
+    });
+    auto s2 = bus.subscribe(std::string(keys::kTruthState), [&](const Sample& s) {
+      const auto tf = decode<v1::TruthFrame>(s);
+      if (tf.entities_size() > 0) last_energy_tf = tf.entities(0).energy_frac();
+    });
+    core::SimCore sim(bus, core::wp2_provider(), quiet());
+    CHECK(sim.load(make_sc()));
+    sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+    const auto now = Clock::now();
+    for (int i = 0; i < 60; ++i) sim.poll(now);
+    CHECK(std::abs(last_energy_ss - 1.0) < 1e-12);
+    CHECK(std::abs(last_energy_tf - 1.0) < 1e-12);
+  }
+
+  // (2) fuel_burn_rate_per_s > 0 -> 결정론적 감소, 0.0 도달 시 engine_out(최소 속도 12 m/s 감속) 및 SystemStatus 반영
+  {
+    InMemoryBus bus;
+    double last_energy_ss = 1.0;
+    double last_energy_tf = 1.0;
+    double last_speed = 25.0;
+    auto s1 = bus.subscribe("onboard/uav-001/SystemStatus", [&](const Sample& s) {
+      last_energy_ss = decode<v1::SystemStatus>(s).energy_frac();
+    });
+    auto s2 = bus.subscribe(std::string(keys::kTruthState), [&](const Sample& s) {
+      const auto tf = decode<v1::TruthFrame>(s);
+      if (tf.entities_size() > 0) {
+        last_energy_tf = tf.entities(0).energy_frac();
+        const auto& v = tf.entities(0).kinematics().velocity_ned_mps();
+        last_speed = std::sqrt(v.x() * v.x() + v.y() * v.y() + v.z() * v.z());
+      }
+    });
+    core::CoreConfig cfg = quiet();
+    cfg.fuel_burn_rate_per_s = 1.0;  // 약 1.1 s 안에 고갈
+    core::SimCore sim(bus, core::wp2_provider(), cfg);
+    CHECK(sim.load(make_sc()));
+    sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+    const auto now = Clock::now();
+    for (int i = 0; i < 25; ++i) sim.poll(now);  // 0.5 s: 부분 소모
+    CHECK(last_energy_tf > 0.0 && last_energy_tf < 1.0);
+    for (int i = 0; i < 200; ++i) sim.poll(now);  // 총 4.5 s: 고갈 후 활공/감속
+    CHECK(last_energy_tf == 0.0);
+    CHECK(last_energy_ss == 0.0);
+    CHECK(last_speed < 16.0);  // engine_out 적용으로 초기 25 m/s에서 min_speed(12 m/s) 쪽으로 감속
+  }
+}
+
+// TC-CORE-057: nav_noise 옵션 가우시안 잡음(IMP-CORE-040) — truth/state 무오염, NavigationReport만 주입, 동일 시드 100% 재현
+void test_gaussian_nav_noise() {
+  auto run_once = [](double pos_s, double vel_s) {
+    InMemoryBus bus;
+    std::vector<std::string> truth_bytes, nav_bytes;
+    std::vector<v1::TruthFrame> truths;
+    std::vector<v1::NavigationBatch> navs;
+    auto s1 = bus.subscribe(std::string(keys::kTruthState), [&](const Sample& s) {
+      truth_bytes.emplace_back(s.payload.begin(), s.payload.end());
+      truths.push_back(decode<v1::TruthFrame>(s));
+    });
+    auto s2 = bus.subscribe(std::string(keys::kNavigationBatch), [&](const Sample& s) {
+      nav_bytes.emplace_back(s.payload.begin(), s.payload.end());
+      navs.push_back(decode<v1::NavigationBatch>(s));
+    });
+    auto sc = core::builtin_scenario(2);
+    sc.mode = v1::RUN_MODE_FREERUN;
+    sc.rate = 0.0;
+    sc.frame_hz = 50;
+    sc.seed = 20261230;
+    core::CoreConfig cfg = quiet();
+    cfg.nav_noise_pos_m = pos_s;
+    cfg.nav_noise_vel_mps = vel_s;
+    core::SimCore sim(bus, core::wp2_provider(), cfg);
+    CHECK(sim.load(sc));
+    sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50, sc.seed));
+    const auto now = Clock::now();
+    for (int i = 0; i < 30; ++i) sim.poll(now);
+    return std::tuple{truth_bytes, nav_bytes, truths, navs};
+  };
+
+  const auto [t0, n0, tf0, nb0] = run_once(0.0, 0.0);
+  const auto [t1, n1, tf1, nb1] = run_once(2.5, 0.4);
+  const auto [t2, n2, tf2, nb2] = run_once(2.5, 0.4);
+
+  // truth/state는 잡음 유무와 무관하게 바이트 단위 완전 동일(무오염)
+  CHECK(!t0.empty() && t0 == t1 && t1 == t2);
+  // NavigationBatch는 잡음 켬 시 참값과 달라지되, 동일 시드 2회 실행은 바이트 단위 100% 일치
+  CHECK(n0 != n1);
+  CHECK(n1 == n2);
+  double max_dalt = 0.0, max_dvx = 0.0;
+  for (std::size_t k = 0; k < nb1.size() && k < tf1.size(); ++k) {
+    if (nb1[k].reports_size() > 0 && tf1[k].entities_size() > 0) {
+      max_dalt = std::max(max_dalt, std::abs(nb1[k].reports(0).kinematics().position().alt_m() -
+                                             tf1[k].entities(0).kinematics().position().alt_m()));
+      max_dvx = std::max(max_dvx, std::abs(nb1[k].reports(0).kinematics().velocity_ned_mps().x() -
+                                           tf1[k].entities(0).kinematics().velocity_ned_mps().x()));
+    }
+  }
+  CHECK(max_dalt > 0.1 && max_dvx > 0.05);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -3294,6 +3423,16 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-055") == 0) {
     test_lockstep_ready_anchor_no_spurious_overrun();
     if (g_failures == 0) std::puts("TC-CORE-055: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-056") == 0) {
+    test_fuel_burn_model();
+    if (g_failures == 0) std::puts("TC-CORE-056: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-CORE-057") == 0) {
+    test_gaussian_nav_noise();
+    if (g_failures == 0) std::puts("TC-CORE-057: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -3346,6 +3485,8 @@ int main(int argc, char** argv) {
   test_deployed_fpv_reserved_slot();
   test_parallel_dof6_determinism();
   test_lockstep_ready_anchor_no_spurious_overrun();
+  test_fuel_burn_model();
+  test_gaussian_nav_noise();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

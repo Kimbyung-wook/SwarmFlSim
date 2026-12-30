@@ -35,6 +35,9 @@ constexpr const char* kUsage = R"(usage: swarm_core [options]
   --terrain-flat <m>       평지 지형 고도 (기본 0). 지면 아래로 내려가면 kill(cause=ground)
   --terrain-dem <json>     DEM 지형 머리글(scripts/fetch_dem.py가 만든 data/dem/korea_glo90.json, DEC-053).
                            --terrain-flat 대신 쓴다. 격자 밖은 0 m
+  --fuel-burn-rate <per_s> 연료/배터리 실소모율 [1/s] (기본 0 = 1.0 고정, IMP-CORE-039)
+  --nav-noise-pos-m <m>    NavigationReport 위치 가우시안 잡음 σ [m] (기본 0 = 무잡음, IMP-CORE-040)
+  --nav-noise-vel-mps <v>  NavigationReport 속도 가우시안 잡음 σ [m/s] (기본 0 = 무잡음, IMP-CORE-040)
 )";
 
 swarm::core::SimCore* g_core = nullptr;
@@ -84,6 +87,9 @@ int main(int argc, char** argv) {
       flat_given = true;
     }
     else if (a == "--terrain-dem") dem_file = next();
+    else if (a == "--fuel-burn-rate") cfg.fuel_burn_rate_per_s = std::stod(next());
+    else if (a == "--nav-noise-pos-m") cfg.nav_noise_pos_m = std::stod(next());
+    else if (a == "--nav-noise-vel-mps") cfg.nav_noise_vel_mps = std::stod(next());
     else if (bus::parse_bus_arg(bus_cfg, a, next)) continue;
     else {
       std::cerr << kUsage << bus::kBusUsage;

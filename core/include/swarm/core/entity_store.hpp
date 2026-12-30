@@ -37,6 +37,7 @@ class EntityStore {
   bool stowed(std::size_t i) const { return stowed_[i] != 0; }
   void deploy(std::size_t i, const dyn::KinematicSample& sample);
   double energy(std::size_t i) const { return energy_[i]; }
+  void set_energy(std::size_t i, double e) { energy_[i] = e < 0.0 ? 0.0 : (e > 1.0 ? 1.0 : e); }
   bool has_onboard(std::size_t i) const { return onboard_[i] != 0; }
   // 모델이 없으면(STATIC 등) nullptr. 위치는 초기 상태에 고정된다
   const dyn::DynamicsModel* model(std::size_t i) const { return model_[i].get(); }
