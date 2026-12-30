@@ -450,3 +450,25 @@ def test_tc_scn_024_dof6_swarm_strike_demo():
 
     assert fa_counts == {"dof6_pid": 2, "dof6_3loop": 2}
     assert weapon_types == {"aam_short", "agm_short"}
+
+
+# TC-SCN-026: 5-DoF 다기종(f16/fa18/f15/red_degraded) airframe 프리셋 허용 및 미지원 기체 거부 (IMP-SCN-019, IMP-DYN-015)
+@pytest.mark.parametrize("airframe", ["f16", "fa18", "f15", "red_degraded", "generic"])
+def test_tc_scn_026_dof5_multi_airframe_accepted(doc, airframe):
+    ent = _uav(doc)
+    ent["dynamics"] = "dof5"
+    ent["airframe"] = airframe
+    ent["autonomy"] = {"ma_plugin": "bfm_rule", "fa_plugin": "dof5_f16"}
+    ent["payloads"] = [{"id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511}]
+    assert validate(doc) == []
+    check(doc)
+
+
+def test_tc_scn_026_dof5_unknown_airframe_rejected(doc):
+    ent = _uav(doc)
+    ent["dynamics"] = "dof5"
+    ent["airframe"] = "unknown_fighter"
+    issues = validate(doc)
+    assert any(i.path == "/entities/1/airframe" and "dof5" in i.message for i in issues), issues
+    with pytest.raises(ScenarioError):
+        check(doc)

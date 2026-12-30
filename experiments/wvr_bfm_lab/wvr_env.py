@@ -73,19 +73,22 @@ class WvrBfmEnv:
         max_time_s: float = 90.0,
         red_pilot: PilotProtocol | None = None,
         rta_enabled: bool = True,
+        red_params: F16Params | None = None,
     ) -> None:
         self.params = params or F16Params()
+        self.red_params = red_params or self.params
         self.dyn = F16Dof5Dynamics(self.params)
+        self.red_dyn = F16Dof5Dynamics(self.red_params) if red_params is not None else self.dyn
         self.wez_cfg = wez_cfg or GunWezConfig()
         self.dt = dt
         self.max_time_s = max_time_s
         self.rta_enabled = rta_enabled
 
         self.blue_gnc = F16GncController(self.dyn, rta_enabled=rta_enabled)
-        self.red_gnc = F16GncController(self.dyn, rta_enabled=rta_enabled)
+        self.red_gnc = F16GncController(self.red_dyn, rta_enabled=rta_enabled)
         self.blue_gun = GunWezModel(self.wez_cfg)
         self.red_gun = GunWezModel(self.wez_cfg)
-        self.red_pilot: PilotProtocol = red_pilot or BaselineOpponent(self.dyn, mode="orbit")
+        self.red_pilot: PilotProtocol = red_pilot or BaselineOpponent(self.red_dyn, mode="orbit")
 
         self.rng = np.random.default_rng(0)
         self.blue_x = np.zeros(STATE_SIZE, dtype=float)
@@ -160,7 +163,7 @@ class WvrBfmEnv:
 
     def _get_obs(self) -> np.ndarray:
         b_obs = self.dyn.observables(self.blue_x)
-        r_obs = self.dyn.observables(self.red_x)
+        r_obs = self.red_dyn.observables(self.red_x)
         geom = compute_wvr_geometry(
             b_obs.pos_ned, b_obs.vel_ned, b_obs.nose_ned,
             r_obs.pos_ned, r_obs.vel_ned, r_obs.nose_ned,
@@ -208,7 +211,7 @@ class WvrBfmEnv:
         u_red = self.red_gnc.compute(self.red_x, red_cmd, self.dt)
 
         self.blue_x = self.dyn.step_rk4(self.blue_x, u_blue, self.dt)
-        self.red_x = self.dyn.step_rk4(self.red_x, u_red, self.dt)
+        self.red_x = self.red_dyn.step_rk4(self.red_x, u_red, self.dt)
         self.sim_time += self.dt
         self.step_count += 1
 
@@ -218,7 +221,7 @@ class WvrBfmEnv:
         self.red_min_speed = min(self.red_min_speed, float(self.red_x[VA]))
 
         b_obs = self.dyn.observables(self.blue_x, u_blue)
-        r_obs = self.dyn.observables(self.red_x, u_red)
+        r_obs = self.red_dyn.observables(self.red_x, u_red)
 
         b_gun = self.blue_gun.evaluate(
             b_obs.pos_ned, b_obs.vel_ned, b_obs.nose_ned,

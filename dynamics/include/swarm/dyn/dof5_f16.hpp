@@ -93,6 +93,14 @@ class Dof5F16Model final : public DynamicsModel, public ErrorScaleProvider {
     double min_speed_mps = 50.0;
     double max_speed_mps = 720.0;
     double max_alt_m = 20000.0;
+
+    // IMP-DYN-015: 다기종 5-DoF 공개 제원 프리셋 (docs/70_aircraft_bfm_manuals.md)
+    static Params jang_2012();     // "f16": 장세아(2012) 원문 확정 기본값 (Rate Fighter, 9g, AOA 20°)
+    static Params fa18_radius();   // "fa18": NASA TM-110216 기반 (Radius/High-AOA, 7.5g, AOA 35°)
+    static Params f15_energy();    // "f15": 공개 F-15C 기반 (Energy/Vertical, 9g, 고추력, AOA 22°)
+    static Params red_degraded();  // "red_degraded": 장세아(2012) 비교군 (6g, 50°/s)
+    static Params from_airframe(std::string_view name);
+    static bool is_known_airframe(std::string_view name);
   };
 
   struct IsaState {
@@ -158,5 +166,7 @@ class Dof5F16Model final : public DynamicsModel, public ErrorScaleProvider {
  private:
   Params p_;
 };
+
+using Dof5F16Params = Dof5F16Model::Params;
 
 }  // namespace swarm::dyn

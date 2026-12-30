@@ -63,8 +63,9 @@ PARAMS: tuple[ParamDef, ...] = (
     ParamDef("wing_area_m2", 27.87, _A, "m^2", 5.0, 100.0, "주익 면적", runtime=False),
     ParamDef("nz_max", 9.0, _A, "g", 2.0, 12.0, "최대 수직 하중배수", runtime=False),
     ParamDef("nz_min", -3.0, _A, "g", -6.0, 0.0, "최소 수직 하중배수", runtime=False),
-    ParamDef("alpha_max_deg", 20.0, _A, "deg", 5.0, 35.0, "최대 받음각", runtime=False),
+    ParamDef("alpha_max_deg", 20.0, _A, "deg", 5.0, 45.0, "최대 받음각", runtime=False),
     ParamDef("alpha_min_deg", -10.0, _A, "deg", -20.0, 0.0, "최소 받음각", runtime=False),
+    ParamDef("roll_rate_max_deg", 200.0, _A, "deg/s", 60.0, 360.0, "최대 롤 각속도", runtime=False),
     ParamDef("max_throttle", 1.5, _A, "", 1.0, 2.0, "최대 스로틀 (MIL 0..1, A/B 1..1.5)", runtime=False),
     ParamDef("hard_deck_m", 304.8, _A, "m", 0.0, 3000.0, "최저 안전 고도 (Hard Deck RTA)", runtime=False),
     # 제어·유도 계층
@@ -80,15 +81,75 @@ PARAMS: tuple[ParamDef, ...] = (
 )
 _FLOAT_DEFAULTS: dict[str, float] = {d.name: float(d.default) for d in PARAMS if isinstance(d.default, float)}
 
+# 기종별 5-DoF 물리 파라미터 정합 테이블 (IMP-AGT-094, C++ dof5_f16 프리셋과 동일 상수)
+AIRFRAME_PRESETS: dict[str, dict[str, float]] = {
+    "f16": {
+        "mass_kg": 8272.6,
+        "wing_area_m2": 27.87,
+        "nz_max": 9.0,
+        "alpha_max_deg": 20.0,
+        "roll_rate_max_deg": 200.0,
+        "cl_max_sub": 1.92,
+        "t_mil_sl_n": 58000.0,
+        "t_max_sl_n": 108000.0,
+    },
+    "fa18": {
+        "mass_kg": 14800.0,
+        "wing_area_m2": 37.16,
+        "nz_max": 7.5,
+        "alpha_max_deg": 35.0,
+        "roll_rate_max_deg": 220.0,
+        "cl_max_sub": 2.35,
+        "t_mil_sl_n": 98000.0,
+        "t_max_sl_n": 156000.0,
+    },
+    "f15": {
+        "mass_kg": 16500.0,
+        "wing_area_m2": 56.50,
+        "nz_max": 9.0,
+        "alpha_max_deg": 22.0,
+        "roll_rate_max_deg": 185.0,
+        "cl_max_sub": 1.95,
+        "t_mil_sl_n": 130000.0,
+        "t_max_sl_n": 212000.0,
+    },
+    "red_degraded": {
+        "mass_kg": 11500.0,
+        "wing_area_m2": 27.87,
+        "nz_max": 7.0,
+        "alpha_max_deg": 18.0,
+        "roll_rate_max_deg": 150.0,
+        "cl_max_sub": 1.65,
+        "t_mil_sl_n": 52000.0,
+        "t_max_sl_n": 92000.0,
+    },
+}
+
 
 class Dof5F16FlightAutonomy(FlightAutonomy):
-    """5-DoF F-16 NDI + TECS + Hard Deck RTA FA 플러그인 (`dof5_f16`)."""
+    """5-DoF 전투기(F-16 / F/A-18 / F-15 / red_degraded) NDI + TECS + Hard Deck RTA FA 플러그인 (`dof5_f16`)."""
 
     PARAMS = PARAMS
 
     def on_init(self, entity_id: str, params: Mapping[str, Any]) -> vi_pb2.FlightCapability:
         self.entity_id = entity_id
-        self.p = {**_FLOAT_DEFAULTS, **{k: float(v) for k, v in params.items() if k in _FLOAT_DEFAULTS}}
+        self.airframe = str(params.get("airframe", "f16")).lower()
+        preset = AIRFRAME_PRESETS.get(self.airframe, AIRFRAME_PRESETS["f16"])
+
+        self.p = dict(_FLOAT_DEFAULTS)
+        for k, v in preset.items():
+            if k in self.p:
+                self.p[k] = float(v)
+        # 사용자가 fa_params에서 명시적으로 F-16 기본값과 다른 값을 지정한 경우 우선 존중
+        for k, v in params.items():
+            if k in _FLOAT_DEFAULTS:
+                fv = float(v)
+                if self.airframe == "f16" or abs(fv - _FLOAT_DEFAULTS[k]) > 1e-9:
+                    self.p[k] = fv
+
+        self._cl_max_sub = float(preset["cl_max_sub"])
+        self._t_mil_sl_n = float(preset["t_mil_sl_n"])
+        self._t_max_sl_n = float(preset["t_max_sl_n"])
         self.rta_enabled = bool(params.get("rta_enabled", True))
         self.race_guidance = str(params.get("racetrack_guidance", "dubins"))
         if self.race_guidance not in racetrack.GUIDANCE:
@@ -304,9 +365,9 @@ class Dof5F16FlightAutonomy(FlightAutonomy):
         w = m * G_MPS2
         q_s = max(qbar * s_wing, 1.0)
 
-        # 공력 계수 (jang_2012 기준)
+        # 공력 계수 (기종별 cl_max_sub 정합)
         cl_alpha = 4.0 if mach < 1.1 else max(2.2, 4.0 - 1.5 * (mach - 1.1))
-        cl_max = 1.92 if mach < 0.85 else max(1.0, 1.92 - 0.8 * (mach - 0.85))
+        cl_max = self._cl_max_sub if mach < 0.85 else max(1.0, self._cl_max_sub - 0.8 * (mach - 0.85))
         cd0 = 0.025 if mach < 0.85 else 0.070
         nz_aero = max(0.5, (q_s * cl_max) / w)
 
@@ -375,10 +436,10 @@ class Dof5F16FlightAutonomy(FlightAutonomy):
             drag_est = q_s * (cd0 + 0.145 * (cl_est - 0.05) ** 2)
             a_v_cmd = self.p["k_speed"] * e_v + self.p["ki_speed"] * self._int_v
             t_req = (drag_est + w * math.sin(gamma) + m * a_v_cmd) / max(math.cos(alpha_cmd), 0.3)
-            # jang_2012 추력 스케일(해면 MIL ~58 kN, A/B ~106 kN, 밀도비 보정)
+            # 기종별 추력 스케일 (해면 MIL/A/B 기준, 밀도비 보정)
             sigma = rho / _RHO_0
-            t_mil = max(8000.0, 58000.0 * (sigma ** 0.75) * (1.0 + 0.15 * min(mach, 1.2)))
-            t_max = max(15000.0, 108000.0 * (sigma ** 0.75) * (1.0 + 0.25 * min(mach, 1.2)))
+            t_mil = max(8000.0, self._t_mil_sl_n * (sigma ** 0.75) * (1.0 + 0.15 * min(mach, 1.2)))
+            t_max = max(15000.0, self._t_max_sl_n * (sigma ** 0.75) * (1.0 + 0.25 * min(mach, 1.2)))
             if t_req <= 0.0:
                 throttle_cmd = 0.0
             elif t_req <= t_mil:
