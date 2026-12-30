@@ -96,3 +96,36 @@ def test_tc_agt_199_hard_deck_rta_and_default_delegation() -> None:
     out3 = fa2.step(_make_nav(alt=3000.0, vn=v_hor, ve=0.0, vd=-v_up, roll_rad=0.4), dt_s=0.02)
     assert out3.attitude.roll_rad == pytest.approx(0.0, abs=1e-6)
     assert out3.attitude.throttle == pytest.approx(1.5, abs=1e-6)
+
+
+@pytest.mark.parametrize(
+    ("airframe", "exp_mass", "exp_wing", "exp_nz", "exp_alpha_deg"),
+    [
+        ("f16", 8272.6, 27.87, 9.0, 20.0),
+        ("fa18", 14800.0, 37.16, 7.5, 35.0),
+        ("f15", 16500.0, 56.50, 9.0, 22.0),
+        ("red_degraded", 11500.0, 27.87, 7.0, 18.0),
+    ],
+)
+def test_tc_agt_203_dof5_fa_multi_airframe_presets(
+    airframe: str, exp_mass: float, exp_wing: float, exp_nz: float, exp_alpha_deg: float
+) -> None:
+    """TC-AGT-203: airframe(f16/fa18/f15/red_degraded)별 기체 파라미터 자동 정합 및 비행 제어."""
+    fa = Dof5F16FlightAutonomy()
+    fa.on_init(f"uav-{airframe}", {"airframe": airframe})
+    assert fa.p["mass_kg"] == pytest.approx(exp_mass)
+    assert fa.p["wing_area_m2"] == pytest.approx(exp_wing)
+    assert fa.p["nz_max"] == pytest.approx(exp_nz)
+    assert fa.p["alpha_max_deg"] == pytest.approx(exp_alpha_deg)
+
+    fa.on_command(
+        vi_pb2.FlightCommand(
+            command_id="turn",
+            hsa=vi_pb2.HsaCommand(heading_deg=90.0, speed_mps=230.0, altitude_m=3200.0),
+        )
+    )
+    out = fa.step(_make_nav(), dt_s=0.02)
+    assert out.WhichOneof("cmd") == "attitude"
+    assert math.isfinite(out.attitude.pitch_rad)
+    assert math.radians(-10.0) - 1e-6 <= out.attitude.pitch_rad <= math.radians(exp_alpha_deg) + 1e-6
+    assert 0.0 <= out.attitude.throttle <= 1.5

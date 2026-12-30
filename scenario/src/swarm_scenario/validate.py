@@ -31,6 +31,8 @@ _DEPLOYED_FIELDS = (
 
 # IMP-SCN-011, IMP-SCN-014, IMP-SCN-018 (DEC-126, OPN-098): Core가 받는 동역학 종류 (dof5 F-16 구현 완료)
 IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static"})
+# IMP-SCN-019 (DEC-144, IMP-DYN-015): dof5 다기종 기체 프리셋
+DOF5_AIRFRAMES = frozenset({"f16", "fa18", "f15", "red_degraded"})
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,9 @@ def _semantic(doc: dict[str, Any]) -> list[Issue]:
         if ent["dynamics"] not in IMPLEMENTED_DYNAMICS:
             issues.append(Issue(f"{base}/dynamics", f"{ent['dynamics']!r}는 미구현(로드맵 P3)이다. "
                                                     f"사용 가능: {', '.join(sorted(IMPLEMENTED_DYNAMICS))}"))
+        af = ent.get("airframe")
+        if ent["dynamics"] == "dof5" and af and af not in (DOF5_AIRFRAMES | {"generic"}):
+            issues.append(Issue(f"{base}/airframe", f"dof5는 {', '.join(sorted(DOF5_AIRFRAMES))} 기체 프리셋만 지원한다 (미지원: {af!r})"))
         lp_name = ent.get("link_profile")
         if lp_name and lp_name not in valid_profiles:
             issues.append(Issue(f"{base}/link_profile", f"없는 링크 프로파일 {lp_name!r} (DEC-029)"))

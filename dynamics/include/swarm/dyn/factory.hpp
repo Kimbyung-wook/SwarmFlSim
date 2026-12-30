@@ -21,6 +21,7 @@ using Params = std::map<std::string, double, std::less<>>;
 
 std::unique_ptr<DynamicsModel> make_model(std::string_view name, const Params& params = {});
 std::unique_ptr<DynamicsModel> make_model(swarm::v1::DynamicsKind kind, const Params& params = {});
+std::unique_ptr<DynamicsModel> make_dof5_model(std::string_view airframe, const Params& params = {});
 std::unique_ptr<Integrator> make_integrator(std::string_view name, const Params& params = {});
 
 // DynamicsKind → 모델 이름. 동역학 모델이 없는 종류(SCRIPTED, STATIC, UNSPECIFIED)는 빈 문자열

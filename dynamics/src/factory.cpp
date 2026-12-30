@@ -113,6 +113,11 @@ std::unique_ptr<DynamicsModel> make_model(swarm::v1::DynamicsKind kind, const Pa
   return name.empty() ? nullptr : make_model(name, params);
 }
 
+std::unique_ptr<DynamicsModel> make_dof5_model(std::string_view airframe, const Params& params) {
+  auto base = Dof5F16Model::Params::from_airframe(airframe);
+  return std::make_unique<Dof5F16Model>(apply(base, kDof5Fields, params, "dof5"));
+}
+
 std::unique_ptr<Integrator> make_integrator(std::string_view name, const Params& params) {
   if (name == "rk4") return std::make_unique<Rk4Integrator>(apply(Rk4Integrator::Config{}, kRk4Fields, params, name));
   if (name == "rk45") {

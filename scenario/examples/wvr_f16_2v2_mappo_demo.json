@@ -1,0 +1,149 @@
+{
+  "schema_version": "0.1",
+  "name": "wvr-f16-2v2-mappo-demo",
+  "description": "5-DoF F-16 2:2 WVR 공중교전 실스택 시연: BLUE 2기(bfm_rl mappo_2v2) vs RED 2기(bfm_rule), gun_20mm + camera, dof5_f16 FA (IMP-AGT-093, TC-QA-248)",
+  "map": {
+    "origin": {
+      "lat_deg": 37.50,
+      "lon_deg": 128.45,
+      "alt_m": 0.0
+    },
+    "extent": {
+      "south_deg": 37.00,
+      "north_deg": 38.00,
+      "west_deg": 127.90,
+      "east_deg": 129.00
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261230,
+    "rate": 10.0,
+    "duration_s": 30.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 100.0 }
+      },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "blue-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.446, "alt_m": 3200.0 },
+        "velocity_ned_mps": { "x": 235.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rl",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "policy_algo": "mappo_2v2",
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 0.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "blue-2",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.498, "lon_deg": 128.454, "alt_m": 3350.0 },
+        "velocity_ned_mps": { "x": 235.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rl",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "policy_algo": "mappo_2v2",
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 0.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-1",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.515, "lon_deg": 128.448, "alt_m": 3050.0 },
+        "velocity_ned_mps": { "x": 215.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "preferred_circle": "two_circle",
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 180.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-2",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.517, "lon_deg": 128.456, "alt_m": 3150.0 },
+        "velocity_ned_mps": { "x": 215.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "preferred_circle": "two_circle",
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 180.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    }
+  ]
+}

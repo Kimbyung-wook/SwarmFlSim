@@ -1087,12 +1087,149 @@ void tc022() {
   check(min_vn_loop < -100.0, "tc022 vertical 360 loop passes inverted over top (v_N < -100 m/s)");
 }
 
+// TC-DYN-023: 다기종 5-DoF 프리셋(f16/fa18/f15/red_degraded) 트림·수직 360° 루프·기종별 특성 차이 검증 (IMP-DYN-015)
+void tc023() {
+  const Environment env;
+  Rk4Integrator rk4(Rk4Integrator::Config{0.005});
+
+  // 1) 팩토리·알 수 없는 기체 거부 확인
+  bool threw_unknown = false;
+  try {
+    (void)Dof5F16Params::from_airframe("unknown_jet");
+  } catch (const std::invalid_argument&) {
+    threw_unknown = true;
+  }
+  check(threw_unknown, "tc023 unknown airframe throws");
+  check(Dof5F16Params::is_known_airframe("f16") && Dof5F16Params::is_known_airframe("fa18") &&
+            Dof5F16Params::is_known_airframe("f15") && Dof5F16Params::is_known_airframe("red_degraded") &&
+            !Dof5F16Params::is_known_airframe("unknown_jet"),
+        "tc023 is_known_airframe");
+
+  // 2) 4종 프리셋 트림 수렴 + 3 s 평형 유지 + 수직 360° 루프(NaN=0, ||q||=1)
+  const char* kPresets[] = {"f16", "fa18", "f15", "red_degraded"};
+  for (const char* af : kPresets) {
+    auto dm = make_dof5_model(af);
+    check(dm != nullptr, "tc023 make_dof5_model non-null");
+    const auto& m = dynamic_cast<const Dof5F16Model&>(*dm);
+
+    std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+    const auto tr = m.make_trim_state(37.5, 127.0, 5000.0, 230.0, 0.0, 0.0, 0.0, x, u);
+    check(tr.ok && tr.residual < 1e-3, "tc023 preset trim converged");
+    for (int i = 0; i < 150; ++i) rk4.step(m, i * 0.02, 0.02, x, u, env);
+    check_near(x[Dof5F16Model::kAlt], 5000.0, 1.5, "tc023 preset 3s trim alt");
+    check_near(x[Dof5F16Model::kSpeed], 230.0, 0.5, "tc023 preset 3s trim speed");
+    check_near(Dof5F16Model::quat_norm(x), 1.0, 1e-6, "tc023 preset 3s trim quat norm");
+
+    // 수직 360° 루프
+    std::vector<double> xl(m.state_size(), 0.0), ul(m.input_size(), 0.0);
+    m.make_trim_state(37.5, 127.0, 3000.0, 360.0, 0.0, 0.0, 0.0, xl, ul);
+    ul[Dof5F16Model::kAlphaCmd] = 14.0 * geo::kDegToRad;
+    ul[Dof5F16Model::kThrottleCmd] = 1.5;
+    double max_q_err = 0.0, max_climb_sin = 0.0, min_vn = 1e9;
+    bool any_nan = false;
+    for (int i = 0; i < 600; ++i) {  // 12 s
+      double chi_l = 0.0, gam_l = 0.0, mu_l = 0.0;
+      Dof5F16Model::wind_euler(xl, chi_l, gam_l, mu_l);
+      ul[Dof5F16Model::kBankCmd] = mu_l;
+      rk4.step(m, i * 0.02, 0.02, xl, ul, env);
+      for (double v : xl) {
+        if (!std::isfinite(v)) any_nan = true;
+      }
+      max_q_err = std::max(max_q_err, std::abs(Dof5F16Model::quat_norm(xl) - 1.0));
+      KinematicSample ks_l;
+      m.to_kinematic(xl, env, ks_l);
+      const double spd_l = std::max(1.0, xl[Dof5F16Model::kSpeed]);
+      max_climb_sin = std::max(max_climb_sin, -ks_l.vel_ned_mps[2] / spd_l);
+      min_vn = std::min(min_vn, ks_l.vel_ned_mps[0]);
+    }
+    check(!any_nan, "tc023 preset vertical loop zero NaN");
+    check(max_q_err < 1e-6, "tc023 preset vertical loop quat norm");
+    check(max_climb_sin > 0.99, "tc023 preset vertical loop +90deg");
+    check(min_vn < -80.0, "tc023 preset vertical loop inverted top");
+  }
+
+  // 3) 기종별 특성 차이 검증
+  const Dof5F16Model m_f16(Dof5F16Params::jang_2012());
+  const Dof5F16Model m_f18(Dof5F16Params::fa18_radius());
+  const Dof5F16Model m_f15(Dof5F16Params::f15_energy());
+  const Dof5F16Model m_red(Dof5F16Params::red_degraded());
+
+  // 3a) F/A-18: 고AOA(> 25°, 최대 35°) 도달 및 7.5g 수직하중 제한
+  check(m_f18.params().alpha_max_rad > 30.0 * geo::kDegToRad, "tc023 fa18 alpha_max > 30deg");
+  {
+    std::vector<double> x18(m_f18.state_size(), 0.0), u18(m_f18.input_size(), 0.0);
+    m_f18.make_trim_state(37.5, 127.0, 3000.0, 180.0, 0.0, 0.0, 0.0, x18, u18);
+    u18[Dof5F16Model::kAlphaCmd] = 32.0 * geo::kDegToRad;
+    u18[Dof5F16Model::kThrottleCmd] = 1.5;
+    for (int i = 0; i < 100; ++i) rk4.step(m_f18, i * 0.02, 0.02, x18, u18, env);
+    check(x18[Dof5F16Model::kAlpha] > 25.0 * geo::kDegToRad, "tc023 fa18 reaches high AOA > 25deg");
+
+    // 고속 풀업 시 7.5g 포화 확인
+    std::vector<double> x18g(m_f18.state_size(), 0.0), u18g(m_f18.input_size(), 0.0);
+    m_f18.make_trim_state(37.5, 127.0, 1000.0, 450.0, 0.0, 0.0, 0.0, x18g, u18g);
+    x18g[Dof5F16Model::kAlpha] = m_f18.params().alpha_max_rad;
+    double acc18[3]{};
+    m_f18.compute_acc_ned(x18g, u18g, env, acc18);
+    check(-acc18[2] <= (7.5 - 1.0) * env.gravity_mps2 + 1e-6, "tc023 fa18 7.5g limiter");
+  }
+
+  // 3b) F-15: 쌍발 고추력·저항력 기반 높은 비잉여출력 P_s (수직 상승 가속력 > F/A-18)
+  {
+    auto eval_ps = [&](const Dof5F16Model& m) {
+      std::vector<double> xp(m.state_size(), 0.0), up(m.input_size(), 0.0), dp(m.state_size(), 0.0);
+      m.make_trim_state(37.5, 127.0, 3000.0, 260.0, 0.0, 30.0 * geo::kDegToRad, 0.0, xp, up);
+      xp[Dof5F16Model::kPower] = 100.0;  // 최대 A/B
+      up[Dof5F16Model::kThrottleCmd] = 1.5;
+      m.derivatives(0.0, xp, up, env, dp);
+      return dp[Dof5F16Model::kSpeed];  // 동일 상승각 30°에서의 가속도
+    };
+    const double dva_f15 = eval_ps(m_f15);
+    const double dva_f18 = eval_ps(m_f18);
+    check(dva_f15 > 0.0 && dva_f15 > dva_f18 + 1.0, "tc023 f15 higher climb Ps than fa18");
+  }
+
+  // 3c) F-16(9g, 200°/s) vs red_degraded(6g, 50°/s): 선회율·하중 제한·롤율 제한 비교
+  {
+    std::vector<double> x16(m_f16.state_size(), 0.0), u16(m_f16.input_size(), 0.0);
+    std::vector<double> xrd(m_red.state_size(), 0.0), urd(m_red.input_size(), 0.0);
+    m_f16.make_trim_state(37.5, 127.0, 1500.0, 360.0, 0.0, 0.0, 0.0, x16, u16);
+    m_red.make_trim_state(37.5, 127.0, 1500.0, 360.0, 0.0, 0.0, 0.0, xrd, urd);
+    u16[Dof5F16Model::kAlphaCmd] = 18.0 * geo::kDegToRad;
+    u16[Dof5F16Model::kBankCmd] = 80.0 * geo::kDegToRad;
+    u16[Dof5F16Model::kThrottleCmd] = 1.5;
+    urd = u16;
+    double max_pw_f16 = 0.0, max_pw_red = 0.0;
+    for (int i = 0; i < 150; ++i) {  // 3 s
+      rk4.step(m_f16, i * 0.02, 0.02, x16, u16, env);
+      rk4.step(m_red, i * 0.02, 0.02, xrd, urd, env);
+      max_pw_f16 = std::max(max_pw_f16, std::abs(x16[Dof5F16Model::kRollRate]));
+      max_pw_red = std::max(max_pw_red, std::abs(xrd[Dof5F16Model::kRollRate]));
+    }
+    double chi16 = 0.0, g16 = 0.0, mu16 = 0.0;
+    double chird = 0.0, grd = 0.0, murd = 0.0;
+    Dof5F16Model::wind_euler(x16, chi16, g16, mu16);
+    Dof5F16Model::wind_euler(xrd, chird, grd, murd);
+    check(chi16 > chird + 0.15, "tc023 f16 9g turns faster than red_degraded 6g");
+    check(max_pw_red <= 50.0 * geo::kDegToRad + 1e-3, "tc023 red_degraded roll rate <= 50 deg/s");
+    check(max_pw_f16 > max_pw_red + 0.5, "tc023 f16 rolls much faster than red_degraded");
+
+    // red_degraded 6g 포화 확인
+    std::vector<double> xrdg(m_red.state_size(), 0.0), urdg(m_red.input_size(), 0.0);
+    m_red.make_trim_state(37.5, 127.0, 1000.0, 450.0, 0.0, 0.0, 0.0, xrdg, urdg);
+    xrdg[Dof5F16Model::kAlpha] = m_red.params().alpha_max_rad;
+    double acc_rd[3]{};
+    m_red.compute_acc_ned(xrdg, urdg, env, acc_rd);
+    check(-acc_rd[2] <= (6.0 - 1.0) * env.gravity_mps2 + 1e-6, "tc023 red_degraded 6g limiter");
+  }
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
     {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
     {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020}, {"TC-DYN-021", tc021}, {"TC-DYN-022", tc022},
+    {"TC-DYN-023", tc023},
 };
 
 }  // namespace

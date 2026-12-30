@@ -1,0 +1,72 @@
+{
+  "specs": {
+    "F-16": {
+      "tw_sl": 1.31,
+      "wing_loading": 296.8,
+      "alpha_max_deg": 20.0,
+      "nz_max": 9.0,
+      "best_itr_dps": 41.9,
+      "min_radius_m": 164.0
+    },
+    "F/A-18": {
+      "tw_sl": 1.15,
+      "wing_loading": 398.3,
+      "alpha_max_deg": 32.0,
+      "nz_max": 7.5,
+      "best_itr_dps": 32.8,
+      "min_radius_m": 221.0
+    },
+    "F-15": {
+      "tw_sl": 1.31,
+      "wing_loading": 292.0,
+      "alpha_max_deg": 22.0,
+      "nz_max": 9.0,
+      "best_itr_dps": 41.9,
+      "min_radius_m": 162.0
+    }
+  },
+  "matchups": [
+    {
+      "blue_name": "F-16",
+      "red_name": "F/A-18",
+      "winner": "draw",
+      "reason": "timeout",
+      "duration_s": 60.0,
+      "blue_wez_s": 3.7,
+      "red_wez_s": 0.0,
+      "blue_j_lambda": 79.8,
+      "red_j_lambda": 33.1,
+      "min_alt_m": 1791.7,
+      "stalled": false,
+      "nan": false
+    },
+    {
+      "blue_name": "F-16",
+      "red_name": "F-15",
+      "winner": "draw",
+      "reason": "timeout",
+      "duration_s": 60.0,
+      "blue_wez_s": 1.8,
+      "red_wez_s": 0.0,
+      "blue_j_lambda": 76.3,
+      "red_j_lambda": 34.2,
+      "min_alt_m": 2671.7,
+      "stalled": false,
+      "nan": false
+    },
+    {
+      "blue_name": "F/A-18",
+      "red_name": "F-15",
+      "winner": "draw",
+      "reason": "timeout",
+      "duration_s": 60.0,
+      "blue_wez_s": 2.72,
+      "red_wez_s": 0.0,
+      "blue_j_lambda": 75.6,
+      "red_j_lambda": 37.5,
+      "min_alt_m": 2509.9,
+      "stalled": false,
+      "nan": false
+    }
+  ]
+}

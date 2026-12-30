@@ -201,7 +201,11 @@
         "kind": { "$ref": "#/$defs/EntityKind" },
         "side": { "$ref": "#/$defs/Side" },
         "dynamics": { "$ref": "#/$defs/DynamicsKind" },
-        "airframe": { "type": "string" },
+        "airframe": {
+          "type": "string",
+          "description": "기체 프리셋 이름 (예: generic, skywalker_x8, aerosonde; dof5: f16, fa18, f15, red_degraded)",
+          "examples": ["generic", "skywalker_x8", "aerosonde", "f16", "fa18", "f15", "red_degraded"]
+        },
         "initial": { "$ref": "#/$defs/KinematicState" },
         "payloads": { "type": "array", "items": { "$ref": "#/$defs/PayloadSpec" } },
         "autonomy": { "$ref": "#/$defs/AutonomySpec" },

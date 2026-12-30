@@ -1,0 +1,152 @@
+{
+  "schema_version": "0.1",
+  "name": "wvr-hetero-f16-fa18-f15-demo",
+  "description": "다기종 2:2 WVR 공중교전 실스택 시연: BLUE(F-16 Rate + F/A-18 Radius) vs RED(F-15 Energy + F/A-18 Radius), gun_20mm + camera, dof5_f16 FA (IMP-AGT-094, TC-QA-249)",
+  "map": {
+    "origin": {
+      "lat_deg": 37.50,
+      "lon_deg": 128.45,
+      "alt_m": 0.0
+    },
+    "extent": {
+      "south_deg": 37.00,
+      "north_deg": 38.00,
+      "west_deg": 127.90,
+      "east_deg": 129.00
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261231,
+    "rate": 10.0,
+    "duration_s": 30.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": {
+        "position": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 100.0 }
+      },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "blue-f16",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.445, "alt_m": 3200.0 },
+        "velocity_ned_mps": { "x": 235.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rl",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "policy_algo": "mappo_2v2",
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 0.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "blue-fa18",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "fa18",
+      "initial": {
+        "position": { "lat_deg": 37.498, "lon_deg": 128.455, "alt_m": 3100.0 },
+        "velocity_ned_mps": { "x": 215.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "preferred_circle": "one_circle",
+          "corner_speed_mps": 200.0,
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 0.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-f15",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "f15",
+      "initial": {
+        "position": { "lat_deg": 37.518, "lon_deg": 128.447, "alt_m": 3400.0 },
+        "velocity_ned_mps": { "x": -245.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "preferred_circle": "vertical",
+          "corner_speed_mps": 250.0,
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 180.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-fa18",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "fa18",
+      "initial": {
+        "position": { "lat_deg": 37.520, "lon_deg": 128.457, "alt_m": 3150.0 },
+        "velocity_ned_mps": { "x": -215.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "preferred_circle": "one_circle",
+          "corner_speed_mps": 200.0,
+          "wez_r_max_m": 610.0,
+          "wez_cone_deg": 5.0,
+          "search_heading_deg": 180.0
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    }
+  ]
+}

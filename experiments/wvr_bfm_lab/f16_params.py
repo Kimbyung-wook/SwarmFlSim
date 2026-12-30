@@ -135,6 +135,72 @@ class F16Params:
             notes="Jang Se-Ah (2012) PhD dissertation confirmed 5-DoF F-16 preset.",
         )
 
+    @staticmethod
+    def _scale_table(
+        table: tuple[tuple[float, ...], ...], scale: float
+    ) -> tuple[tuple[float, ...], ...]:
+        return tuple(tuple(round(v * scale, 1) for v in row) for row in table)
+
+    @classmethod
+    def fa18_radius(cls) -> F16Params:
+        """F/A-18C Radius / High-AOA (1-Circle) 다기종 프리셋 (C++ dof5_f16 'fa18' 정합)."""
+        base = cls.jang_2012()
+        return replace(
+            base,
+            preset="fa18_radius",
+            mass_kg=14800.0,
+            wing_area_m2=37.16,
+            cl_max_table=(2.35, 2.35, 2.15, 1.90, 1.60, 1.30, 1.05),
+            cd_0_table=(0.025, 0.025, 0.033, 0.072, 0.072, 0.068, 0.065),
+            k_induced_table=(0.115, 0.115, 0.125, 0.155, 0.180, 0.215, 0.250),
+            thrust_idle_n=cls._scale_table(base.thrust_idle_n, 1.50),
+            thrust_mil_n=cls._scale_table(base.thrust_mil_n, 1.75),
+            thrust_max_n=cls._scale_table(base.thrust_max_n, 1.58),
+            alpha_max_rad=32.0 * DEG2RAD,
+            nz_max=7.5,
+            roll_rate_max_rps=220.0 * DEG2RAD,
+            notes="F/A-18C Radius / High-AOA (1-Circle) preset aligned with C++ dof5_f16 'fa18'.",
+        )
+
+    @classmethod
+    def f15_energy(cls) -> F16Params:
+        """F-15C Energy / Vertical 다기종 프리셋 (C++ dof5_f16 'f15' 정합)."""
+        base = cls.jang_2012()
+        return replace(
+            base,
+            preset="f15_energy",
+            mass_kg=16500.0,
+            wing_area_m2=56.50,
+            cl_max_table=(1.95, 1.95, 1.82, 1.68, 1.48, 1.25, 1.05),
+            cd_0_table=(0.024, 0.024, 0.030, 0.064, 0.062, 0.058, 0.055),
+            thrust_idle_n=cls._scale_table(base.thrust_idle_n, 1.95),
+            thrust_mil_n=cls._scale_table(base.thrust_mil_n, 2.25),
+            thrust_max_n=cls._scale_table(base.thrust_max_n, 2.00),
+            alpha_max_rad=22.0 * DEG2RAD,
+            nz_max=9.0,
+            roll_rate_max_rps=185.0 * DEG2RAD,
+            notes="F-15C Energy / Vertical preset aligned with C++ dof5_f16 'f15'.",
+        )
+
+    @classmethod
+    def red_degraded(cls) -> F16Params:
+        """열세 적기 프리셋 (C++ dof5_f16 'red_degraded' 정합)."""
+        base = cls.jang_2012()
+        return replace(
+            base,
+            preset="red_degraded",
+            mass_kg=11500.0,
+            wing_area_m2=27.87,
+            cl_max_table=(1.65, 1.65, 1.55, 1.42, 1.25, 1.05, 0.90),
+            thrust_idle_n=cls._scale_table(base.thrust_idle_n, 0.88),
+            thrust_mil_n=cls._scale_table(base.thrust_mil_n, 0.90),
+            thrust_max_n=cls._scale_table(base.thrust_max_n, 0.87),
+            alpha_max_rad=18.0 * DEG2RAD,
+            nz_max=7.0,
+            roll_rate_max_rps=150.0 * DEG2RAD,
+            notes="Degraded red airframe preset aligned with C++ dof5_f16 'red_degraded'.",
+        )
+
     def with_overrides(self, **kwargs: Any) -> F16Params:
         """일부 슬롯 값만 교체한 새 ``F16Params`` 인스턴스를 반환한다."""
         return replace(self, **kwargs)

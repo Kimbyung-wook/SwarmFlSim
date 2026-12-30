@@ -64,6 +64,7 @@ flowchart LR
 | IMP-AGT-086 | 통합 군집 MA `hybrid_flocking` + 프리셋 `olfati_flocking`·`acs_flocking`: Reynolds·Olfati-Saber α-lattice·Cucker-Smale·한국형 Hybrid ACS+APF+VFG(Song et al. 2023) + ADD 마할라노비스 비등방 거리(정재휘 2020) 선택, L1 P2P `PeerStatus` 등속 외삽(1 Hz 양립), 타 그룹 포함 전 기체 + `no_strike` 안전 필터 적용, 6-DoF/2-DoF 침로·속도 스무딩 및 `SetParams` 런타임 전환 | `src/swarm_algorithms/hybrid_flocking.py`, `pyproject.toml` | REQ-BHV-002, REQ-BHV-003, DEC-013, DEC-035, DEC-036, DEC-136 | TC-AGT-193~195, TC-QA-244 Pass |
 | IMP-AGT-087 | 기존 `flocking` MA에 공용 충돌 회피 3종 선택 연동: `PARAMS`에 `ca_mode`(기본 `"none"`, 100% 하위 호환) 및 `safe_radius_m`(기본 `34.0 m`) 추가, `ca_mode != "none"`일 때 `collision_avoidance.avoid_swarm` 적용 | `src/swarm_algorithms/flocking.py` | REQ-BHV-003, DEC-035, DEC-036 | TC-AGT-196 Pass |
 | IMP-AGT-089 | MA 자율 재계획 `PlanModificationRequest` 발행 및 수신 처리(계약 0.29.0): `send_plan_modification_request`/`send_plan_modification_status` 공용 헬퍼, `PayloadTasker._maybe_auto_retarget`(DEC-117 `AUTO_RETARGET`)·`LostLinkGuard.update`(DEC-078 `LOST_LINK` 선회 진입) 자율 발행, `TaskTracker._apply_plan_modification` 수신 작업 취소/추가 적용·검증 거부·중복 요청 1회 터미널 `PlanModificationStatus` 회신 | `src/swarm_algorithms/common.py` | DEC-130, OPN-087, DEC-117, DEC-078 | TC-AGT-198 Pass |
+| IMP-AGT-093 | `bfm_rl` 2:2/4:4 CTDE MAPPO(`mappo_2v2`/`mappo_4v4`, 순수 NumPy `.npz`, L1 VI/MS/P2P 36D 분산 관측 + `PeerStatus` P2P 송신 + 아군 근접 분리) 및 `bfm_rule` `preferred_circle`(`two_circle`/`one_circle`/`vertical`) 전술 성향 분화 | `src/swarm_algorithms/bfm_wvr.py` | REQ-BHV-001, REQ-BHV-003, DEC-013 | TC-AGT-202 Pass |
 
 ## TC
 
@@ -160,6 +161,7 @@ flowchart LR
 | TC-AGT-198 | MA 자율 재계획(`auto_retarget`→`AUTO_RETARGET`, `lost_link` 선회→`LOST_LINK`) `PlanModificationRequest` MP 발행, 외부 요청 작업 취소/추가 적용 및 중복 요청 단일 `COMPLETED`·유효성 오류 `REJECTED` 회신 | `tests/test_alg_plan_mod.py` | IMP-AGT-089, DEC-130 | Pass (3/3) |
 | TC-AGT-200 | `bfm_rule` WVR MA: entry point 등록, L1 `Detection` 기반 4-상태 FSM+BT 추격 HSA 발행, WEZ 진입 시 `gun_20mm` `StrikeCommand` 발행 및 `j_lambda` MD 기록 | `tests/test_alg_bfm_wvr.py` | IMP-AGT-091, DEC-013 | Pass |
 | TC-AGT-201 | `bfm_rl` WVR MA: 내장 순수 NumPy `.npz` 3종(`sac`/`trpo`/`ppo`) 결정론적 추론·기총 발사 및 A-GRA L1 경계 AST 점검(금지 import·버스 키 리터럴 0건) | `tests/test_alg_bfm_wvr.py` | IMP-AGT-092, DEC-013 | Pass |
+| TC-AGT-202 | `bfm_rl` MAPPO 2v2/4v4 L1(VI/MS/P2P) 36D 분산 관측 결정론적 추론 및 `bfm_rule` `preferred_circle` 3종(`two_circle`/`one_circle`/`vertical`) 기동 분화 | `tests/test_alg_bfm_wvr.py` | IMP-AGT-093, DEC-013 | Pass |
 
 실스택 계측(2026-12-04, QA 41차 `docs/21_qa_report.md` §50, `msvc-release`, `TC-QA-221`): 100대 `dof3` `flocking` lockstep에서 `peer_broadcast_hz` 5.0 Hz → 0.31~0.35×(21차 기준선 0.27×), 2.0 Hz → 0.61~0.69×, 1.0 Hz → **1.16~1.22×**(실시간 초과). `SWARM_AGENT_PROFILE` 분해 결과 프레임 시간의 60~73%가 `outside_agent`(Datalink $O(N^2)$ 팬아웃 및 Zenoh 기체별 800구독 배송)이며 `Flocking.on_step_batch` 자체는 병목이 아님을 확인.
 

@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "swarm/dyn/geo.hpp"
@@ -129,6 +131,87 @@ const std::vector<double Dof5F16Model::Params::*> kDof5Fields = {
 };
 
 }  // namespace
+
+// IMP-DYN-015: 다기종 5-DoF 공개 제원 프리셋 (docs/70_aircraft_bfm_manuals.md)
+Dof5F16Model::Params Dof5F16Model::Params::jang_2012() { return Params{}; }
+
+Dof5F16Model::Params Dof5F16Model::Params::fa18_radius() {
+  Params p{};
+  // NASA TM-110216 공개 제원 기반 Radius / High-AOA Fighter (F/A-18C/HARV)
+  p.mass_kg = 15118.0;
+  p.wing_area_m2 = 37.16;
+  p.cl_0_table = {0.05, 0.05, 0.045, 0.035, 0.03, 0.025, 0.02};
+  p.cl_alpha_table = {4.2, 4.2, 4.1, 4.0, 3.6, 2.9, 2.3};
+  p.cl_max_table = {2.15, 2.15, 2.00, 1.80, 1.55, 1.30, 1.08};
+  p.cd_0_table = {0.028, 0.028, 0.036, 0.078, 0.076, 0.074, 0.070};
+  p.k_induced_table = {0.195, 0.195, 0.210, 0.245, 0.275, 0.310, 0.345};
+  // 쌍발 F404 추력 스케일링 (SL MIL ~92.5 kN, MAX A/B ~143.1 kN, T/W ~0.96)
+  for (std::size_t i = 0; i < 6; ++i) {
+    for (std::size_t j = 0; j < 6; ++j) {
+      p.thrust_idle_n[i][j] *= 1.35;
+      p.thrust_mil_n[i][j] *= 1.60;
+      p.thrust_max_n[i][j] *= 1.35;
+    }
+  }
+  p.alpha_min_rad = -12.0 * kDegToRad;
+  p.alpha_max_rad = 35.0 * kDegToRad;
+  p.alpha_rate_max_rps = 70.0 * kDegToRad;
+  p.nz_min = -3.0;
+  p.nz_max = 7.5;
+  p.roll_rate_max_rps = 180.0 * kDegToRad;
+  p.min_speed_mps = 45.0;
+  p.max_speed_mps = 620.0;
+  return p;
+}
+
+Dof5F16Model::Params Dof5F16Model::Params::f15_energy() {
+  Params p{};
+  // 공개 F-15C 제원 기반 Energy / Vertical Fighter
+  p.mass_kg = 18000.0;
+  p.wing_area_m2 = 56.5;
+  p.cl_0_table = {0.035, 0.035, 0.035, 0.025, 0.02, 0.015, 0.01};
+  p.cl_alpha_table = {3.9, 3.9, 3.9, 3.8, 3.5, 2.8, 2.2};
+  p.cl_max_table = {1.85, 1.85, 1.75, 1.60, 1.42, 1.20, 1.02};
+  p.cd_0_table = {0.021, 0.021, 0.027, 0.060, 0.058, 0.056, 0.054};
+  p.k_induced_table = {0.135, 0.135, 0.145, 0.175, 0.200, 0.230, 0.265};
+  // 쌍발 F100 고추력 스케일링 (SL MIL ~124.3 kN, MAX A/B ~222.6 kN, T/W ~1.26)
+  for (std::size_t i = 0; i < 6; ++i) {
+    for (std::size_t j = 0; j < 6; ++j) {
+      p.thrust_idle_n[i][j] *= 2.00;
+      p.thrust_mil_n[i][j] *= 2.15;
+      p.thrust_max_n[i][j] *= 2.10;
+    }
+  }
+  p.alpha_min_rad = -10.0 * kDegToRad;
+  p.alpha_max_rad = 22.0 * kDegToRad;
+  p.nz_min = -3.0;
+  p.nz_max = 9.0;
+  p.roll_rate_max_rps = 190.0 * kDegToRad;
+  p.min_speed_mps = 55.0;
+  p.max_speed_mps = 850.0;
+  return p;
+}
+
+Dof5F16Model::Params Dof5F16Model::Params::red_degraded() {
+  Params p = jang_2012();
+  p.nz_max = 6.0;
+  p.roll_rate_max_rps = 50.0 * kDegToRad;
+  return p;
+}
+
+bool Dof5F16Model::Params::is_known_airframe(std::string_view name) {
+  return name.empty() || name == "generic" || name == "f16" || name == "f16_jang2012" ||
+         name == "fa18" || name == "fa18_radius" || name == "f15" || name == "f15_energy" ||
+         name == "red_degraded";
+}
+
+Dof5F16Model::Params Dof5F16Model::Params::from_airframe(std::string_view name) {
+  if (name.empty() || name == "generic" || name == "f16" || name == "f16_jang2012") return jang_2012();
+  if (name == "fa18" || name == "fa18_radius") return fa18_radius();
+  if (name == "f15" || name == "f15_energy") return f15_energy();
+  if (name == "red_degraded") return red_degraded();
+  throw std::invalid_argument("dof5: unknown airframe '" + std::string(name) + "'");
+}
 
 Dof5F16Model::IsaState Dof5F16Model::isa_atmosphere(double alt_m) {
   const double h = std::isfinite(alt_m) ? std::clamp(alt_m, 0.0, 20000.0) : 0.0;

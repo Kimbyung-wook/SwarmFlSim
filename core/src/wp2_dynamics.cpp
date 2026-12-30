@@ -17,11 +17,14 @@ struct AirframeRow {
   double min_speed_mps, max_speed_mps, max_bank_deg;
 };
 
-// 공개 일반값(제원 공개 자료 수준). 소형 고정익 UAV
+// 공개 일반값(제원 공개 자료 수준). 소형 고정익 UAV 및 5-DoF 다기종 전투기(IMP-DYN-015)
 constexpr AirframeRow kAirframes[] = {
     {"skywalker_x8", 12.0, 28.0, 45.0},
     {"aerosonde", 18.0, 32.0, 45.0},
     {"f16", 50.0, 720.0, 85.0},
+    {"fa18", 45.0, 620.0, 85.0},
+    {"f15", 55.0, 850.0, 85.0},
+    {"red_degraded", 50.0, 720.0, 75.0},
 };
 
 }  // namespace
@@ -49,6 +52,9 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
     return false;
   };
   p.make_model = [](const v1::EntitySpec& spec) {
+    if (spec.dynamics() == v1::DYNAMICS_KIND_DOF5) {
+      return dyn::make_dof5_model(spec.airframe(), airframe_params(spec.dynamics(), spec.airframe()));
+    }
     return dyn::make_model(spec.dynamics(), airframe_params(spec.dynamics(), spec.airframe()));
   };
   p.make_integrator = [name = opt.integrator, params = opt.integrator_params] {
