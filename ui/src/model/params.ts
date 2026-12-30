@@ -229,11 +229,14 @@ export function resetValue(row: ParamRow): ParamScalar | null {
   return row.targets.every((t) => t.value === row.defaultValue) ? null : row.defaultValue;
 }
 
-/** IMP-UI-104: 신규 MA 4종 주요 파라미터 기본 선택지 및 한글 라벨 (docs/64 §3.1, §5) */
+/** IMP-UI-104, IMP-UI-106: 신규 MA 4종 + BFM 2종 주요 파라미터 기본 선택지 및 한글 라벨 (docs/64 §3.1, §5) */
 export const MA_PARAM_FALLBACK_CHOICES: Readonly<Record<string, readonly string[]>> = {
   ca_mode: ["none", "apf", "orca", "cbf"],
   vfg_mode: ["auto", "straight", "orbit", "racetrack"],
   vfg_pattern: ["auto", "straight", "orbit", "racetrack"],
+  policy_algo: ["sac", "trpo", "ppo", "mappo_2v2", "mappo_4v4"],
+  preferred_circle: ["two_circle", "one_circle", "vertical"],
+  wez_preset: ["jang_2012", "darpa_adt"],
 };
 
 export const MA_PARAM_LABELS: Readonly<Record<string, string>> = {
@@ -247,6 +250,9 @@ export const MA_PARAM_LABELS: Readonly<Record<string, string>> = {
   cs_beta: "Cucker-Smale β (cs_beta)",
   safe_radius_m: "안전 반경 (safe_radius_m)",
   mahalanobis: "마할라노비스 거리 (mahalanobis)",
+  policy_algo: "BFM RL 정책 알고리즘 (policy_algo)",
+  preferred_circle: "BFM 선호 선회 기동 (preferred_circle)",
+  wez_preset: "WEZ 프리셋 (wez_preset)",
 };
 
 /** ParamSpec의 허용 선택지 목록 (선언에 없으면 신규 MA 폴백 선택지 적용) */

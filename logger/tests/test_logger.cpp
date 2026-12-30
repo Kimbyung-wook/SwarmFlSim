@@ -467,6 +467,50 @@ void test_dual_bus_record_replay(const std::filesystem::path& path) {
         "dual-bus replay: swarm/** on l1_bus only");
 }
 
+// TC-LOG-015: MCAP 압축(none/lz4/zstd) 기록·읽기 왕복 및 시간축 Seek(--start-s/--end-s) 검증 (IMP-LOG-016)
+void test_compression_and_time_seek(const std::filesystem::path& dir) {
+  using swarm::logger::Compression;
+  for (const auto& [comp, tag] : std::vector<std::pair<Compression, const char*>>{
+           {Compression::kNone, "none"}, {Compression::kLz4, "lz4"}, {Compression::kZstd, "zstd"}}) {
+    if (!swarm::logger::compression_supported(comp)) continue;
+    const auto p = dir / (std::string("seek_") + tag + ".mcap");
+    std::uint64_t t_ns = 10'000'000'000ULL;  // 10.0 s 기준
+    swarm::InMemoryBus bus;
+    {
+      swarm::logger::Recorder rec(bus, p, {.clock = [&] {
+        const auto cur = t_ns;
+        t_ns += 500'000'000ULL;  // 0.5 s 간격 (rel_s = 0.0, 0.5, 1.0, ..., 4.5)
+        return cur;
+      }, .compression = comp});
+      for (int i = 0; i < 10; ++i) put(bus, "truth/state", truth_frame(static_cast<std::uint64_t>(i)));
+    }
+    const auto info = swarm::logger::inspect(p);
+    check(info.messages == 10, (std::string("comp ") + tag + ": 10 messages recorded").c_str());
+
+    // 전체 재생
+    swarm::InMemoryBus out_all;
+    std::vector<std::uint64_t> frames_all;
+    auto sa = out_all.subscribe("**", [&](const swarm::Sample& s) {
+      swarm::v1::TruthFrame f;
+      if (f.ParseFromArray(s.payload.data(), static_cast<int>(s.payload.size()))) frames_all.push_back(f.header().frame());
+    });
+    const auto st_all = swarm::logger::replay(out_all, p, {.rate = 0.0});
+    check(st_all.messages == 10 && frames_all.size() == 10, (std::string("comp ") + tag + ": full replay 10").c_str());
+
+    // 시간축 Seek: [1.0 s, 2.5 s] -> rel_s = 1.0(f=2), 1.5(f=3), 2.0(f=4), 2.5(f=5) 총 4건
+    swarm::InMemoryBus out_win;
+    std::vector<std::uint64_t> frames_win;
+    auto sw = out_win.subscribe("**", [&](const swarm::Sample& s) {
+      swarm::v1::TruthFrame f;
+      if (f.ParseFromArray(s.payload.data(), static_cast<int>(s.payload.size()))) frames_win.push_back(f.header().frame());
+    });
+    const auto st_win = swarm::logger::replay(out_win, p, {.rate = 0.0, .start_s = 1.0, .end_s = 2.5});
+    check(st_win.messages == 4 && st_win.skipped == 2 && frames_win.size() == 4 &&
+              frames_win.front() == 2 && frames_win.back() == 5,
+          (std::string("comp ") + tag + ": seek [1.0, 2.5] -> frames 2..5 (4 msgs)").c_str());
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -484,6 +528,7 @@ int main() {
   test_unindexed_order(dir / "order.mcap");
   test_file_golden(dir / "golden.mcap");
   test_dual_bus_record_replay(dir / "dual_bus.mcap");
+  test_compression_and_time_seek(dir);
   test_memory_bounded(dir / "memory.mcap");
   check(swarm::logger::protobuf_type_of("application/protobuf;swarm.v1.X") == "swarm.v1.X", "type of");
   check(swarm::logger::protobuf_type_of("text/plain").empty(), "type of non-protobuf");

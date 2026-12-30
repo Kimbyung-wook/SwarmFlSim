@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <span>
 #include <string_view>
@@ -760,6 +761,78 @@ void Datalink::route_locked(const Pending& p, const std::string& dst, std::vecto
   if (!s || !d) {
     outcome_locked(p.src, dst, p.env, p.size, reason, p.tx_time_us, 0, out);
     return;
+  }
+
+  // IMP-LNK-036: 멀티홉 P2P 중계 (기본 multihop_max_hops == 1이면 단홉 100% 동일)
+  if (cfg_.multihop_max_hops >= 2 && p.env.iface() == v1::L1_INTERFACE_P2P &&
+      (reason == v1::DROP_REASON_OUT_OF_RANGE || reason == v1::DROP_REASON_NO_LOS)) {
+    std::map<std::string, std::string> parent;
+    std::map<std::string, std::size_t> depth;
+    std::deque<std::string> q;
+    q.push_back(p.src);
+    depth[p.src] = 0;
+    bool found = false;
+    while (!q.empty() && !found) {
+      const std::string cur_id = q.front();
+      q.pop_front();
+      const std::size_t cur_d = depth[cur_id];
+      if (cur_d >= cfg_.multihop_max_hops) continue;
+      const Node& cur_node = nodes_.at(cur_id);
+      for (const auto& [nid, n] : nodes_) {
+        if (depth.count(nid)) continue;
+        if (nid != dst) {
+          if (!n.alive || n.stowed || !comm_node(n) || !peers(*s, n)) continue;
+        }
+        if (static_check_locked(&cur_node, &n) != v1::DROP_REASON_NONE) continue;
+        parent[nid] = cur_id;
+        depth[nid] = cur_d + 1;
+        if (nid == dst) {
+          found = true;
+          break;
+        }
+        q.push_back(nid);
+      }
+    }
+    if (found) {
+      std::vector<std::string> path;
+      for (std::string at = dst; at != p.src; at = parent[at]) path.push_back(at);
+      path.push_back(p.src);
+      std::reverse(path.begin(), path.end());
+
+      Channel& e2e_ch = channel_locked(p.src, dst);
+      ++e2e_ch.sent;
+      std::uint64_t t_hop = p.tx_time_us;
+      v1::DropReason hop_reason = v1::DROP_REASON_NONE;
+      for (std::size_t h = 0; h + 1 < path.size(); ++h) {
+        const Node& ha = nodes_.at(path[h]);
+        Channel& hch = channel_locked(path[h], path[h + 1]);
+        const LinkProfile& hprof = profile_locked(ha);
+        std::uint64_t hop_depart = t_hop;
+        if (!hch.bucket.admit(t_hop, p.size, hop_depart)) {
+          hop_reason = v1::DROP_REASON_QUEUE_OVERFLOW;
+          break;
+        }
+        if (hch.ge.lost(hprof.ge, hch.rng)) {
+          hop_reason = v1::DROP_REASON_BURST_LOSS;
+          break;
+        }
+        t_hop = hop_depart + sample_delay_us(hprof, hch.rng);
+      }
+      if (hop_reason == v1::DROP_REASON_NONE && in_flight_.size() >= cfg_.max_in_flight) {
+        hop_reason = v1::DROP_REASON_QUEUE_OVERFLOW;
+      }
+      if (hop_reason == v1::DROP_REASON_NONE) {
+        std::uint64_t& last = e2e_ch.last_arrive_us[static_cast<int>(p.env.iface())];
+        const std::uint64_t arrive = std::max(t_hop, last);
+        last = arrive;
+        in_flight_.push_back(InFlight{arrive, p.tx_time_us, p.src, dst, p.suffix, p.size,
+                                      std::make_shared<const v1::LinkEnvelope>(p.env)});
+        return;
+      }
+      ++e2e_ch.lost;
+      outcome_locked(p.src, dst, p.env, p.size, hop_reason, p.tx_time_us, 0, out);
+      return;
+    }
   }
 
   Channel& ch = channel_locked(p.src, dst);

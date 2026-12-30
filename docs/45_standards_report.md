@@ -1,8 +1,8 @@
-커밋 `8834a83` (작업 트리에 커밋 전 변경 있음) · 계약 0.29.0 · agra_lacal `3cdf7d3` · 실행 2026-12-26
+커밋 `685e578` (작업 트리에 커밋 전 변경 있음) · 계약 0.30.0 · agra_lacal `3cdf7d3` · 실행 2026-12-30
 
 # 표준 적합성 점검 보고 (REQ-STD-001, DEC-092)
 
-이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-26-v029-run22`에 있다.
+이 문서는 `qa/conformance/run.py`가 만든다(손으로 고치지 않는다). 판정 기준은 [44_standards_conformance.md](44_standards_conformance.md) C1~C7이다. 원자료는 `qa/out/conformance/2026-12-30-v030-run23`에 있다.
 자체 점검이다(기준 §4). 공식 A-GRA 적합성 도구와 Distribution D 문서는 쓰지 않았다.
 
 ## 1. 요약
@@ -10,8 +10,8 @@
 | 항목 | 내용 | 판정 | 핵심 수치 | 발견 |
 |---|---|---|---|---|
 | C1 | 적용 범위 표 | 통과 | XSD 860(MA_ 179), 대응 UCI 37, 송신 25·수신 6, 실패 0 | — |
-| C2 | 형식 검증 (UCI) | 통과 | 수신 10468건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
-| C3 | 값 의미 검증 (UCI) | 통과 | 위치 2030쌍 최대 차 0 rad, Timestamp 변동 0.00 s | — |
+| C2 | 형식 검증 (UCI) | 통과 | 수신 10456건·실패 0, 부정 입력 14종 중 버스로 나감 0 | — |
+| C3 | 값 의미 검증 (UCI) | 통과 | 위치 2028쌍 최대 차 0 rad, Timestamp 변동 0.00 s | — |
 | C4 | A-GRA 기체 계층 경계 | 통과 | 구독 131·발행 145키, 허용 밖 0, SIM 포트 메시지 0 | — |
 | C5 | 상호작용 상태 흐름 | 통과 | 전이 위반 0건, 승인 필요 4건 중 위반 0 | — |
 | C6 | OMS / LA-CAL 왕복 | 통과 | 선언 불일치 0, /tap 불일치 0 | — |
@@ -65,12 +65,12 @@
 | 구분 | 내용 |
 |---|---|
 | 구성 | Logger(MCAP) · Datalink(participant datalink-0) · Agent(`agent_probe.py`가 감싼 swarm_agent.cli, agent-0) · Core(lockstep 1배속, 50 Hz, 평지) · CAL Server(agra_lacal, `lacal_server.yaml`에서 포트·server_id만 바꿈) · Gateway(`qa/gw_wrap.py`) · 외부 클라이언트(`qa/gw_ext_client.py`, external_c2) |
-| 시나리오 | `qa/out/conformance/2026-12-26-v029-run22/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
+| 시나리오 | `qa/out/conformance/2026-12-30-v030-run23/run1/scenario.json` 시드 20261117. gcs-01, 기체 14대(waypoint 8, 정지 사수 1, formation 3, flocking_basic 3), 표적 1. 손실 없는 링크 |
 | 포트 | CAL 28765/28766, Zenoh 48900~48930 (기본 데모 8765/8766·7447과 겹치지 않음) |
-| 시간 | 모의 70.0 s, 벽시계 101 s (점검 전체 114 s) |
-| 프로세스 종료 | 띄운 PID만 정리: {'logger': 21604, 'datalink': 3804, 'agent': 19408, 'core': 38496, 'calsrv': 37508, 'ext': 11284, 'gateway.1': 29928}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
+| 시간 | 모의 70.0 s, 벽시계 137 s (점검 전체 236 s) |
+| 프로세스 종료 | 띄운 PID만 정리: {'logger': 25984, 'datalink': 1768, 'agent': 53228, 'core': 43796, 'calsrv': 18156, 'ext': 11244, 'gateway.1': 13320}. 끝날 때 죽어 있던 프로세스: 없음 (외부 클라이언트 ext는 STOP 파일을 받고 스스로 끝난다. 정상) |
 | 로그 이상 | 0줄 |
-| 외부 교환(39차) | 봉투 켬(DEC-111, `lacal_server.yaml`). Gateway를 Core보다 먼저 띄움. Gateway 시나리오 받음: ['run1: query=5 by_query=0 by_subscription=1 duplicate=0 query_none=1 query_error=0'] |
+| 외부 교환(39차) | 봉투 켬(DEC-111, `lacal_server.yaml`). Gateway를 Core보다 먼저 띄움. Gateway 시나리오 받음: ['run1: query=5 by_query=0 by_subscription=2 duplicate=0 query_none=1 query_error=0'] |
 
 입력은 Core를 일시정지한 프레임에서 넣었다(StepFrames로 정확한 프레임까지 간 뒤). 유효 입력은 Gateway가 버스에 낸 것을 관측기가 본 뒤 재개했다.
 
@@ -113,7 +113,7 @@
 
 ## 4. C1 적용 범위 표
 
-판정: **통과**. 공개 XSD 최상위 요소 860개, 그중 `MA_` 179개. proto가 대응한 UCI 메시지 37개(`MA_` 27), 송신 25·수신 6. proto 구분 STD 33, EXT 4, SIM 15. 상태별 행 수 {'Gateway 범위 밖(기체 내부)': 6, '구현·시험됨': 39, '미구현': 2, '확장(외부 비공개)': 8}. 캐시 수신 UCI(DEC-139, proto STD 별도) 2개(MA_Task, MA_TaskPlan, 관측 2개). 경계 오류 보고(DEC-140) `MA_CommErrorReport`(관측됨).
+판정: **통과**. 공개 XSD 최상위 요소 860개, 그중 `MA_` 179개. proto가 대응한 UCI 메시지 37개(`MA_` 27), 송신 25·수신 6. proto 구분 STD 33, EXT 4, SIM 16. 상태별 행 수 {'Gateway 범위 밖(기체 내부)': 6, '구현·시험됨': 39, '미구현': 2, '확장(외부 비공개)': 8}. 캐시 수신 UCI(DEC-139, proto STD 별도) 2개(MA_Task, MA_TaskPlan, 관측 2개). 경계 오류 보고(DEC-140) `MA_CommErrorReport`(관측됨).
 
 구현·시험됨 = 변환기가 있고 이번 실행에서 외부와 실제로 오갔고 gateway/TRACE.md에 IMP·TC가 있다. 부분 = 변환기는 있으나 셋 중 하나가 없다. 미구현은 실패가 아니다(범위 표시). Gateway 범위 밖(기체 내부) = GCS 경계를 넘지 않는 STD라 변환기 없음을 실패로 보지 않는다(DEC-094).
 
@@ -215,16 +215,16 @@
 | MA_LeaderUpdateRequest | 2 | 0 |
 | MA_NavigationReport | 980 | 0 |
 | MA_PackageManagementCommandStatus | 2 | 0 |
-| MA_PackagePartnerStatusReport | 1050 | 0 |
+| MA_PackagePartnerStatusReport | 1048 | 0 |
 | MA_PlanModificationRequestStatus | 1 | 0 |
-| MA_PositionReport | 2030 | 0 |
+| MA_PositionReport | 2028 | 0 |
 | MA_RaftAppendEntriesRequest | 2 | 0 |
 | MA_RaftVoteRequest | 1 | 0 |
 | MA_RaftVoteRequestStatus | 1 | 0 |
 | MA_SystemNotification | 9 | 0 |
 | MA_TaskStatus | 33 | 0 |
 | MA_WEZ | 70 | 0 |
-| PO_Activity | 4969 | 0 |
+| PO_Activity | 4961 | 0 |
 | PositionReport | 980 | 0 |
 | QueryDataRequestStatus | 2 | 0 |
 | StoreLoadoutConfiguration | 8 | 0 |
@@ -246,7 +246,7 @@
 | MA_TaskPlan | 1 | 0 |
 | QueryDataRequest | 1 | 0 |
 
-봉투(DEC-111): 받은 봉투 10468건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 1(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 22건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
+봉투(DEC-111): 받은 봉투 10456건(MA_TxDataPayloadCommand) — 봉투 재검증 실패 0, MessageType 불일치 0, ASCII 아님 0, 봉투 머리 ≠ 내부 머리 1(정보), 봉투 없이 받음 0. 보낸 봉투(정상 입력) 22건 중 재검증 실패 0. 위 수신·송신 표는 봉투를 푼 내부 메시지 기준이다.
 
 | 부정 입력 | 내용 | 외부 사전 검증 | CAL Server | 거부 기록 | 버스로 나감 |
 |---|---|---|---|---|---|
@@ -267,7 +267,7 @@
 
 ## 6. C3 값 의미 검증
 
-판정: **통과**. Gateway 입력(GCS 수신 NavigationReport·PeerStatus, 도·m)과 UCI `MA_PositionReport`(swarm.vi·swarm.p2p, rad·m)를 기체·토픽별 도착 순서로 짝지어 2030쌍을 대조했다. 자세는 도구가 쿼터니언에서 회전행렬을 거쳐 따로 구한 ZYX 오일러각과 비교했다(Gateway 식과 다른 계산 경로).
+판정: **통과**. Gateway 입력(GCS 수신 NavigationReport·PeerStatus, 도·m)과 UCI `MA_PositionReport`(swarm.vi·swarm.p2p, rad·m)를 기체·토픽별 도착 순서로 짝지어 2028쌍을 대조했다. 자세는 도구가 쿼터니언에서 회전행렬을 거쳐 따로 구한 ZYX 오일러각과 비교했다(Gateway 식과 다른 계산 경로).
 
 | 대조 | 허용 오차 | 최대 차 | 판정 |
 |---|---|---|---|
@@ -275,15 +275,17 @@
 | 고도 MSL (m) | 1e-06 | 0 | 통과 |
 | NED 속도 (m/s) | 1e-09 | 0 | 통과 |
 | NED→FRD 오일러각 (rad) | 1e-06 | 0 | 통과 |
-| Timestamp − 모의 시각 변동 (s) | 0.5 | 0 | 통과 |
+| Timestamp − 모의 시각 변동 (s) | 0.5 | 2.38e-07 | 통과 |
 | 수신 RoutePlan 좌표 (°) / 고도 (m) | 1e-09 / 1e-09 | GCS 송신 mp/RoutePlan 0/0 (3→3점) · uav-011 수신 0/0 (3→3점) | 통과 |
 | Timestamp − 모의 시각 = 시나리오 epoch (s) | 0.5 | 0.000000 | 통과 |
 | Gateway epoch_changed | 0 | 0 | 통과 |
 | Gateway 시각 기준 | scenario | scenario | 통과 |
 
-Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1798258745.579175 s, 최대 1798258745.579175 s.
+Timestamp: 2028건, (Timestamp − 모의 시각) 최소 1798628136.122188 s, 최대 1798628136.122188 s.
 
-시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1798258745579175], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
+시각 기준(DEC-098): 관측한 `sim/ctrl/scenario` epoch_utc_us [1798628136122188], Gateway 카운터 {'epoch_set': 1, 'epoch_changed': 0}. Gateway 로그의 기준 관련 줄 0건.
+
+짝짓기 참고(건수 차이나 어긋남이 있는 기체·토픽): uav-012@swarm.p2p {'bus': 350, 'uci': 349, 'offset': 0, 'paired': 349}, uav-013@swarm.p2p {'bus': 350, 'uci': 349, 'offset': 0, 'paired': 349}
 
 | 식별자 종류 | 참조 수 | 내부 ID 수 | 같은 ID에 UUID 여럿 | 같은 UUID에 표지 여럿 | 표지 없음 |
 |---|---|---|---|---|---|
@@ -291,17 +293,17 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1798258745.579175 s, �
 | OperatorRoleID | 7 | 1 | 0 | 0 | 0 |
 | ApprovalPolicyID | 7 | 1 | 0 | 0 | 0 |
 | TaskID | 53 | 13 | 0 | 0 | 0 |
-| CapabilityID | 5138 | 24 | 0 | 0 | 0 |
+| CapabilityID | 5130 | 24 | 0 | 0 | 0 |
 | StoreLoadoutConfigurationID | 8 | 8 | 0 | 0 | 0 |
-| SystemID | 5247 | 16 | 0 | 0 | 0 |
+| SystemID | 5243 | 16 | 0 | 0 | 0 |
 | RequestingSystemID | 2 | 2 | 0 | 0 | 0 |
 | ProposedLeaderID | 2 | 2 | 0 | 0 | 0 |
 | ApplicablePackageID | 2 | 1 | 0 | 0 | 0 |
-| PackageID | 1053 | 2 | 0 | 0 | 0 |
+| PackageID | 1051 | 2 | 0 | 0 | 0 |
 | LeaderID | 2 | 2 | 0 | 0 | 0 |
-| CommandID | 1075 | 26 | 0 | 0 | 0 |
-| SubsystemID | 5152 | 66 | 0 | 0 | 0 |
-| ActivityID | 5040 | 10 | 0 | 0 | 0 |
+| CommandID | 1073 | 26 | 0 | 0 | 0 |
+| SubsystemID | 5144 | 66 | 0 | 0 | 0 |
+| ActivityID | 5032 | 10 | 0 | 0 | 0 |
 | WEZ_ID | 70 | 1 | 0 | 0 | 0 |
 | WEZ_RequestID | 70 | 1 | 0 | 0 | 0 |
 | EntityID | 117 | 2 | 0 | 0 | 0 |
@@ -310,7 +312,7 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1798258745.579175 s, �
 | CommErrorReportID | 12 | 12 | 0 | 0 | 0 |
 | CandidateID | 1 | 1 | 0 | 0 | 0 |
 
-머리 SystemID(Gateway 자신): 2종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 10467), ('a3bcf64d-3a04-5674-9e78-bee842ffebef', 1)].
+머리 SystemID(Gateway 자신): 2종 [('2a7d4c1e-6b0f-4e3a-9c55-0d8e7f1a2b30', 10455), ('a3bcf64d-3a04-5674-9e78-bee842ffebef', 1)].
 
 상태값(DEC-090): 내부↔외부 순서 짝 {'TaskStatus': 32, 'FlightCommandStatus': 23}. 표와 다른 대응 0종. 대응 표:
 
@@ -478,9 +480,9 @@ Timestamp: 2030건, (Timestamp − 모의 시각) 최소 1798258745.579175 s, �
 | swarm/uav-013/rx/** | 예 |
 | swarm/uav-014/rx/** | 예 |
 
-Agent 발행 키 145개(접두·종류별 {'onboard/SensorCommand': 1, 'onboard_batch/agent-0': 1, 'sim/done': 1, 'sim/uav-001': 2, 'sim/uav-002': 2, 'sim/uav-003': 2, 'sim/uav-004': 2, 'sim/uav-005': 2, 'sim/uav-006': 2, 'sim/uav-007': 2, 'sim/uav-008': 2, 'sim/uav-009': 2, 'sim/uav-010': 2, 'sim/uav-011': 2, 'sim/uav-012': 2, 'sim/uav-013': 2, 'sim/uav-014': 2, 'swarm/tx': 114}), 허용 밖 0개. MCAP 채널 566개, Agent 발행 키 중 MCAP에 없는 것 0개. truth 채널 ['truth/state']는 Core 발행이고 Agent 구독·수신 기록에는 없다.
+Agent 발행 키 145개(접두·종류별 {'onboard/SensorCommand': 1, 'onboard_batch/agent-0': 1, 'sim/done': 1, 'sim/uav-001': 2, 'sim/uav-002': 2, 'sim/uav-003': 2, 'sim/uav-004': 2, 'sim/uav-005': 2, 'sim/uav-006': 2, 'sim/uav-007': 2, 'sim/uav-008': 2, 'sim/uav-009': 2, 'sim/uav-010': 2, 'sim/uav-011': 2, 'sim/uav-012': 2, 'sim/uav-013': 2, 'sim/uav-014': 2, 'swarm/tx': 114}), 허용 밖 0개. MCAP 채널 554개, Agent 발행 키 중 MCAP에 없는 것 0개. truth 채널 ['truth/state']는 Core 발행이고 Agent 구독·수신 기록에는 없다.
 
-MA 소스(algorithms/src/swarm_algorithms) import 99건: {'API': 33, '일반': 66}. 금지 목록: zenoh, swarm_api.bus, swarm_api.keys, swarm.v1.truth_pb2, swarm.v1.sim_pb2, swarm.v1.link_pb2, swarm.v1.fa_pb2, swarm_core, swarm_bus, swarm_bridge, swarm_gateway, swarm_datalink, swarm_logger, swarm_agent.runtime, swarm_agent.cli, swarm_agent.vehicle, swarm_agent.ports.
+MA 소스(algorithms/src/swarm_algorithms) import 109건: {'API': 36, '일반': 73}. 금지 목록: zenoh, swarm_api.bus, swarm_api.keys, swarm.v1.truth_pb2, swarm.v1.sim_pb2, swarm.v1.link_pb2, swarm.v1.fa_pb2, swarm_core, swarm_bus, swarm_bridge, swarm_gateway, swarm_datalink, swarm_logger, swarm_agent.runtime, swarm_agent.cli, swarm_agent.vehicle, swarm_agent.ports.
 
 | L1 포트 | 방향 | 메시지 | 건수 | L1 | 구분 | 허용 |
 |---|---|---|---|---|---|---|
@@ -540,10 +542,10 @@ MA 소스(algorithms/src/swarm_algorithms) import 99건: {'API': 33, '일반': 6
 
 | 기체 | 작업 | 승인 필요 | 요청 | 응답 | 응답 모의 s | 첫 EXECUTING 모의 s | 판정 |
 |---|---|---|---|---|---|---|---|
-| uav-001 | ap-yes | 예 | 예 | approved | 11.9 | 12.02 | 통과 |
-| uav-002 | ap-no | 예 | 예 | rejected | 11.88 | — | 통과 |
+| uav-001 | ap-yes | 예 | 예 | approved | 11.16 | 11.28 | 통과 |
+| uav-002 | ap-no | 예 | 예 | rejected | 11.14 | — | 통과 |
 | uav-003 | ap-to | 예 | 예 | 없음 | — | — | 통과 |
-| uav-004 | task-001 | 예 | 예 | approved | 0.1 | 0.24 | 통과 |
+| uav-004 | task-001 | 예 | 예 | approved | 0.18 | 0.32 | 통과 |
 | uav-009 | x-hold | 아니오 | 아니오 | 없음 | — | 10.14 | 통과 |
 | uav-010 | x-rtb | 아니오 | 아니오 | 없음 | — | 10.16 | 통과 |
 
@@ -565,8 +567,8 @@ MA 소스(algorithms/src/swarm_algorithms) import 99건: {'API': 33, '일반': 6
 |---|---|---|---|---|
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.c2 | 65 | 일치 |
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.mp | 1 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
-| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.p2p | 2223 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.ms | 5086 | 일치 |
+| swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.p2p | 2208 | 일치 |
 | swarm_gateway | pub | MA_TxDataPayloadCommand@swarm.vi | 3061 | 일치 |
 | swarm_gateway | sub | MA_RxDataPayload@swarm.c2 | 24 | 일치 |
 | swarm_gateway | sub | MA_RxDataPayload@swarm.mp | 11 | 일치 |
@@ -575,16 +577,16 @@ MA 소스(algorithms/src/swarm_algorithms) import 99건: {'API': 33, '일반': 6
 | external_c2 | pub | MA_TaskCommand@swarm.c2 | 1 | 선언 밖(부정 입력) |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.c2 | 65 | 일치 |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.mp | 1 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5118 | 일치 |
-| external_c2 | sub | MA_TxDataPayloadCommand@swarm.p2p | 2223 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.ms | 5086 | 일치 |
+| external_c2 | sub | MA_TxDataPayloadCommand@swarm.p2p | 2208 | 일치 |
 | external_c2 | sub | MA_TxDataPayloadCommand@swarm.vi | 3061 | 일치 |
 
 | 흐름 | /tap | 외부 수신 | 일치 |
 |---|---|---|---|
 | MA_TxDataPayloadCommand@swarm.c2 | 65 | 65 | 예 |
 | MA_TxDataPayloadCommand@swarm.mp | 1 | 1 | 예 |
-| MA_TxDataPayloadCommand@swarm.ms | 5118 | 5118 | 예 |
-| MA_TxDataPayloadCommand@swarm.p2p | 2223 | 2223 | 예 |
+| MA_TxDataPayloadCommand@swarm.ms | 5110 | 5110 | 예 |
+| MA_TxDataPayloadCommand@swarm.p2p | 2219 | 2219 | 예 |
 | MA_TxDataPayloadCommand@swarm.vi | 3061 | 3061 | 예 |
 
 외부 송신 → 버스(GCS 송신, neg- 제외): MA_ApprovalRequestStatus 3건, MA_Authorization(→RBAC 캐시) 2건, MA_MissionPlan 2건, MA_OperatorRole(→RBAC 캐시) 2건, MA_PackageManagementCommand 2건, MA_PlanModificationRequest 1건, MA_RoutePlan 1건, MA_Task(→내부 캐시) 3건, MA_TaskCommand 7건, MA_TaskPlan(→내부 캐시) 3건, QueryDataRequest(→QueryDataRequestStatus) 2건. 기체 반영은 C5 상태 보고 표에서 본다.

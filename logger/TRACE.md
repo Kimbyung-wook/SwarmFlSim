@@ -29,6 +29,7 @@ flowchart LR
 | IMP-LOG-013 | TC-LOG-011 골든 비교를 파일 바이트에서 메시지 내용 해시로 바꾼다. 스키마 레코드의 FileDescriptorSet 직렬화가 protobuf 버전마다 달라 linux(protobuf 3.21)에서 깨졌다. 해시 대상은 채널 id·토픽·메시지 인코딩·스키마 이름·log_time·publish_time·sequence·페이로드(스키마 바이트 제외). 골든 값은 IMP-LOG-012 이전 구현(9930206^)으로 다시 만들었다. 제품 코드는 그대로 | `tests/test_logger.cpp` | REQ-LOG-001, DEC-086 |
 | IMP-LOG-014 | MCAP_INCLUDE_DIR 대체 경로의 INTERFACE 타깃 `swarm_mcap`에 WIN32일 때 `MCAP_PUBLIC=`를 정의한다. 정적 링크인데 mcap `visibility.hpp`가 `_WIN32`에서 dllimport로 두어 mingw에서 `__imp_` 링크 오류가 났다. msvc는 vcpkg 포트를 써서 이 경로를 타지 않는다 | `CMakeLists.txt` | REQ-LOG-001 |
 | IMP-LOG-015 | A-GRA MA L1 듀얼 버스 기록·재생(`--l1-bus`, Phase 2): `Recorder(..., Bus* l1_bus = nullptr)`가 `bus`(`opts.keyexpr`)와 `l1_bus`(L1 키)를 동시 구독해 단일 MCAP에 기록하고, `replay(..., Bus* l1_bus = nullptr)`가 `swarm/`·`cal/` 키를 `l1_bus`로 라우팅 발행. `swarm_logger` CLI `open_l1_bus()` 연동 및 `recording` 기동 로그 `fflush(stdout)` 보장 | `include/swarm/logger/mcap_log.hpp`, `src/mcap_log.cpp`, `src/main.cpp` | DEC-142, REQ-LOG-001, REQ-NET-001 |
+| IMP-LOG-016 | MCAP 청크 압축(`Compression::kNone\|kLz4\|kZstd`, `compression_supported()`, CLI `record --compression none\|lz4\|zstd`, 기본 `none`) 및 시간축 Seek(`ReplayOptions::start_s`/`end_s`, CLI `replay --start-s/--end-s`, 첫 메시지 `log_time` 기준 상대 시각 구간 재생) | `include/swarm/logger/mcap_log.hpp`, `src/mcap_log.cpp`, `src/main.cpp` | REQ-LOG-001, DEC-011 |
 
 ## 시험
 
@@ -50,6 +51,7 @@ flowchart LR
 | TC-LOG-012 | TC-LOG-011의 골든이 protobuf 버전에 상관없이 같다(스키마 레코드를 해시에서 뺀다). msvc(vcpkg protobuf)와 linux(protobuf 3.21)에서 같은 값 | `tests/test_logger.cpp` | IMP-LOG-013 | Pass(msvc, linux) |
 | TC-LOG-013 | mcap 대체 경로(MCAP_INCLUDE_DIR)로 mingw-debug에서 swarm_logger_tests가 링크되고 통과한다. msvc·linux 빌드는 그대로 통과 | `tests/test_logger.cpp` | IMP-LOG-014 | Pass |
 | TC-LOG-014 | 듀얼 버스(`sim_bus` + `l1_bus`) 동시 MCAP 기록(`truth/state` + `swarm/**`) 및 `replay(..., &l1_out)` 라우팅 왕복 검증 | `tests/test_logger.cpp` | IMP-LOG-015, DEC-142 | Pass (msvc-release & Ubuntu 26.04, 2026-12-25) |
+| TC-LOG-015 | MCAP 지원 압축(`none`/`lz4`/`zstd`) 기록·읽기 왕복 및 시간축 Seek(`--start-s 1.0 --end-s 2.5` → 4건 재생·2건 스킵) 검증 | `tests/test_logger.cpp` | IMP-LOG-016 | Pass (msvc-release, 2026-12-30) |
 
 시험 결과(2026-11-01, msvc-debug): swarm_api_tests, swarm_logger_tests 통과 (100% tests passed out of 2)
 시험 결과(2026-11-03, msvc-debug): swarm_logger_tests 통과 (TC-LOG-008~010 추가). QA-006: 큐 대기가 아니라 MCAP 메시지 색인이 원인이어서 IMP-LOG-011로 고쳤다.

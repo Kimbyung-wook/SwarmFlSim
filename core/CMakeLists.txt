@@ -30,6 +30,8 @@ if(SWARM_BUILD_TESTS)
   add_test(NAME core.TC-CORE-052 COMMAND swarm_core_tests TC-CORE-052)
   add_test(NAME core.TC-CORE-053 COMMAND swarm_core_tests TC-CORE-053)
   add_test(NAME core.TC-CORE-055 COMMAND swarm_core_tests TC-CORE-055)
+  add_test(NAME core.TC-CORE-056 COMMAND swarm_core_tests TC-CORE-056)
+  add_test(NAME core.TC-CORE-057 COMMAND swarm_core_tests TC-CORE-057)
   # TC-CORE-040: 실행 파일 --terrain-dem 적재와 잘못된 경로 종료 코드 (IMP-CORE-023)
   add_test(NAME core.TC-CORE-040.dem
            COMMAND swarm_core --bus memory --autostart --mode freerun --rate 0 --frames 20 --terrain-dem "${SWARM_TEST_DEM}")

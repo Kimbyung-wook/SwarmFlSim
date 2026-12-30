@@ -23,6 +23,9 @@
 #include <thread>
 
 #include "swarm/api/keys.hpp"
+#include "swarm/dyn/dof5_f16.hpp"
+#include "swarm/dyn/geo.hpp"
+#include "swarm/dyn/models.hpp"
 #include "swarm/dyn/terrain.hpp"
 #include "swarm/v1/mp.pb.h"
 #include "swarm/v1/truth.pb.h"
@@ -54,7 +57,51 @@ std::string onboard_entity(const std::string& key) {
 
 std::string state_name(v1::SimRunState s) { return v1::SimRunState_Name(s); }
 
+// IMP-CORE-039: 동역학 모델별 정규화 추력/속도 소모 계수 [0.2..1.0]
+double burn_factor(const dyn::DynamicsModel* model, std::span<const double> x, std::span<const double> u) {
+  if (!model) return 0.0;
+  if (dynamic_cast<const dyn::Dof5F16Model*>(model) && u.size() > dyn::Dof5F16Model::kThrottleCmd) {
+    const double th = std::clamp(u[dyn::Dof5F16Model::kThrottleCmd] / 1.5, 0.0, 1.0);
+    return 0.2 + 0.8 * th;
+  }
+  if (dynamic_cast<const dyn::Dof6Model*>(model) && u.size() > dyn::Dof6Model::kThrottleCmd) {
+    const double th = std::clamp(u[dyn::Dof6Model::kThrottleCmd], 0.0, 1.0);
+    return 0.2 + 0.8 * th;
+  }
+  if (x.size() > 3) {
+    const double vmax = std::max(model->get_param("max_speed_mps"), 1.0);
+    return std::clamp(std::abs(x[3]) / vmax, 0.2, 1.0);
+  }
+  return 1.0;
+}
+
 }  // namespace
+
+// IMP-CORE-040: 시드 결정론적 가우시안 항법 잡음 훅 (NavigationReport 전용, truth/state 무오염)
+NavNoiseFn make_gaussian_nav_noise(double pos_sigma_m, double vel_sigma_mps) {
+  return [pos_sigma_m, vel_sigma_mps](const std::string& /*entity_id*/, v1::NavigationReport& nav, std::mt19937_64& rng) {
+    std::normal_distribution<double> nd(0.0, 1.0);
+    auto* ks = nav.mutable_kinematics();
+    if (pos_sigma_m > 0.0) {
+      auto* p = ks->mutable_position();
+      const double dn = pos_sigma_m * nd(rng);
+      const double de = pos_sigma_m * nd(rng);
+      const double dd = pos_sigma_m * nd(rng);
+      const double lat_rad = p->lat_deg() * dyn::geo::kDegToRad;
+      const double cos_lat = std::max(std::cos(lat_rad), 1e-4);
+      const double R = dyn::geo::kWgs84A + p->alt_m();
+      p->set_lat_deg(p->lat_deg() + (dn / R) * dyn::geo::kRadToDeg);
+      p->set_lon_deg(p->lon_deg() + (de / (R * cos_lat)) * dyn::geo::kRadToDeg);
+      p->set_alt_m(p->alt_m() - dd);
+    }
+    if (vel_sigma_mps > 0.0) {
+      auto* v = ks->mutable_velocity_ned_mps();
+      v->set_x(v->x() + vel_sigma_mps * nd(rng));
+      v->set_y(v->y() + vel_sigma_mps * nd(rng));
+      v->set_z(v->z() + vel_sigma_mps * nd(rng));
+    }
+  };
+}
 
 // IMP-CORE-037 (REQ-PRF-002): 엔티티 동역학 적분용 상주 워커 스레드풀.
 // 정적 블록 분할로 워커별 독립 엔티티·버퍼를 적분하고, 메인 스레드가 인덱스 오름차순으로 결과를 반영해
@@ -151,6 +198,10 @@ class SimCore::DynWorkerPool {
 SimCore::SimCore(Bus& bus, DynamicsProvider provider, CoreConfig cfg)
     : bus_(bus), provider_(std::move(provider)), cfg_(std::move(cfg)) {
   keys::check_entity_id(cfg_.participant_id);
+  // IMP-CORE-040: CLI/옵션 가우시안 항법 잡음 자동 연결 (기본 0.0이면 무잡음)
+  if (!cfg_.nav_noise && (cfg_.nav_noise_pos_m > 0.0 || cfg_.nav_noise_vel_mps > 0.0)) {
+    cfg_.nav_noise = make_gaussian_nav_noise(cfg_.nav_noise_pos_m, cfg_.nav_noise_vel_mps);
+  }
   subs_.push_back(bus_.subscribe(keys::kSimCtrlCmd, [this](const Sample& s) {
     v1::SimCommand cmd;
     if (!parse(s, cmd)) return;
@@ -755,7 +806,9 @@ void SimCore::integrate_frame() {
   for (std::size_t i = 0; i < n_entities; ++i) {
     if (!store_.model(i) || store_.stowed(i) || !store_.alive(i)) continue;
     active_indices_.push_back(i);
-    if (fault_active(i, v1::FAULT_KIND_ENGINE)) engine_fault_[i] = 1;
+    // IMP-CORE-039: 연료 고갈(energy_frac <= 0) 시에도 추력/스로틀 0 차단(활공)
+    if (fault_active(i, v1::FAULT_KIND_ENGINE) || (cfg_.fuel_burn_rate_per_s > 0.0 && store_.energy(i) <= 0.0))
+      engine_fault_[i] = 1;
   }
 
   const std::size_t n_active = active_indices_.size();
@@ -831,6 +884,11 @@ void SimCore::integrate_frame() {
       }
     } else if (out.has_acc) {
       store_.set_acc_ned(i, out.acc_ned);
+    }
+    // IMP-CORE-039: 연료 실소모 (기본 0.0이면 무동작)
+    if (cfg_.fuel_burn_rate_per_s > 0.0 && store_.alive(i) && store_.energy(i) > 0.0 && !engine_fault_[i]) {
+      const double factor = burn_factor(store_.model(i), store_.x(i), store_.u(i));
+      store_.set_energy(i, store_.energy(i) - cfg_.fuel_burn_rate_per_s * factor * dt);
     }
   }
   // IMP-CORE-036 (DEC-138): 적분 직후 독립 FPV 외부 탄두 근접신관·지면충돌·만료·1 Hz TTI 판정.
@@ -1006,7 +1064,7 @@ v1::SystemStatus SimCore::system_status(std::size_t i) const {
   st.set_health(dead || engine                         ? v1::HEALTH_FAILED
                 : nav || sensor || cut || gcs_cut      ? v1::HEALTH_DEGRADED
                                                        : v1::HEALTH_NOMINAL);
-  st.set_energy_frac(1.0);
+  st.set_energy_frac(store_.energy(i));
   return st;
 }
 
@@ -1015,8 +1073,9 @@ std::uint8_t SimCore::system_status_sig(std::size_t i) const {
   const bool engine = fault_active(i, v1::FAULT_KIND_ENGINE), nav = fault_active(i, v1::FAULT_KIND_NAV),
              sensor = fault_active(i, v1::FAULT_KIND_SENSOR), cut = fault_active(i, v1::FAULT_KIND_LINK_CUT),
              gcs_cut = fault_active(i, v1::FAULT_KIND_GCS_LINK_CUT);
+  const bool fuel_empty = cfg_.fuel_burn_rate_per_s > 0.0 && store_.energy(i) <= 0.0;
   return static_cast<std::uint8_t>((engine ? 1u : 0u) | (nav ? 2u : 0u) | (sensor ? 4u : 0u) |
-                                   (cut ? 8u : gcs_cut ? 16u : 0u));
+                                   (cut ? 8u : gcs_cut ? 16u : 0u) | (fuel_empty ? 32u : 0u));
 }
 
 // IMP-CORE-028, IMP-CORE-035 (DEC-073, DEC-136, O-44):

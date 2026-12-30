@@ -32,6 +32,7 @@ constexpr const char* kUsage = R"(usage: swarm_datalink [options]
   --heartbeat-hz <hz>      GCS Heartbeat 주기, 시뮬레이션 시각 기준 (기본 1, 0이면 끔)
   --outcome-mode <m>       Raw link/outcome 발행: both(기본, Raw+집계)|aggregate(집계만, watch한 엔티티만 Raw)|auto(<=50기 both, 초과 aggregate)
   --aggregate-period <s>   link/stats/aggregate 창 길이, 시뮬레이션 초 (기본 1, 0이면 집계 끔)
+  --multihop-max-hops <n>  P2P 멀티홉 중계 최대 홉 수 (기본 1 = 단홉, IMP-LNK-036)
   --quiet                  로그를 끈다
 )";
 
@@ -102,6 +103,14 @@ int main(int argc, char** argv) {
         return 2;
       }
     } else if (a == "--aggregate-period") cfg.aggregate_period_s = std::stod(next());
+    else if (a == "--multihop-max-hops") {
+      const long long n = std::stoll(next());
+      if (n < 1) {
+        std::cerr << "invalid --multihop-max-hops: must be >= 1\n";
+        return 2;
+      }
+      cfg.multihop_max_hops = static_cast<std::size_t>(n);
+    }
     else if (a == "--quiet") quiet = true;
     else if (bus::parse_bus_arg(bus_cfg, a, next)) continue;
     else {
