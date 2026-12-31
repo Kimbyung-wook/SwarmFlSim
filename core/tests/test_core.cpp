@@ -3394,6 +3394,102 @@ void test_gaussian_nav_noise() {
   CHECK(max_dalt > 0.1 && max_dvx > 0.05);
 }
 
+// TC-SITL-001: EXTERNAL 외부 물리 수용(IMP-CORE-041, DEC-145) — ExternalState→truth/nav 합류, 200 ms stale DEGRADED, FAULT_KILL 비활성화
+void test_external_dynamics_and_stale() {
+  InMemoryBus bus;
+  v1::EntityState last_truth_ext;
+  v1::NavigationReport last_nav_ext;
+  bool got_nav = false;
+  v1::Health last_health = v1::HEALTH_UNSPECIFIED;
+  double last_ss_energy = -1.0;
+
+  auto s1 = bus.subscribe(std::string(keys::kTruthState), [&](const Sample& s) {
+    const auto tf = decode<v1::TruthFrame>(s);
+    for (const auto& e : tf.entities()) {
+      if (e.id() == "sitl-001") last_truth_ext = e;
+    }
+  });
+  auto s2 = bus.subscribe(std::string(keys::kNavigationBatch), [&](const Sample& s) {
+    const auto nb = decode<v1::NavigationBatch>(s);
+    for (const auto& r : nb.reports()) {
+      if (r.header().source() == "sitl-001") {
+        last_nav_ext = r;
+        got_nav = true;
+      }
+    }
+  });
+  auto s3 = bus.subscribe("onboard/sitl-001/SystemStatus", [&](const Sample& s) {
+    const auto ss = decode<v1::SystemStatus>(s);
+    last_health = ss.health();
+    last_ss_energy = ss.energy_frac();
+  });
+
+  core::Scenario sc;
+  sc.name = "sitl-external";
+  sc.mode = v1::RUN_MODE_FREERUN;
+  sc.rate = 0.0;
+  sc.frame_hz = 50;
+  sc.seed = 7;
+  {
+    v1::EntitySpec e;
+    e.set_id("sitl-001");
+    e.set_kind(v1::ENTITY_KIND_UAV);
+    e.set_side(v1::SIDE_BLUE);
+    e.set_dynamics(v1::DYNAMICS_KIND_EXTERNAL);
+    e.mutable_initial()->mutable_position()->set_lat_deg(37.5);
+    e.mutable_initial()->mutable_position()->set_lon_deg(127.0);
+    e.mutable_initial()->mutable_position()->set_alt_m(100.0);
+    e.mutable_initial()->mutable_attitude()->set_w(1.0);
+    sc.entities.push_back(e);
+  }
+
+  core::SimCore sim(bus, core::wp2_provider(), quiet());
+  CHECK(sim.load(sc));
+  sim.submit(start_cmd(v1::RUN_MODE_FREERUN, 0.0, 50));
+  const auto now = Clock::now();
+  sim.poll(now);  // frame 0 발행 (sim_time=0 -> NOMINAL)
+  CHECK(last_health == v1::HEALTH_NOMINAL);
+
+  // 1) ExternalState 발행 -> truth/state & NavigationBatch 반영, NOMINAL 유지
+  v1::ExternalState es;
+  es.mutable_header()->set_source("sitl-001");
+  es.mutable_kinematics()->mutable_position()->set_lat_deg(37.501);
+  es.mutable_kinematics()->mutable_position()->set_lon_deg(127.002);
+  es.mutable_kinematics()->mutable_position()->set_alt_m(222.5);
+  es.mutable_kinematics()->mutable_velocity_ned_mps()->set_x(18.0);
+  es.mutable_kinematics()->mutable_attitude()->set_w(1.0);
+  es.set_energy_frac(0.77);
+  es.set_armed(true);
+  put(bus, keys::external_state("sitl-001"), es);
+  sim.poll(now);  // frame 1 (20 ms)
+  CHECK(std::abs(last_truth_ext.kinematics().position().alt_m() - 222.5) < 1e-6);
+  CHECK(std::abs(last_truth_ext.energy_frac() - 0.77) < 1e-6);
+  CHECK(got_nav && std::abs(last_nav_ext.kinematics().position().alt_m() - 222.5) < 1e-6);
+  CHECK(last_health == v1::HEALTH_NOMINAL);
+
+  // 2) 200 ms(10프레임) 이상 ExternalState 미수신 -> HEALTH_DEGRADED 전환
+  for (int i = 0; i < 12; ++i) sim.poll(now);
+  CHECK(last_health == v1::HEALTH_DEGRADED);
+  CHECK(std::abs(last_ss_energy - 0.77) < 1e-6);
+
+  // 3) ExternalState 재수신 -> HEALTH_NOMINAL 복구
+  es.mutable_kinematics()->mutable_position()->set_alt_m(230.0);
+  put(bus, keys::external_state("sitl-001"), es);
+  sim.poll(now);
+  CHECK(last_health == v1::HEALTH_NOMINAL);
+  CHECK(std::abs(last_truth_ext.kinematics().position().alt_m() - 230.0) < 1e-6);
+
+  // 4) FAULT_KIND_KILL 주입 -> alive=false 및 SystemStatus FAILED 즉시 반영
+  v1::SimCommand kill_cmd;
+  kill_cmd.set_issuer("qa");
+  kill_cmd.mutable_fault()->set_entity_id("sitl-001");
+  kill_cmd.mutable_fault()->set_fault(v1::FAULT_KIND_KILL);
+  sim.submit(kill_cmd);
+  sim.poll(now);
+  CHECK(!last_truth_ext.alive());
+  CHECK(last_health == v1::HEALTH_FAILED);
+}
+
 int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-049") == 0) {
     test_wez_and_strike_tti();
@@ -3433,6 +3529,11 @@ int main(int argc, char** argv) {
   if (argc > 1 && std::strcmp(argv[1], "TC-CORE-057") == 0) {
     test_gaussian_nav_noise();
     if (g_failures == 0) std::puts("TC-CORE-057: ok");
+    return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (argc > 1 && std::strcmp(argv[1], "TC-SITL-001") == 0) {
+    test_external_dynamics_and_stale();
+    if (g_failures == 0) std::puts("TC-SITL-001: ok");
     return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   test_freerun_progress();
@@ -3487,6 +3588,7 @@ int main(int argc, char** argv) {
   test_lockstep_ready_anchor_no_spurious_overrun();
   test_fuel_burn_model();
   test_gaussian_nav_noise();
+  test_external_dynamics_and_stale();
   if (g_failures == 0) std::puts("swarm_core_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

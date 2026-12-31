@@ -36,6 +36,7 @@ namespace {
 
 constexpr std::uint64_t kZonePeriodUs = 1'000'000;  // JamZone 재발행 주기 (DEC-052)
 constexpr std::uint64_t kSystemStatusPeriodUs = 1'000'000;  // SystemStatus 주기 발행 (DEC-073)
+constexpr std::uint64_t kExternalStaleUs = 200'000;  // IMP-CORE-041 (DEC-145): EXTERNAL 200 ms 미수신 시 DEGRADED
 
 // 지면 판정 대상인 공중 엔티티 (DEC-060). 지상 엔티티(GCS·지상 표적·재머 기지)는 지형 높이에 둔다
 bool airborne(v1::EntityKind k) {
@@ -215,6 +216,14 @@ SimCore::SimCore(Bus& bus, DynamicsProvider provider, CoreConfig cfg)
     std::lock_guard lock(inbox_mu_);
     inbox_.control_batches[std::move(participant)].push_back(std::move(b));
   }));
+  // IMP-CORE-041 (DEC-145): 외부 물리(PX4/ArduPilot SITL) 상태 입력 구독
+  subs_.push_back(bus_.subscribe(std::string(keys::kExternalStateAll), [this](const Sample& s) {
+    v1::ExternalState es;
+    if (!parse(s, es)) return;
+    std::string eid = onboard_entity(s.key);
+    std::lock_guard lock(inbox_mu_);
+    inbox_.external_states.emplace_back(std::move(eid), std::move(es));
+  }));
   auto sub_cmd = [this](const char* pattern, auto member, auto tag) {
     using M = decltype(tag);
     subs_.push_back(bus_.subscribe(pattern, [this, member](const Sample& s) {
@@ -391,12 +400,15 @@ void SimCore::reset_run_state() {
   next_zone_us_ = kZonePeriodUs;
   sys_last_sig_.assign(store_.size(), 0xFF);  // 첫 발행 프레임(0)에 초기 상태를 낸다
   sys_seq_.assign(store_.size(), 0);
+  external_last_us_.assign(store_.size(), 0);
+  external_seen_.assign(store_.size(), 0);
   std::lock_guard lock(inbox_mu_);
   inbox_.control_batches.clear();
   inbox_.dones.clear();
   inbox_.sensor_cmds.clear();
   inbox_.jammer_cmds.clear();
   inbox_.strike_cmds.clear();
+  inbox_.external_states.clear();
 }
 
 bool SimCore::paced() const { return mode_ == v1::RUN_MODE_REALTIME || rate_ > 0.0; }
@@ -760,7 +772,29 @@ void SimCore::clear_waiting(Clock::time_point now) {
   publish_status(now);
 }
 
+void SimCore::apply_external_states() {
+  std::vector<std::pair<std::string, v1::ExternalState>> ext;
+  {
+    std::lock_guard lock(inbox_mu_);
+    ext.swap(inbox_.external_states);
+  }
+  for (const auto& [eid, es] : ext) {
+    const auto idx = store_.find(eid);
+    if (!idx || !store_.is_external(*idx) || !store_.alive(*idx) || store_.stowed(*idx)) continue;
+    store_.set_external_kinematics(*idx, es.kinematics(), es.energy_frac());
+    external_seen_[*idx] = 1;
+    external_last_us_[*idx] = sim_time_us_;
+  }
+}
+
+bool SimCore::external_stale(std::size_t i) const {
+  if (!store_.is_external(i) || !store_.alive(i) || store_.stowed(i)) return false;
+  if (!external_seen_[i]) return sim_time_us_ >= kExternalStaleUs;
+  return sim_time_us_ >= external_last_us_[i] + kExternalStaleUs;
+}
+
 void SimCore::integrate_frame() {
+  apply_external_states();
   std::map<std::string, std::vector<v1::ControlBatch>> control_batches;
   std::vector<payload::Addressed<v1::SensorCommand>> sensor_cmds;
   std::vector<payload::Addressed<v1::JammerCommand>> jammer_cmds;
@@ -1061,9 +1095,10 @@ v1::SystemStatus SimCore::system_status(std::size_t i) const {
   add("nav", health_of(nav));
   add("sensor", health_of(sensor));
   add("link", dead || cut ? v1::HEALTH_FAILED : gcs_cut ? v1::HEALTH_DEGRADED : v1::HEALTH_NOMINAL);
-  st.set_health(dead || engine                         ? v1::HEALTH_FAILED
-                : nav || sensor || cut || gcs_cut      ? v1::HEALTH_DEGRADED
-                                                       : v1::HEALTH_NOMINAL);
+  const bool ext_stale = external_stale(i);
+  st.set_health(dead || engine                                  ? v1::HEALTH_FAILED
+                : nav || sensor || cut || gcs_cut || ext_stale  ? v1::HEALTH_DEGRADED
+                                                                : v1::HEALTH_NOMINAL);
   st.set_energy_frac(store_.energy(i));
   return st;
 }
@@ -1074,8 +1109,10 @@ std::uint8_t SimCore::system_status_sig(std::size_t i) const {
              sensor = fault_active(i, v1::FAULT_KIND_SENSOR), cut = fault_active(i, v1::FAULT_KIND_LINK_CUT),
              gcs_cut = fault_active(i, v1::FAULT_KIND_GCS_LINK_CUT);
   const bool fuel_empty = cfg_.fuel_burn_rate_per_s > 0.0 && store_.energy(i) <= 0.0;
+  const bool ext_stale = external_stale(i);
   return static_cast<std::uint8_t>((engine ? 1u : 0u) | (nav ? 2u : 0u) | (sensor ? 4u : 0u) |
-                                   (cut ? 8u : gcs_cut ? 16u : 0u) | (fuel_empty ? 32u : 0u));
+                                   (cut ? 8u : gcs_cut ? 16u : 0u) | (fuel_empty ? 32u : 0u) |
+                                   (ext_stale ? 128u : 0u));
 }
 
 // IMP-CORE-028, IMP-CORE-035 (DEC-073, DEC-136, O-44):
@@ -1126,6 +1163,7 @@ void SimCore::publish_truth() {
 }
 
 void SimCore::publish_frame() {
+  apply_external_states();
   publish_truth();
 
   // IMP-CORE-029: 프레임당 1건, 기체 ID 순. 대상이 없어도 빈 배치를 낸다 (DEC-081).

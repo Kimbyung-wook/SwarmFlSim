@@ -1,0 +1,193 @@
+{
+  "schema_version": "0.1",
+  "name": "px4-sitl-swarm-formation-demo",
+  "description": "P8 4기 PX4 SITL 군집 편대 비행 시연 (V-대형 WEDGE, Raft 리더 자동 재선출, GCS 링크 상실 Loiter 복구, DEC-013 MA 무변경)",
+  "map": {
+    "origin": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 0.0 },
+    "extent": {
+      "south_deg": 37.00,
+      "north_deg": 38.00,
+      "west_deg": 127.90,
+      "east_deg": 129.00
+    }
+  },
+  "run": {
+    "mode": "realtime",
+    "frame_hz": 50,
+    "seed": 20261231,
+    "rate": 1.0,
+    "duration_s": 60.0
+  },
+  "mission_plan": {
+    "plan_id": "plan-sitl-wedge-01",
+    "formations": [
+      {
+        "group_id": "alpha",
+        "shape": "wedge",
+        "leader": "uav-001",
+        "members": ["uav-001", "uav-002", "uav-003", "uav-004"],
+        "spacing_m": 120.0
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": "task-patrol-1",
+        "assignees": ["uav-001", "uav-002", "uav-003", "uav-004"],
+        "move_to": {
+          "destination": { "lat_deg": 37.580, "lon_deg": 128.450, "alt_m": 500.0 },
+          "speed_mps": 22.0
+        }
+      }
+    ]
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.500, "lon_deg": 128.450, "alt_m": 100.0 } },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "uav-001",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "external",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.5000, "lon_deg": 128.4500, "alt_m": 500.0 },
+        "velocity_ned_mps": { "x": 22.0, "y": 0.0, "z": 0.0 }
+      },
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "px4_sitl",
+        "ma_params": {
+          "group": "alpha",
+          "peer_hz": 5.0,
+          "leader_speed_mps": 22.0,
+          "k_p": 0.12,
+          "corr_max_mps": 12.0,
+          "leader_timeout_s": 2.0,
+          "lost_link_policy": "hold_until_command",
+          "lost_link_timeout_s": 2.0,
+          "lost_link_recover_hold_s": 1.0,
+          "lost_link_recover_gap_s": 1.5
+        },
+        "fa_params": {
+          "sitl_bind_port": 14540,
+          "sitl_target_host": "127.0.0.1",
+          "sitl_target_port": 14580,
+          "sitl_sysid": 1
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-002",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "external",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.4975, "lon_deg": 128.4530, "alt_m": 500.0 },
+        "velocity_ned_mps": { "x": 22.0, "y": 0.0, "z": 0.0 }
+      },
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "px4_sitl",
+        "ma_params": {
+          "group": "alpha",
+          "peer_hz": 5.0,
+          "leader_speed_mps": 22.0,
+          "k_p": 0.12,
+          "corr_max_mps": 12.0,
+          "leader_timeout_s": 2.0,
+          "lost_link_policy": "hold_until_command",
+          "lost_link_timeout_s": 2.0,
+          "lost_link_recover_hold_s": 1.0,
+          "lost_link_recover_gap_s": 1.5
+        },
+        "fa_params": {
+          "sitl_bind_port": 14541,
+          "sitl_target_host": "127.0.0.1",
+          "sitl_target_port": 14581,
+          "sitl_sysid": 2
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-003",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "external",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.4975, "lon_deg": 128.4470, "alt_m": 500.0 },
+        "velocity_ned_mps": { "x": 22.0, "y": 0.0, "z": 0.0 }
+      },
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "px4_sitl",
+        "ma_params": {
+          "group": "alpha",
+          "peer_hz": 5.0,
+          "leader_speed_mps": 22.0,
+          "k_p": 0.12,
+          "corr_max_mps": 12.0,
+          "leader_timeout_s": 2.0,
+          "lost_link_policy": "hold_until_command",
+          "lost_link_timeout_s": 2.0,
+          "lost_link_recover_hold_s": 1.0,
+          "lost_link_recover_gap_s": 1.5
+        },
+        "fa_params": {
+          "sitl_bind_port": 14542,
+          "sitl_target_host": "127.0.0.1",
+          "sitl_target_port": 14582,
+          "sitl_sysid": 3
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "uav-004",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "external",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.4960, "lon_deg": 128.4545, "alt_m": 500.0 },
+        "velocity_ned_mps": { "x": 22.0, "y": 0.0, "z": 0.0 }
+      },
+      "autonomy": {
+        "ma_plugin": "formation",
+        "fa_plugin": "px4_sitl",
+        "ma_params": {
+          "group": "alpha",
+          "peer_hz": 5.0,
+          "leader_speed_mps": 22.0,
+          "k_p": 0.12,
+          "corr_max_mps": 12.0,
+          "leader_timeout_s": 2.0,
+          "lost_link_policy": "hold_until_command",
+          "lost_link_timeout_s": 2.0,
+          "lost_link_recover_hold_s": 1.0,
+          "lost_link_recover_gap_s": 1.5
+        },
+        "fa_params": {
+          "sitl_bind_port": 14543,
+          "sitl_target_host": "127.0.0.1",
+          "sitl_target_port": 14583,
+          "sitl_sysid": 4
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    }
+  ]
+}

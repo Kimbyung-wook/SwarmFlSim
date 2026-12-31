@@ -110,6 +110,8 @@ class SimCore {
     std::vector<payload::Addressed<v1::SensorCommand>> sensor_cmds;
     std::vector<payload::Addressed<v1::JammerCommand>> jammer_cmds;
     std::vector<payload::Addressed<v1::StrikeCommand>> strike_cmds;
+    // IMP-CORE-041 (DEC-145): 외부 물리(PX4/ArduPilot SITL) 상태 입력
+    std::vector<std::pair<std::string, v1::ExternalState>> external_states;
   };
 
   void handle(const v1::SimCommand& cmd, Clock::time_point now);
@@ -137,6 +139,8 @@ class SimCore {
   void publish_frame();
   // IMP-CORE-028, IMP-CORE-035: onboard/<id>/SystemStatus 변화 즉시 + 1 Hz 50프레임 분산 발행 (DEC-073, DEC-136)
   void publish_system_status();
+  void apply_external_states();
+  bool external_stale(std::size_t i) const;
   v1::SystemStatus system_status(std::size_t i) const;
   std::uint8_t system_status_sig(std::size_t i) const;
   void publish_truth();
@@ -211,6 +215,9 @@ class SimCore {
   std::vector<std::string> sys_keys_;
   std::vector<std::uint8_t> sys_last_sig_;
   std::vector<std::uint32_t> sys_seq_;
+  // IMP-CORE-041 (DEC-145): EXTERNAL 기체 마지막 ExternalState 수신 모의 시각(µs) 및 수신 여부
+  std::vector<std::uint64_t> external_last_us_;
+  std::vector<std::uint8_t> external_seen_;
 
   // 실행 상태
   v1::SimRunState state_ = v1::SIM_RUN_STATE_IDLE;

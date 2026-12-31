@@ -845,6 +845,13 @@ class AgentRuntime:
                     out.header.source = v.entity_id    # Core는 이 값으로 기체를 찾는다
                     v.stamp(out)
                     controls.controls.append(out)
+            # P8 SITL (IMP-AGT-095): 외부 상태 제공 FA면 onboard/<id>/ExternalState 발행
+            poll_ext = getattr(v.fa, "poll_external_state", None)
+            if poll_ext is not None:
+                ext_state = self._guard(v.entity_id, poll_ext)
+                if ext_state is not None:
+                    v.stamp(ext_state)
+                    self.bus.put(keys.external_state(v.entity_id), ext_state.SerializeToString(), encoding(ext_state))
             for st in v.fa.pending_status():
                 v.ports.vi.push_status(st)
             v.nav_fresh = False

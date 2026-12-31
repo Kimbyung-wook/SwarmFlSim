@@ -81,6 +81,11 @@ inline std::string onboard(const std::string& id, std::string_view msg) {
   return "onboard/" + check_entity_id(id) + "/" + std::string(msg);
 }
 
+// 외부 물리 상태 입력 (DEC-145)
+inline constexpr std::string_view kExternalStateAll = "onboard/*/ExternalState";
+
+inline std::string external_state(const std::string& id) { return onboard(id, "ExternalState"); }
+
 // 항법·제어 일괄 (DEC-081). Core·Agent 런타임 전용
 inline constexpr std::string_view kNavigationBatch = "onboard_batch/NavigationBatch";
 inline constexpr std::string_view kControlBatchAll = "onboard_batch/ControlBatch/*";

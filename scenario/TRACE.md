@@ -23,6 +23,7 @@
 | IMP-SCN-017 | Aerosonde 6-DoF 군집·무장 통합 시연 시나리오 `dof6_swarm_strike_demo.json`: `dof6` 고정익 4기(`dof6_pid` 편대 2기 + `dof6_3loop` 2기, 카메라 + `agm_short`/`aam_short`) + 이동 지상 표적 1 + 이동 공중 표적 1 + GCS 1 | `examples/dof6_swarm_strike_demo.json` | REQ-DYN-001, REQ-CFG-001, DEC-126, DEC-012 |
 | IMP-SCN-018 | 5-DoF F-16 및 M61A1 20mm 기관포 스키마 허용: `IMPLEMENTED_DYNAMICS`에 `"dof5"` 추가, `PayloadSpec.type`/`count` 조건·`StrikeTask.weapon_type`에 `"gun_20mm"` 추가(`airframe: "f16"`, `fa_plugin: "dof5_f16"`, `ma_plugin: "bfm_rule"\|"bfm_rl"` 허용) | `src/swarm_scenario/validate.py`, `src/swarm_scenario/schema/scenario.schema.json` | REQ-DYN-001, REQ-CFG-002, OPN-098 |
 | IMP-SCN-019 | 5-DoF 다기종 기체 프리셋(`DOF5_AIRFRAMES`: `f16`, `fa18`, `f15`, `red_degraded`) 스키마 문서화 및 `dynamics="dof5"` 의미 검증(`validate.py`) 정합 | `src/swarm_scenario/validate.py`, `src/swarm_scenario/schema/scenario.schema.json` | REQ-DYN-001, REQ-CFG-002, DEC-144 |
+| IMP-SCN-020 | P8 외부 물리(`dynamics="external"`, `DYNAMICS_KIND_EXTERNAL`) 스키마·`IMPLEMENTED_DYNAMICS` 허용 및 `px4_sitl`/`ardupilot_sitl` FA 정합 | `src/swarm_scenario/validate.py`, `src/swarm_scenario/schema/scenario.schema.json` | REQ-CFG-002, DEC-145, IMP-API-037 |
 
 ## 시험
 
@@ -56,6 +57,7 @@
 | TC-SCN-024 | `dof6_swarm_strike_demo.json` 스키마·CLI·의미 검증(`validate`/`check`), Aerosonde `dof6` + `dof6_pid`(2기)/`dof6_3loop`(2기) 혼합, `agm_short`/`aam_short`·카메라 프로파일 정합 확인 | `tests/test_validate.py` | IMP-SCN-017, DEC-126 | Pass |
 | TC-SCN-025 | 5-DoF F-16(`dynamics="dof5"`, `airframe="f16"`, `fa_plugin="dof5_f16"`, `ma_plugin="bfm_rule"\|"bfm_rl"`) 및 `gun_20mm`(`m61a1`, 511발, `count=0` 거부) 검증 통과 및 `TC-SCN-014` `dof5` 구현 반영 | `tests/test_validate.py` | IMP-SCN-018, OPN-098 | Pass |
 | TC-SCN-026 | 5-DoF 다기종 기체 프리셋(`f16`/`fa18`/`f15`/`red_degraded`/`generic`) 통과 및 미지원 `dof5` 기체(`/entities/1/airframe`) 거부 | `tests/test_validate.py` | IMP-SCN-019, IMP-DYN-015 | Pass |
+| TC-SCN-027 | P8 외부 물리(`dynamics="external"`, `fa_plugin="px4_sitl"\|"ardupilot_sitl"`) 검증 통과 및 `DYNAMICS_KIND_EXTERNAL` proto 변환 정합 | `tests/test_validate.py` | IMP-SCN-020, DEC-145 | Pass |
 
 시험 결과(2026-11-05): 78 passed (TC-SCN-012~013 추가, 예제 검증 파라미터화 1건 포함)
 

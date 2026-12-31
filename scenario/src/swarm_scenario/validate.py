@@ -29,8 +29,8 @@ _DEPLOYED_FIELDS = (
 )
 
 
-# IMP-SCN-011, IMP-SCN-014, IMP-SCN-018 (DEC-126, OPN-098): Core가 받는 동역학 종류 (dof5 F-16 구현 완료)
-IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static"})
+# IMP-SCN-011, IMP-SCN-014, IMP-SCN-018, IMP-SCN-020 (DEC-126, OPN-098, DEC-145): Core가 받는 동역학 종류
+IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static", "external"})
 # IMP-SCN-019 (DEC-144, IMP-DYN-015): dof5 다기종 기체 프리셋
 DOF5_AIRFRAMES = frozenset({"f16", "fa18", "f15", "red_degraded"})
 

@@ -77,7 +77,9 @@ void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const Dynamics
     if (!index_.emplace(spec.id(), id_.size()).second) throw std::invalid_argument("duplicate entity id: " + spec.id());
 
     std::unique_ptr<dyn::DynamicsModel> model;
-    const bool fixed = spec.dynamics() == v1::DYNAMICS_KIND_STATIC || spec.dynamics() == v1::DYNAMICS_KIND_UNSPECIFIED;
+    const bool external = spec.dynamics() == v1::DYNAMICS_KIND_EXTERNAL;
+    const bool fixed = spec.dynamics() == v1::DYNAMICS_KIND_STATIC ||
+                       spec.dynamics() == v1::DYNAMICS_KIND_UNSPECIFIED || external;
     if (!fixed) {
       model = provider.make_model ? provider.make_model(spec) : nullptr;
       // IMP-CORE-010: 공급자가 스크립트 모델을 주지 않으면 Core의 경로 추종 모델을 쓴다. 경로가 없으면 초기 위치 고정
@@ -93,10 +95,12 @@ void EntityStore::build(const std::vector<v1::EntitySpec>& specs, const Dynamics
     const std::uint8_t stw = spec.stowed() ? 1 : 0;
     stowed_.push_back(stw);
     stowed0_.push_back(stw);
+    external_.push_back(external ? 1 : 0);
     alive_.push_back(stw ? 0 : 1);
     onboard_.push_back(needs_onboard(spec) ? 1 : 0);
     energy_.push_back(1.0);
     fixed_.push_back(spec.initial());
+    fixed0_.push_back(spec.initial());
 
     const std::size_t nx = model ? model->state_size() : 0, nu = model ? model->input_size() : 0;
     x_off_.push_back(x_.size());
@@ -144,6 +148,7 @@ void EntityStore::reset() {
   std::fill(acc_ned_.begin(), acc_ned_.end(), std::array<double, 3>{0.0, 0.0, 0.0});
   std::fill(has_acc_ned_.begin(), has_acc_ned_.end(), std::uint8_t{0});
   stowed_ = stowed0_;
+  fixed_ = fixed0_;
   for (std::size_t i = 0; i < alive_.size(); ++i) alive_[i] = stowed0_[i] ? 0 : 1;
   std::fill(energy_.begin(), energy_.end(), 1.0);
   for (std::size_t i = 0; i < model_.size(); ++i) {
@@ -223,6 +228,11 @@ std::optional<std::size_t> EntityStore::find(const std::string& id) const {
   const auto it = index_.find(id);
   if (it == index_.end()) return std::nullopt;
   return it->second;
+}
+
+void EntityStore::set_external_kinematics(std::size_t i, const v1::KinematicState& ks, double energy_frac) {
+  fixed_[i] = ks;
+  set_energy(i, energy_frac);
 }
 
 void EntityStore::set_acc_ned(std::size_t i, const std::array<double, 3>& acc) {
