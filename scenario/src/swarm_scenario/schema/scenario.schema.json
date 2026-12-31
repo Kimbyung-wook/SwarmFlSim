@@ -169,7 +169,7 @@
       "required": ["id", "type"],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 16 },
-        "type": { "enum": ["camera", "jammer", "aam_short", "agm_short", "fpv", "gun_20mm"] },
+        "type": { "enum": ["camera", "jammer", "aam_short", "aam_bvr", "agm_short", "fpv", "gun_20mm"] },
         "profile": { "type": "string" },
         "overrides": { "type": "object", "description": "DEC-019 공개 일반값 재정의" },
         "count": { "type": "integer", "minimum": 0 },
@@ -179,7 +179,7 @@
         "deployed_airframe": { "type": "string", "description": "DEC-138: 독립 FPV 기체(기본 skywalker_x8)" },
         "deployed_payloads": { "type": "array", "items": { "$ref": "#/$defs/PayloadSpec" }, "description": "DEC-138: 독립 FPV 탑재 임무장비" }
       },
-      "if": { "properties": { "type": { "enum": ["aam_short", "agm_short", "fpv", "gun_20mm"] } } },
+      "if": { "properties": { "type": { "enum": ["aam_short", "aam_bvr", "agm_short", "fpv", "gun_20mm"] } } },
       "then": { "required": ["count"], "properties": { "count": { "minimum": 1 } } }
     },
     "AutonomySpec": {
@@ -300,7 +300,7 @@
           "properties": {
             "target_id": { "$ref": "#/$defs/EntityId" },
             "aim_point": { "$ref": "#/$defs/Geodetic" },
-            "weapon_type": { "enum": ["aam_short", "agm_short", "fpv", "gun_20mm"] }
+            "weapon_type": { "enum": ["aam_short", "aam_bvr", "agm_short", "fpv", "gun_20mm"] }
           }
         },
         "jam": {

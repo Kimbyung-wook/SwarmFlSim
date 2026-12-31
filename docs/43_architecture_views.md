@@ -1,7 +1,7 @@
 # 관점별 아키텍처 그림
 
 - 목적: 아키텍처를 여러 관점의 그림으로 보여 주고 설계 피드백을 받는다. 피드백 질문은 [§11](#11-사용자-피드백-질문)에 있다.
-- 기준: `wp0-contracts` 커밋 `01e8841`, 계약 0.24.0, 로드맵 P1·P2·P6 완료. 계획(제안서)과 구현이 다르면 구현을 그리고 차이를 "계획 대비"로 적는다.
+- 기준: `wp0-contracts` 현행(계약 `0.31.0`, `2026-12-31`), 로드맵 P1·P2·P4(단일/Docker 4컨테이너 300기)·P5·P6·P8(PX4 SITL `ExternalState`/MAVLink v2) 반영. 계획(제안서)과 구현이 다르면 구현을 그리고 차이를 "계획 대비"로 적는다.
 - 표지: **[추정]**은 코드나 기록으로 확인하지 않은 해석이다. **[미구현]**은 계획에만 있는 것이다.
 - 그림마다 "보여 주는 것 / 근거 / 판단할 지점"을 붙였다. 판단할 지점은 §11 질문 번호(Q)와 이어진다.
 - 매뉴얼과 달리 이 문서는 설계 검토용이다. 사용법은 [개괄](40_overview.md), [개발자 매뉴얼](41_dev/README.md), [사용자 매뉴얼](42_user/README.md)에 있다.
@@ -41,7 +41,7 @@ flowchart LR
 |---|---|
 | 보여 주는 것 | 시뮬레이터 밖에 있는 것: 사용자, 시나리오 파일, 기록 파일, CAL Server와 그 너머의 외부 시스템, 로컬 설치 시 선택 연결하는 A-GRA 5.0a 시험 하네스 |
 | 근거 | 제안서 §3.1, DEC-068·069(Gateway), DEC-076(임무 계획 수신), DEC-110(Gateway STOMP 경로), DEC-113(Agent 하네스 시험 어댑터), DEC-114(하네스 사용 기준), [gateway/README.md](../gateway/README.md), [48_agra_test_harness.md](48_agra_test_harness.md) |
-| 계획 대비 | 제안서의 PX4/ArduPilot SITL 연동(P8)과 공식 L1 컴플라이언스 하네스 통과(P7)는 **[미구현]**이다. 다만 로컬 A-GRA 5.0a 시험 하네스와 연동하는 보조 시험 경로(Gateway `--transport stomp`, Agent `--harness-stomp`, 기본 꺼짐)는 DEC-110·113·114로 구현했다 |
+| 계획 대비 | P8 PX4/ArduPilot SITL 연동은 계약 `0.31.0`(`DEC-145`, `DYNAMICS_KIND_EXTERNAL`, `ExternalState`, `px4_sitl`/`ardupilot_sitl` MAVLink v2 UDP, `--profile sitl`)으로 구현·검증했다. 공식 A-GRA v6.0 L1 컴플라이언스 하네스 통과(P7)는 공개 `.tar` 이미지 미배포로 대기 중이다. 로컬 A-GRA 5.0a 시험 하네스 보조 경로(Gateway `--transport stomp`, Agent `--harness-stomp`, 기본 꺼짐)는 DEC-110·113·114로 구현했다 |
 | 판단할 지점 | Gateway는 GCS 하나로 행동한다. 외부 시스템이 여러 GCS를 대표하거나 기체를 직접 지휘하는 구성이 필요한가(Q1) |
 
 ## 2. 프로세스와 배치
@@ -62,7 +62,7 @@ flowchart TB
     subgraph PY["Python 3.12 프로세스"]
         AG1["swarm-agent #1<br/>기체 여러 대"]
         AGN["swarm-agent #N"]
-        GW["swarm_gateway<br/>(독립 uv 프로젝트)"]
+        GW["swarm_gateway<br/>(루트 uv workspace 멤버, DEC-125)"]
     end
     UI <--> BR
     MON <--> BR
@@ -77,18 +77,18 @@ flowchart TB
 
 | 프로세스 | 언어 | 하는 일 | 개수 |
 |---|---|---|---|
-| `swarm_core` | C++20 | 프레임 진행, 동역학 적분, 센서·재머·유도 객체 판정(payload 라이브러리), 고장 주입, truth 발행 | 1 |
-| `swarm_datalink` | C++20 | `tx` → 링크 모델 → `rx`, 링크 결과·상태 발행, GCS Heartbeat 발생 | 1 |
-| `swarm-agent` | Python | 기체마다 MA·FA 실행, L1 포트 제공. 한 프로세스가 여러 기체를 맡는다 | 1개 이상 |
-| `swarm_logger` | C++20 | 모든 키를 MCAP으로 기록, 재생 | 0~1 |
-| `swarm-bridge` | Python | 브라우저 ⇄ 버스. 구독 다운샘플, 발행 키 허용 검사 | 0~1 |
+| `swarm_core` | C++20 | 프레임 진행, 2/3/5(다기종 Wind-Quaternion)/6-DoF 동역학 적분 또는 `EXTERNAL`(`ExternalState`) 외부 물리 수용, 센서·재머·무장(`aam_short`·`aam_bvr`·`agm_short`·`fpv`·`gun_20mm`)·동적 WEZ(`MA_WEZ`), 고장 주입, truth 발행 | 1 |
+| `swarm_datalink` | C++20 | `tx` → 링크 모델(선택 멀티홉 P2P `--multihop-max-hops`) → `rx`, 링크 결과·1 Hz 집계(`--outcome-mode auto`, `LinkStatsAggregate`)·상태 발행, GCS Heartbeat 발생 | 1 |
+| `swarm-agent` | Python | 기체마다 MA·FA(`dof5_f16`·`dof6_*`·`px4_sitl`/`ardupilot_sitl`) 실행, L1 포트 제공(선택 `--l1-bus dds` Cyclone DDS). 한 프로세스가 여러 기체를 맡는다 | 1개 이상 |
+| `swarm_logger` | C++20 | 모든 키를 MCAP(선택 `--compression lz4\|zstd`)으로 기록, 시간축 Seek(`--start-s`/`--end-s`) 재생 | 0~1 |
+| `swarm-bridge` | Python | 브라우저(`ui/shared` `@swarm/shared` 공통 클라이언트) ⇄ 버스. v2 프레이밍(4B 헤더·v1 폴백)·4단계 RBAC·`get` 프록시·구독 다운샘플·발행 키 허용 검사 | 0~1 |
 | `swarm_gateway` | Python | 내부 메시지 ⇄ UCI 변환 | 0~1 |
 
 | 항목 | 내용 |
 |---|---|
 | 보여 주는 것 | 실행 단위와 언어. 모든 프로세스는 Zenoh 버스 하나로만 연결된다. 브라우저는 브리지를 거친다 |
-| 근거 | DEC-005(버스), DEC-006(언어), DEC-022(빌드), [개괄 §3](40_overview.md#3-구성-요소), 각 `CMakeLists.txt` |
-| 계획 대비 | Payload는 별도 프로세스가 아니라 Core에 링크되는 정적 라이브러리다. 4대 PC 분산(P4)은 **[미구현]**이고 단일 PC에서 100기까지 시험했다 |
+| 근거 | DEC-001(언어), DEC-002(버스), DEC-022(빌드), [개괄 §3](40_overview.md#3-구성-요소), 각 `CMakeLists.txt` |
+| 계획 대비 | Payload는 별도 프로세스가 아니라 Core에 링크되는 정적 라이브러리다. P4 300기 분산은 단일 호스트 Release(`1.74×RT`) 및 Docker 4컨테이너(`--profile distributed-4node`, `1.71×RT`)에서 실증했으며, 실물 4대 PC 멀티호스트 측정은 미수행이다. L1 경로는 기본 Zenoh 외에 선택적 Eclipse Cyclone DDS `0.10.5` 백엔드(`--l1-bus dds`, `DEC-142`, DDS-Ready)를 지원한다 |
 | 판단할 지점 | Agent 분할 단위(기체 수, 그룹, PC)를 사용자가 정하는 지금 방식이 맞는가(Q2) |
 
 ## 3. 데이터 흐름과 키
@@ -129,10 +129,10 @@ flowchart LR
 | `sim/ctrl/cmd·status·scenario`, `sim/param/<entity>/<owner>` | UI·Core·런타임 | 모두 | 통제·배포·매개변수 |
 | `onboard_batch/NavigationBatch` | Core | Agent 런타임 | 전 기체 항법. MA 금지(DEC-081) |
 | `onboard_batch/ControlBatch/<participant>` | Agent 런타임 | Core | 참여자당 프레임당 1건 |
-| `onboard/<id>/<msg>` | Core ⇄ 그 기체 런타임 | 그 기체 | 같은 기체 안 신호 |
+| `onboard/<id>/<msg>` | Core ⇄ 그 기체 런타임 | 그 기체 | 같은 기체 안 신호(`ExternalState` 외부 물리 보고 포함, `DEC-145`) |
 | `swarm/<src>/tx/<iface>/<msg>` | 기체 런타임, UI, Gateway(c2·mp) | Datalink만 | 기체 간·지상-기체 간 |
 | `swarm/<dst>/rx/...` | Datalink만 | 수신 기체·GCS | Agent 런타임은 맡은 기체마다 따로 구독, 엔티티 자리 와일드카드 금지(DEC-100) |
-| `link/outcome/<src>/<dst>`, `link/state/<a>/<b>` | Datalink | UI·Monitor·Logger | 기체는 구독하지 않음 |
+| `link/outcome/<src>/<dst>`, `link/stats/aggregate`, `link/state/<a>/<b>` | Datalink | UI·Monitor·Logger | 기체는 구독하지 않음 (`--outcome-mode auto`에서 1 Hz 집계 전환) |
 | `truth/state`, `truth/event/<kind>` | Core | UI·Monitor·Logger·Datalink | 기체는 구독하지 않음 |
 
 | 항목 | 내용 |

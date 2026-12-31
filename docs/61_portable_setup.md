@@ -229,14 +229,25 @@ SWARM_L1_BUS=dds docker compose up -d
 docker compose --profile gateway up -d
 docker compose --profile ui up -d
 
-# 5) 종료 및 정리
+# 5) P4 4컨테이너 300기 분산 프로필 (Core+Router / Datalink auto+Bridge v2 / Agent 1..150 / Agent 151..300)
+docker compose --profile distributed-4node up -d
+docker compose --profile distributed-4node down -v
+
+# 6) P8 외부 PX4 SITL 연동 프로필 (MAVLink v2 UDP 14540+i / 14580+i, 계약 0.31.0 ExternalState)
+docker compose --profile sitl up -d
+docker compose --profile sitl down -v
+
+# 7) 종료 및 정리
 docker compose down -v
 ```
+
+- **`--profile distributed-4node` 참고 (`TC-QA-245~246`)**: 4개 컨테이너(`dist-node1`~`dist-node4`)가 단일 Docker 네트워크에서 Zenoh Router 경유로 300기 3-DoF `lockstep`을 실행합니다(`--outcome-mode auto` 1 Hz 집계 + 브리지 v2). 자동화 검증 스크립트는 `uv run --no-sync pytest qa/test_p4_docker4node.py -s -v`입니다.
+- **`--profile sitl` 참고 (`DEC-145`, `TC-QA-250`)**: `dynamics: "external"` + `fa.plugin: "px4_sitl"` 시나리오를 외부 PX4 SIH/SITL 컨테이너와 MAVLink v2 UDP로 연결합니다. 실물 PX4 이미지가 없는 로컬 환경에서는 `uv run --no-sync pytest qa/test_p8_sitl_swarm.py -v`로 다기체 Mock PX4 SIH 실스택 검증을 수행할 수 있습니다.
 
 ### 5.2 컨테이너 내부 검증 명령 (`TC-API-018`)
 
 ```bash
-# C++20 CTest (Zenoh + Cyclone DDS 포함, 101/101)
+# C++20 CTest (Zenoh + Cyclone DDS 포함, 전수 통과)
 docker run --rm swarmflsim:ubuntu26.04 ctest --test-dir /app/build/linux-dds --output-on-failure
 
 # Python 버스·DDS 단위 테스트 (20/20, 0 skipped)

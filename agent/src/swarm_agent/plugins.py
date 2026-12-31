@@ -16,6 +16,10 @@ _BUILTIN_FA_FALLBACK: dict[str, str] = {
     "px4_sitl": "swarm_agent.sitl_fa:Px4SitlFlightAutonomy",
     "ardupilot_sitl": "swarm_agent.sitl_fa:ArduPilotSitlFlightAutonomy",
 }
+_BUILTIN_MA_FALLBACK: dict[str, str] = {
+    "bvr_aam_doctrine": "swarm_algorithms.bvr_aam_doctrine:BvrAamDoctrine",
+    "fpv_swarm_doctrine": "swarm_algorithms.fpv_swarm_doctrine:FpvSwarmDoctrine",
+}
 
 
 class PluginRegistry:
@@ -37,6 +41,10 @@ class PluginRegistry:
                 break
         if cls is None and group == FA_ENTRY_POINT_GROUP and name in _BUILTIN_FA_FALLBACK:
             mod_name, attr = _BUILTIN_FA_FALLBACK[name].split(":", 1)
+            mod = __import__(mod_name, fromlist=[attr])
+            cls = getattr(mod, attr)
+        if cls is None and group == MA_ENTRY_POINT_GROUP and name in _BUILTIN_MA_FALLBACK:
+            mod_name, attr = _BUILTIN_MA_FALLBACK[name].split(":", 1)
             mod = __import__(mod_name, fromlist=[attr])
             cls = getattr(mod, attr)
         self._cache[(group, name)] = cls

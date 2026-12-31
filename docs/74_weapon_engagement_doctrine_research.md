@@ -1,7 +1,7 @@
 # 무장(AAM/AGM · 배회탄/FPV 드론 군집) 교전 교리 공개 문헌 조사 및 `SwarmFlSim` 적용 설계
 
 - **작성일**: 2026-12-31
-- **기준 브랜치·계약**: `main` (`5112674`, 계약 `0.31.0`)
+- **기준 브랜치·계약**: `main` (`5112674`, 작성 시점 기준, 계약 `0.31.0`)
 - **목적**: 공대공 미사일(BVR/WVR AAM), 공대지 정밀유도무장(AGM)·SEAD/DEAD, 배회탄/FPV 드론 군집 교전 교리를 **공개 학술·공개 배포(Distribution A) 문헌**만으로 조사·정리하고, `SwarmFlSim`의 기존 자산(`payload/`, `MA_WEZ`, `DEC-138` 모기 FPV, `cbba_strike`, `IMP-LNK-036` 멀티홉 P2P) 위에 올려 바로 구현 가능한 교리 모듈 설계안과 단계별 로드맵을 확정한다.
 - **보안·비과장 원칙 (`DEC-019`, `DEC-093`, `DEC-114`, `RC-06`)**: Distribution C/D/F, FOUO, ITAR, CUI, 비공개 군사교범 및 실제 무기체계 비공개 제원은 일체 사용하지 않는다. 모든 사거리·속도·기동 파라미터는 공개 학술 문헌 및 일반 물리 근사(`DEC-019` 공개 일반값)에 한정한다.
 
@@ -114,7 +114,7 @@ flowchart LR
 
 ### 4.1 현행 `SwarmFlSim` 보유 자산 vs 교리 적용 격차(Gap) 분석
 
-| 구분 | 현행 `SwarmFlSim` 보유 자산 (`main` `5112674`, 계약 `0.31.0`) | 교리 구현을 위한 추가 보강 항목 |
+| 구분 | 작성 시점 `SwarmFlSim` 보유 자산 (`main` `5112674`, 계약 `0.31.0`) | 교리 구현을 위한 추가 보강 항목 |
 | :--- | :--- | :--- |
 | **무장·프로파일 (`payload/`)** | `aam_short.json`, `agm_short.json`, `fpv.json`, `gun_20mm.json`, `camera.json`, `jammer.json`, 동적 `MA_WEZ`(6종 사거리, `DEC-119`), `time_to_impact_s`, 모기 발사 독립 FPV(`DEC-138`) | **① `aam_bvr.json` 프로파일 추가**(중거리 BVR 공개 일반값: 예 `max_range_m ≈ 40–60 km`, 부스트-서스테인/항력, `active_range_m` A-Pole 모델링)<br/>**② `agm_standoff.json` 프로파일**(선택, Stand-off 15–25 km) |
 | **동역학 (`dynamics/`)** | 2/3/5/6-DoF 완결(12상태 Wind-Quaternion 5-DoF 다기종 `f16`/`fa18`/`f15`/`red_degraded`, 6-DoF Aerosonde), `energy_frac`, `nav_noise`, 외부 SITL(`DEC-145`) | 기존 5-DoF(`f16`/`f15`/`fa18`)로 BVR Crank/Notch/Drag 즉시 구현 가능(추가 동역학 변경 불필요) |

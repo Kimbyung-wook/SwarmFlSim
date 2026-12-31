@@ -34,6 +34,9 @@ acs_flocking = "swarm_algorithms.hybrid_flocking:AcsFlocking"
 # WVR 1:1 공중교전 BFM MA: 규칙 기반 & 순수 NumPy RL 추론 (IMP-AGT-091, IMP-AGT-092)
 bfm_rule = "swarm_algorithms.bfm_wvr:BfmRuleMA"
 bfm_rl = "swarm_algorithms.bfm_wvr:BfmRlMA"
+# BVR/WVR AAM 교전 교리 및 FPV 군집 TOT 포화 공격 교리 MA (IMP-AGT-096, IMP-AGT-097)
+bvr_aam_doctrine = "swarm_algorithms.bvr_aam_doctrine:BvrAamDoctrine"
+fpv_swarm_doctrine = "swarm_algorithms.fpv_swarm_doctrine:FpvSwarmDoctrine"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }

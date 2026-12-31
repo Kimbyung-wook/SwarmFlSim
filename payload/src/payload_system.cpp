@@ -127,6 +127,7 @@ Cat category(const std::string& type, WeaponType& wt) {
   if (type == "camera") return Cat::kCamera;
   if (type == "jammer") return Cat::kJammer;
   if (type == "aam_short") { wt = WeaponType::kAam; return Cat::kWeapon; }
+  if (type == "aam_bvr") { wt = WeaponType::kAam; return Cat::kWeapon; }
   if (type == "agm_short") { wt = WeaponType::kAgm; return Cat::kWeapon; }
   if (type == "fpv") { wt = WeaponType::kFpv; return Cat::kWeapon; }
   if (type == "gun_20mm") { wt = WeaponType::kGun20mm; return Cat::kWeapon; }
