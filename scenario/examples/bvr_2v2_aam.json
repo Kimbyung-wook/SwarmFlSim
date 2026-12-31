@@ -1,0 +1,159 @@
+{
+  "schema_version": "0.1",
+  "name": "bvr-2v2-aam-doctrine-demo",
+  "description": "2:2 BVR/WVR AAM 교전 교리 시연: BLUE F-16 2기(bvr_aam_doctrine skate, aam_bvr+gun_20mm) vs RED F-15 2기(bvr_aam_doctrine banzai, aam_bvr+gun_20mm) (IMP-AGT-096, TC-QA-251)",
+  "map": {
+    "origin": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 0.0 },
+    "extent": {
+      "south_deg": 37.00,
+      "north_deg": 38.20,
+      "west_deg": 127.80,
+      "east_deg": 129.10
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261231,
+    "rate": 10.0,
+    "duration_s": 45.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.40, "lon_deg": 128.45, "alt_m": 100.0 } },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "blue-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.420, "alt_m": 6500.0 },
+        "velocity_ned_mps": { "x": 260.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 60000.0, "hfov_deg": 140.0, "vfov_deg": 90.0 } },
+        { "id": "bvr0", "type": "aam_bvr", "profile": "aam_bvr_generic", "count": 4 },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bvr_aam_doctrine",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "doctrine": "skate",
+          "launch_zone": "optimal",
+          "patrol_heading_deg": 0.0,
+          "patrol_alt_m": 6500.0,
+          "crank_angle_deg": 60.0,
+          "mar_m": 14000.0,
+          "group": "blue-bvr"
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "blue-2",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof5",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 128.480, "alt_m": 6700.0 },
+        "velocity_ned_mps": { "x": 260.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 60000.0, "hfov_deg": 140.0, "vfov_deg": 90.0 } },
+        { "id": "bvr0", "type": "aam_bvr", "profile": "aam_bvr_generic", "count": 4 },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bvr_aam_doctrine",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "doctrine": "skate",
+          "launch_zone": "optimal",
+          "patrol_heading_deg": 0.0,
+          "patrol_alt_m": 6700.0,
+          "crank_angle_deg": 60.0,
+          "mar_m": 14000.0,
+          "group": "blue-bvr"
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-1",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "f15",
+      "initial": {
+        "position": { "lat_deg": 37.760, "lon_deg": 128.420, "alt_m": 6800.0 },
+        "velocity_ned_mps": { "x": -260.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 60000.0, "hfov_deg": 140.0, "vfov_deg": 90.0 } },
+        { "id": "bvr0", "type": "aam_bvr", "profile": "aam_bvr_generic", "count": 4 },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bvr_aam_doctrine",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "doctrine": "banzai",
+          "launch_zone": "optimal",
+          "patrol_heading_deg": 180.0,
+          "patrol_alt_m": 6800.0,
+          "crank_angle_deg": 55.0,
+          "mar_m": 12000.0,
+          "group": "red-bvr"
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-2",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof5",
+      "airframe": "f15",
+      "initial": {
+        "position": { "lat_deg": 37.760, "lon_deg": 128.480, "alt_m": 6600.0 },
+        "velocity_ned_mps": { "x": -260.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 60000.0, "hfov_deg": 140.0, "vfov_deg": 90.0 } },
+        { "id": "bvr0", "type": "aam_bvr", "profile": "aam_bvr_generic", "count": 4 },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bvr_aam_doctrine",
+        "fa_plugin": "dof5_f16",
+        "ma_params": {
+          "doctrine": "banzai",
+          "launch_zone": "optimal",
+          "patrol_heading_deg": 180.0,
+          "patrol_alt_m": 6600.0,
+          "crank_angle_deg": 55.0,
+          "mar_m": 12000.0,
+          "group": "red-bvr"
+        },
+        "fa_params": { "hard_deck_m": 304.8, "rta_enabled": true }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    }
+  ]
+}

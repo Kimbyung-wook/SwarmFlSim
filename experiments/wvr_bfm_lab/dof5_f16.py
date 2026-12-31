@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -133,25 +134,44 @@ def isa_atmosphere(alt_m: float) -> tuple[float, float, float]:
     return rho, a_sound, temp
 
 
-def _interp1d(x: float, xs: np.ndarray, ys: np.ndarray) -> float:
-    return float(np.interp(x, xs, ys))
+def _interp1d(x: float, xs: Any, ys: Any) -> float:
+    n = len(xs)
+    if x <= xs[0]:
+        return float(ys[0])
+    if x >= xs[n - 1]:
+        return float(ys[n - 1])
+    i = 0
+    while i < n - 2 and xs[i + 1] <= x:
+        i += 1
+    t = (x - xs[i]) / (xs[i + 1] - xs[i])
+    return float(ys[i] + t * (ys[i + 1] - ys[i]))
 
 
-def _interp2d(y: float, x: float, ys: np.ndarray, xs: np.ndarray, grid: np.ndarray) -> float:
-    """간단한 이중 선형 보간 (클램핑 포함)."""
-    y_c = float(np.clip(y, ys[0], ys[-1]))
-    x_c = float(np.clip(x, xs[0], xs[-1]))
-    iy = int(np.searchsorted(ys, y_c, side="right")) - 1
-    ix = int(np.searchsorted(xs, x_c, side="right")) - 1
-    iy = max(0, min(len(ys) - 2, iy))
-    ix = max(0, min(len(xs) - 2, ix))
-    ty = (y_c - ys[iy]) / max(ys[iy + 1] - ys[iy], 1e-12)
-    tx = (x_c - xs[ix]) / max(xs[ix + 1] - xs[ix], 1e-12)
-    v00 = grid[iy, ix]
-    v01 = grid[iy, ix + 1]
-    v10 = grid[iy + 1, ix]
-    v11 = grid[iy + 1, ix + 1]
-    return float((1.0 - ty) * ((1.0 - tx) * v00 + tx * v01) + ty * ((1.0 - tx) * v10 + tx * v11))
+def _interp2d(y: float, x: float, ys: Any, xs: Any, grid: Any) -> float:
+    """간단한 이중 선형 보간 (클램핑 포함, 순수 스칼라 고속화)."""
+    ny = len(ys)
+    nx = len(xs)
+    if y <= ys[0]:
+        iy, ty = 0, 0.0
+    elif y >= ys[ny - 1]:
+        iy, ty = ny - 2, 1.0
+    else:
+        iy = 0
+        while iy < ny - 2 and ys[iy + 1] <= y:
+            iy += 1
+        ty = (y - ys[iy]) / (ys[iy + 1] - ys[iy])
+    if x <= xs[0]:
+        ix, tx = 0, 0.0
+    elif x >= xs[nx - 1]:
+        ix, tx = nx - 2, 1.0
+    else:
+        ix = 0
+        while ix < nx - 2 and xs[ix + 1] <= x:
+            ix += 1
+        tx = (x - xs[ix]) / (xs[ix + 1] - xs[ix])
+    r0 = grid[iy]
+    r1 = grid[iy + 1]
+    return float((1.0 - ty) * (r0[ix] + tx * (r0[ix + 1] - r0[ix])) + ty * (r1[ix] + tx * (r1[ix + 1] - r1[ix])))
 
 
 @dataclass(frozen=True)
@@ -207,28 +227,82 @@ class F16Dof5Dynamics:
         self._t_mil = np.asarray(self.p.thrust_mil_n, dtype=float)
         self._t_max = np.asarray(self.p.thrust_max_n, dtype=float)
 
+        # 스칼라 고속 보간용 순수 Python 튜플 캐시
+        self._am_t = tuple(float(v) for v in self.p.aero_mach_grid)
+        self._cl0_t = tuple(float(v) for v in self.p.cl_0_table)
+        self._cla_t = tuple(float(v) for v in self.p.cl_alpha_table)
+        self._clmax_t = tuple(float(v) for v in self.p.cl_max_table)
+        self._cd0_t = tuple(float(v) for v in self.p.cd_0_table)
+        self._kind_t = tuple(float(v) for v in self.p.k_induced_table)
+        self._ta_t = tuple(float(v) for v in self.p.thrust_alt_grid_m)
+        self._tm_t = tuple(float(v) for v in self.p.thrust_mach_grid)
+        self._ti_t = tuple(tuple(float(v) for v in row) for row in self.p.thrust_idle_n)
+        self._tmil_t = tuple(tuple(float(v) for v in row) for row in self.p.thrust_mil_n)
+        self._tmax_t = tuple(tuple(float(v) for v in row) for row in self.p.thrust_max_n)
+
     def aero_coeffs(self, alpha_rad: float, mach: float) -> tuple[float, float, float, float]:
         """(C_L, C_D, C_L0, C_L_alpha) 를 반환한다."""
-        cl0 = _interp1d(mach, self._aero_m, self._cl0)
-        cla = _interp1d(mach, self._aero_m, self._cla)
-        cl_max = _interp1d(mach, self._aero_m, self._clmax)
-        cd0 = _interp1d(mach, self._aero_m, self._cd0)
-        k_ind = _interp1d(mach, self._aero_m, self._k_ind)
+        xs = self._am_t
+        n = len(xs)
+        if mach <= xs[0]:
+            i, t = 0, 0.0
+        elif mach >= xs[n - 1]:
+            i, t = n - 2, 1.0
+        else:
+            i = 0
+            while i < n - 2 and xs[i + 1] <= mach:
+                i += 1
+            t = (mach - xs[i]) / (xs[i + 1] - xs[i])
+        i1 = i + 1
+        cl0 = self._cl0_t[i] + t * (self._cl0_t[i1] - self._cl0_t[i])
+        cla = self._cla_t[i] + t * (self._cla_t[i1] - self._cla_t[i])
+        cl_max = self._clmax_t[i] + t * (self._clmax_t[i1] - self._clmax_t[i])
+        cd0 = self._cd0_t[i] + t * (self._cd0_t[i1] - self._cd0_t[i])
+        k_ind = self._kind_t[i] + t * (self._kind_t[i1] - self._kind_t[i])
 
         cl_lin = cl0 + cla * alpha_rad
         # 고받음각 부드러운 실속 포화 (tanh 블렌딩)
-        cl = float(cl_max * math.tanh(cl_lin / max(cl_max, 1e-6)))
-        cd = float(cd0 + k_ind * (cl - self.p.cl_min_drag) ** 2)
+        cl = cl_max * math.tanh(cl_lin / (cl_max if cl_max > 1e-6 else 1e-6))
+        dcl = cl - self.p.cl_min_drag
+        cd = cd0 + k_ind * dcl * dcl
         return cl, cd, cl0, cla
 
     def cl_max(self, mach: float) -> float:
-        return _interp1d(mach, self._aero_m, self._clmax)
+        return _interp1d(mach, self._am_t, self._clmax_t)
 
     def thrust_bounds(self, alt_m: float, mach: float) -> tuple[float, float, float]:
         """(T_idle, T_mil, T_max) [N] 을 반환한다."""
-        t_idle = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_idle)
-        t_mil = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_mil)
-        t_max = _interp2d(alt_m, mach, self._t_alt, self._t_mach, self._t_max)
+        ys = self._ta_t
+        xs = self._tm_t
+        ny = len(ys)
+        nx = len(xs)
+        if alt_m <= ys[0]:
+            iy, ty = 0, 0.0
+        elif alt_m >= ys[ny - 1]:
+            iy, ty = ny - 2, 1.0
+        else:
+            iy = 0
+            while iy < ny - 2 and ys[iy + 1] <= alt_m:
+                iy += 1
+            ty = (alt_m - ys[iy]) / (ys[iy + 1] - ys[iy])
+        if mach <= xs[0]:
+            ix, tx = 0, 0.0
+        elif mach >= xs[nx - 1]:
+            ix, tx = nx - 2, 1.0
+        else:
+            ix = 0
+            while ix < nx - 2 and xs[ix + 1] <= mach:
+                ix += 1
+            tx = (mach - xs[ix]) / (xs[ix + 1] - xs[ix])
+        omt = 1.0 - ty
+        iy1 = iy + 1
+        ix1 = ix + 1
+        r0 = self._ti_t[iy]; r1 = self._ti_t[iy1]
+        t_idle = omt * (r0[ix] + tx * (r0[ix1] - r0[ix])) + ty * (r1[ix] + tx * (r1[ix1] - r1[ix]))
+        r0 = self._tmil_t[iy]; r1 = self._tmil_t[iy1]
+        t_mil = omt * (r0[ix] + tx * (r0[ix1] - r0[ix])) + ty * (r1[ix] + tx * (r1[ix1] - r1[ix]))
+        r0 = self._tmax_t[iy]; r1 = self._tmax_t[iy1]
+        t_max = omt * (r0[ix] + tx * (r0[ix1] - r0[ix])) + ty * (r1[ix] + tx * (r1[ix1] - r1[ix]))
         return t_idle, t_mil, t_max
 
     def thrust_from_pa(self, alt_m: float, mach: float, pa: float) -> float:

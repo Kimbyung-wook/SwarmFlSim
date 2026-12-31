@@ -1,0 +1,199 @@
+{
+  "schema_version": "0.1",
+  "name": "fpv-swarm-saturation-demo",
+  "description": "Hunter 1 + Stand-off 모기 2(각 stowed FPV 4기 = 총 8기) + Decoy 1 다방위 TOT 포화 공격 및 멀티홉 P2P 중계 시연 (IMP-AGT-097, DEC-075, DEC-138, TC-QA-252)",
+  "map": {
+    "origin": { "lat_deg": 37.50, "lon_deg": 128.45, "alt_m": 0.0 },
+    "extent": {
+      "south_deg": 37.35,
+      "north_deg": 37.65,
+      "west_deg": 128.30,
+      "east_deg": 128.60
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20261231,
+    "rate": 10.0,
+    "duration_s": 120.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.450, "lon_deg": 128.450, "alt_m": 100.0 } },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "hunter-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.530, "lon_deg": 128.450, "alt_m": 1200.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 10000.0 } }
+      ],
+      "autonomy": {
+        "ma_plugin": "fpv_swarm_doctrine",
+        "ma_params": {
+          "role": "hunter",
+          "group": "fpv-sat",
+          "require_human_approval": false,
+          "patrol_alt_m": 1200.0,
+          "patrol_speed_mps": 25.0
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "mother-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.508, "lon_deg": 128.420, "alt_m": 800.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        {
+          "id": "sta1",
+          "type": "fpv",
+          "profile": "fpv_generic",
+          "count": 4,
+          "overrides": { "lock_range_m": 6000.0, "max_range_m": 8000.0 },
+          "deployed_autonomy": {
+            "ma_plugin": "fpv_swarm_doctrine",
+            "ma_params": {
+              "role": "killer_fpv",
+              "group": "fpv-sat",
+              "require_human_approval": false,
+              "fpv_speed_nom_mps": 32.0,
+              "fpv_speed_min_mps": 20.0,
+              "fpv_speed_max_mps": 45.0,
+              "ip_radius_m": 450.0,
+              "tot_margin_s": 5.0
+            }
+          },
+          "deployed_link_profile": "fpv_default",
+          "deployed_dynamics": "dof3",
+          "deployed_airframe": "skywalker_x8",
+          "deployed_payloads": [
+            { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+          ]
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "fpv_swarm_doctrine",
+        "ma_params": {
+          "role": "mothership",
+          "group": "fpv-sat",
+          "require_human_approval": false,
+          "standoff_radius_m": 4500.0,
+          "patrol_alt_m": 800.0,
+          "release_interval_s": 1.2,
+          "max_releases": 4
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "mother-2",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.508, "lon_deg": 128.480, "alt_m": 850.0 },
+        "velocity_ned_mps": { "x": 25.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide" },
+        {
+          "id": "sta1",
+          "type": "fpv",
+          "profile": "fpv_generic",
+          "count": 4,
+          "overrides": { "lock_range_m": 6000.0, "max_range_m": 8000.0 },
+          "deployed_autonomy": {
+            "ma_plugin": "fpv_swarm_doctrine",
+            "ma_params": {
+              "role": "killer_fpv",
+              "group": "fpv-sat",
+              "require_human_approval": false,
+              "fpv_speed_nom_mps": 32.0,
+              "fpv_speed_min_mps": 20.0,
+              "fpv_speed_max_mps": 45.0,
+              "ip_radius_m": 450.0,
+              "tot_margin_s": 5.0
+            }
+          },
+          "deployed_link_profile": "fpv_default",
+          "deployed_dynamics": "dof3",
+          "deployed_airframe": "skywalker_x8",
+          "deployed_payloads": [
+            { "id": "cam0", "type": "camera", "profile": "eo_wide" }
+          ]
+        }
+      ],
+      "autonomy": {
+        "ma_plugin": "fpv_swarm_doctrine",
+        "ma_params": {
+          "role": "mothership",
+          "group": "fpv-sat",
+          "require_human_approval": false,
+          "standoff_radius_m": 4500.0,
+          "patrol_alt_m": 850.0,
+          "release_interval_s": 1.2,
+          "max_releases": 4
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "decoy-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "skywalker_x8",
+      "initial": {
+        "position": { "lat_deg": 37.515, "lon_deg": 128.450, "alt_m": 600.0 },
+        "velocity_ned_mps": { "x": 28.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "jam0", "type": "jammer", "profile": "site_generic", "overrides": { "radius_m": 2000.0 } }
+      ],
+      "autonomy": {
+        "ma_plugin": "fpv_swarm_doctrine",
+        "ma_params": {
+          "role": "decoy",
+          "group": "fpv-sat",
+          "require_human_approval": false,
+          "patrol_alt_m": 600.0,
+          "patrol_speed_mps": 28.0,
+          "jam_radius_m": 2000.0
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "sam-001",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.545, "lon_deg": 128.450, "alt_m": 0.0 } }
+    }
+  ]
+}

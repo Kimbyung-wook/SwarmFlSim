@@ -680,7 +680,7 @@ void tc_012() {
 void tc_013() {
   const auto& lib = ProfileLibrary::builtin();
   const auto types = lib.types();
-  check(types == std::vector<std::string>({"aam_short", "agm_short", "camera", "fpv", "gun_20mm", "jammer"}), "builtin types");
+  check(types == std::vector<std::string>({"aam_bvr", "aam_short", "agm_short", "camera", "fpv", "gun_20mm", "jammer"}), "builtin types");
   for (const char* p : {"eo_wide", "ea_generic", "agm_generic", "fpv_generic", "aam_generic", "site_generic"}) {
     const bool found = lib.has("camera", p) || lib.has("jammer", p) || lib.has("agm_short", p) ||
                        lib.has("fpv", p) || lib.has("aam_short", p);
@@ -1644,6 +1644,79 @@ void tc_024() {
   check(ps_cum.loadout("f16-b")[0].count() == 511, "gun_20mm reset restores 511 rounds");
 }
 
+// TC-PAY-025: BVR 중거리 공대공 미사일(aam_bvr) 프로파일 로드·MA_WEZ 6대 사거리 단조성·비행/탄착 (IMP-PAY-015)
+// 공개 학술 일반값 근거: Shaw (1985); Dantas et al. (2021, arXiv:2111.04474), DEC-019/DEC-114.
+void tc_025() {
+  const auto& lib = ProfileLibrary::builtin();
+  check(lib.has("aam_bvr", "aam_bvr_generic"), "builtin aam_bvr/aam_bvr_generic exists");
+
+  auto bvr_p = pay("bvr0", "aam_bvr", 4);
+  bvr_p.set_profile("aam_bvr_generic");
+  auto shooter_spec = spec("f16-b", v1::ENTITY_KIND_UAV, {bvr_p});
+  auto tgt_spec = spec("f16-r", v1::ENTITY_KIND_UAV);
+  PayloadSystem ps(lib, {shooter_spec, tgt_spec}, nullptr, nullptr);
+
+  // 1) 고고도(6000 m)·순항(250 m/s)에서 MA_WEZ 6대 사거리 단조성 검증
+  Geo hi_origin = kOrigin;
+  hi_origin.alt_m = 6000.0;
+  Ent shooter{"f16-b", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, hi_origin, {250.0, 0.0, 0.0}, 0.0};
+  const auto st_shooter = to_input(shooter).state;
+  const auto wez = ps.compute_wez("f16-b", "bvr0", st_shooter, std::nullopt, 1000, 1);
+  check(wez.has_value(), "aam_bvr compute_wez returns value");
+  if (wez) {
+    check_near(wez->fov_half_angle_rad(), 60.0 * geo::kDegToRad, 1e-9, "aam_bvr fov_half = 60 deg");
+    check(wez->range_max_aero_size() == 5, "aam_bvr WEZ has 5 azimuth samples");
+    const int mid = wez->range_max_aero_size() / 2;
+    const double r_min = wez->range_minimum(mid).range_m();
+    const double r_tr = wez->range_turn_and_run(mid).range_m();
+    const double r_pi = wez->range_prob_intercept(mid).range_m();
+    const double r_opt = wez->range_optimal(mid).range_m();
+    const double r_guid = wez->range_max_guidance(mid).range_m();
+    const double r_aero = wez->range_max_aero(mid).range_m();
+    check(r_min > 1500.0 && r_min < r_tr, "aam_bvr R_min < R_tr");
+    check(r_tr < r_pi && r_pi <= r_opt, "aam_bvr R_tr < R_pi <= R_opt");
+    check(r_opt <= r_guid && r_guid <= r_aero, "aam_bvr R_opt <= R_guid <= R_aero");
+    check(r_guid <= 50000.0 + 1e-6 && r_aero >= 50000.0, "aam_bvr R_guid capped at 50 km and R_aero >= 50 km");
+  }
+
+  // 2) 최대 사거리 초과(55 km) 거부
+  Ent tgt_far{"f16-r", v1::ENTITY_KIND_UAV, v1::SIDE_RED, at(hi_origin, 0.0, 55000.0), {-200.0, 0.0, 0.0}, 180.0};
+  {
+    FrameInput in = frame_in(0, {shooter, tgt_far});
+    in.strike_cmds.push_back(strike_target("f16-b", "bvr0", "f16-r"));
+    const auto out = ps.step(in);
+    const auto sa = strikes(out, "f16-b");
+    check(sa.size() == 1 && sa[0]->state() == v1::STRIKE_STATE_REJECTED && sa[0]->reason() == "out_of_range",
+          "aam_bvr rejects 55 km target as out_of_range");
+    check(ps.loadout("f16-b")[0].count() == 4, "rejected BVR launch preserves 4 missiles");
+  }
+
+  // 3) 12 km 정면 접근 표적 발사 -> PN 비행 -> 근접 신관 탄착·격추
+  ps.reset();
+  Geo tgt_pos = at(hi_origin, 0.0, 12000.0);
+  const Vec3 tgt_vel{-200.0, 0.0, 0.0};
+  bool launched = false;
+  bool killed = false;
+  bool impacted = false;
+  const double dt = 0.02;
+  for (int f = 0; f < 1000; ++f) {
+    Ent cur_tgt{"f16-r", v1::ENTITY_KIND_UAV, v1::SIDE_RED, tgt_pos, tgt_vel, 180.0};
+    FrameInput in = frame_in(static_cast<std::uint64_t>(f), {shooter, cur_tgt});
+    if (f == 0) in.strike_cmds.push_back(strike_target("f16-b", "bvr0", "f16-r"));
+    const auto out = ps.step(in);
+    if (!events_of(out, "launch").empty()) launched = true;
+    if (!events_of(out, "impact").empty()) impacted = true;
+    if (!out.killed.empty() && out.killed[0] == "f16-r") {
+      killed = true;
+      break;
+    }
+    tgt_pos = offset(tgt_pos, dt * tgt_vel);
+  }
+  check(launched, "aam_bvr launches within 12 km");
+  check(impacted && killed, "aam_bvr flies PN intercept and kills 12 km head-on target");
+  check(ps.loadout("f16-b")[0].count() == 3, "aam_bvr deducts 1 missile on launch");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1659,7 +1732,8 @@ int main(int argc, char** argv) {
                         {"TC-PAY-013", tc_013}, {"TC-PAY-014", tc_014}, {"TC-PAY-015", tc_015},
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
                         {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021},
-                        {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}, {"TC-PAY-024", tc_024}};
+                        {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}, {"TC-PAY-024", tc_024},
+                        {"TC-PAY-025", tc_025}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

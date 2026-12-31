@@ -591,7 +591,7 @@ wp0-contracts 9ffbb9f(IMP-CORE-022, IMP-UI-060~065, IMP-SCN-010)를 fast-forward
 
 | 항목 | 내용 |
 |---|---|
-| 구동기 | `qa/p5_e2e.py`. `qa/harness.py`의 Stack·Observer를 확장했다. 관찰자가 truth·`truth/event/**`·`onboard/*/Detection|SensorActivity|StrikeActivity`·link 결과를 모은다 |
+| 구동기 | `qa/p5_e2e.py`. `qa/harness.py`의 Stack·Observer를 확장했다. 관찰자가 truth·`truth/event/**`·`onboard/*/Detection\|SensorActivity\|StrikeActivity`·link 결과를 모은다 |
 | Agent | `qa/p5_probe_agent.py`. 실제 `swarm_agent.cli`를 띄우되 flocking_basic을 QA 관찰용 MA로 바꾼다. flocking 동작은 그대로다. MS 포트(`ms.detections()`·`activities()`)로 받은 것을 세고, 지상 표적을 처음 탐지한 무장 기체가 MS 포트로 StrikeCommand를 낸다 |
 | SENSOR 고장 | 탐지가 이어지는 기체 하나에 `sim/ctrl/cmd`로 SENSOR 고장을 주고 10 s(500 프레임) 뒤 해제한다 |
 | lockstep | 같은 시드로 3회. l1은 고장 주입, d1·d2는 고장 없음. base_port 48300·48320·48340. 실효 배속 6.5~8.1배 |
@@ -6197,4 +6197,71 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 | 표준 적합성 단위 시험 | `.venv\Scripts\python.exe -m pytest qa/conformance/tests -q` | **140 passed** (`0 failed`) | `9.52 s` |
 
 - `DEC-093`/`DEC-099` 비과장 원칙: 본 결과는 Windows 및 Win↔Linux 크로스 OS 환경의 **선택적 Cyclone DDS 전송 백엔드 지원** 검증이며, 공식 A-GRA L1 준수 시험 도구를 통한 전면 준수 주장과 구분된다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 58. 49차 점검: P4 300기 Lockstep 실증 (단일 호스트 Release 및 Docker 4컨테이너, 2026-12-30)
+
+대상: `wp0-contracts` 계약 `0.30.0` (`IMP-LNK-035`, `TC-LNK-043`, `TC-QA-245`, `TC-QA-246`), `build/msvc-release` 및 `swarmflsim:ubuntu26.04` (`--profile distributed-4node`).
+목적: Datalink 1 Hz 집계기(`--outcome-mode auto`, `LinkStatsAggregate`)와 브리지 v2(4B 바이너리 헤더)가 적용된 300기 3-DoF `lockstep` 환경에서 `≥ 1.0×RT` 실시간 배속, 생존율, 결정성, 무드롭 전송을 실측한다.
+
+| 검증 환경 | 실행 스크립트 / 구성 | 배속 (`×RT`) | 생존 / `NaN` | 집계 · 브리지 v2 · 결정성 | 판정 |
+|---|---|---|---|---|---|
+| **단일 호스트 Release** | `qa/test_p4_scale.py` (`build/msvc-release`, 300기 3-DoF `lockstep`, `--outcome-mode auto`) | **`1.74×RT`** (`11.5 ms/frame`) | `300/300` / `0` | Raw `link/outcome/**=0`, `link/stats/aggregate` 1 Hz 수신, 브리지 v2 `DROPPED_BEFORE=0`, 결정성 오차 `0.0 m` | **통과** |
+| **Docker 4컨테이너** | `qa/test_p4_docker4node.py` (`docker compose --profile distributed-4node`: `dist-node1` Core+Router, `dist-node2` Datalink auto+Bridge v2, `dist-node3` Agent 1..150, `dist-node4` Agent 151..300) | **`1.71×RT`** | `300/300` / `0` | Raw `link/outcome/**=0`, `link/stats/aggregate` 1 Hz 수신, 브리지 v2 `welcome.protocol=2` & `DROPPED_BEFORE=0` | **통과** |
+
+- `DEC-093` 한계 명시: 위 수치는 단일 호스트 및 단일 호스트 Docker 4컨테이너 실측치이며, 물리 4대 PC 멀티호스트 네트워크 측정은 미수행이다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 59. 50차 점검: 5-DoF 다기종(Wind-Quaternion) 및 2:2/4:4 CTDE MAPPO 실스택 E2E (2026-12-30)
+
+대상: `wp0-contracts` 계약 `0.30.0` (`DEC-144`, `IMP-DYN-014~015`, `IMP-PAY-014`, `IMP-AGT-093~094`, `TC-DYN-022~023`, `TC-PAY-024`, `TC-AGT-202~203`, `TC-QA-247~249`).
+목적: 12상태 Wind-Quaternion 5-DoF 다기종(`f16`·`fa18`·`f15`·`red_degraded`), `gun_20mm` 기관포, L1 포트 전용 순수 NumPy 추론 `bfm_rl`(PPO/TRPO/SAC/2:2·4:4 MAPPO)의 실스택 E2E 동작·결정성·C4 경계 준수를 검증한다.
+
+| TC | 검증 대상 / 스크립트 | 실측 결과 | 판정 |
+|---|---|---|---|
+| **TC-QA-247** | 1:1 WVR BFM 실스택 (`qa/test_wvr_bfm_e2e.py`, `dof5_f16` + `bfm_rule`/`bfm_rl` + `gun_20mm`) | 12상태 Wind-Quaternion 수직 360° 루프 무특이점(`∥q∥=1`), `NaN=0`, 20mm 기총 WEZ 교전 정상 | **통과** |
+| **TC-QA-248** | 2:2 CTDE MAPPO 실스택 (`qa/test_wvr_multi_e2e.py`, `mappo_2v2` L1 전용 순수 NumPy) | 252프레임 완주, 2회 실행 **결정성 100%**, `NaN=0`, C4 MA 경계 위반 `0`건 | **통과** |
+| **TC-QA-249** | 2:2 다기종 실스택 (`qa/test_wvr_multi_e2e.py`, `f16`+`fa18` vs `f15`+`fa18`) | 252프레임 완주, 기종별 공력/추력/G제한 반영, 2회 실행 **결정성 100%**, `NaN=0` | **통과** |
+
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 60. 51차 점검: P8 PX4/ArduPilot SITL 다기체 군집 편대·재형성 실스택 검증 (2026-12-31)
+
+대상: `wp0-contracts` 계약 `0.31.0` (`DEC-145`, `IMP-API-037`, `IMP-CORE-041`, `IMP-SCN-020`, `IMP-AGT-095`, `TC-API-021`, `TC-SCN-027`, `TC-SITL-001~005`, `TC-QA-250`).
+목적: 계약 `0.31.0`의 `DYNAMICS_KIND_EXTERNAL=7` 및 `onboard/<id>/ExternalState` 외부 물리 수용 경로와 MAVLink v2 UDP FA(`px4_sitl`/`ardupilot_sitl`)를 통한 다기체 군집 편대·혼재 운용·리더 손실 재형성·링크 상실 복구를 검증한다.
+
+| TC | 검증 항목 | 실측 결과 | 판정 |
+|---|---|---|---|
+| **TC-SITL-001** | `SimCore` `EXTERNAL` 물리 수용·Stale 감시·`FAULT_KILL` (`core/tests/test_core.cpp`) | `ExternalState`→`truth/state`·`NavigationBatch` 합류, 200 ms 미수신 시 `HEALTH_DEGRADED` 전환, `FAULT_KILL` 즉시 `alive=false` 반영 | **통과** |
+| **TC-SITL-002~005 / TC-QA-250** | 다기체 Mock PX4 SIH MAVLink v2 UDP 실스택 (`qa/test_p8_sitl_swarm.py`, `14540+i`/`14580+i`) | 4기 V-대형 수렴(`229.3→23.4 m`), 6기 혼재(외부+내장) 동기 운용, 리더 `FAULT_KILL` 후 **`2.30 s`** Raft 재선출 및 3기 재형성(`79.7 m`), 링크 상실 시 `MAV_CMD_DO_ORBIT` Loiter 전환·링크 복구 정상 | **통과** |
+
+- `DEC-093` 한계 명시: 본 자동 검증은 다기체 Mock PX4 SIH MAVLink v2 UDP 실스택 기준이며, 실물 외부 PX4 컨테이너 연동은 `docker compose --profile sitl` 선택 실행 경로로 제공한다.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 61. 52차 점검: 무장 교전 교리(`bvr_aam_doctrine` · `fpv_swarm_doctrine`) 및 `aam_bvr` 실스택 E2E (2026-12-31)
+
+대상: `wp0-contracts` 계약 `0.31.0` (`IMP-PAY-015`, `TC-PAY-025`, `IMP-AGT-096~097`, `TC-AGT-204~205`, `TC-QA-251~252`), `build/msvc-release` (`ctest` **110/110**).
+목적: 공개 문헌 교리([`docs/74_weapon_engagement_doctrine_research.md`](74_weapon_engagement_doctrine_research.md)) 기반으로 구현된 중거리 공대공 프로파일(`aam_bvr`)·`bvr_aam_doctrine` MA·`fpv_swarm_doctrine` MA의 실스택 E2E 동작, lockstep 결정성, C4 L1 경계 준수를 검증한다.
+
+| TC | 검증 대상 / 스크립트 | 실측 결과 | 판정 |
+|---|---|---|---|
+| **TC-PAY-025** | `payload/profiles/aam_bvr.json` 단위 시험 (`swarm_payload_tests`) | 공개 학술 일반값(50 km, 마하 3.0~3.5급) 내장 로드, 고고도(6,000 m) `MA_WEZ` 6대 사거리 엄격 단조성(`R_guid <= 50 km`), 55 km 거부, 12 km 정면 표적 PN 비행·탄착·격추 및 잔량 차감 (`ctest` **110/110** 통과) | **통과** |
+| **TC-QA-251** | 2:2 BVR 실스택 (`qa/test_weapon_doctrine_e2e.py`, `bvr_aam_doctrine` + `aam_bvr`) | 1,201프레임·`NaN=0`·`impacts=2`·**F-Pole `23,705.1 m / 23,697.2 m`**·`p2p_rx=480`·Hard Deck 준수·2회 실행 **결정성 100%**·C4 경계 위반 `0`건 | **통과** |
+| **TC-QA-252** | 모기+FPV 군집 포화 실스택 (`qa/test_weapon_doctrine_e2e.py`, `fpv_swarm_doctrine`, `--multihop-max-hops 2`) | 5,401프레임·`NaN=0`·모기 2기 전원 생존·멀티홉 P2P `6,267`건·**동시 탄착 분산 `0.06 s`**(`< 1.5 s`)·C4 경계 위반 `0`건 | **통과** |
+
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 62. 53차 점검: WVR · BVR · FPV 대규모 몬테카를로 통계 검증 (총 8,000 에피소드, 2026-12-31)
+
+대상: 고정 마스터 시드(`20261231`), 매치업/교리당 `N = 1,000` (`run_monte_carlo.py` WVR 6,000 + `run_monte_carlo_doctrine.py` BVR 1,000 + FPV 1,000 = **8,000 에피소드**, **`NaN = 0 / 8,000`**). 상세 표와 분석은 [`docs/75_monte_carlo_validation_report.md`](75_monte_carlo_validation_report.md)에 수록.
+
+| 도메인 / 매치업 | 시행 수 | 핵심 지표 (95% CI) | 전반 500 vs 후반 500 수렴 | 비고 (`DEC-093` 정직 분석) |
+|---|---:|---|---|---|
+| **WVR `1v1_bfm_rule`** | 1,000 | 승 **`49.5%`** `[46.4, 52.6]`, 패 `1.0%`, 생존 `99.0%` | `\|ΔWin%\| = 1.4%` | `σ_pos=10 m` 잡음·초기 교란 강건 |
+| **WVR `1v1_bfm_rl_*`** (`PPO`/`TRPO`/`SAC`) | 3,000 | 승 `8.9%` / `4.1%` / `0.2%`, 생존 `99.8~100%` | `\|ΔWin%\| = 0.0~1.4%` | 긴 WEZ 체류(`31.8~38.9 s`)에도 잡음 하 기총 정밀 조준 도메인 갭 포착 |
+| **WVR `2v2_rule_team`** | 1,000 | 승 **`66.5%`** `[63.5, 69.4]`, 생존 `96.0%`, MAC `4.4%` | `\|ΔWin%\| = 0.2%` | Engaged/Free Fighter 협동 강건 |
+| **WVR `2v2_mappo`** | 1,000 | 승 `9.1%` `[7.5, 11.0]`, 생존 `46.25%`, MAC `76.3%` | `\|ΔWin%\| = 2.2%` | 무잡음 학습 정책의 잡음·교란 하 MAC 급증(향후 DR 재학습 과제) |
+| **BVR `bvr_aam_doctrine`** | 1,000 | 격추 `38.2%`, 생존 **`75.85%`**, F-Pole **`23,535.3 ± 3,974.6 m`** | `\|ΔKill%\| = 0.80%p` | Crank/MAR 방어 100% 발동 |
+| **FPV `fpv_swarm_doctrine`** | 1,000 | $\Delta t_{\text{TOT}}$ **`0.290 ± 0.141 s`**, `<1.5 s` **`100.0%`**, 모기 생존 **`100.0%`**, ROE 차단 **`100.0%`** | `\|ΔTOT\| = 0.008 s` | 초기 IP/역풍 결함 `16.57 s → 0.290 s` (**57배 개선**) |
+
 - 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
