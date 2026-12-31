@@ -472,3 +472,21 @@ def test_tc_scn_026_dof5_unknown_airframe_rejected(doc):
     assert any(i.path == "/entities/1/airframe" and "dof5" in i.message for i in issues), issues
     with pytest.raises(ScenarioError):
         check(doc)
+
+
+# TC-SCN-027: P8 외부 물리(dynamics="external", fa_plugin="px4_sitl"|"ardupilot_sitl") 검증 및 proto 변환 (IMP-SCN-020, DEC-145)
+@pytest.mark.parametrize("fa_plugin", ["px4_sitl", "ardupilot_sitl"])
+def test_tc_scn_027_external_sitl_dynamics_and_convert(doc, fa_plugin):
+    from swarm.v1 import entity_pb2
+    from swarm_scenario import from_dict, to_proto
+
+    ent = _uav(doc)
+    ent["dynamics"] = "external"
+    ent["airframe"] = "generic"
+    ent["autonomy"] = {"ma_plugin": "waypoint", "fa_plugin": fa_plugin}
+    assert validate(doc) == []
+    check(doc)
+    pb = to_proto(from_dict(doc))
+    ext_ent = next(e for e in pb.entities if e.id == ent["id"])
+    assert ext_ent.dynamics == entity_pb2.DYNAMICS_KIND_EXTERNAL
+    assert ext_ent.autonomy.fa_plugin == fa_plugin

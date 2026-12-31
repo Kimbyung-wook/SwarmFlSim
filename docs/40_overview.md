@@ -1,7 +1,7 @@
 # 프로젝트 개괄
 
 - 바로 돌려 보려면 §6으로 간다. 구현 범위는 §2, 진행 상태는 §8에 있다.
-- 기준: 계약 0.30.0, 로드맵 P0·P1·P2·P3·P5·P6 완료, P4 브리지 v2·Monitor 300기 집계 뷰 완료 및 분산 300기 진행 중(2026-12-29). 운용 시나리오 S1~S6 실스택 검증(수행률 98%, 45.0/46), UI 단독 100%(26/26), 무장 AAM/AGM/FPV·모기 발사 독립 FPV, 선택적 Cyclone DDS L1 백엔드(Win↔Linux 크로스 OS 분산 포함), UI 4종 RBAC·GUI 시나리오 편집기·`@swarm/shared`·브리지 프로토콜 v2(v1 하위 호환) 통합 완료.
+- 기준: 계약 `0.31.0`, 로드맵 P0·P1·P2·P3·P5·P6 완료, P4 단일 호스트 `1.74×RT`·Docker 4컨테이너 `1.71×RT` 달성(실물 4대 PC 실측 대기), **P8 PX4/ArduPilot SITL 다기체 Mock PX4 SIH MAVLink v2 UDP 실스택 검증 완료(`DEC-145`)**(2026-12-31). 운용 시나리오 S1~S6 실스택 검증, UI 단독 100%(26/26), 12상태 Wind-Quaternion 5-DoF 다기종·M61A1 20mm·MAPPO, 무장 AAM/AGM/FPV·모기 발사 독립 FPV, 선택적 Cyclone DDS L1 백엔드(Win↔Linux 크로스 OS 분산 포함), UI 4종 RBAC·GUI 시나리오 편집기·`@swarm/shared`·브리지 프로토콜 v2(v1 하위 호환) 통합 완료.
 - 설계 근거는 [제안 계획서](00_proposal.md)와 [등록부](02_registry.md), 계약은 [10_contracts.md](10_contracts.md)가 기준이다.
 
 ## 1. 목적과 범위
@@ -39,7 +39,7 @@ SwarmFlSim은 군집·편대 알고리즘을 설계하고 검증하는 연구용
 | 기록·재생 | 전 채널 MCAP 기록(LZ4/ZSTD 압축 `--compression`), 배속·시간축 Seek 재생(`--start-s`/`--end-s`, `IMP-LOG-016`), `--l1-bus dds` 듀얼 버스 기록(`IMP-LOG-015`) | 구현 |
 | A-GRA Gateway | 1단계: GCS가 받은 기체 상태(VI·C2·P2P·MS·MP)를 UCI 메시지로 LA-CAL에 발행(`PositionReport`·`MA_FlightCapabilityStatus`·`SubsystemStatus` `uci_also` 포함, DEC-072·141). 승인 요청(`MA_ApprovalRequest`), 리더 변경(`MA_LeaderUpdateRequest`), Raft 투표/로그(`MA_Raft*`, DEC-115), 탐지 공유(`MA_Entity`), 적재 구성(`StoreLoadoutConfiguration`), 교전영역(`MA_WEZ`, DEC-119), 운용 알림(`MA_SystemNotification`, DEC-122), 유도 객체 `MunitionInFlight`(DEC-129), 패키지 상태(`MA_PackageManagementCommandStatus`, DEC-118), 기체 측 DMS(`MA_TxDataPayloadCommand`, DEC-141), 외부 입력 거부 오류 보고(`MA_CommErrorReport`, DEC-140)를 내보낸다. 늦게 붙은 외부 시스템에는 변화 보고 마지막 값 및 `sim/ctrl/agent_state` 스냅샷 복구(DEC-089·141)를 제공한다. 2단계: 외부 `MA_Task`/`MA_TaskPlan` 캐싱 및 정식 3단 작업 흐름(`MA_TaskCommand` `hold`·`return_to_base`·`strike`·`move_to`·취소, `MA_MissionPlan.TaskPlanID` 해석, DEC-139), 승인 응답 `MA_ApprovalRequestStatus`, 패키지 구성 `MA_PackageManagementCommand`, 임무 계획 `MA_RoutePlan`·`MA_MissionPlan`(`ApplicableToIDs` 4분기, DEC-128), RBAC(`MA_OperatorRole`·`MA_Authorization`, DEC-141), 양방향 `MA_PlanModificationRequest`/`MA_PlanModificationRequestStatus`(DEC-130, 계약 0.29.0) 송수신 | 구현 (P6 완료, DEC-074·125·130·139~141, `IMP-GW-060~061`) |
 | 표준 점검 | UCI·A-GRA·OMS/LA-CAL·AMS-GRA 적용을 자체 도구로 점검(C1~C7, C5 DataRequest-2/ActionRequest-2 터미널 불변식 DEC-130 포함), 실행마다 이력을 남긴다. 주간 정기 감사 스킬(`.agents/skills/standards-audit`, DEC-127) | 구현 (DEC-092~095, DEC-127, DEC-130). 공식 적합성 시험을 대신하지 않는다. AMS-GRA는 준수가 아니라 개념 차용이다(DEC-093) |
-| A-GRA | L1 전면 준수, PX4/ArduPilot SITL | 부분/미구현 (P7, P8). 선택적 Cyclone DDS 전송 백엔드 지원(DDS-Ready, DEC-142)은 구현·검증했으나, 공식 A-GRA L1 전면 준수는 외부 v6.0 하네스 입수 전 보류(DEC-099), PX4/ArduPilot SITL은 미착수(P8) |
+| A-GRA | L1 전면 준수, PX4/ArduPilot SITL | 부분 (P7, P8). 선택적 Cyclone DDS 전송 백엔드 지원(DDS-Ready, DEC-142)은 구현·검증했으나 공식 A-GRA L1 전면 준수는 외부 v6.0 하네스 입수 전 보류(DEC-099). **P8 PX4/ArduPilot SITL**은 계약 `0.31.0`(`DYNAMICS_KIND_EXTERNAL`, `ExternalState`)·`px4_sitl`/`ardupilot_sitl` FA·Mock PX4 SIH 다기체 MAVLink v2 UDP 실스택(`TC-SITL-001~005`, `TC-QA-250`)으로 구현·검증 완료(`DEC-145`, 실물 외부 PX4 컨테이너는 `--profile sitl` 선택 실행) |
 
 ## 3. 구성 요소
 
@@ -158,7 +158,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 
 ## 8. 진행 상태
 
-완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-12-29 기준이다.
+완료 기준은 [제안서 §13](00_proposal.md#13-로드맵). 상태는 2026-12-31 기준이다.
 
 | 단계 | 완료 기준 | 상태 | 근거 |
 |---|---|---|---|
@@ -170,7 +170,7 @@ uv run python scripts/run_p0_demo.py live --monitor
 | P5 | 센서·재머·시뮬레이션 이벤트 시나리오, 효과 반경 판정 | 완료 | WP8 Payload Core 통합(동적 WEZ·잔여비행시간·ISA 항력, DEC-119·129·133), AAM/AGM/FPV 무장 교전 실스택 E2E(`TC-QA-225~226`, `weapon_engage_demo.json`), 모기 발사 독립 FPV 예약 슬롯 실스택 E2E(`DEC-138`, `TC-QA-227~228`), S1~S6 운용 시나리오 실스택 E2E(`TC-QA-232~239`) 통과 |
 | P6 | VI·C2·P2P 주요 상호작용을 agra_lacal과 교환 | 완료 | DEC-074. 계약 0.25.0~0.29.0에서 패키지·`ALL`/`NON` 대상 확장(DEC-128), `MA_SystemNotification`(DEC-122), `MA_WEZ`(DEC-119), `MA_Raft*`(DEC-115), `MA_PackageManagementCommand`(DEC-118), `StrikeActivity.MunitionInFlight`(DEC-129), 루트 uv workspace 통합(DEC-125), 외부 `MA_Task`/`MA_TaskPlan` → `MA_TaskCommand(strike)`·`TaskPlanID` 3단 작업 흐름(DEC-139), `MA_CommErrorReport`(DEC-140), 기체 측 DMS·`uci_also` 확장·RBAC·late-join `sim/ctrl/agent_state` 복구(DEC-141), 양방향 `MA_PlanModificationRequest`/`Status`(DEC-130, `IMP-GW-060~061`, `TC-GW-095`)까지 완료 |
 | P7 | L1 컴플라이언스 하네스 통과 | 미착수 (외부 하네스 대기) | 선택적 Cyclone DDS L1 전송 백엔드(DDS-Ready, `DEC-142`, `IMP-API-031/033`, `TC-QA-242/243`)는 선행 구현·검증 완료. 공식 A-GRA v6.0 하네스 입수 전까지 전면 준수 미주장(`DEC-099`) |
-| P8 | PX4/ArduPilot SITL 기체 1대 이상 연동 | 설계 완료 (구현 미착수) | [66_p8_sitl_design.md](66_p8_sitl_design.md) (모드 A 외부 물리 수용 1차 + 모드 B HIL/Lockstep 2차 확장, `TC-SITL-001~006` 계획) |
+| P8 | PX4/ArduPilot SITL 기체 1대 이상 연동 | 구현·검증 (Mock PX4 SIH 다기체 MAVLink v2 UDP 실스택, `--profile sitl`) | `DEC-145` 확정([66_p8_sitl_design.md](66_p8_sitl_design.md)). 계약 `0.31.0`(`IMP-API-037`/`TC-API-021`), `SimCore` 외부 물리 수용·200 ms Stale 감시(`IMP-CORE-041`/`TC-SITL-001`), `scenario` `external` 허용(`IMP-SCN-020`/`TC-SCN-027`), `px4_sitl`/`ardupilot_sitl` FA(`IMP-AGT-095`/`TC-SITL-002~005`), 다기체 실스택 E2E(`TC-QA-250`: 4기 V-대형 `229.3→23.4 m`, 6기 혼재, 리더 `KILL` 후 `2.30 s` Raft 재선출·3기 재형성 `79.7 m`, 링크 상실 `MAV_CMD_DO_ORBIT` Loiter 전환·복구). 실물 외부 PX4 컨테이너는 `docker-compose.yml --profile sitl` 선택 실행(`DEC-093`) |
 
 ## 9. 용어
 

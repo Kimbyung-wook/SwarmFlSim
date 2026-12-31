@@ -217,6 +217,24 @@ int main() {
             agg_back.hot_pairs_size() == 1 && agg_back.hot_pairs(0).top_drop_reason() == v1::DROP_REASON_JAMMED,
         "LinkStatsAggregate roundtrip values");
 
+  // TC-API-021: 계약 0.31.0 DYNAMICS_KIND_EXTERNAL 및 ExternalState 왕복 (DEC-145)
+  check(static_cast<int>(v1::DYNAMICS_KIND_EXTERNAL) == 7, "DYNAMICS_KIND_EXTERNAL == 7");
+  check(keys::kExternalStateAll == "onboard/*/ExternalState", "kExternalStateAll key");
+  check(keys::external_state("uav-001") == "onboard/uav-001/ExternalState", "external_state key");
+  v1::ExternalState es;
+  es.mutable_header()->set_source("uav-001");
+  es.mutable_header()->set_sim_time_us(100000);
+  es.mutable_kinematics()->mutable_position()->set_lat_deg(37.5);
+  es.mutable_kinematics()->mutable_position()->set_lon_deg(127.0);
+  es.mutable_kinematics()->mutable_position()->set_alt_m(150.0);
+  es.set_energy_frac(0.82);
+  es.set_armed(true);
+  v1::ExternalState es_back;
+  check(es_back.ParseFromString(es.SerializeAsString()), "ExternalState roundtrip parse");
+  check(es_back.header().source() == "uav-001" && es_back.kinematics().position().alt_m() == 150.0 &&
+            es_back.energy_frac() == 0.82 && es_back.armed(),
+        "ExternalState roundtrip values");
+
   if (g_failures == 0) std::puts("swarm_api_tests: ok");
   return g_failures == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }

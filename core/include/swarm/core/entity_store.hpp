@@ -38,6 +38,8 @@ class EntityStore {
   void deploy(std::size_t i, const dyn::KinematicSample& sample);
   double energy(std::size_t i) const { return energy_[i]; }
   void set_energy(std::size_t i, double e) { energy_[i] = e < 0.0 ? 0.0 : (e > 1.0 ? 1.0 : e); }
+  bool is_external(std::size_t i) const { return external_[i] != 0; }
+  void set_external_kinematics(std::size_t i, const v1::KinematicState& ks, double energy_frac);
   bool has_onboard(std::size_t i) const { return onboard_[i] != 0; }
   // 모델이 없으면(STATIC 등) nullptr. 위치는 초기 상태에 고정된다
   const dyn::DynamicsModel* model(std::size_t i) const { return model_[i].get(); }
@@ -68,12 +70,13 @@ class EntityStore {
   std::vector<v1::Side> side_;
   std::vector<std::uint8_t> alive_;
   std::vector<std::uint8_t> stowed_, stowed0_;  // IMP-CORE-036 (DEC-138): 미발사 예약 슬롯 플래그
+  std::vector<std::uint8_t> external_;          // IMP-CORE-041 (DEC-145): 외부 물리(PX4/ArduPilot SITL) 플래그
   std::vector<std::uint8_t> onboard_;  // 기체 런타임이 붙는 엔티티: NavigationReport 발행 대상
   std::vector<double> energy_;
   std::vector<std::unique_ptr<dyn::DynamicsModel>> model_;
   dyn::Environment env_{};  // to_kinematic의 바람·중력 (DEC-023)
   std::function<void(const dyn::DynamicsModel&, std::span<const double>, std::span<double>)> init_input_;
-  std::vector<v1::KinematicState> fixed_;  // 모델이 없는 엔티티의 고정 상태
+  std::vector<v1::KinematicState> fixed_, fixed0_;  // 모델이 없는 엔티티(STATIC/EXTERNAL)의 상태 및 초기 상태
   std::vector<std::size_t> x_off_, x_len_, u_off_, u_len_;
   std::vector<double> x_, u_, x0_, u0_;
   // IMP-CORE-034 (DEC-134): 마지막 스텝에서 계산한 관성 가속도 NED [m/s²] (초기/리셋 시 미설정 → to_kinematic 사용)

@@ -1,10 +1,10 @@
-"""TC-API-010/011/013/014/015/019/020: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.30.0 스키마 검증"""
+"""TC-API-010/011/013/014/015/019/020/021: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.31.0 스키마 검증"""
 import swarm_api
-from swarm.v1 import c2_pb2, common_pb2, entity_pb2, link_pb2, mp_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
+from swarm.v1 import c2_pb2, common_pb2, entity_pb2, fa_pb2, link_pb2, mp_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.30.0"
+    assert swarm_api.CONTRACT_VERSION == "0.31.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -275,3 +275,30 @@ def test_contract_030_link_stats_aggregate():
     assert back.total_drop_by_reason[int(link_pb2.DROP_REASON_JAMMED)] == 10
     assert len(back.entities) == 1 and back.entities[0].entity_id == "uav-001"
     assert len(back.hot_pairs) == 1 and back.hot_pairs[0].top_drop_reason == link_pb2.DROP_REASON_JAMMED
+
+
+def test_contract_031_external_dynamics_and_state():
+    """TC-API-021: 계약 0.31.0 DYNAMICS_KIND_EXTERNAL 및 ExternalState / onboard/<id>/ExternalState 키 검증 (DEC-145)."""
+    assert entity_pb2.DYNAMICS_KIND_EXTERNAL == 7
+    assert swarm_api.keys.EXTERNAL_STATE_ALL == "onboard/*/ExternalState"
+    assert swarm_api.keys.external_state("uav-001") == "onboard/uav-001/ExternalState"
+
+    opts = fa_pb2.ExternalState.DESCRIPTOR.GetOptions()
+    assert opts.Extensions[options_pb2.mapping] == options_pb2.MAPPING_CLASS_SIM
+
+    es = fa_pb2.ExternalState(
+        header=common_pb2.Header(source="uav-001", sim_time_us=100_000, frame=5, seq=1),
+        kinematics=entity_pb2.KinematicState(
+            position=common_pb2.Geodetic(lat_deg=37.5, lon_deg=127.0, alt_m=150.0),
+            velocity_ned_mps=common_pb2.Vec3(x=15.0, y=2.0, z=-0.5),
+            attitude=common_pb2.Quaternion(w=1.0, x=0.0, y=0.0, z=0.0),
+        ),
+        energy_frac=0.82,
+        armed=True,
+    )
+    back = fa_pb2.ExternalState.FromString(es.SerializeToString())
+    assert back.header.source == "uav-001"
+    assert back.kinematics.position.alt_m == 150.0
+    assert back.kinematics.velocity_ned_mps.x == 15.0
+    assert back.energy_frac == 0.82
+    assert back.armed is True

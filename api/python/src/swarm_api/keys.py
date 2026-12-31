@@ -65,6 +65,14 @@ def onboard(entity_id: str, msg: str) -> str:
     return f"onboard/{check_entity_id(entity_id)}/{msg}"
 
 
+# 외부 물리 상태 입력 (DEC-145)
+EXTERNAL_STATE_ALL = "onboard/*/ExternalState"
+
+
+def external_state(entity_id: str) -> str:
+    return onboard(entity_id, "ExternalState")
+
+
 # 항법·제어 일괄 (DEC-081). Core·Agent 런타임 전용이고 MA는 접근하지 않는다
 NAVIGATION_BATCH = "onboard_batch/NavigationBatch"
 CONTROL_BATCH_ALL = "onboard_batch/ControlBatch/*"

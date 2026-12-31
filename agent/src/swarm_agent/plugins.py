@@ -12,6 +12,11 @@ from swarm_api import FA_ENTRY_POINT_GROUP, MA_ENTRY_POINT_GROUP
 DEFAULT_FA = "default"
 DEFAULT_MA = "hold"
 
+_BUILTIN_FA_FALLBACK: dict[str, str] = {
+    "px4_sitl": "swarm_agent.sitl_fa:Px4SitlFlightAutonomy",
+    "ardupilot_sitl": "swarm_agent.sitl_fa:ArduPilotSitlFlightAutonomy",
+}
+
 
 class PluginRegistry:
     def __init__(self, extra_ma: Mapping[str, type] | None = None, extra_fa: Mapping[str, type] | None = None,
@@ -30,6 +35,10 @@ class PluginRegistry:
             for ep in entry_points(group=group, name=name):
                 cls = ep.load()
                 break
+        if cls is None and group == FA_ENTRY_POINT_GROUP and name in _BUILTIN_FA_FALLBACK:
+            mod_name, attr = _BUILTIN_FA_FALLBACK[name].split(":", 1)
+            mod = __import__(mod_name, fromlist=[attr])
+            cls = getattr(mod, attr)
         self._cache[(group, name)] = cls
         return cls
 

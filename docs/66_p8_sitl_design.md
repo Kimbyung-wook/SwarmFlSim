@@ -1,8 +1,9 @@
 # P8 PX4 / ArduPilot SITL 연동 상세 설계서
 
-- **작성일**: 2026-12-29
-- **기준 계약**: `0.30.0` (`wp0-contracts`, `4c3e591`) — 구현 착수 시 `0.31.0` 후보 확장 포함
-- **관련 요구·결정·로드맵**: 로드맵 **P8** ([00_proposal.md](00_proposal.md) §13: PX4/ArduPilot SITL 기체 1대 이상 연동), `REQ-GNC-001`, `REQ-DYN-002`, `REQ-NET-001`, `DEC-005`, `DEC-013`, `DEC-022`, `DEC-078`, `DEC-093`, `DEC-099`, `DEC-126`, `DEC-142`
+- **작성일**: 2026-12-29 (현행화: 2026-12-31)
+- **기준 계약**: `0.31.0` (`wp0-contracts`, `DEC-145`)
+- **진행 상태**: **`DEC-145` 확정 · 계약 `0.31.0` P8-A/P8-B 구현·검증 완료 (Mock PX4 SIH 다기체 MAVLink v2 UDP 실스택 `TC-SITL-001~005` · `TC-QA-250` 통과, 실물 외부 PX4 컨테이너는 `--profile sitl` 선택 실행)**
+- **관련 요구·결정·로드맵**: 로드맵 **P8** ([00_proposal.md](00_proposal.md) §13: PX4/ArduPilot SITL 기체 1대 이상 연동), `REQ-GNC-001`, `REQ-DYN-002`, `REQ-NET-001`, `DEC-005`, `DEC-013`, `DEC-022`, `DEC-078`, `DEC-093`, `DEC-099`, `DEC-126`, `DEC-142`, `DEC-145`
 - **보안·비과장 원칙**: 공개(Distribution A) 표준 및 오픈소스 MAVLink v2 / PX4 / ArduPilot 공개 인터페이스만 사용한다. 본 설계는 SITL 연동 설계이며 공식 A-GRA L1 전면 준수를 주장하지 않는다(`DEC-093`, `DEC-099`, `DEC-142`).
 
 ---
@@ -161,23 +162,15 @@ flowchart LR
 
 | 단계 | 범위 | 주요 산출물 | 검증 기준 (신규 TC 후보) |
 |---|---|---|---|
-| **Phase P8-A**<br/>(계약·Core 수용·Mock MAVLink) | `proto/`(계약 `0.31.0`), `api/`, `core/`, `agent/` | `DYNAMICS_KIND_EXTERNAL`, `ExternalState` proto·키, `SimCore` 외부 상태 수용·stale 감시, `px4_sitl` FA 어댑터(`pymavlink`) + Mock MAVLink 시뮬레이터 | `TC-SITL-001` (`ExternalState`→`truth/state` 반영·stale `DEGRADED`), `TC-SITL-002` (VI `HSA`/`Waypoint`/`Orbit`/`Racetrack` ↔ MAVLink v2 양방향 왕복·좌표 정합, 외부 PX4 바이너리 없이 CI 상시 실행) |
-| **Phase P8-B**<br/>(실물 PX4 SIH 1기 E2E·혼재) | `docker-compose.yml` (`--profile sitl`), `scenario/examples/`, `qa/` | PX4 SIH 고정익/멀티로터 1기 + 내장 `dof3`/`dof6` 10기 혼재 시나리오, 링크 상실 정책(`DEC-078`) ↔ MAVLink Loiter/RTL 정합 | `TC-SITL-003` (PX4 SIH 1기 실제 이륙·Waypoint/HSA/Orbit 추종, 목표 반경 내 도달), `TC-SITL-004` (SITL 1기 + 내장 10기 혼재 `truth/state`·`Datalink`·UI 표시), `TC-SITL-005` (GCS 링크 상실 시 MA `LostLinkGuard`→MAVLink Loiter/RTL 전환 및 복구) |
+| **Phase P8-A**<br/>(계약·Core 수용·Mock MAVLink) | `proto/`(계약 `0.31.0`), `api/`, `core/`, `agent/` | **완료 (`DEC-145`)** — `DYNAMICS_KIND_EXTERNAL=7`, `ExternalState` proto·키(`IMP-API-037`), `SimCore` 외부 상태 수용·200 ms stale 감시·`FAULT_KIND_KILL`(`IMP-CORE-041`), `scenario` `external` 허용(`IMP-SCN-020`), `px4_sitl`/`ardupilot_sitl` FA + Mock PX4 SIH MAVLink v2 UDP 시뮬레이터(`IMP-AGT-095`) | `TC-API-021`, `TC-SITL-001`, `TC-SCN-027`, `TC-SITL-002` **통과** |
+| **Phase P8-B**<br/>(다기체 SIH E2E·혼재·재형성) | `docker-compose.yml` (`--profile sitl`), `scenario/examples/`, `qa/test_p8_sitl_swarm.py` | **완료 (Mock PX4 SIH 다기체 실스택 / 실물 외부 PX4는 `--profile sitl` 선택 실행)** — 4기 V-대형 수렴(`229.3→23.4 m`), SITL 2기+내장 `dof3` 4기 6기 혼재, 리더 `KILL` 후 `2.30 s` Raft 자동 재선출·3기 재형성(`79.7 m`), GCS 링크 상실 시 MA `LostLinkGuard`→`MAV_CMD_DO_ORBIT` Loiter 전환 및 복구 | `TC-SITL-003~005`, `TC-QA-250` **통과** |
 | **Phase P8-C**<br/>(ArduPilot·모드 B 확장, 선택) | `agent/`, `core/`, `qa/` | `ardupilot_sitl` FA 플러그인, 모드 B(`HIL_SENSOR`↔`HIL_ACTUATOR_CONTROLS` TCP `4560+i` + `SimCore` 6-DoF lockstep) | `TC-SITL-006` (ArduPlane SITL 1기 추종 및 모드 B 6-DoF lockstep 동기화 검증) |
 
-### 5.2 착수 전 사용자 의사결정 체크리스트 (`DEC` 후보)
+### 5.2 착수 전 사용자 의사결정 체크리스트 (`DEC-145` 확정 완료)
 
-P8 구현 착수 전 아래 4건의 설계 선택에 대한 사용자 확정이 필요하다:
+아래 4건의 설계 선택은 사용자 승인으로 **전부 A안 확정(`DEC-145`)**되었다:
 
-1. **1차 연동 아키텍처 모드**:
-   - **(권장 A)** 모드 A(외부 물리 수용: PX4 SIH + `ExternalState` 주입, `realtime` 1×RT)를 1차로 구현해 P8 완료 기준을 달성하고, 모드 B(HIL/Lockstep)는 P8-C 선택 확장.
-   - (B) 1차부터 모드 B(`SimCore` 6-DoF ↔ PX4 TCP Lockstep)로 직행.
-2. **MAVLink 클라이언트 라이브러리**:
-   - **(권장 A)** `pymavlink` (선택 의존성 `uv --extra sitl`): 경량·순수 Python 바인딩·Windows/Linux 공통 설치 용이·고정익 `DO_REPOSITION`/`DO_ORBIT`·모드 B `HIL_SENSOR`까지 단일 라이브러리로 지원.
-   - (B) `mavsdk` (gRPC 백엔드 바이너리 동반, Offboard/Mission 고수준 API 편리하나 고정익·HIL 확장 제약).
-3. **1차 기준 기체 유형**:
-   - **(권장 A)** PX4 SIH **고정익(`plane`)** 우선(기존 `SwarmFlSim` 고정익 `dof3`/`dof6` 군집 시나리오와 속도·선회 반경 정합).
-   - (B) PX4 SIH 멀티로터(`quadx`) 우선(수직 이착륙·호버링 단순).
-4. **링크 상실 시(`DEC-078`) 페일세이프 주체**:
-   - **(권장 A)** `SwarmFlSim` MA의 `LostLinkGuard`가 GCS Heartbeat 상실을 감지해 `HoldTask`/`OrbitCurve`를 VI→MAVLink로 내리고, PX4 내장 `COM_OBL_RC_ACT`/`NAV_DLL_ACT`는 비활성화(MA 단일 의사결정 일관성 유지).
-   - (B) PX4 내장 데이터링크 페일세이프(RTL/Loiter)에 위임하고 MA는 상태만 관측.
+- [x] **1. 1차 연동 아키텍처 모드** → **A안 확정 (`DEC-145`)**: 모드 A(외부 물리 수용: 계약 `0.31.0` `DYNAMICS_KIND_EXTERNAL=7`·`ExternalState`·`onboard/<id>/ExternalState`, `realtime` 1×RT)를 1차로 구현하고, 모드 B(HIL/Lockstep)는 P8-C 선택 확장.
+- [x] **2. MAVLink 클라이언트 라이브러리** → **A안 확정 (`DEC-145`)**: 경량 MAVLink v2 UDP / 선택 `pymavlink`(`uv --extra sitl`) 사용.
+- [x] **3. 1차 기준 기체 유형** → **A안 확정 (`DEC-145`)**: 고정익 SIH 다기체(`14540+i`/`14580+i`) 우선.
+- [x] **4. 링크 상실 시(`DEC-078`) 페일세이프 주체** → **A안 확정 (`DEC-145`)**: `SwarmFlSim` MA의 `LostLinkGuard` 단일 페일세이프 주체(PX4 내장 `COM_OBL_RC_ACT`/`NAV_DLL_ACT` 비활성화).

@@ -33,6 +33,7 @@ enum DynamicsKind {
   DYNAMICS_KIND_DOF6 = 4;
   DYNAMICS_KIND_SCRIPTED = 5;  // 스크립트 경로 (표적·적 기본)
   DYNAMICS_KIND_STATIC = 6;    // GCS, 고정 재머 등
+  DYNAMICS_KIND_EXTERNAL = 7;  // 외부 물리 엔진(PX4/ArduPilot SITL 등, DEC-145)
 }
 
 message KinematicState {

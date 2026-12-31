@@ -17,6 +17,8 @@ default = "swarm_agent.fa:DefaultFlightAutonomy"
 dof5_f16 = "swarm_agent.dof5_f16_fa:Dof5F16FlightAutonomy"
 dof6_pid = "swarm_agent.dof6_fa:Dof6PidFlightAutonomy"
 dof6_3loop = "swarm_agent.dof6_fa:Dof6ThreeLoopFlightAutonomy"
+px4_sitl = "swarm_agent.sitl_fa:Px4SitlFlightAutonomy"
+ardupilot_sitl = "swarm_agent.sitl_fa:ArduPilotSitlFlightAutonomy"
 
 [tool.uv.sources]
 swarm-api = { workspace = true }

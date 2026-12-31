@@ -266,3 +266,52 @@ services:
         --connect tcp/dist-node4:17465
         --connect tcp/dist-node4:17466
         --connect tcp/dist-node4:17467
+
+  # ── 선택 프로필: sitl (P8 PX4 SITL 연동, docs/66_p8_sitl_design.md §4.3) ──
+  # 기동 예: docker compose --profile sitl up -d
+  px4-sitl:
+    image: ${SWARM_PX4_IMAGE:-px4io/px4-dev-simulation-focal:latest}
+    profiles: ["sitl"]
+    environment:
+      PX4_SYS_AUTOSTART: ${PX4_SYS_AUTOSTART:-10040}
+      PX4_SIM_MODEL: ${PX4_SIM_MODEL:-none}
+      PX4_SIM_SPEED_FACTOR: "1"
+      PX4_HOME_LAT: ${PX4_HOME_LAT:-37.500}
+      PX4_HOME_LON: ${PX4_HOME_LON:-128.450}
+      PX4_HOME_ALT: ${PX4_HOME_ALT:-500.0}
+    ports:
+      - "14540:14540/udp"
+      - "14580:14580/udp"
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        if [ -x /src/PX4-Autopilot/build/px4_sitl_default/bin/px4 ]; then
+          cd /src/PX4-Autopilot/build/px4_sitl_default && exec ./bin/px4 -s etc/init.d-posix/rcS;
+        else
+          echo "[px4-sitl] PX4 binary not baked in image; mount PX4-Autopilot or use MockPx4SihSwarm" && tail -f /dev/null;
+        fi
+
+  agent-sitl:
+    image: swarmflsim:ubuntu26.04
+    profiles: ["sitl"]
+    depends_on:
+      - datalink
+      - px4-sitl
+    environment:
+      SWARM_L1_BUS: ${SWARM_L1_BUS:-zenoh}
+      SWARM_SITL_ENTITIES: ${SWARM_SITL_ENTITIES:-uav-001}
+    command:
+      - /bin/bash
+      - -lc
+      - >
+        sleep 2 &&
+        L1_ARG=""; [ "${SWARM_L1_BUS:-zenoh}" = "dds" ] && L1_ARG="--l1-bus dds";
+        exec uv run --no-sync python -m swarm_agent.cli
+        --participant agent-sitl-0
+        --entities "${SWARM_SITL_ENTITIES:-uav-001}"
+        $$L1_ARG
+        --no-multicast
+        --listen tcp/0.0.0.0:17458
+        --connect tcp/datalink:17450
+        --connect tcp/core:17453
