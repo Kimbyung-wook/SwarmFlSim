@@ -33,6 +33,8 @@ def wrap_pi(a):
 
 def course_rad(vn, ve):
     """대지 침로(북 기준 시계 방향, rad)"""
+    if isinstance(vn, (int, float)) and isinstance(ve, (int, float)):
+        return math.atan2(ve, vn)
     return np.arctan2(ve, vn)
 
 

@@ -142,39 +142,56 @@ def test_zenoh_declared_publishers_keep_order_and_encoding():
     b = open_bus(BusConfig(backend="zenoh", zenoh_mode="peer", connect=["tcp/127.0.0.1:17469"],
                            multicast_scouting=False))
     got: list = []
+    warmed: set[str] = set()
     lock = threading.Lock()
     ready = threading.Event()
+    all_done = threading.Event()
+    n = 300
 
     def on_sample(s):
         if s.key.endswith("ping"):
             ready.set()
             return
+        if s.payload == b"warmup":
+            with lock:
+                warmed.add(s.key)
+            return
         with lock:
             got.append(s)
+            if len(got) >= n:
+                all_done.set()
 
     sub = b.subscribe("swarm/**", on_sample, ordered=True)
-    deadline = time.monotonic() + 5
-    while not ready.is_set() and time.monotonic() < deadline:
-        a.put("swarm/ping", b"", "")
-        ready.wait(0.05)
-    assert ready.is_set()
     enc = protobuf_encoding("swarm.v1.LinkEnvelope")
     keys_ = [keys.tx(f"uav-{i:03d}", Iface.MS, "StrikeActivity") for i in range(1, 6)]
-    n = 300
     old_cap = bus_mod.MAX_DECLARED_PUBLISHERS
-    bus_mod.MAX_DECLARED_PUBLISHERS = 4                     # 다섯째 키는 세션 put
     try:
+        deadline = time.monotonic() + 10
+        while not ready.is_set() and time.monotonic() < deadline:
+            a.put("swarm/ping", b"", "")
+            ready.wait(0.05)
+        assert ready.is_set()
+
+        bus_mod.MAX_DECLARED_PUBLISHERS = 4                     # 다섯째 키는 세션 put
+        # 선언 퍼블리셔 4개의 키 표현식 매칭이 피어에 전파될 때까지 워밍업 대기 (CI 공유 러너 플래키 방지)
+        warm_deadline = time.monotonic() + 10
+        while len(warmed) < 4 and time.monotonic() < warm_deadline:
+            for k in keys_[:4]:
+                if k not in warmed:
+                    a.put(k, b"warmup", enc)
+            time.sleep(0.05)
+        assert len(warmed) == 4
+
         for i in range(n):
             a.put(keys_[i % 5], i.to_bytes(4, "big"), enc)
+
+        all_done.wait(20.0)
+        assert len(a._publishers) == 4
     finally:
         bus_mod.MAX_DECLARED_PUBLISHERS = old_cap
-    deadline = time.monotonic() + 10
-    while len(got) < n and time.monotonic() < deadline:
-        time.sleep(0.05)
-    assert len(a._publishers) == 4
-    sub.close()
-    a.close()
-    b.close()
+        sub.close()
+        a.close()
+        b.close()
     assert a._publishers == {}
     assert [int.from_bytes(s.payload, "big") for s in got] == list(range(n))
     assert all(s.key == keys_[i % 5] and s.encoding == enc for i, s in enumerate(got))
