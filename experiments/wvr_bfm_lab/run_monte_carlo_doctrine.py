@@ -15,13 +15,39 @@ import concurrent.futures
 import json
 import math
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+# 멀티프로세스 병렬 실행 시 OpenBLAS/MKL 스레드 과구독 방지
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+os.environ.setdefault("NUMEXPR_NUM_THREADS", "1")
+
 import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from experiments.wvr_bfm_lab.dof5_f16 import (
+    ALT,
+    F16Dof5Dynamics,
+    QW,
+    QX,
+    QY,
+    QZ,
+    VA,
+    X_E,
+    X_N,
+    wind_euler,
+)
+from experiments.wvr_bfm_lab.f16_params import F16Params
+from experiments.wvr_bfm_lab.gnc_5dof import F16GncController, GncCommand
 
 from swarm.v1 import c2_pb2, common_pb2, entity_pb2, mp_pb2, ms_pb2, p2p_pb2, vi_pb2
 from swarm_api.geo import ned_offset_s, offset_geo, wrap_pi_s
@@ -39,9 +65,9 @@ from swarm_algorithms.fpv_swarm_doctrine import (
     FpvSwarmDoctrine,
 )
 
-ROOT = Path(__file__).resolve().parents[2]
 OUT_PATH = ROOT / "experiments" / "wvr_bfm_lab" / "results" / "monte_carlo_bvr_fpv.json"
 ORIGIN_LAT, ORIGIN_LON = 37.50, 128.45
+BVR_STALL_SPEED_MPS = 50.0
 
 
 # ---- 통계 헬퍼 ----
@@ -153,7 +179,7 @@ class _McMD:
         self.records.append((name, value))
 
 
-# ---- 트랙 1: BVR (`bvr_aam_doctrine`) 1회 시뮬레이션 ----
+# ---- 트랙 1: BVR (`bvr_aam_doctrine`) 5-DoF F-16 1회 시뮬레이션 ----
 
 @dataclass
 class _BvrJet:
@@ -164,7 +190,16 @@ class _BvrJet:
     alt: float
     hdg: float
     spd: float
+    dyn: F16Dof5Dynamics
+    gnc: F16GncController
+    x: np.ndarray
+    init_energy_m: float
+    min_energy_m: float
+    min_speed_mps: float
+    max_g: float = 1.0
     alive: bool = True
+    stalled: bool = False
+    hard_deck: bool = False
     ma: BvrAamDoctrine = field(default_factory=BvrAamDoctrine)
     ctx: Any = None
     saw_crank: bool = False
@@ -199,6 +234,9 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
     spd_red = 260.0 + float(rng.uniform(-25.0, 25.0))
     p2p_drop = float(rng.uniform(0.0, 0.15))
 
+    f16_params = F16Params.jang_2012()
+    f16_dyn = F16Dof5Dynamics(f16_params)
+
     cn, ce = init_sep * math.cos(az_pert), init_sep * math.sin(az_pert)
     specs = [
         ("blue-1", entity_pb2.SIDE_BLUE, 0.0, -2500.0, alt_blue, 0.0, spd_blue, "skate"),
@@ -208,12 +246,18 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
     ]
     jets: dict[str, _BvrJet] = {}
     for eid, side, n, e, alt, hdg, spd, doc in specs:
+        x0 = f16_dyn.make_state(n, e, alt, spd, hdg)
+        obs0 = f16_dyn.observables(x0)
         lat, lon = offset_geo(ORIGIN_LAT, ORIGIN_LON, n, e)
         nav = vi_pb2.NavigationReport(
             kinematics=entity_pb2.KinematicState(
                 position=common_pb2.Geodetic(lat_deg=float(lat), lon_deg=float(lon), alt_m=alt),
-                velocity_ned_mps=common_pb2.Vec3(x=spd * math.cos(hdg), y=spd * math.sin(hdg), z=0.0),
-                attitude=common_pb2.Quaternion(w=1.0, x=0.0, y=0.0, z=0.0),
+                velocity_ned_mps=common_pb2.Vec3(
+                    x=float(obs0.vel_ned[0]), y=float(obs0.vel_ned[1]), z=float(obs0.vel_ned[2])
+                ),
+                attitude=common_pb2.Quaternion(
+                    w=float(x0[QW]), x=float(x0[QX]), y=float(x0[QY]), z=float(x0[QZ])
+                ),
             )
         )
         stores = [
@@ -244,31 +288,55 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
         )
         ma = BvrAamDoctrine()
         ma.on_init(ctx)
-        jets[eid] = _BvrJet(eid=eid, side=side, n=n, e=e, alt=alt, hdg=hdg, spd=spd, ma=ma, ctx=ctx)
+        jets[eid] = _BvrJet(
+            eid=eid,
+            side=side,
+            n=n,
+            e=e,
+            alt=alt,
+            hdg=hdg,
+            spd=spd,
+            dyn=f16_dyn,
+            gnc=F16GncController(f16_dyn, rta_enabled=True),
+            x=x0,
+            init_energy_m=float(obs0.specific_energy_m),
+            min_energy_m=float(obs0.specific_energy_m),
+            min_speed_mps=spd,
+            ma=ma,
+            ctx=ctx,
+        )
 
     missiles: list[_BvrMissile] = []
     f_poles: list[float] = []
-    dt = 0.2
+    dt_ma = 0.2
+    dt_phys = 0.02
+    substeps = 10
     w_seq = 0
+    nan_any = False
 
-    for step in range(420):  # 84 s
-        t_s = (step + 1) * dt
+    for step in range(420):  # 84 s (5 Hz MA, 50 Hz 5-DoF F-16 RK4)
+        t_s = (step + 1) * dt_ma
         t_us = round(t_s * 1e6)
 
         # 1) 항법 갱신(잡음 포함) + 탐지·WEZ 주입
+        vel_cache = {eid: j.dyn.observables(j.x).vel_ned for eid, j in jets.items() if j.alive}
         for j in jets.values():
             if not j.alive:
                 continue
             jn = j.n + float(rng.normal(0.0, 15.0))
             je = j.e + float(rng.normal(0.0, 15.0))
             lat, lon = offset_geo(ORIGIN_LAT, ORIGIN_LON, jn, je)
-            vn = j.spd * math.cos(j.hdg) + float(rng.normal(0.0, 1.5))
-            ve = j.spd * math.sin(j.hdg) + float(rng.normal(0.0, 1.5))
+            v_ned = vel_cache[j.eid]
+            vn = float(v_ned[0]) + float(rng.normal(0.0, 1.5))
+            ve = float(v_ned[1]) + float(rng.normal(0.0, 1.5))
+            vz = float(v_ned[2]) + float(rng.normal(0.0, 0.5))
             j.ctx.ports.vi._nav = vi_pb2.NavigationReport(
                 kinematics=entity_pb2.KinematicState(
                     position=common_pb2.Geodetic(lat_deg=float(lat), lon_deg=float(lon), alt_m=j.alt),
-                    velocity_ned_mps=common_pb2.Vec3(x=vn, y=ve, z=0.0),
-                    attitude=common_pb2.Quaternion(w=math.cos(0.5 * j.hdg), x=0.0, y=0.0, z=math.sin(0.5 * j.hdg)),
+                    velocity_ned_mps=common_pb2.Vec3(x=vn, y=ve, z=vz),
+                    attitude=common_pb2.Quaternion(
+                        w=float(j.x[QW]), x=float(j.x[QX]), y=float(j.x[QY]), z=float(j.x[QZ])
+                    ),
                 )
             )
             j.ctx.sim_time_s = t_s
@@ -282,23 +350,25 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
                 d3 = math.hypot(opp.n - j.n, opp.e - j.e, opp.alt - j.alt)
                 if d3 <= 55000.0:
                     olat, olon = offset_geo(ORIGIN_LAT, ORIGIN_LON, opp.n, opp.e)
+                    ov = vel_cache[opp.eid]
                     det = ms_pb2.Detection(
                         target_id=opp.eid, side=opp.side,
                         position=common_pb2.Geodetic(lat_deg=float(olat), lon_deg=float(olon), alt_m=opp.alt),
-                        velocity_ned_mps=common_pb2.Vec3(x=opp.spd * math.cos(opp.hdg), y=opp.spd * math.sin(opp.hdg), z=0.0),
+                        velocity_ned_mps=common_pb2.Vec3(x=float(ov[0]), y=float(ov[1]), z=float(ov[2])),
                     )
                     det.header.sim_time_us = t_us
                     j.ctx.ports.ms._dets.append(det)
 
             # 동적 MA_WEZ 주입 (고도·속도 반영)
             alt_scale = 0.8 + 0.04 * (j.alt / 1000.0)
+            spd_scale = 0.85 + 0.15 * max(0.5, min(1.5, j.spd / 260.0))
             j.ctx.ports.ms._acts.append(
                 ms_pb2.WeaponEngagementZone(
                     payload_id="bvr0",
                     range_minimum=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=2000.0)],
-                    range_turn_and_run=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=18000.0 * alt_scale)],
-                    range_optimal=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=32000.0 * alt_scale)],
-                    range_max_aero=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=48000.0 * alt_scale)],
+                    range_turn_and_run=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=18000.0 * alt_scale * spd_scale)],
+                    range_optimal=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=32000.0 * alt_scale * spd_scale)],
+                    range_max_aero=[ms_pb2.WezRangeSample(azimuth_rad=0.0, range_m=48000.0 * alt_scale * spd_scale)],
                 )
             )
 
@@ -349,24 +419,57 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
                     if rng.random() >= p2p_drop:
                         j.ctx.ports.p2p._in.append(msg)
 
-        # 3) 기체 운동 적분 (협조선회 5-DoF 근사)
+        # 3) 실제 5-DoF F-16 동역학 적분 (50 Hz 내부 스텝, Wind-Quaternion + 유도항력 + 롤 관성 + 고고도 추력/밀도)
         for j in jets.values():
             if not j.alive:
                 continue
             cmd = j.ctx.ports.vi.last_cmd
             if cmd is not None and cmd.WhichOneof("mode") == "hsa":
-                des_hdg = math.radians(cmd.hsa.heading_deg)
-                des_spd = max(140.0, min(360.0, cmd.hsa.speed_mps))
-                des_alt = max(400.0, min(14000.0, cmd.hsa.altitude_m))
-                err = wrap_pi_s(des_hdg - j.hdg)
-                max_rate = math.radians(18.0)
-                j.hdg = wrap_pi_s(j.hdg + max(-max_rate, min(max_rate, 1.5 * err)) * dt)
-                j.spd += max(-20.0, min(20.0, des_spd - j.spd)) * dt
-                j.alt += max(-60.0, min(60.0, 0.5 * (des_alt - j.alt))) * dt
-            j.n += j.spd * math.cos(j.hdg) * dt
-            j.e += j.spd * math.sin(j.hdg) * dt
+                gnc_cmd = GncCommand(
+                    mode="hsa",
+                    heading_rad=math.radians(cmd.hsa.heading_deg),
+                    speed_mps=max(150.0, min(360.0, cmd.hsa.speed_mps)),
+                    alt_m=max(500.0, min(14000.0, cmd.hsa.altitude_m)),
+                )
+            else:
+                gnc_cmd = GncCommand(mode="hsa", heading_rad=j.hdg, speed_mps=j.spd, alt_m=j.alt)
+
+            u_last = None
+            for _ in range(substeps):
+                u_last = j.gnc.compute(j.x, gnc_cmd, dt_phys)
+                j.x = j.dyn.step_rk4(j.x, u_last, dt_phys)
+                if np.isnan(j.x).any():
+                    nan_any = True
+                    j.alive = False
+                    break
+                va_cur = float(j.x[VA])
+                alt_cur = float(j.x[ALT])
+                if va_cur < j.min_speed_mps:
+                    j.min_speed_mps = va_cur
+                if va_cur < BVR_STALL_SPEED_MPS:
+                    j.alive = False
+                    j.stalled = True
+                    break
+                if alt_cur < j.dyn.p.hard_deck_m:
+                    j.alive = False
+                    j.hard_deck = True
+                    break
+
+            if j.alive:
+                obs = j.dyn.observables(j.x, u_last)
+                j.n = float(j.x[X_N])
+                j.e = float(j.x[X_E])
+                j.alt = float(j.x[ALT])
+                j.spd = float(j.x[VA])
+                chi, _, _ = wind_euler(j.x)
+                j.hdg = chi
+                if obs.specific_energy_m < j.min_energy_m:
+                    j.min_energy_m = float(obs.specific_energy_m)
+                if abs(obs.nz) > j.max_g:
+                    j.max_g = float(abs(obs.nz))
 
         # 4) BVR AAM 비행 적분 (`aam_bvr_generic` 추력·항력·비례항법)
+        dt = dt_ma
         for m in missiles:
             if not m.alive:
                 continue
@@ -440,6 +543,12 @@ def _run_bvr_trial(seed: int) -> dict[str, Any]:
         "crank": any(b.saw_crank for b in blue),
         "defend": any(b.saw_defend for b in blue),
         "wvr": any(b.saw_wvr for b in blue),
+        "blue_min_speed_mps": min(b.min_speed_mps for b in blue),
+        "blue_energy_loss_m": float(np.mean([max(0.0, b.init_energy_m - b.min_energy_m) for b in blue])),
+        "blue_max_g": max(b.max_g for b in blue),
+        "blue_stalled": any(b.stalled for b in blue),
+        "blue_hard_deck": any(b.hard_deck for b in blue),
+        "nan_detected": nan_any,
     }
 
 
@@ -709,12 +818,21 @@ def summarize_bvr(rows: list[dict[str, Any]]) -> dict[str, Any]:
     crank = sum(1 for r in rows if r["crank"])
     defend = sum(1 for r in rows if r["defend"])
     wvr = sum(1 for r in rows if r["wvr"])
+    stalls = sum(1 for r in rows if r.get("blue_stalled"))
+    decks = sum(1 for r in rows if r.get("blue_hard_deck"))
+    nans = sum(1 for r in rows if r.get("nan_detected"))
     fp_all = [r["f_pole_m"] for r in rows if r["f_pole_m"] is not None]
     fp_h1 = [r["f_pole_m"] for r in rows[:half] if r["f_pole_m"] is not None]
     fp_h2 = [r["f_pole_m"] for r in rows[half:] if r["f_pole_m"] is not None]
+    min_spds = [r["blue_min_speed_mps"] for r in rows if "blue_min_speed_mps" in r]
+    e_losses = [r["blue_energy_loss_m"] for r in rows if "blue_energy_loss_m" in r]
+    max_gs = [r["blue_max_g"] for r in rows if "blue_max_g" in r]
     kr_h1 = sum(r["red_killed"] for r in rows[:half]) / (2 * half)
     kr_h2 = sum(r["red_killed"] for r in rows[half:]) / (2 * (n - half))
     return {
+        "dynamics_model": "5-DoF F-16 Wind-Quaternion (F16Dof5Dynamics + F16GncController, 50 Hz RK4, 5 Hz MA)",
+        "airframes": {"blue": "f16 (jang_2012, skate)", "red": "f16 (jang_2012, banzai)"},
+        "stall_speed_mps": BVR_STALL_SPEED_MPS,
         "n_trials": n,
         "kill_rate": {"rate": kills / (2 * n), "ci95": list(wilson_ci95(kills, 2 * n))},
         "blue_survival_rate": {"rate": surv / (2 * n), "ci95": list(wilson_ci95(surv, 2 * n))},
@@ -722,6 +840,12 @@ def summarize_bvr(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "crank_entry_rate": {"rate": crank / n, "ci95": list(wilson_ci95(crank, n))},
         "mar_defend_rate": {"rate": defend / n, "ci95": list(wilson_ci95(defend, n))},
         "wvr_handover_rate": {"rate": wvr / n, "ci95": list(wilson_ci95(wvr, n))},
+        "blue_min_speed_mps": mean_std_ci95(min_spds),
+        "blue_energy_loss_m": mean_std_ci95(e_losses),
+        "blue_max_g": mean_std_ci95(max_gs),
+        "blue_stall_rate": {"rate": stalls / n, "ci95": list(wilson_ci95(stalls, n))},
+        "blue_hard_deck_rate": {"rate": decks / n, "ci95": list(wilson_ci95(decks, n))},
+        "nan_trials": nans,
         "convergence_first500_vs_second500": {
             "kill_rate_h1": kr_h1,
             "kill_rate_h2": kr_h2,
@@ -772,26 +896,52 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--n", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=20261231)
-    ap.add_argument("--workers", type=int, default=max(1, min(os.cpu_count() or 4, 12)))
+    ap.add_argument("--workers", type=int, default=max(1, min(os.cpu_count() or 4, 28)))
+    ap.add_argument("--bvr-only", action="store_true", help="Run 5-DoF BVR only and preserve existing FPV & 3-DoF baseline")
     args = ap.parse_args()
+
+    existing: dict[str, Any] = {}
+    if OUT_PATH.exists():
+        existing = json.loads(OUT_PATH.read_text(encoding="utf-8"))
 
     t0 = time.perf_counter()
     bvr_args = [(args.seed + i, i) for i in range(args.n)]
     fpv_args = [(args.seed + 100_000 + i, i) for i in range(args.n)]
 
+    bvr_rows: list[dict[str, Any]] = []
+    fpv_rows: list[dict[str, Any]] = []
     with concurrent.futures.ProcessPoolExecutor(max_workers=args.workers) as ex:
-        bvr_rows = list(ex.map(_bvr_worker, bvr_args, chunksize=25))
-        fpv_rows = list(ex.map(_fpv_worker, fpv_args, chunksize=25))
+        futs = [ex.submit(_bvr_worker, a) for a in bvr_args]
+        ordered: list[dict[str, Any] | None] = [None] * len(bvr_args)
+        fut_to_idx = {f: idx for idx, f in enumerate(futs)}
+        done = 0
+        for f in concurrent.futures.as_completed(futs):
+            ordered[fut_to_idx[f]] = f.result()
+            done += 1
+            if done % 100 == 0 or done == len(bvr_args):
+                print(f"  bvr 5-DoF progress: {done}/{len(bvr_args)} ({time.perf_counter() - t0:.1f}s)", flush=True)
+        bvr_rows = [r for r in ordered if r is not None]
+        if not args.bvr_only:
+            fpv_rows = list(ex.map(_fpv_worker, fpv_args, chunksize=25))
 
     elapsed = time.perf_counter() - t0
-    out = {
+
+    # 이전 3-DoF 대리 기준선 보존
+    baseline_3dof = existing.get("bvr_surrogate_3dof_baseline")
+    if baseline_3dof is None and "bvr_aam_doctrine" in existing and "dynamics_model" not in existing["bvr_aam_doctrine"]:
+        baseline_3dof = existing["bvr_aam_doctrine"]
+
+    out: dict[str, Any] = {
         "master_seed": args.seed,
         "n_per_doctrine": args.n,
         "workers": args.workers,
         "elapsed_s": round(elapsed, 2),
         "bvr_aam_doctrine": summarize_bvr(bvr_rows),
-        "fpv_swarm_doctrine": summarize_fpv(fpv_rows),
+        "fpv_swarm_doctrine": existing["fpv_swarm_doctrine"] if (args.bvr_only and "fpv_swarm_doctrine" in existing) else summarize_fpv(fpv_rows),
     }
+    if baseline_3dof is not None:
+        out["bvr_surrogate_3dof_baseline"] = baseline_3dof
+
     OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUT_PATH.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(out, indent=2, ensure_ascii=False))

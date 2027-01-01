@@ -13,7 +13,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from .bfm_pilot import BaselineOpponent, RuleBasedBfmPilot
-from .dof5_f16 import ALT, F16Dof5Dynamics, STATE_SIZE, VA, wind_euler
+from .dof5_f16 import ALT, F16Dof5Dynamics, QW, QZ, STATE_SIZE, VA, X_E, X_N, euler_to_quat, wind_euler
 from .f16_params import F16Params
 from .gnc_5dof import F16GncController, GncCommand
 from .gun_wez import GunWezConfig, GunWezModel, compute_wvr_geometry
@@ -74,6 +74,13 @@ class WvrBfmEnv:
         red_pilot: PilotProtocol | None = None,
         rta_enabled: bool = True,
         red_params: F16Params | None = None,
+        domain_rand: bool = False,
+        obs_pos_sigma_max_m: float = 12.0,
+        obs_vel_sigma_max_mps: float = 1.2,
+        wide_range_bounds_m: tuple[float, float] = (1000.0, 10000.0),
+        wide_speed_bounds_mps: tuple[float, float] = (160.0, 320.0),
+        wide_alt_bounds_m: tuple[float, float] = (1500.0, 6500.0),
+        wide_att_max_deg: float = 30.0,
     ) -> None:
         self.params = params or F16Params()
         self.red_params = red_params or self.params
@@ -83,6 +90,15 @@ class WvrBfmEnv:
         self.dt = dt
         self.max_time_s = max_time_s
         self.rta_enabled = rta_enabled
+        self.domain_rand = bool(domain_rand)
+        self.obs_pos_sigma_max_m = float(obs_pos_sigma_max_m)
+        self.obs_vel_sigma_max_mps = float(obs_vel_sigma_max_mps)
+        self.wide_range_bounds_m = (float(wide_range_bounds_m[0]), float(wide_range_bounds_m[1]))
+        self.wide_speed_bounds_mps = (float(wide_speed_bounds_mps[0]), float(wide_speed_bounds_mps[1]))
+        self.wide_alt_bounds_m = (float(wide_alt_bounds_m[0]), float(wide_alt_bounds_m[1]))
+        self.wide_att_max_deg = float(wide_att_max_deg)
+        self.ep_obs_pos_sigma_m = 0.0
+        self.ep_obs_vel_sigma_mps = 0.0
 
         self.blue_gnc = F16GncController(self.dyn, rta_enabled=rta_enabled)
         self.red_gnc = F16GncController(self.red_dyn, rta_enabled=rta_enabled)
@@ -107,8 +123,33 @@ class WvrBfmEnv:
         self.red_j_lambda_sum = 0.0
         self.setup_name = "neutral"
 
-    def _init_states(self, setup: str) -> None:
-        """초기 교전 배치 생성 (offensive / neutral / defensive / head_on / random)."""
+    def _init_states(self, setup: str, domain_rand: bool | None = None) -> None:
+        """초기 교전 배치 생성 (offensive / neutral / defensive / head_on / random / wide_dr)."""
+        use_dr = self.domain_rand if domain_rand is None else bool(domain_rand)
+        if use_dr or setup == "wide_dr":
+            self.setup_name = "wide_dr"
+            dist = float(self.rng.uniform(self.wide_range_bounds_m[0], self.wide_range_bounds_m[1]))
+            bearing = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            b_alt = float(self.rng.uniform(self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+            r_alt = float(self.rng.uniform(self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+            b_va = float(self.rng.uniform(self.wide_speed_bounds_mps[0], self.wide_speed_bounds_mps[1]))
+            r_va = float(self.rng.uniform(self.wide_speed_bounds_mps[0], self.wide_speed_bounds_mps[1]))
+            b_chi = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            r_chi = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            att_rad = self.wide_att_max_deg * DEG2RAD
+            b_gamma = float(self.rng.uniform(-att_rad, att_rad))
+            b_mu = float(self.rng.uniform(-att_rad, att_rad))
+            r_gamma = float(self.rng.uniform(-att_rad, att_rad))
+            r_mu = float(self.rng.uniform(-att_rad, att_rad))
+
+            self.blue_x = self.dyn.make_state(0.0, 0.0, b_alt, b_va, b_chi)
+            self.blue_x[QW : QZ + 1] = euler_to_quat(b_chi, b_gamma, b_mu)
+            self.red_x = self.red_dyn.make_state(
+                dist * math.cos(bearing), dist * math.sin(bearing), r_alt, r_va, r_chi
+            )
+            self.red_x[QW : QZ + 1] = euler_to_quat(r_chi, r_gamma, r_mu)
+            return
+
         if setup == "random":
             setup = str(self.rng.choice(["offensive", "neutral", "defensive", "head_on"]))
         self.setup_name = setup
@@ -131,6 +172,19 @@ class WvrBfmEnv:
             self.blue_x = self.dyn.make_state(0.0, -600.0, 3000.0 + jitter_alt, 230.0, 0.0 + jitter_hdg)
             self.red_x = self.dyn.make_state(2600.0, 600.0, 3000.0, 230.0, math.pi)
 
+    def noisy_state(self, x: np.ndarray) -> np.ndarray:
+        """정책 관측 전용 항법 가우시안 잡음 주입 (진리 동역학 무오염)."""
+        if self.ep_obs_pos_sigma_m <= 0.0 and self.ep_obs_vel_sigma_mps <= 0.0:
+            return x
+        out = x.copy()
+        if self.ep_obs_pos_sigma_m > 0.0:
+            out[X_N] += float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m))
+            out[X_E] += float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m))
+            out[ALT] = max(100.0, float(out[ALT]) + float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m)))
+        if self.ep_obs_vel_sigma_mps > 0.0:
+            out[VA] = max(50.0, float(out[VA]) + float(self.rng.normal(0.0, self.ep_obs_vel_sigma_mps)))
+        return out
+
     def reset(
         self,
         *,
@@ -140,7 +194,20 @@ class WvrBfmEnv:
         if seed is not None:
             self.rng = np.random.default_rng(seed)
         setup = "neutral" if options is None else str(options.get("setup", "neutral"))
-        self._init_states(setup)
+        use_dr = self.domain_rand if options is None else bool(options.get("domain_rand", self.domain_rand))
+        self._init_states(setup, domain_rand=use_dr)
+        if use_dr or setup == "wide_dr":
+            if options is not None and "obs_pos_sigma_m" in options:
+                self.ep_obs_pos_sigma_m = float(options["obs_pos_sigma_m"])
+            else:
+                self.ep_obs_pos_sigma_m = float(self.rng.uniform(0.0, self.obs_pos_sigma_max_m))
+            if options is not None and "obs_vel_sigma_mps" in options:
+                self.ep_obs_vel_sigma_mps = float(options["obs_vel_sigma_mps"])
+            else:
+                self.ep_obs_vel_sigma_mps = float(self.rng.uniform(0.0, self.obs_vel_sigma_max_mps))
+        else:
+            self.ep_obs_pos_sigma_m = 0.0 if options is None else float(options.get("obs_pos_sigma_m", 0.0))
+            self.ep_obs_vel_sigma_mps = 0.0 if options is None else float(options.get("obs_vel_sigma_mps", 0.0))
         self.blue_gnc.reset()
         self.red_gnc.reset()
         self.blue_gun.reset()
@@ -159,19 +226,25 @@ class WvrBfmEnv:
         self.red_min_speed = float(self.red_x[VA])
         self.blue_j_lambda_sum = 0.0
         self.red_j_lambda_sum = 0.0
-        return self._get_obs(), {"setup": self.setup_name}
+        return self._get_obs(), {
+            "setup": self.setup_name,
+            "obs_pos_sigma_m": self.ep_obs_pos_sigma_m,
+            "obs_vel_sigma_mps": self.ep_obs_vel_sigma_mps,
+        }
 
     def _get_obs(self) -> np.ndarray:
-        b_obs = self.dyn.observables(self.blue_x)
-        r_obs = self.red_dyn.observables(self.red_x)
+        bx_obs = self.noisy_state(self.blue_x)
+        rx_obs = self.noisy_state(self.red_x)
+        b_obs = self.dyn.observables(bx_obs)
+        r_obs = self.red_dyn.observables(rx_obs)
         geom = compute_wvr_geometry(
             b_obs.pos_ned, b_obs.vel_ned, b_obs.nose_ned,
             r_obs.pos_ned, r_obs.vel_ned, r_obs.nose_ned,
         )
-        _, b_gamma, b_mu = wind_euler(self.blue_x)
+        _, b_gamma, b_mu = wind_euler(bx_obs)
         obs = np.array([
-            float(self.blue_x[ALT]) / 10000.0,
-            float(self.blue_x[VA]) / 350.0,
+            float(bx_obs[ALT]) / 10000.0,
+            float(bx_obs[VA]) / 350.0,
             b_gamma / (0.5 * math.pi),
             math.sin(b_mu),
             math.cos(b_mu),
@@ -183,7 +256,7 @@ class WvrBfmEnv:
             geom.ata_rad / math.pi,
             geom.ata_tgt_rad / math.pi,
             geom.hca_rad / math.pi,
-            (float(self.red_x[ALT]) - float(self.blue_x[ALT])) / 3000.0,
+            (float(rx_obs[ALT]) - float(bx_obs[ALT])) / 3000.0,
             (b_obs.specific_energy_m - r_obs.specific_energy_m) / 5000.0,
             self.blue_health,
             self.red_health,

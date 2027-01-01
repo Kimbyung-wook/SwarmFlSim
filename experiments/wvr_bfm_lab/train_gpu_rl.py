@@ -50,7 +50,7 @@ from experiments.wvr_bfm_lab.rl_policy import (
     RlBfmPilot,
     RunningMeanStd,
 )
-from experiments.wvr_bfm_lab.train_rl import CKPT_DIR, DEFAULT_CKPT, SAC_CKPT
+from experiments.wvr_bfm_lab.train_rl import CKPT_DIR, DEFAULT_CKPT, SAC_CKPT, TRPO_CKPT
 from experiments.wvr_bfm_lab.wvr_env import WvrBfmEnv
 
 WEIGHTS_DIR = ROOT / "algorithms" / "src" / "swarm_algorithms" / "weights"
@@ -285,8 +285,51 @@ def _is_1v1_improved(cand: dict[str, Any], base: dict[str, Any]) -> bool:
     return False
 
 
+def _eval_1v1_noisy_mc_score(ex: ProcessPoolExecutor, ckpt_path: Path, n_eps: int = 16) -> dict[str, Any]:
+    """광역 DR + 항법 잡음(σ_pos=10m, σ_vel=1.0m/s) + 표준 대진 혼합 고속 평가."""
+    from experiments.wvr_bfm_lab._rl_workers import worker_eval_1v1_noisy
+    jobs = [(i, str(ckpt_path), i >= n_eps // 2) for i in range(n_eps)]
+    res = list(ex.map(worker_eval_1v1_noisy, jobs))
+    wins = sum(1 for r in res if r["winner"] == "blue")
+    losses = sum(1 for r in res if r["winner"] == "red")
+    stalls = sum(1 for r in res if r["stalled"])
+    decks = sum(1 for r in res if r["hard_deck"])
+    nans = sum(1 for r in res if r["nan_detected"])
+    return {
+        "n": len(res),
+        "wins": wins,
+        "losses": losses,
+        "win_rate": round(wins / max(1, len(res)), 3),
+        "avg_wez_s": round(float(np.mean([r["wez_s"] for r in res])), 2),
+        "stalls": stalls,
+        "decks": decks,
+        "nans": nans,
+    }
+
+
+def _eval_2v2_noisy_mc_score(ex: ProcessPoolExecutor, ckpt_path: Path, n_eps: int = 16) -> dict[str, Any]:
+    """2:2 광역 DR + 항법 잡음(σ_pos=10m, σ_vel=1.0m/s) + 표준 대진 혼합 고속 평가."""
+    from experiments.wvr_bfm_lab._rl_workers import worker_eval_2v2_noisy
+    jobs = [(i, str(ckpt_path), i >= n_eps // 2) for i in range(n_eps)]
+    res = list(ex.map(worker_eval_2v2_noisy, jobs))
+    wins = sum(1 for r in res if r["winner"] == "blue")
+    macs = sum(1 for r in res if r["mac_count"] > 0)
+    stalls = sum(1 for r in res if r["blue_stalls"] > 0)
+    nans = sum(1 for r in res if r["nan_detected"])
+    return {
+        "n": len(res),
+        "wins": wins,
+        "win_rate": round(wins / max(1, len(res)), 3),
+        "mac_rate": round(macs / max(1, len(res)), 3),
+        "avg_surv": round(float(np.mean([r["blue_alive"] / 2.0 for r in res])), 3),
+        "avg_wez_s": round(float(np.mean([r["wez_s"] for r in res])), 2),
+        "stalls": stalls,
+        "nans": nans,
+    }
+
+
 # ---------------------------------------------------------------------------
-# ① 1:1 GPU 장기 학습 (PPO / SAC)
+# ① 1:1 GPU 장기 학습 (PPO / TRPO / SAC)
 # ---------------------------------------------------------------------------
 def train_1v1_ppo_gpu(
     ex: ProcessPoolExecutor,
@@ -294,6 +337,7 @@ def train_1v1_ppo_gpu(
     total_iters: int = 24,
     episodes_per_iter: int = 6,
     seed: int = 2026,
+    domain_rand: bool = False,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     torch.manual_seed(seed)
@@ -310,26 +354,41 @@ def train_1v1_ppo_gpu(
         critic.load_numpy(w)
         obs_rms = base_rms
         with torch.no_grad():
-            actor.log_std.fill_(-0.9)
+            actor.log_std.fill_(-0.75 if domain_rand else -0.9)
 
-    opt_a = torch.optim.Adam(actor.parameters(), lr=2.5e-4)
-    opt_c = torch.optim.Adam(critic.parameters(), lr=7.5e-4)
+    opt_a = torch.optim.Adam(actor.parameters(), lr=3.0e-4 if domain_rand else 2.5e-4)
+    opt_c = torch.optim.Adam(critic.parameters(), lr=1.0e-3 if domain_rand else 7.5e-4)
 
     selfplay_pool: list[dict[str, np.ndarray]] = []
     total_env_steps = 0
     best_cand_path = CKPT_DIR / "_tmp_ppo_gpu_cand.npz"
-    best_score = (-1, -1.0, -1.0)
+    best_score = (-1.0, -1, -1.0)
     base_metrics = eval_1v1_parallel(ex, DEFAULT_CKPT)
-    print(f"[1v1 PPO GPU] Baseline: {base_metrics}", flush=True)
+    base_mc = _eval_1v1_noisy_mc_score(ex, DEFAULT_CKPT) if domain_rand else None
+    print(f"[1v1 PPO GPU | dr={domain_rand}] Baseline: {base_metrics} | noisy_mc={base_mc}", flush=True)
 
     for it in range(total_iters):
         w_np = {**actor.export_numpy(), **critic.export_numpy()}
         tasks = []
         for ep in range(episodes_per_iter):
-            if it < total_iters // 2:
+            use_ep_dr = domain_rand and (ep % 4 != 3)  # 75% 광역 DR, 25% 표준 배치 유지
+            if domain_rand:
+                if ep % 5 == 4 and selfplay_pool and it >= total_iters // 3:
+                    opp = "selfplay"
+                    opp_w = selfplay_pool[int(rng.integers(0, len(selfplay_pool)))]
+                    red_preset = "jang_2012"
+                else:
+                    opp = ("rule", "rule", "evasive_turn", "rule", "orbit", "rule")[ep % 6]
+                    opp_w = None
+                    red_preset = "red_degraded" if opp == "rule" else "jang_2012"
+                setup = "wide_dr" if use_ep_dr else ("offensive", "neutral", "defensive", "head_on")[ep % 4]
+                ep_max_t = 90.0 if use_ep_dr else 60.0
+            elif it < total_iters // 2:
                 opp = ("level", "orbit", "evasive_turn", "rule", "evasive_turn", "orbit")[ep % 6]
                 setup = ("offensive", "offensive", "neutral", "offensive", "defensive", "neutral")[ep % 6]
                 opp_w = None
+                red_preset = "jang_2012"
+                ep_max_t = 40.0
             else:
                 if ep % 3 == 0 and selfplay_pool:
                     opp = "selfplay"
@@ -339,13 +398,18 @@ def train_1v1_ppo_gpu(
                     opp = ("rule", "evasive_turn", "orbit", "level")[ep % 4]
                     setup = ("offensive", "neutral", "offensive", "defensive")[ep % 4]
                     opp_w = None
+                red_preset = "jang_2012"
+                ep_max_t = 40.0
             tasks.append({
                 "seed": int(rng.integers(0, 1_000_000)),
                 "setup": setup,
                 "opp_kind": opp,
-                "max_time_s": 40.0,
+                "max_time_s": ep_max_t,
                 "action_repeat": 5,
                 "stochastic": True,
+                "domain_rand": use_ep_dr,
+                "red_preset": red_preset,
+                "kill_focused_reward": domain_rand,
                 "weights": w_np,
                 "opp_weights": opp_w,
                 "rms_mean": obs_rms.mean,
@@ -393,20 +457,32 @@ def train_1v1_ppo_gpu(
                 nn.utils.clip_grad_norm_(critic.parameters(), 0.5)
                 opt_c.step()
 
-        if (it + 1) % 6 == 0:
+        if (it + 1) % 4 == 0 or it == total_iters - 1:
             selfplay_pool.append({**actor.export_numpy(), **critic.export_numpy()})
             if len(selfplay_pool) > 6:
                 selfplay_pool.pop(0)
             tmp_eval = CKPT_DIR / "_tmp_ppo_eval.npz"
             _export_to_mlp_npz(actor, obs_rms, tmp_eval, {"algo": "ppo", "airframe_preset": "jang_2012"}, critic)
             cm = eval_1v1_parallel(ex, tmp_eval)
-            sc = (cm["wins"], cm["avg_wez_s"], cm["avg_j_lambda"])
-            print(
-                f"  [1v1 PPO GPU] iter={it+1:2d}/{total_iters} steps={total_env_steps} "
-                f"wins={cm['wins']}/7 wez={cm['avg_wez_s']:.2f}s J={cm['avg_j_lambda']:.1f}",
-                flush=True,
-            )
-            if cm["stalls"] == 0 and cm["nans"] == 0 and cm["min_alt_m"] > 304.8 and sc > best_score:
+            mc = _eval_1v1_noisy_mc_score(ex, tmp_eval) if domain_rand else None
+            if domain_rand and mc is not None:
+                sc = (mc["win_rate"], cm["wins"], cm["avg_j_lambda"])
+                print(
+                    f"  [1v1 PPO GPU DR] iter={it+1:2d}/{total_iters} steps={total_env_steps} "
+                    f"mc_win={mc['win_rate']*100:.1f}% ({mc['wins']}/{mc['n']}) "
+                    f"std_wins={cm['wins']}/7 wez={cm['avg_wez_s']:.2f}s J={cm['avg_j_lambda']:.1f}",
+                    flush=True,
+                )
+                ok = cm["stalls"] == 0 and cm["nans"] == 0 and cm["min_alt_m"] > 304.8 and mc["nans"] == 0 and mc["stalls"] == 0
+            else:
+                sc = (float(cm["wins"]), cm["avg_wez_s"], cm["avg_j_lambda"])
+                print(
+                    f"  [1v1 PPO GPU] iter={it+1:2d}/{total_iters} steps={total_env_steps} "
+                    f"wins={cm['wins']}/7 wez={cm['avg_wez_s']:.2f}s J={cm['avg_j_lambda']:.1f}",
+                    flush=True,
+                )
+                ok = cm["stalls"] == 0 and cm["nans"] == 0 and cm["min_alt_m"] > 304.8
+            if ok and sc > best_score:
                 best_score = sc
                 shutil.copy2(tmp_eval, best_cand_path)
             tmp_eval.unlink(missing_ok=True)
@@ -414,18 +490,27 @@ def train_1v1_ppo_gpu(
     elapsed_s = time.perf_counter() - t0
     updated = False
     cand_metrics = base_metrics
+    cand_mc = base_mc
     if best_cand_path.exists():
         cand_metrics = eval_1v1_parallel(ex, best_cand_path)
-        if _is_1v1_improved(cand_metrics, base_metrics) and _check_1v1_regression_gate(best_cand_path, require_evasive_kill=False):
+        cand_mc = _eval_1v1_noisy_mc_score(ex, best_cand_path) if domain_rand else None
+        improved = (
+            (cand_mc is not None and base_mc is not None and cand_mc["win_rate"] >= base_mc["win_rate"] and cand_metrics["stalls"] == 0 and cand_metrics["nans"] == 0)
+            if domain_rand
+            else _is_1v1_improved(cand_metrics, base_metrics)
+        )
+        gate_ok = _check_1v1_regression_gate(best_cand_path, require_evasive_kill=True)
+        if improved and gate_ok:
             pol, rms, _ = MlpActorCritic.load_npz(best_cand_path)
             pol.save_npz(
                 DEFAULT_CKPT,
                 obs_rms=rms,
                 metadata={
                     "algo": "ppo",
-                    "trainer": "pytorch_cuda_rtx4070",
+                    "trainer": "pytorch_cuda_rtx4070_wide_dr" if domain_rand else "pytorch_cuda_rtx4070",
                     "airframe_preset": "jang_2012",
                     "wez_preset": "jang_2012",
+                    "domain_rand": domain_rand,
                     "total_env_steps": total_env_steps,
                     "elapsed_s": round(elapsed_s, 2),
                     "seed": seed,
@@ -435,13 +520,275 @@ def train_1v1_ppo_gpu(
             updated = True
         best_cand_path.unlink(missing_ok=True)
 
-    print(f"[1v1 PPO GPU DONE] steps={total_env_steps}, elapsed={elapsed_s:.1f}s, updated={updated}, cand={cand_metrics}", flush=True)
+    print(f"[1v1 PPO GPU DONE] steps={total_env_steps}, elapsed={elapsed_s:.1f}s, updated={updated}, cand={cand_metrics}, mc={cand_mc}", flush=True)
     return {
         "algo": "ppo",
+        "domain_rand": domain_rand,
         "total_env_steps": total_env_steps,
         "elapsed_s": round(elapsed_s, 2),
         "baseline": base_metrics,
+        "baseline_mc": base_mc,
         "candidate": cand_metrics,
+        "candidate_mc": cand_mc,
+        "updated": updated,
+    }
+
+
+def _flat_params(model: nn.Module) -> torch.Tensor:
+    return torch.cat([p.data.view(-1) for p in model.parameters()])
+
+
+def _set_flat_params(model: nn.Module, flat: torch.Tensor) -> None:
+    idx = 0
+    with torch.no_grad():
+        for p in model.parameters():
+            n = p.numel()
+            p.data.copy_(flat[idx : idx + n].view_as(p))
+            idx += n
+
+
+def _torch_trpo_step(
+    actor: TorchActor,
+    obs_t: torch.Tensor,
+    act_t: torch.Tensor,
+    old_lp_t: torch.Tensor,
+    adv_t: torch.Tensor,
+    max_kl: float = 0.015,
+    damping: float = 1e-2,
+    cg_iters: int = 10,
+) -> tuple[float, float, bool]:
+    """PyTorch CUDA autograd 기반 TRPO (FVP + CG + KL Backtracking Line Search)."""
+    params = list(actor.parameters())
+    with torch.no_grad():
+        old_mean = actor(obs_t).detach()
+        old_log_std = torch.clamp(actor.log_std, -2.2, 0.5).detach()
+        old_std = torch.exp(old_log_std)
+
+    def _get_surr_and_kl() -> tuple[torch.Tensor, torch.Tensor]:
+        mean = actor(obs_t)
+        log_std = torch.clamp(actor.log_std, -2.2, 0.5)
+        std = torch.exp(log_std)
+        diff = (act_t - mean) / std
+        lp = -0.5 * torch.sum(diff * diff + 2.0 * log_std + math.log(2.0 * math.pi), dim=-1)
+        ratio = torch.exp(torch.clamp(lp - old_lp_t, -10.0, 10.0))
+        surr = (ratio * adv_t).mean()
+        kl = (
+            (log_std - old_log_std)
+            + (old_std * old_std + (old_mean - mean) ** 2) / (2.0 * std * std)
+            - 0.5
+        ).sum(dim=-1).mean()
+        return surr, kl
+
+    surr_old, _ = _get_surr_and_kl()
+    grads = torch.autograd.grad(surr_old, params)
+    g = torch.cat([gr.contiguous().view(-1) for gr in grads]).detach()
+
+    def _fvp(v: torch.Tensor) -> torch.Tensor:
+        _, kl = _get_surr_and_kl()
+        kl_grads = torch.autograd.grad(kl, params, create_graph=True)
+        flat_kl_g = torch.cat([gr.contiguous().view(-1) for gr in kl_grads])
+        kl_v = (flat_kl_g * v).sum()
+        hvp = torch.autograd.grad(kl_v, params)
+        return torch.cat([gr.contiguous().view(-1) for gr in hvp]).detach() + damping * v
+
+    # Conjugate Gradient
+    x = torch.zeros_like(g)
+    r = g.clone()
+    p = g.clone()
+    rdotr = torch.dot(r, r)
+    for _ in range(cg_iters):
+        if rdotr.item() < 1e-10:
+            break
+        z = _fvp(p)
+        pdotz = torch.dot(p, z)
+        if pdotz.item() <= 1e-12:
+            break
+        alpha = rdotr / pdotz
+        x = x + alpha * p
+        r = r - alpha * z
+        new_rdotr = torch.dot(r, r)
+        p = r + (new_rdotr / (rdotr + 1e-12)) * p
+        rdotr = new_rdotr
+
+    shs = 0.5 * torch.dot(x, _fvp(x)).item()
+    if shs <= 1e-12 or torch.dot(g, x).item() <= 0.0:
+        return 0.0, 0.0, False
+
+    full_step = math.sqrt(max_kl / shs) * x
+    theta_old = _flat_params(actor)
+    surr_old_val = surr_old.item()
+
+    for k in range(10):
+        step_frac = 0.5 ** k
+        _set_flat_params(actor, theta_old + step_frac * full_step)
+        with torch.no_grad():
+            surr_new, kl_new = _get_surr_and_kl()
+        if kl_new.item() <= max_kl and surr_new.item() > surr_old_val:
+            return surr_new.item() - surr_old_val, kl_new.item(), True
+
+    _set_flat_params(actor, theta_old)
+    return 0.0, 0.0, False
+
+
+def train_1v1_trpo_gpu(
+    ex: ProcessPoolExecutor,
+    device: torch.device,
+    total_iters: int = 24,
+    episodes_per_iter: int = 8,
+    seed: int = 2028,
+    domain_rand: bool = True,
+) -> dict[str, Any]:
+    """RTX 4070 CUDA TRPO 1:1 광역 DR 재학습."""
+    t0 = time.perf_counter()
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+
+    actor = TorchActor(OBS_DIM, ACT_DIM, hidden=64, init_log_std=-0.75).to(device)
+    critic = TorchCritic(OBS_DIM, hidden=64).to(device)
+    obs_rms = RunningMeanStd((OBS_DIM,))
+
+    if TRPO_CKPT.exists():
+        base_pol, base_rms, _ = MlpActorCritic.load_npz(TRPO_CKPT)
+        w = base_pol.clone_weights()
+        actor.load_numpy(w)
+        critic.load_numpy(w)
+        obs_rms = base_rms
+        with torch.no_grad():
+            actor.log_std.fill_(-0.75)
+
+    opt_c = torch.optim.Adam(critic.parameters(), lr=1.0e-3)
+    selfplay_pool: list[dict[str, np.ndarray]] = []
+    total_env_steps = 0
+    best_cand_path = CKPT_DIR / "_tmp_trpo_gpu_cand.npz"
+    best_score = (-1.0, -1, -1.0)
+    base_metrics = eval_1v1_parallel(ex, TRPO_CKPT)
+    base_mc = _eval_1v1_noisy_mc_score(ex, TRPO_CKPT)
+    print(f"[1v1 TRPO GPU | dr={domain_rand}] Baseline: {base_metrics} | noisy_mc={base_mc}", flush=True)
+
+    for it in range(total_iters):
+        w_np = {**actor.export_numpy(), **critic.export_numpy()}
+        tasks = []
+        for ep in range(episodes_per_iter):
+            use_ep_dr = domain_rand and (ep % 4 != 3)
+            if ep % 5 == 4 and selfplay_pool and it >= total_iters // 3:
+                opp = "selfplay"
+                opp_w = selfplay_pool[int(rng.integers(0, len(selfplay_pool)))]
+                red_preset = "jang_2012"
+            else:
+                opp = ("rule", "rule", "evasive_turn", "rule", "orbit", "rule")[ep % 6]
+                opp_w = None
+                red_preset = "red_degraded" if opp == "rule" else "jang_2012"
+            setup = "wide_dr" if use_ep_dr else ("offensive", "neutral", "defensive", "head_on")[ep % 4]
+            tasks.append({
+                "seed": int(rng.integers(0, 1_000_000)),
+                "setup": setup,
+                "opp_kind": opp,
+                "max_time_s": 90.0 if use_ep_dr else 60.0,
+                "action_repeat": 5,
+                "stochastic": True,
+                "domain_rand": use_ep_dr,
+                "red_preset": red_preset,
+                "kill_focused_reward": True,
+                "weights": w_np,
+                "opp_weights": opp_w,
+                "rms_mean": obs_rms.mean,
+                "rms_var": obs_rms.var,
+                "rms_count": obs_rms.count,
+            })
+
+        results = list(ex.map(worker_1v1_episode, tasks))
+        b_obs, b_act, b_lp, b_adv, b_ret = [], [], [], [], []
+        for r in results:
+            obs_rms.update(r["raw_obs"])
+            adv, ret = _compute_gae(r["rewards"], r["values"], r["dones"])
+            b_obs.append(r["obs"])
+            b_act.append(r["actions"])
+            b_lp.append(r["log_probs"])
+            b_adv.append(adv)
+            b_ret.append(ret)
+            total_env_steps += int(r["env_steps"])
+
+        obs_t = torch.from_numpy(np.concatenate(b_obs)).to(device)
+        act_t = torch.from_numpy(np.concatenate(b_act)).to(device)
+        old_lp_t = torch.from_numpy(np.concatenate(b_lp)).to(device)
+        adv_t = torch.from_numpy(np.concatenate(b_adv)).to(device)
+        ret_t = torch.from_numpy(np.concatenate(b_ret)).to(device)
+        adv_t = (adv_t - adv_t.mean()) / (adv_t.std() + 1e-8)
+
+        _torch_trpo_step(actor, obs_t, act_t, old_lp_t, adv_t, max_kl=0.015)
+
+        n = obs_t.shape[0]
+        for _ in range(5):
+            perm = torch.randperm(n, device=device)
+            for s in range(0, n, 128):
+                mb = perm[s : s + 128]
+                if len(mb) < 16:
+                    continue
+                vf_loss = 0.5 * F.mse_loss(critic(obs_t[mb]), ret_t[mb])
+                opt_c.zero_grad()
+                vf_loss.backward()
+                nn.utils.clip_grad_norm_(critic.parameters(), 0.5)
+                opt_c.step()
+
+        if (it + 1) % 4 == 0 or it == total_iters - 1:
+            selfplay_pool.append({**actor.export_numpy(), **critic.export_numpy()})
+            if len(selfplay_pool) > 6:
+                selfplay_pool.pop(0)
+            tmp_eval = CKPT_DIR / "_tmp_trpo_eval.npz"
+            _export_to_mlp_npz(actor, obs_rms, tmp_eval, {"algo": "trpo", "airframe_preset": "jang_2012"}, critic)
+            cm = eval_1v1_parallel(ex, tmp_eval)
+            mc = _eval_1v1_noisy_mc_score(ex, tmp_eval)
+            sc = (mc["win_rate"], cm["wins"], cm["avg_j_lambda"])
+            print(
+                f"  [1v1 TRPO GPU DR] iter={it+1:2d}/{total_iters} steps={total_env_steps} "
+                f"mc_win={mc['win_rate']*100:.1f}% ({mc['wins']}/{mc['n']}) "
+                f"std_wins={cm['wins']}/7 wez={cm['avg_wez_s']:.2f}s J={cm['avg_j_lambda']:.1f}",
+                flush=True,
+            )
+            if cm["stalls"] == 0 and cm["nans"] == 0 and cm["min_alt_m"] > 304.8 and mc["nans"] == 0 and mc["stalls"] == 0 and sc > best_score:
+                best_score = sc
+                shutil.copy2(tmp_eval, best_cand_path)
+            tmp_eval.unlink(missing_ok=True)
+
+    elapsed_s = time.perf_counter() - t0
+    updated = False
+    cand_metrics = base_metrics
+    cand_mc = base_mc
+    if best_cand_path.exists():
+        cand_metrics = eval_1v1_parallel(ex, best_cand_path)
+        cand_mc = _eval_1v1_noisy_mc_score(ex, best_cand_path)
+        improved = cand_mc["win_rate"] >= base_mc["win_rate"] and cand_metrics["stalls"] == 0 and cand_metrics["nans"] == 0
+        gate_ok = _check_1v1_regression_gate(best_cand_path, require_evasive_kill=False)
+        if improved and gate_ok:
+            pol, rms, _ = MlpActorCritic.load_npz(best_cand_path)
+            pol.save_npz(
+                TRPO_CKPT,
+                obs_rms=rms,
+                metadata={
+                    "algo": "trpo",
+                    "trainer": "pytorch_cuda_rtx4070_wide_dr",
+                    "airframe_preset": "jang_2012",
+                    "wez_preset": "jang_2012",
+                    "domain_rand": domain_rand,
+                    "total_env_steps": total_env_steps,
+                    "elapsed_s": round(elapsed_s, 2),
+                    "seed": seed,
+                },
+            )
+            shutil.copy2(TRPO_CKPT, WEIGHTS_DIR / TRPO_CKPT.name)
+            updated = True
+        best_cand_path.unlink(missing_ok=True)
+
+    print(f"[1v1 TRPO GPU DONE] steps={total_env_steps}, elapsed={elapsed_s:.1f}s, updated={updated}, cand={cand_metrics}, mc={cand_mc}", flush=True)
+    return {
+        "algo": "trpo",
+        "domain_rand": domain_rand,
+        "total_env_steps": total_env_steps,
+        "elapsed_s": round(elapsed_s, 2),
+        "baseline": base_metrics,
+        "baseline_mc": base_mc,
+        "candidate": cand_metrics,
+        "candidate_mc": cand_mc,
         "updated": updated,
     }
 
@@ -635,6 +982,7 @@ def train_mappo_gpu(
     episodes_per_iter: int = 6,
     hidden: int = 96,
     seed: int = 42,
+    domain_rand: bool = False,
 ) -> dict[str, Any]:
     t0 = time.perf_counter()
     torch.manual_seed(seed)
@@ -655,7 +1003,7 @@ def train_mappo_gpu(
             transferred = True
             print(f"[MAPPO {n_agents}v{n_agents}] Transferred actor + obs_rms from {init_from_ckpt.name}", flush=True)
 
-    opt_a = torch.optim.Adam(actor.parameters(), lr=3.5e-4 if not transferred else 2.2e-4)
+    opt_a = torch.optim.Adam(actor.parameters(), lr=3.5e-4 if not transferred else 2.5e-4)
     opt_c = torch.optim.Adam(central_critic.parameters(), lr=1.0e-3)
 
     selfplay_pool: list[dict[str, np.ndarray]] = []
@@ -671,27 +1019,29 @@ def train_mappo_gpu(
         w_np = {**actor.export_numpy(), **dummy_local_critic.export_numpy()}
         tasks = []
         for ep in range(episodes_per_iter):
+            use_ep_dr = domain_rand and (ep % 4 != 3)
             if stage == "stage1_vs_rule":
-                opp_kind = "rule" if ep < max(1, episodes_per_iter - 1) else "random"
-                setup = ("offensive", "offensive", "neutral", "neutral", "head_on", "offensive")[ep % 6]
+                opp_kind = "rule" if (domain_rand or ep < max(1, episodes_per_iter - 1)) else "random"
+                setup = "wide_dr" if use_ep_dr else ("offensive", "offensive", "neutral", "neutral", "head_on", "offensive")[ep % 6]
                 opp_w = None
             else:
                 if ep % 2 == 0 and selfplay_pool:
                     opp_kind = "selfplay"
                     opp_w = selfplay_pool[int(rng.integers(0, len(selfplay_pool)))]
-                    setup = ("neutral", "offensive", "head_on")[ep // 2 % 3]
+                    setup = "wide_dr" if use_ep_dr else ("neutral", "offensive", "head_on")[ep // 2 % 3]
                 else:
                     opp_kind = "rule"
                     opp_w = None
-                    setup = ("offensive", "neutral", "head_on")[ep // 2 % 3]
+                    setup = "wide_dr" if use_ep_dr else ("offensive", "neutral", "head_on")[ep // 2 % 3]
             tasks.append({
                 "n_agents": n_agents,
                 "seed": int(rng.integers(0, 1_000_000)),
                 "setup": setup,
                 "opp_kind": opp_kind,
-                "max_time_s": 40.0 if n_agents == 2 else 32.0,
+                "max_time_s": (85.0 if use_ep_dr else 55.0) if domain_rand else (40.0 if n_agents == 2 else 32.0),
                 "action_repeat": 5,
                 "hidden": hidden,
+                "domain_rand": use_ep_dr,
                 "weights": w_np,
                 "opp_weights": opp_w,
                 "rms_mean": obs_rms.mean,
@@ -759,24 +1109,36 @@ def train_mappo_gpu(
             if len(selfplay_pool) > 6:
                 selfplay_pool.pop(0)
 
-        if (it + 1) % 5 == 0 or it == total_iters - 1:
+        if (it + 1) % 4 == 0 or it == total_iters - 1:
             tmp_eval = CKPT_DIR / f"_tmp_mappo_{n_agents}v{n_agents}_eval.npz"
             _export_to_mlp_npz(
                 actor,
                 obs_rms,
                 tmp_eval,
-                {"algo": "mappo_ctde", "formation": f"{n_agents}v{n_agents}", "airframe_preset": "jang_2012"},
+                {"algo": "mappo_ctde", "formation": f"{n_agents}v{n_agents}", "airframe_preset": "jang_2012", "domain_rand": domain_rand},
             )
             ev = eval_multi_parallel(ex, n_agents, tmp_eval, teams=("mappo",), max_time_s=60.0)
             m = ev["teams"]["mappo"]
-            sc = (float(m["wins"]), float(m["avg_wez_s"]), float(m["avg_j_lambda"]))
-            print(
-                f"  [MAPPO {n_agents}v{n_agents}] iter={it+1:2d}/{total_iters} ({stage}) "
-                f"steps={total_agent_steps} eval_wins={m['wins']}/6 alive={m['avg_blue_alive']:.2f} "
-                f"wez={m['avg_wez_s']:.2f}s J={m['avg_j_lambda']:.1f} MAC={m['mac_count']} stalls={m['blue_stalls']}",
-                flush=True,
-            )
-            if m["blue_stalls"] == 0 and m["nans"] == 0 and sc >= best_win_score:
+            if domain_rand and n_agents == 2:
+                mc = _eval_2v2_noisy_mc_score(ex, tmp_eval)
+                sc = (mc["win_rate"] - 0.5 * mc["mac_rate"], mc["avg_surv"], float(m["wins"]))
+                print(
+                    f"  [MAPPO 2v2 DR] iter={it+1:2d}/{total_iters} ({stage}) steps={total_agent_steps} "
+                    f"mc_win={mc['win_rate']*100:.1f}% MAC={mc['mac_rate']*100:.1f}% surv={mc['avg_surv']*100:.1f}% "
+                    f"std_wins={m['wins']}/6 std_MAC={m['mac_count']} stalls={m['blue_stalls']}",
+                    flush=True,
+                )
+                ok = m["blue_stalls"] == 0 and m["nans"] == 0 and mc["nans"] == 0 and mc["stalls"] == 0
+            else:
+                sc = (float(m["wins"]), float(m["avg_wez_s"]), float(m["avg_j_lambda"]))
+                print(
+                    f"  [MAPPO {n_agents}v{n_agents}] iter={it+1:2d}/{total_iters} ({stage}) "
+                    f"steps={total_agent_steps} eval_wins={m['wins']}/6 alive={m['avg_blue_alive']:.2f} "
+                    f"wez={m['avg_wez_s']:.2f}s J={m['avg_j_lambda']:.1f} MAC={m['mac_count']} stalls={m['blue_stalls']}",
+                    flush=True,
+                )
+                ok = m["blue_stalls"] == 0 and m["nans"] == 0
+            if ok and sc >= best_win_score:
                 best_win_score = sc
                 shutil.copy2(tmp_eval, best_tmp)
             tmp_eval.unlink(missing_ok=True)
@@ -821,19 +1183,27 @@ def train_mappo_gpu(
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="RTX 4070 GPU WVR RL (1v1 + 2v2/4v4 CTDE MAPPO) 학습기")
-    ap.add_argument("--mode", choices=("1v1", "sac", "2v2", "4v4", "sac_multi", "all"), default="all")
-    ap.add_argument("--workers", type=int, default=min(6, os.cpu_count() or 4))
+    ap.add_argument(
+        "--mode",
+        choices=("1v1", "ppo", "trpo", "sac", "2v2", "4v4", "sac_multi", "wide_dr_all", "all"),
+        default="all",
+    )
+    ap.add_argument("--workers", type=int, default=min(12, os.cpu_count() or 4))
+    ap.add_argument("--wide-dr", action="store_true", help="광역 초기 조건(1~10 km, 160~320 m/s, 롤/피치 ±30°) + 관측 잡음 DR 활성화")
+    ap.add_argument("--iters", type=int, default=20, help="학습 이터레이션 수 (wide_dr_all / ppo / trpo)")
     args = ap.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     gpu_name = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU"
-    print(f"=== GPU RL Trainer | device={device} ({gpu_name}) | workers={args.workers} ===", flush=True)
+    use_dr = bool(args.wide_dr or args.mode == "wide_dr_all")
+    print(f"=== GPU RL Trainer | device={device} ({gpu_name}) | workers={args.workers} | wide_dr={use_dr} ===", flush=True)
 
     summary: dict[str, Any] = {
         "device": str(device),
         "gpu_name": gpu_name,
         "torch_version": torch.__version__,
         "cuda_available": bool(torch.cuda.is_available()),
+        "wide_dr": use_dr,
     }
     if RESULTS_JSON.exists():
         try:
@@ -843,15 +1213,32 @@ def main() -> None:
             pass
 
     with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        if args.mode in ("ppo", "wide_dr_all"):
+            summary["1v1_ppo_dr"] = train_1v1_ppo_gpu(
+                ex, device, total_iters=args.iters, episodes_per_iter=8, seed=2026, domain_rand=use_dr
+            )
+        if args.mode in ("trpo", "wide_dr_all"):
+            summary["1v1_trpo_dr"] = train_1v1_trpo_gpu(
+                ex, device, total_iters=args.iters, episodes_per_iter=8, seed=2028, domain_rand=use_dr
+            )
         if args.mode in ("1v1", "all"):
-            summary["1v1_ppo"] = train_1v1_ppo_gpu(ex, device)
+            summary["1v1_ppo"] = train_1v1_ppo_gpu(ex, device, domain_rand=use_dr)
             summary["1v1_sac"] = train_1v1_sac_gpu(ex, device)
         elif args.mode in ("sac", "sac_multi"):
             summary["1v1_sac"] = train_1v1_sac_gpu(ex, device, total_rounds=12)
 
-        if args.mode in ("2v2", "sac_multi", "all"):
-            summary["mappo_2v2"] = train_mappo_gpu(
-                ex, 2, device, MAPPO_2V2_CKPT, stage1_iters=12, stage2_iters=8, episodes_per_iter=6, seed=42
+        if args.mode in ("2v2", "sac_multi", "wide_dr_all", "all"):
+            summary["mappo_2v2_dr" if use_dr else "mappo_2v2"] = train_mappo_gpu(
+                ex,
+                2,
+                device,
+                MAPPO_2V2_CKPT,
+                init_from_ckpt=MAPPO_2V2_CKPT if use_dr else None,
+                stage1_iters=max(8, args.iters // 2 + 2) if use_dr else 12,
+                stage2_iters=max(6, args.iters // 2 - 2) if use_dr else 8,
+                episodes_per_iter=8 if use_dr else 6,
+                seed=142 if use_dr else 42,
+                domain_rand=use_dr,
             )
 
         if args.mode in ("4v4", "sac_multi", "all"):

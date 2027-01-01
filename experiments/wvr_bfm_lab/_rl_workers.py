@@ -81,18 +81,29 @@ def worker_eval_multi_case(args: tuple[int, int, str, str, str, float, int]) -> 
 
 
 def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
-    """1:1 에피소드 수집 워커 (순수 NumPy 추론)."""
+    """1:1 에피소드 수집 워커 (순수 NumPy 추론, 광역 DR + 관측 잡음 지원)."""
     seed = int(task["seed"])
     setup = str(task["setup"])
     opp_kind = str(task["opp_kind"])
     max_time_s = float(task["max_time_s"])
     action_repeat = int(task["action_repeat"])
     stochastic = bool(task["stochastic"])
+    domain_rand = bool(task.get("domain_rand", False))
+    red_preset = str(task.get("red_preset", "jang_2012"))
+    kill_focused = bool(task.get("kill_focused_reward", domain_rand))
 
     rng = np.random.default_rng(seed)
     params = F16Params.jang_2012()
+    red_params = F16Params.red_degraded() if red_preset == "red_degraded" else params
     wez = GunWezConfig.jang_2012()
-    env = WvrBfmEnv(params=params, wez_cfg=wez, dt=0.02, max_time_s=max_time_s)
+    env = WvrBfmEnv(
+        params=params,
+        wez_cfg=wez,
+        dt=0.02,
+        max_time_s=max_time_s,
+        red_params=red_params,
+        domain_rand=domain_rand,
+    )
 
     pol = MlpActorCritic(obs_dim=OBS_DIM, act_dim=ACT_DIM, hidden=64)
     pol.load_weights(task["weights"])
@@ -102,16 +113,16 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
     rms.count = float(task["rms_count"])
 
     if opp_kind in ("level", "orbit", "evasive_turn"):
-        red_pilot: Any = BaselineOpponent(env.dyn, mode=opp_kind)
+        red_pilot: Any = BaselineOpponent(env.red_dyn, mode=opp_kind)
     elif opp_kind == "rule":
-        red_pilot = RuleBasedBfmPilot(env.dyn, wez)
+        red_pilot = RuleBasedBfmPilot(env.red_dyn, wez)
     else:
         opp_pol = MlpActorCritic(obs_dim=OBS_DIM, act_dim=ACT_DIM, hidden=64)
         opp_pol.load_weights(task["opp_weights"])
-        red_pilot = RlBfmPilot(env.dyn, opp_pol, obs_rms=rms, wez_cfg=wez, deterministic=True)
+        red_pilot = RlBfmPilot(env.red_dyn, opp_pol, obs_rms=rms, wez_cfg=wez, deterministic=True)
 
     env.red_pilot = red_pilot
-    env.reset(seed=seed, options={"setup": setup})
+    env.reset(seed=seed, options={"setup": setup, "domain_rand": domain_rand})
     red_pilot.reset()
 
     raw_obs_list, obs_list, act_list, lp_list, val_list, rew_list, done_list, next_obs_list = (
@@ -119,7 +130,7 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
     )
 
     b0 = env.dyn.observables(env.blue_x)
-    r0 = env.dyn.observables(env.red_x)
+    r0 = env.red_dyn.observables(env.red_x)
     g0 = compute_wvr_geometry(b0.pos_ned, b0.vel_ned, b0.nose_ned, r0.pos_ned, r0.vel_ned, r0.nose_ned)
     prev_j, prev_rng = g0.j_lambda, g0.range_m
     ep_ret, j_sum, n_macro = 0.0, 0.0, 0
@@ -127,8 +138,10 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
     done = False
 
     while not done:
+        bx_obs = env.noisy_state(env.blue_x) if domain_rand else env.blue_x
+        rx_obs = env.noisy_state(env.red_x) if domain_rand else env.red_x
         raw_obs = extract_bfm_obs(
-            env.dyn, env.blue_x, env.red_x, env.blue_health, env.red_health,
+            env.dyn, bx_obs, rx_obs, env.blue_health, env.red_health,
             env.blue_gun.ammo, float(env.wez_cfg.ammo_capacity),
         )
         norm_obs = rms.normalize(raw_obs)
@@ -136,17 +149,27 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
 
         macro_rew = 0.0
         for _ in range(action_repeat):
+            bx_dec = env.noisy_state(env.blue_x) if domain_rand else env.blue_x
+            rx_dec = env.noisy_state(env.red_x) if domain_rand else env.red_x
             b_cmd, b_fire = decode_tactical_action(
-                env.dyn, env.blue_x, env.red_x, action, env.wez_cfg, env.blue_gun.ammo
+                env.dyn, bx_dec, rx_dec, action, env.wez_cfg, env.blue_gun.ammo
             )
             r_cmd, r_fire, _ = red_pilot.decide(
                 env.red_x, env.blue_x, env.red_health, env.red_gun.ammo, 0.02
             )
             _, _, terminated, truncated, info = env.step_commands(b_cmd, b_fire, r_cmd, r_fire)
-            if info["blue_in_wez"]:
-                macro_rew += 0.45
-            if info["red_in_wez"]:
-                macro_rew -= 0.45
+            if kill_focused:
+                if info["blue_in_wez"] and env.blue_gun.ammo > 0.0:
+                    macro_rew += 0.08 + 0.40 * env.blue_gun.continuous_wez_s
+                elif env.blue_gun.ammo <= 0.0:
+                    macro_rew -= 0.02
+                if info["red_in_wez"]:
+                    macro_rew -= 0.45
+            else:
+                if info["blue_in_wez"]:
+                    macro_rew += 0.45
+                if info["red_in_wez"]:
+                    macro_rew -= 0.45
             if terminated or truncated or info["nan_detected"]:
                 done = True
                 winner = str(info["winner"])
@@ -154,27 +177,43 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
                 if reason in ("blue_hard_deck", "blue_stalled", "both_hard_deck", "both_stalled"):
                     macro_rew -= 200.0
                 elif winner == "blue":
-                    macro_rew += 30.0
+                    if kill_focused:
+                        bonus = 150.0 + 0.8 * max(0.0, max_time_s - env.sim_time) if reason == "red_killed" else 70.0
+                        macro_rew += bonus
+                    else:
+                        macro_rew += 30.0
                 elif winner == "red":
-                    macro_rew -= 25.0
+                    macro_rew -= 60.0 if kill_focused else 25.0
                 break
 
         bo = env.dyn.observables(env.blue_x)
-        ro = env.dyn.observables(env.red_x)
+        ro = env.red_dyn.observables(env.red_x)
         geom = compute_wvr_geometry(bo.pos_ned, bo.vel_ned, bo.nose_ned, ro.pos_ned, ro.vel_ned, ro.nose_ned)
         ata_deg = geom.ata_rad * (180.0 / math.pi)
-        macro_rew += 0.08 * (geom.j_lambda - prev_j)
-        macro_rew += 0.015 * (geom.j_lambda - 50.0)
-        if geom.range_m < 1400.0:
-            macro_rew += 0.50 * math.exp(-((ata_deg / 11.0) ** 2))
-        if prev_rng > 500.0:
-            macro_rew += 0.003 * (prev_rng - geom.range_m)
-        elif geom.range_m < 180.0:
-            macro_rew -= 0.15
+        if kill_focused:
+            macro_rew += 0.06 * (geom.j_lambda - prev_j)
+            macro_rew += 0.010 * (geom.j_lambda - 50.0)
+            if geom.range_m < 1400.0 and env.blue_gun.ammo > 0.0:
+                macro_rew += 0.35 * math.exp(-((ata_deg / 8.0) ** 2))
+            if prev_rng > 500.0:
+                macro_rew += 0.004 * (prev_rng - geom.range_m)
+            elif geom.range_m < 180.0:
+                macro_rew -= 0.25
+        else:
+            macro_rew += 0.08 * (geom.j_lambda - prev_j)
+            macro_rew += 0.015 * (geom.j_lambda - 50.0)
+            if geom.range_m < 1400.0:
+                macro_rew += 0.50 * math.exp(-((ata_deg / 11.0) ** 2))
+            if prev_rng > 500.0:
+                macro_rew += 0.003 * (prev_rng - geom.range_m)
+            elif geom.range_m < 180.0:
+                macro_rew -= 0.15
         prev_j, prev_rng = geom.j_lambda, geom.range_m
 
+        bx_next = env.noisy_state(env.blue_x) if domain_rand else env.blue_x
+        rx_next = env.noisy_state(env.red_x) if domain_rand else env.red_x
         next_raw = extract_bfm_obs(
-            env.dyn, env.blue_x, env.red_x, env.blue_health, env.red_health,
+            env.dyn, bx_next, rx_next, env.blue_health, env.red_health,
             env.blue_gun.ammo, float(env.wez_cfg.ammo_capacity),
         )
         next_norm = rms.normalize(next_raw)
@@ -209,7 +248,7 @@ def worker_1v1_episode(task: dict[str, Any]) -> dict[str, Any]:
 
 
 def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
-    """2:2 / 4:4 다기체 CTDE MAPPO 에피소드 수집 워커."""
+    """2:2 / 4:4 다기체 CTDE MAPPO 에피소드 수집 워커 (광역 DR + MAC 회피 지원)."""
     n_agents = int(task["n_agents"])
     seed = int(task["seed"])
     setup = str(task["setup"])
@@ -217,11 +256,19 @@ def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
     max_time_s = float(task["max_time_s"])
     action_repeat = int(task["action_repeat"])
     hidden = int(task["hidden"])
+    domain_rand = bool(task.get("domain_rand", False))
 
     rng = np.random.default_rng(seed)
     params = F16Params.jang_2012()
     wez = GunWezConfig.jang_2012()
-    env = MultiWvrBfmEnv(n_blue=n_agents, n_red=n_agents, params=params, wez_cfg=wez, max_time_s=max_time_s)
+    env = MultiWvrBfmEnv(
+        n_blue=n_agents,
+        n_red=n_agents,
+        params=params,
+        wez_cfg=wez,
+        max_time_s=max_time_s,
+        domain_rand=domain_rand,
+    )
 
     pol = MlpActorCritic(obs_dim=MULTI_OBS_DIM, act_dim=ACT_DIM, hidden=hidden)
     pol.load_weights(task["weights"])
@@ -239,7 +286,7 @@ def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
         opp_pol.load_weights(task["opp_weights"])
         red_team = MultiRlBfmPilot(env.dyn, opp_pol, obs_rms=rms, wez_cfg=wez, deterministic=True)
 
-    blue_obs, reset_info = env.reset(seed=seed, options={"setup": setup})
+    blue_obs, reset_info = env.reset(seed=seed, options={"setup": setup, "domain_rand": domain_rand})
     blue_tgts = list(reset_info["blue_targets"])
     red_team.reset()
 
@@ -273,28 +320,30 @@ def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
         for _ in range(action_repeat):
             b_ammo = env.get_blue_ammo()
             r_ammo = env.get_red_ammo()
+            b_noisy = [env.noisy_state(x) for x in env.blue_x] if domain_rand else env.blue_x
+            r_noisy = [env.noisy_state(x) for x in env.red_x] if domain_rand else env.red_x
             b_cmds, b_fires = [], []
             for i in range(n_agents):
                 tgt_j = blue_tgts[i]
                 if not env.blue_alive[i] or tgt_j < 0 or not env.red_alive[tgt_j]:
                     alive_r = [j for j in range(n_agents) if env.red_alive[j]]
                     if env.blue_alive[i] and alive_r:
-                        bo = env.dyn.observables(env.blue_x[i])
+                        bo = env.dyn.observables(b_noisy[i])
                         tgt_j = min(
                             alive_r,
-                            key=lambda j: float(np.linalg.norm(bo.pos_ned - env.dyn.observables(env.red_x[j]).pos_ned)),
+                            key=lambda j: float(np.linalg.norm(bo.pos_ned - env.dyn.observables(r_noisy[j]).pos_ned)),
                         )
                         blue_tgts[i] = tgt_j
                     else:
                         b_cmds.append(
-                            decode_tactical_action(env.dyn, env.blue_x[i], env.red_x[0], np.zeros(4), wez, 0.0)[0]
+                            decode_tactical_action(env.dyn, b_noisy[i], r_noisy[0], np.zeros(4), wez, 0.0)[0]
                         )
                         b_fires.append(False)
                         continue
                 cmd, fire = decode_tactical_action(
-                    env.dyn, env.blue_x[i], env.red_x[tgt_j], actions[i], wez, float(b_ammo[i])
+                    env.dyn, b_noisy[i], r_noisy[tgt_j], actions[i], wez, float(b_ammo[i])
                 )
-                cmd = _apply_ally_separation(env.dyn, i, env.blue_x, env.blue_alive, cmd)
+                cmd = _apply_ally_separation(env.dyn, i, b_noisy, env.blue_alive, cmd, r_noisy, env.red_alive)
                 b_cmds.append(cmd)
                 b_fires.append(fire)
 
@@ -306,11 +355,19 @@ def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
                 b_cmds, b_fires, r_cmds, r_fires, blue_tgts, r_tgts
             )
             macro_rews += step_rews
+            if domain_rand:
+                for i in range(n_agents):
+                    if env.blue_alive[i] and env.blue_gun[i].continuous_wez_s > 0.0:
+                        macro_rews[i] += 0.35 * env.blue_gun[i].continuous_wez_s
             blue_obs = next_obs
             blue_tgts = info["blue_targets"]
             if terminated or truncated or info["nan_detected"]:
                 done = True
                 winner = str(info["winner"])
+                if domain_rand and winner == "blue":
+                    for i in range(n_agents):
+                        if env.blue_alive[i]:
+                            macro_rews[i] += 60.0
                 break
 
         for i in range(n_agents):
@@ -370,3 +427,98 @@ def worker_multi_episode(task: dict[str, Any]) -> dict[str, Any]:
 
 def eval_cases_spec() -> list[tuple[str, str, str, str]]:
     return list(EVAL_CASES)
+
+
+def worker_eval_1v1_noisy(args: tuple[int, str, bool]) -> dict[str, Any]:
+    """1:1 항법 잡음(σ_pos=10m, σ_vel=1.0m/s) + 광역 DR/표준 대진 고속 평가 워커."""
+    idx, ckpt_str, wide_dr = args
+    seed = 20261231 + idx * 1009
+    setup = "wide_dr" if wide_dr else ("offensive", "neutral", "defensive", "head_on")[idx % 4]
+    params = F16Params.jang_2012()
+    red_params = F16Params.red_degraded()
+    wez = GunWezConfig.jang_2012()
+    max_time_s = 120.0 if wide_dr else 90.0
+
+    env = WvrBfmEnv(
+        params=params, wez_cfg=wez, dt=0.02, max_time_s=max_time_s, red_params=red_params, domain_rand=wide_dr
+    )
+    env.reset(seed=seed, options={"setup": setup, "domain_rand": wide_dr, "obs_pos_sigma_m": 10.0, "obs_vel_sigma_mps": 1.0})
+    blue_pilot = RlBfmPilot.from_checkpoint(env.dyn, Path(ckpt_str), wez_cfg=wez, deterministic=True)
+    red_pilot = RuleBasedBfmPilot(env.red_dyn, wez)
+    blue_pilot.reset()
+    red_pilot.reset()
+
+    nan_any = False
+    winner = "draw"
+    reason = "running"
+    while True:
+        b_cmd, b_fire, _ = blue_pilot.decide(
+            env.noisy_state(env.blue_x), env.noisy_state(env.red_x), env.blue_health, env.blue_gun.ammo, 0.02
+        )
+        r_cmd, r_fire, _ = red_pilot.decide(
+            env.noisy_state(env.red_x), env.noisy_state(env.blue_x), env.red_health, env.red_gun.ammo, 0.02
+        )
+        _, _, terminated, truncated, info = env.step_commands(b_cmd, b_fire, r_cmd, r_fire)
+        nan_any = nan_any or bool(info["nan_detected"])
+        if terminated or truncated or nan_any:
+            winner = str(info["winner"])
+            reason = str(info["reason"])
+            break
+
+    return {
+        "winner": winner,
+        "reason": reason,
+        "wez_s": env.blue_wez_time,
+        "stalled": reason in ("blue_stalled", "both_stalled"),
+        "hard_deck": reason in ("blue_hard_deck", "both_hard_deck"),
+        "nan_detected": nan_any,
+    }
+
+
+def worker_eval_2v2_noisy(args: tuple[int, str, bool]) -> dict[str, Any]:
+    """2:2 항법 잡음(σ_pos=10m, σ_vel=1.0m/s) + 광역 DR/표준 대진 고속 평가 워커."""
+    idx, ckpt_str, wide_dr = args
+    seed = 20261231 + idx * 1009
+    setup = "wide_dr" if wide_dr else ("offensive", "neutral", "defensive", "head_on")[idx % 4]
+    params = F16Params.jang_2012()
+    wez = GunWezConfig.jang_2012()
+    max_time_s = 120.0 if wide_dr else 75.0
+
+    env = MultiWvrBfmEnv(
+        n_blue=2, n_red=2, params=params, wez_cfg=wez, dt=0.02, max_time_s=max_time_s, domain_rand=wide_dr
+    )
+    env.reset(seed=seed, options={"setup": setup, "domain_rand": wide_dr, "obs_pos_sigma_m": 10.0, "obs_vel_sigma_mps": 1.0})
+    blue_team = MultiRlBfmPilot.from_npz(env.dyn, Path(ckpt_str), wez_cfg=wez, deterministic=True)
+    red_team = MultiRuleBfmTeam(env.dyn, 2, wez)
+    blue_team.reset()
+    red_team.reset()
+
+    nan_any = False
+    winner = "draw"
+    while True:
+        b_ammo = env.get_blue_ammo()
+        r_ammo = env.get_red_ammo()
+        b_own_n = [env.noisy_state(x) for x in env.blue_x]
+        b_opp_n = [env.noisy_state(x) for x in env.red_x]
+        r_own_n = [env.noisy_state(x) for x in env.red_x]
+        r_opp_n = [env.noisy_state(x) for x in env.blue_x]
+        b_cmds, b_fires, b_tgts = blue_team.decide_team(
+            b_own_n, env.blue_alive, env.blue_health, b_ammo, b_opp_n, env.red_alive, env.red_health, 0.02
+        )
+        r_cmds, r_fires, r_tgts = red_team.decide_team(
+            r_own_n, env.red_alive, env.red_health, r_ammo, r_opp_n, env.blue_alive, env.blue_health, 0.02
+        )
+        _, _, terminated, truncated, info = env.step_team_commands(b_cmds, b_fires, r_cmds, r_fires, b_tgts, r_tgts)
+        nan_any = nan_any or bool(info["nan_detected"])
+        if terminated or truncated or nan_any:
+            winner = str(info["winner"])
+            break
+
+    return {
+        "winner": winner,
+        "blue_alive": int(np.sum(env.blue_alive)),
+        "wez_s": env.blue_wez_time,
+        "blue_stalls": env.blue_stalls,
+        "mac_count": env.mac_count,
+        "nan_detected": nan_any,
+    }
