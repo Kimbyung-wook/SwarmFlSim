@@ -6281,3 +6281,19 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 
 - 시각 검토 가이드: 4대 신규 알고리즘의 2D 탑뷰 + 3D 기동 애니메이션은 [`docs/79_new_algorithms_2d3d_visual_guide.md`](79_new_algorithms_2d3d_visual_guide.md)에 수록.
 - 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 64. 55차 점검: 계약 `0.32.0` 6-DoF 전투기 3기종(`F-16`·`F/A-18`·`F-15`) C++ `ctest 114/114` 및 실스택 E2E (2027-01-01)
+
+대상: `wp0-contracts` 계약 `0.32.0` (`DEC-146`, `IMP-API-038`/`TC-API-022`, `IMP-SCN-021`, `IMP-DYN-016~017`/`TC-DYN-024~026`, `TC-QA-255`), `build/msvc-release` (`SWARM_BUS_WITH_ZENOH=ON`, `ctest` **114/114**).
+목적: 17상태 쿼터니언 6-DoF 전투기 3기종(`f16` Tier A / `fa18` Tier A- / `f15` Tier B)의 C++20 본체 동역학·FLCS/GNC 단위 검증 및 `SimCore` 실스택 Lockstep 1:1 WVR 교전·결정성을 검증한다.
+
+| TC | 검증 대상 / 스크립트 | 실측 결과 | 판정 |
+|---|---|---|---|
+| **TC-API-022** | 계약 `0.32.0` `DYNAMICS_KIND_DOF6_FIGHTER = 8` (`api/python/tests/test_contract_epoch.py`, `scenario/tests`) | `206 passed, 4 skipped` (`5.97 s`), `"dof6_fighter"` ↔ enum 왕복 및 `f16`/`fa18`/`f15` 검증 통과 | **통과** |
+| **TC-DYN-024** | 3기종 트림·수평 직진 (`dynamics/tests/test_dynamics.cpp`) | 트림 잔차 `8.69e-10` / `8.61e-10` / `1.03e-09`, `va=220.01 m/s`, `β=0.000°`, `q_err=1.11e-16` | **통과** |
+| **TC-DYN-025** | HSA 계단 응답·고-G/AOA 보호·F/A-18 고AOA·F-15 고상승 (`dynamics/tests/test_dynamics.cpp`) | F-16 HSA(`alt=3,449.5 m`, `va=259.7 m/s`, `hdg=48.8°`), F-16 AOA 보호(`19.0°`), F/A-18 고AOA(`39.4°`), F-15 상승(`281.2 > 266.8 m/s`) | **통과** |
+| **TC-DYN-026** | 팩토리·`map_control` 3모드·360° 수직 루프 (`dynamics/tests/test_dynamics.cpp`) | `max_climb_sin=1.0000`, `min_vn=-68.3 m/s`, `max_q_err=2.22e-16`, `NaN=0` (`ctest` **114/114** 전수 통과, `22.69 s`) | **통과** |
+| **TC-QA-255** | 6-DoF 전투기 1:1 WVR 실스택 (`qa/test_dof6_fighter_e2e.py`, `dof6_fighter_wvr_1v1.json`) | `f16` vs `fa18` 600프레임 Lockstep 완주(`29.40 s`), `NaN=0`, `max_q_err < 1e-4`, Hard Deck 준수(`≥ 300 m`), 동일 시드 2회 **결정성 100%** | **통과** |
+
+- 설계·2D/3D 시각화 보고서: [`docs/80_dof6_fighter_design.md`](80_dof6_fighter_design.md) (`docs/img/dof6_f16/` 5종 시각 검수 완료).
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.

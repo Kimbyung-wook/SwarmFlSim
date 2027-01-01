@@ -41,7 +41,7 @@
       "enum": ["uav", "gcs", "ground_target", "air_target", "missile", "fpv", "jammer_site"]
     },
     "Side": { "enum": ["blue", "red", "neutral"] },
-    "DynamicsKind": { "enum": ["dof2", "dof3", "dof5", "dof6", "scripted", "static", "external"] },
+    "DynamicsKind": { "enum": ["dof2", "dof3", "dof5", "dof6", "scripted", "static", "external", "dof6_fighter"] },
     "RunMode": { "enum": ["realtime", "lockstep", "freerun"] },
     "FormationShape": { "enum": ["line", "column", "wedge", "echelon", "circle", "custom"] },
     "TurnDirection": { "enum": ["cw", "ccw"] },
@@ -203,7 +203,7 @@
         "dynamics": { "$ref": "#/$defs/DynamicsKind" },
         "airframe": {
           "type": "string",
-          "description": "기체 프리셋 이름 (예: generic, skywalker_x8, aerosonde; dof5: f16, fa18, f15, red_degraded)",
+          "description": "기체 프리셋 이름 (예: generic, skywalker_x8, aerosonde; dof5: f16, fa18, f15, red_degraded; dof6_fighter: f16, fa18, f15)",
           "examples": ["generic", "skywalker_x8", "aerosonde", "f16", "fa18", "f15", "red_degraded"]
         },
         "initial": { "$ref": "#/$defs/KinematicState" },

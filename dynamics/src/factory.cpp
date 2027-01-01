@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "swarm/dyn/dof5_f16.hpp"
+#include "swarm/dyn/dof6_fighter.hpp"
 #include "swarm/dyn/integrators.hpp"
 #include "swarm/dyn/models.hpp"
 
@@ -85,6 +86,16 @@ const FieldTable<Dof6Model::Params> kDof6Fields = {
     {"max_deflection_rad", &Dof6Model::Params::max_deflection_rad},
 };
 
+const FieldTable<Dof6FighterModel::Params> kDof6FighterFields = {
+    {"mass_kg", &Dof6FighterModel::Params::mass_kg},
+    {"wing_area_m2", &Dof6FighterModel::Params::wing_area_m2},
+    {"nz_max", &Dof6FighterModel::Params::nz_max},
+    {"alpha_lim_rad", &Dof6FighterModel::Params::alpha_lim_rad},
+    {"roll_rate_max_rps", &Dof6FighterModel::Params::roll_rate_max_rps},
+    {"min_speed_mps", &Dof6FighterModel::Params::min_speed_mps},
+    {"max_speed_mps", &Dof6FighterModel::Params::max_speed_mps},
+};
+
 const FieldTable<Rk4Integrator::Config> kRk4Fields = {
     {"max_step_s", &Rk4Integrator::Config::max_step_s},
     {"event_time_tol_s", &Rk4Integrator::Config::event_time_tol_s},
@@ -105,6 +116,8 @@ std::unique_ptr<DynamicsModel> make_model(std::string_view name, const Params& p
   if (name == "dof3") return std::make_unique<Dof3Model>(apply(Dof3Model::Params{}, kDof3Fields, params, name));
   if (name == "dof5") return std::make_unique<Dof5F16Model>(apply(Dof5F16Model::Params{}, kDof5Fields, params, name));
   if (name == "dof6") return std::make_unique<Dof6Model>(apply(Dof6Model::Params{}, kDof6Fields, params, name));
+  if (name == "dof6_fighter")
+    return std::make_unique<Dof6FighterModel>(apply(Dof6FighterModel::Params::f16_dof6(), kDof6FighterFields, params, name));
   return nullptr;
 }
 
@@ -116,6 +129,11 @@ std::unique_ptr<DynamicsModel> make_model(swarm::v1::DynamicsKind kind, const Pa
 std::unique_ptr<DynamicsModel> make_dof5_model(std::string_view airframe, const Params& params) {
   auto base = Dof5F16Model::Params::from_airframe(airframe);
   return std::make_unique<Dof5F16Model>(apply(base, kDof5Fields, params, "dof5"));
+}
+
+std::unique_ptr<DynamicsModel> make_dof6_fighter_model(std::string_view airframe, const Params& params) {
+  auto base = Dof6FighterModel::Params::from_airframe(airframe);
+  return std::make_unique<Dof6FighterModel>(apply(base, kDof6FighterFields, params, "dof6_fighter"));
 }
 
 std::unique_ptr<Integrator> make_integrator(std::string_view name, const Params& params) {
@@ -138,11 +156,12 @@ std::string_view model_name(swarm::v1::DynamicsKind kind) {
     case swarm::v1::DYNAMICS_KIND_DOF3: return "dof3";
     case swarm::v1::DYNAMICS_KIND_DOF5: return "dof5";
     case swarm::v1::DYNAMICS_KIND_DOF6: return "dof6";
+    case swarm::v1::DYNAMICS_KIND_DOF6_FIGHTER: return "dof6_fighter";
     default: return {};
   }
 }
 
-std::vector<std::string> model_names() { return {"dof2", "dof3", "dof5", "dof6"}; }
+std::vector<std::string> model_names() { return {"dof2", "dof3", "dof5", "dof6", "dof6_fighter"}; }
 std::vector<std::string> reserved_model_names() { return {}; }
 std::vector<std::string> integrator_names() { return {"rk4", "rk45"}; }
 

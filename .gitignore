@@ -50,3 +50,8 @@ graphify-out/
 
 # 로컬 참고 논문 PDF (저작권 원문 비추적)
 ref/
+
+# MIT AVL 로컬 바이너리/아카이브 (대용량 비추적)
+avl/avl352.exe
+avl/avl3.52.tgz
+avl/avl3.52/

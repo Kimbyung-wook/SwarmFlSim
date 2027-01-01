@@ -1,0 +1,99 @@
+{
+  "schema_version": "0.1",
+  "name": "dof6-fighter-wvr-1v1-f16-vs-fa18",
+  "description": "6-DoF 전투기 1:1 WVR 실스택 교전: BLUE F-16C(dof6_fighter f16 + bfm_rule + gun_20mm) vs RED F/A-18C(dof6_fighter fa18 + bfm_rule + gun_20mm) (DEC-146, IMP-DYN-016~017, TC-QA-255)",
+  "map": {
+    "origin": { "lat_deg": 37.50, "lon_deg": 127.00, "alt_m": 0.0 },
+    "extent": {
+      "south_deg": 37.20,
+      "north_deg": 37.80,
+      "west_deg": 126.70,
+      "east_deg": 127.30
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20270101,
+    "rate": 10.0,
+    "duration_s": 30.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.45, "lon_deg": 127.00, "alt_m": 100.0 } },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "blue-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof6_fighter",
+      "airframe": "f16",
+      "initial": {
+        "position": { "lat_deg": 37.500, "lon_deg": 127.000, "alt_m": 3200.0 },
+        "velocity_ned_mps": { "x": 235.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 25000.0, "hfov_deg": 360.0, "vfov_deg": 180.0 } },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "default",
+        "ma_params": {
+          "corner_speed_mps": 230.0,
+          "preferred_circle": "two_circle",
+          "hard_deck_m": 450.0,
+          "search_heading_deg": 0.0
+        },
+        "fa_params": {
+          "min_speed_mps": 90.0,
+          "max_speed_mps": 380.0,
+          "max_climb_mps": 80.0,
+          "max_bank_deg": 75.0,
+          "max_altitude_m": 15000.0
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "red-1",
+      "kind": "uav",
+      "side": "red",
+      "dynamics": "dof6_fighter",
+      "airframe": "fa18",
+      "initial": {
+        "position": { "lat_deg": 37.522, "lon_deg": 127.004, "alt_m": 3300.0 },
+        "velocity_ned_mps": { "x": -225.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 25000.0, "hfov_deg": 360.0, "vfov_deg": 180.0 } },
+        { "id": "gun0", "type": "gun_20mm", "profile": "m61a1", "count": 511 }
+      ],
+      "autonomy": {
+        "ma_plugin": "bfm_rule",
+        "fa_plugin": "default",
+        "ma_params": {
+          "corner_speed_mps": 210.0,
+          "preferred_circle": "one_circle",
+          "hard_deck_m": 450.0,
+          "search_heading_deg": 180.0
+        },
+        "fa_params": {
+          "min_speed_mps": 90.0,
+          "max_speed_mps": 380.0,
+          "max_climb_mps": 80.0,
+          "max_bank_deg": 75.0,
+          "max_altitude_m": 15000.0
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    }
+  ]
+}
