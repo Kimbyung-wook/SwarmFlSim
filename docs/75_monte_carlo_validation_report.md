@@ -141,7 +141,38 @@ flowchart LR
 
 ---
 
-## 5. 공개 학술 근거 문헌 (Distribution A)
+## 5. 차세대 RL · 안전 필터 파일럿 검증 (RL-CBF · IQL+GRPO · FastSAC · 2:2 이기종 HAPPO+PSRO)
+
+[`docs/77_rl_algorithms_trpo_grpo_research.md`](77_rl_algorithms_trpo_grpo_research.md) §8.2 우선 도입 순위에 따라 4종의 차세대 안전·강화학습 파일럿을 구현하고 광역 DR 조건에서 정량 검증했다.
+
+### 5.1 1순위: RL-CBF 안전 필터 (RTA 래퍼, `cbf_rta_eval.json`, 광역 DR `N = 300 × 6 = 1,800`, `NaN = 0`)
+
+- **근거**: Cheng et al. (AAAI 2019, `arXiv:1903.08792`), Hobbs et al. (2021, `arXiv:2110.03506`).
+- **제약 파라미터**: MAC 안전반경 `r_safe = 280 m`, CPA 예측 `t_cpa = 3.0 s` (`r_cpa = 180 m`), 실속 보호 `v_safe = 95 m/s`, Hard Deck `304.8 m` (`z_margin = 600 m`).
+
+| 매치업 (광역 DR `N=300`) | MAC Before → After (%) | 아군 생존 Before → After (%) | 승률 Before → After (%) | 패배 Before → After (%) | 실속 Before → After (%) | `NaN` |
+|---|---:|---:|---:|---:|---:|---:|
+| **`1v1_bfm_rule`** | **`1.67 → 0.00`** | **`89.33 → 96.00`** (`+6.7%p`) | `53.33 → 54.00` | `9.00 → 4.00` | **`9.00 → 4.00`** | `0` |
+| **`2v2_rule_team`** | **`3.67 → 0.00`** | `93.50 → 93.33` | `64.67 → 62.67` | `3.00 → 6.33` | `6.00 → 10.33` | `0` |
+| **`2v2_mappo`** | **`62.67 → 1.33`** (**47배 감소**) | **`57.33 → 96.00`** (`+38.7%p`) | **`14.33 → 17.67`** (`+3.3%p`) | **`11.67 → 6.33`** | `1.33 → 2.67` | `0` |
+
+### 5.2 2~3순위: IQL+GRPO · GPU 벡터 5-DoF FastSAC · 2:2 이기종 HAPPO+PSRO 파일럿 (`iql_grpo_eval.json` · `fastsac_happo_eval.json`)
+
+| 파일럿 / 정책 | 원천 JSON · 근거 문헌 | 학습 구성 / 자원 | 광역 DR 평가 (`N=200`) 승률 | 패배 / 아군 생존률 | WEZ 체류 / MAC | `NaN` |
+|---|---|---|---:|---:|---:|---:|
+| **`bfm_iql`** (오프라인 IQL) | `iql_grpo_eval.json` (`arXiv:2110.06169`) | `bfm_rule` 180ep(110k 전이), 4,000 grad steps (`218 s`) | `3.5%` `[1.7, 7.1]` | `0.0%` / **`100.0%`** | `0.81 s` / `0.0%` | `0` |
+| **`bfm_iql_grpo`** (IQL→GRPO) | `iql_grpo_eval.json` (`arXiv:2402.03300`, `2507.19555`) | `G=8`, `β_KL=0.04`, 18 iters(1.28M steps, `769 s`) | `3.0%` `[1.4, 6.4]` | `0.0%` / **`100.0%`** | `0.55 s` / `0.0%` | `0` |
+| **`FastSAC`** (SimBa+C51+NormBound) | `fastsac_happo_eval.json` (`arXiv:2505.22642`, `2512.01996`, `2604.04539`) | GPU 벡터 5-DoF(`B=256`, `1,053.1` 50Hz SPS), 64k RL steps, VRAM `77.4 MB` (`330 s`) | `2.5%` | `0.5%` / **`99.5%`** | `2.53 s` / `0.0%` | `0` |
+| **`HAPPO + PSRO`** (2:2 이기종 비공유) | `fastsac_happo_eval.json` (`arXiv:2109.11251`, `1711.00832`) | `f16`+`fa18` vs `f15`+`red_degraded`, `B=128`, 12R, Pool=6, VRAM `41.0 MB` (`2,320 s`) | `1.0%` | `0.5%` / **`95.25%`** | — / **`0.0%`** | `0` |
+| *(동일 광역 DR 기준선)* `bfm_trpo` / `bfm_ppo` / `bfm_rule` | `iql_grpo_eval.json` (`N=200`) | 기존 DR 재학습 체크포인트 vs 규칙 기준선 | `18.0%` / `15.0%` / `52.5%` | 생존 `99.5%` / `98.5%` / `90.0%` | WEZ `36.7` / `27.0` / `2.9 s` | `0` |
+
+- **정직 진단 (`DEC-093`)**:
+  1. **RL-CBF 안전 필터의 압도적 ROI 실증**: 정책 재학습 없이도 `2v2_mappo`의 광역 DR MAC를 **`62.67% → 1.33%`**(47배 감소), 생존률을 **`57.33% → 96.00%`**(`+38.7%p`), 승률을 `14.33% → 17.67%`로 동시 개선했으며, `1v1_bfm_rule`·`2v2_rule_team` MAC를 **`0.00%`**로 완전 차단했다.
+  2. **2~3순위 RL 파일럿의 정직한 한계**: `IQL`/`IQL+GRPO`/`FastSAC`/`HAPPO+PSRO` 파일럿 모두 극저 VRAM(`< 80 MB`)·`NaN=0`·높은 생존률(`95.3~100.0%`)·MAC `0.0%` 및 기존 소규모 SAC(`0.2%`) 대비 승률 향상을 확인했으나, 짧은 파일럿 학습 예산(4k grad steps / 18 GRPO iters / 64k FastSAC steps)과 eager PyTorch 커널 런치 오버헤드(`1,053` 50Hz SPS)로 인해 격추 승률(`1.0~3.5%`)은 기존 장기 DR 학습 `bfm_trpo`(`18.0%`)·`bfm_ppo`(`15.0%`) 및 규칙 기준선(`52.5%`)에 미달했다. 본격 성능 돌파를 위해서는 ① `torch.compile`/CUDA 커널 퓨전으로 GPU 5-DoF 처리량을 10배 이상 상향하고, ② 밀집 WEZ 보상+수백만 스텝 장기 학습과 RL-CBF 안전 필터를 결합해야 한다.
+
+---
+
+## 6. 공개 학술 근거 문헌 (Distribution A)
 
 1. **Robert L. Shaw** (1985). *Fighter Combat: Tactics and Maneuvering*. Naval Institute Press, Annapolis, MD. (WVR BFM 및 BVR DLZ/NEZ·F-Pole·Crank·Notch/Drag 기하 원전)
 2. **Joao P. A. Dantas et al.** (2021). "Weapon Engagement Zone Maximum Launch Range Estimation Using a Deep Neural Network." *arXiv:2111.04474* / Springer LNCS. DOI: `10.48550/arXiv.2111.04474`

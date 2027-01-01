@@ -1,0 +1,288 @@
+{
+  "meta": {
+    "workers": 8,
+    "papers": [
+      "Kostrikov et al. (2022) IQL arXiv:2110.06169",
+      "Shao et al. (2024) DeepSeekMath GRPO arXiv:2402.03300",
+      "Khanda et al. (2025) Continuous-Control GRPO arXiv:2507.19555"
+    ]
+  },
+  "stage2a_iql": {
+    "n_episodes": 180,
+    "n_transitions": 109997,
+    "expert_win_rate_pct": 62.22,
+    "n_grad_steps": 4000,
+    "final_v_loss": 0.00349,
+    "final_q_loss": 0.04745,
+    "final_a_loss": -2.4097,
+    "elapsed_s": 218.1,
+    "ckpt": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_iql_jang2012.npz"
+  },
+  "stage2b_grpo": {
+    "total_iters": 18,
+    "group_size": 8,
+    "beta_kl": 0.04,
+    "total_env_steps": 1283236,
+    "elapsed_s": 769.42,
+    "ckpt": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_iql_grpo_jang2012.npz",
+    "history": [
+      {
+        "iter": 1,
+        "win_rate_pct": 6.2,
+        "avg_return": 9.2,
+        "avg_wez_s": 0.88,
+        "kl_ref": 0.0066
+      },
+      {
+        "iter": 2,
+        "win_rate_pct": 0.0,
+        "avg_return": -1.1,
+        "avg_wez_s": 0.26,
+        "kl_ref": 0.01337
+      },
+      {
+        "iter": 3,
+        "win_rate_pct": 0.0,
+        "avg_return": 3.9,
+        "avg_wez_s": 0.0,
+        "kl_ref": 0.01923
+      },
+      {
+        "iter": 4,
+        "win_rate_pct": 0.0,
+        "avg_return": -3.9,
+        "avg_wez_s": 0.22,
+        "kl_ref": 0.02256
+      },
+      {
+        "iter": 5,
+        "win_rate_pct": 0.0,
+        "avg_return": -3.0,
+        "avg_wez_s": 0.03,
+        "kl_ref": 0.02554
+      },
+      {
+        "iter": 6,
+        "win_rate_pct": 0.0,
+        "avg_return": -6.2,
+        "avg_wez_s": 1.41,
+        "kl_ref": 0.02413
+      },
+      {
+        "iter": 7,
+        "win_rate_pct": 0.0,
+        "avg_return": -2.4,
+        "avg_wez_s": 0.26,
+        "kl_ref": 0.04366
+      },
+      {
+        "iter": 8,
+        "win_rate_pct": 6.2,
+        "avg_return": 8.6,
+        "avg_wez_s": 0.14,
+        "kl_ref": 0.0365
+      },
+      {
+        "iter": 9,
+        "win_rate_pct": 0.0,
+        "avg_return": 9.0,
+        "avg_wez_s": 0.42,
+        "kl_ref": 0.04879
+      },
+      {
+        "iter": 10,
+        "win_rate_pct": 0.0,
+        "avg_return": 1.7,
+        "avg_wez_s": 0.03,
+        "kl_ref": 0.06272
+      },
+      {
+        "iter": 11,
+        "win_rate_pct": 6.2,
+        "avg_return": 8.7,
+        "avg_wez_s": 0.05,
+        "kl_ref": 0.05879
+      },
+      {
+        "iter": 12,
+        "win_rate_pct": 0.0,
+        "avg_return": -12.1,
+        "avg_wez_s": 0.12,
+        "kl_ref": 0.09913
+      },
+      {
+        "iter": 13,
+        "win_rate_pct": 0.0,
+        "avg_return": -13.9,
+        "avg_wez_s": 0.05,
+        "kl_ref": 0.08826
+      },
+      {
+        "iter": 14,
+        "win_rate_pct": 0.0,
+        "avg_return": -7.5,
+        "avg_wez_s": 0.12,
+        "kl_ref": 0.14006
+      },
+      {
+        "iter": 15,
+        "win_rate_pct": 0.0,
+        "avg_return": -19.1,
+        "avg_wez_s": 0.24,
+        "kl_ref": 0.12843
+      },
+      {
+        "iter": 16,
+        "win_rate_pct": 0.0,
+        "avg_return": -0.3,
+        "avg_wez_s": 0.27,
+        "kl_ref": 0.18499
+      },
+      {
+        "iter": 17,
+        "win_rate_pct": 0.0,
+        "avg_return": 11.7,
+        "avg_wez_s": 0.18,
+        "kl_ref": 0.12053
+      },
+      {
+        "iter": 18,
+        "win_rate_pct": 0.0,
+        "avg_return": -2.2,
+        "avg_wez_s": 0.25,
+        "kl_ref": 0.13517
+      }
+    ]
+  },
+  "wide_dr_eval": {
+    "n_per_policy": 200,
+    "wall_time_s": 3170.88,
+    "wide_dr_conditions": {
+      "range_m": [
+        1000.0,
+        10000.0
+      ],
+      "speed_mps": [
+        160.0,
+        320.0
+      ],
+      "alt_m": [
+        1500.0,
+        6500.0
+      ],
+      "azimuth_heading_deg": [
+        0.0,
+        360.0
+      ],
+      "roll_pitch_deg": [
+        -30.0,
+        30.0
+      ],
+      "obs_pos_sigma_m": 10.0,
+      "obs_vel_sigma_mps": 1.0,
+      "max_time_s": 120.0
+    },
+    "summaries": {
+      "bfm_iql": {
+        "policy": "bfm_iql",
+        "n": 200,
+        "wins": 7,
+        "losses": 0,
+        "draws": 193,
+        "win_rate_pct": 3.5,
+        "win_ci95_wilson_pct": [
+          1.71,
+          7.05
+        ],
+        "loss_rate_pct": 0.0,
+        "draw_rate_pct": 96.5,
+        "survival_rate_pct": 100.0,
+        "wez_time_mean_s": 0.81,
+        "stall_rate_pct": 0.0,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 118.1,
+        "nan_episodes": 0
+      },
+      "bfm_iql_grpo": {
+        "policy": "bfm_iql_grpo",
+        "n": 200,
+        "wins": 6,
+        "losses": 0,
+        "draws": 194,
+        "win_rate_pct": 3.0,
+        "win_ci95_wilson_pct": [
+          1.38,
+          6.39
+        ],
+        "loss_rate_pct": 0.0,
+        "draw_rate_pct": 97.0,
+        "survival_rate_pct": 100.0,
+        "wez_time_mean_s": 0.55,
+        "stall_rate_pct": 0.0,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 118.6,
+        "nan_episodes": 0
+      },
+      "bfm_ppo": {
+        "policy": "bfm_ppo",
+        "n": 200,
+        "wins": 30,
+        "losses": 3,
+        "draws": 167,
+        "win_rate_pct": 15.0,
+        "win_ci95_wilson_pct": [
+          10.71,
+          20.61
+        ],
+        "loss_rate_pct": 1.5,
+        "draw_rate_pct": 83.5,
+        "survival_rate_pct": 98.5,
+        "wez_time_mean_s": 27.01,
+        "stall_rate_pct": 0.5,
+        "hard_deck_rate_pct": 1.0,
+        "duration_mean_s": 108.3,
+        "nan_episodes": 0
+      },
+      "bfm_trpo": {
+        "policy": "bfm_trpo",
+        "n": 200,
+        "wins": 36,
+        "losses": 1,
+        "draws": 163,
+        "win_rate_pct": 18.0,
+        "win_ci95_wilson_pct": [
+          13.29,
+          23.91
+        ],
+        "loss_rate_pct": 0.5,
+        "draw_rate_pct": 81.5,
+        "survival_rate_pct": 99.5,
+        "wez_time_mean_s": 36.7,
+        "stall_rate_pct": 0.5,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 106.8,
+        "nan_episodes": 0
+      },
+      "bfm_rule": {
+        "policy": "bfm_rule",
+        "n": 200,
+        "wins": 105,
+        "losses": 20,
+        "draws": 75,
+        "win_rate_pct": 52.5,
+        "win_ci95_wilson_pct": [
+          45.6,
+          59.31
+        ],
+        "loss_rate_pct": 10.0,
+        "draw_rate_pct": 37.5,
+        "survival_rate_pct": 90.0,
+        "wez_time_mean_s": 2.88,
+        "stall_rate_pct": 10.0,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 77.9,
+        "nan_episodes": 0
+      }
+    }
+  }
+}
