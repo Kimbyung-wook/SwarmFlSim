@@ -173,7 +173,7 @@ cca_xq58a_avl_body.dat
         "roll_rate_max_dps": 190.0,
         "min_speed_mps": 70.0,
         "tail_type": "canted_twin_tail",
-        "iso_view": {"azim": 48, "elev": 10},
+        "iso_view": {"azim": -48, "elev": 10},
         "body_profile": [
             (11.70, 0.00), (11.00, 0.22), (9.50, 0.40), (7.20, 0.48),
             (4.60, 0.48), (2.60, 0.40), (1.20, 0.24), (0.40, 0.10), (0.00, 0.00),
@@ -403,7 +403,7 @@ cca_yfq44a_avl_body.dat
         "roll_rate_max_dps": 180.0,
         "min_speed_mps": 25.0,
         "tail_type": "tailless_lambda",
-        "iso_view": {"azim": 55, "elev": 22},
+        "iso_view": {"azim": -55, "elev": 22},
         "body_profile": [
             (1.060, 0.000), (0.940, 0.015), (0.760, 0.028), (0.550, 0.032),
             (0.340, 0.029), (0.160, 0.018), (0.050, 0.007), (0.000, 0.000),
