@@ -1,0 +1,28 @@
+---------------------------------------------
+ Run case  1:  Cruise Trim (Alt=6000 m, M=0.80)
+
+ alpha        ->  CL          = 0.0959
+ beta         ->  beta        = 0.0000
+ pb/2V        ->  pb/2V       = 0.0000
+ qc/2V        ->  qc/2V       = 0.0000
+ rb/2V        ->  rb/2V       = 0.0000
+ aileron      ->  Cl roll mom = 0.0000
+ elevator     ->  Cm pitchmom = 0.0000
+ rudder       ->  Cn yaw  mom = 0.0000
+
+ alpha     =  2.00000     deg
+ beta      =  0.00000     deg
+ CL        =  0.09587
+ CDo       =  0.02100
+ bank      =  0.00000     deg
+ elevation =  0.00000     deg
+ heading   =  0.00000     deg
+ Mach      =  0.8000
+ velocity  =  253.00    m/s
+ density   =  0.66010     kg/m^3
+ grav.acc. =  9.80665     m/s^2
+ mass      =  1900.00    kg
+ Ixx       =  950.00    kg-m^2
+ Iyy       =  4800.00    kg-m^2
+ Izz       =  5400.00    kg-m^2
+ Ixz       =  140.00    kg-m^2

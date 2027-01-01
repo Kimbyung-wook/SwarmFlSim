@@ -1,0 +1,10 @@
+# Anduril YFQ-44A Fury (High-Agility 9G A2A CCA) — Mass & Inertia File (SI: kg, m, s)
+Lunit = 1.0 m
+Munit = 1.0 kg
+Tunit = 1.0 s
+
+g   = 9.80665
+rho = 0.6601
+
+#  mass       x          y       z       Ixx        Iyy        Izz        Ixy  Ixz       Iyz
+1900.0   3.080  0.000   0.000   950.0   4800.0   5400.0   0.0  140.0  0.0
