@@ -1,0 +1,129 @@
+{
+  "meta": {
+    "master_seed": 20261231,
+    "wide_dr": true,
+    "n_per_mode": 300,
+    "total_episodes": 1800,
+    "workers": 12,
+    "wall_time_s": 6155.09,
+    "cbf_config": {
+      "r_safe_m": 280.0,
+      "r_cpa_m": 180.0,
+      "t_cpa_horizon_s": 3.0,
+      "mac_detect_range_m": 950.0,
+      "alpha_mac": 1.8,
+      "mac_max_avoid_g": 8.5,
+      "v_safe_mps": 95.0,
+      "v_high_pitch_mps": 135.0,
+      "high_pitch_deg": 35.0,
+      "alpha_stall": 0.8,
+      "z_deck_m": 304.8,
+      "z_margin_m": 600.0,
+      "alpha_deck": 0.65
+    }
+  },
+  "results": {
+    "1v1_bfm_rule": {
+      "before_no_cbf": {
+        "n": 300,
+        "win_rate_pct": 53.33,
+        "win_ci95_wilson_pct": [
+          47.68,
+          58.9
+        ],
+        "loss_rate_pct": 9.0,
+        "draw_rate_pct": 37.67,
+        "blue_survival_rate_pct": 89.33,
+        "wez_time_mean_s": 2.88,
+        "blue_stall_rate_pct": 9.0,
+        "blue_hard_deck_rate_pct": 0.0,
+        "mac_rate_pct": 1.67,
+        "nan_episodes": 0
+      },
+      "after_with_cbf": {
+        "n": 300,
+        "win_rate_pct": 54.0,
+        "win_ci95_wilson_pct": [
+          48.35,
+          59.55
+        ],
+        "loss_rate_pct": 4.0,
+        "draw_rate_pct": 42.0,
+        "blue_survival_rate_pct": 96.0,
+        "wez_time_mean_s": 2.8,
+        "blue_stall_rate_pct": 4.0,
+        "blue_hard_deck_rate_pct": 0.0,
+        "mac_rate_pct": 0.0,
+        "nan_episodes": 0
+      }
+    },
+    "2v2_rule_team": {
+      "before_no_cbf": {
+        "n": 300,
+        "win_rate_pct": 64.67,
+        "win_ci95_wilson_pct": [
+          59.1,
+          69.86
+        ],
+        "loss_rate_pct": 3.0,
+        "draw_rate_pct": 32.33,
+        "blue_survival_rate_pct": 93.5,
+        "wez_time_mean_s": 8.67,
+        "blue_stall_rate_pct": 6.0,
+        "blue_hard_deck_rate_pct": 1.0,
+        "mac_rate_pct": 3.67,
+        "nan_episodes": 0
+      },
+      "after_with_cbf": {
+        "n": 300,
+        "win_rate_pct": 62.67,
+        "win_ci95_wilson_pct": [
+          57.07,
+          67.95
+        ],
+        "loss_rate_pct": 6.33,
+        "draw_rate_pct": 31.0,
+        "blue_survival_rate_pct": 93.33,
+        "wez_time_mean_s": 7.36,
+        "blue_stall_rate_pct": 10.33,
+        "blue_hard_deck_rate_pct": 0.67,
+        "mac_rate_pct": 0.0,
+        "nan_episodes": 0
+      }
+    },
+    "2v2_mappo": {
+      "before_no_cbf": {
+        "n": 300,
+        "win_rate_pct": 14.33,
+        "win_ci95_wilson_pct": [
+          10.82,
+          18.75
+        ],
+        "loss_rate_pct": 11.67,
+        "draw_rate_pct": 74.0,
+        "blue_survival_rate_pct": 57.33,
+        "wez_time_mean_s": 25.33,
+        "blue_stall_rate_pct": 1.33,
+        "blue_hard_deck_rate_pct": 3.0,
+        "mac_rate_pct": 62.67,
+        "nan_episodes": 0
+      },
+      "after_with_cbf": {
+        "n": 300,
+        "win_rate_pct": 17.67,
+        "win_ci95_wilson_pct": [
+          13.77,
+          22.38
+        ],
+        "loss_rate_pct": 6.33,
+        "draw_rate_pct": 76.0,
+        "blue_survival_rate_pct": 96.0,
+        "wez_time_mean_s": 19.54,
+        "blue_stall_rate_pct": 2.67,
+        "blue_hard_deck_rate_pct": 3.33,
+        "mac_rate_pct": 1.33,
+        "nan_episodes": 0
+      }
+    }
+  }
+}

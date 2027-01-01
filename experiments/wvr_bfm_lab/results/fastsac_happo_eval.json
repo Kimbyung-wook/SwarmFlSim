@@ -1,0 +1,47 @@
+{
+  "fastsac_1v1_wide_dr": {
+    "algorithm": "FastSAC (SimBa + Distributional C51 + FlashSAC Norm Bound)",
+    "device": "cuda",
+    "num_envs": 256,
+    "total_env_iters": 250,
+    "total_rl_steps": 64000,
+    "total_sim_50hz_steps": 320000,
+    "sim_50hz_sps": 1053.1,
+    "rl_sps": 210.6,
+    "train_wall_s": 330.46,
+    "vram_peak_mb": 77.4,
+    "eval_wide_dr_n": 200,
+    "eval_wide_dr_win_rate_pct": 2.5,
+    "eval_wide_dr_loss_rate_pct": 0.5,
+    "eval_wide_dr_survival_rate_pct": 99.5,
+    "eval_wide_dr_wez_mean_s": 2.532,
+    "nan_detected": false,
+    "last_critic_loss": 7.7322,
+    "last_actor_loss": 18.4177,
+    "checkpoint": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_fastsac_jang2012.npz"
+  },
+  "happo_psro_2v2_hetero_wide_dr": {
+    "algorithm": "HAPPO (Non-Shared Hetero f16+fa18 vs f15+red_degraded) + PSRO League",
+    "device": "cuda",
+    "num_envs": 128,
+    "rounds": 12,
+    "psro_pool_size": 6,
+    "psro_meta_probs": [
+      0.1667,
+      0.1667,
+      0.1667,
+      0.1667,
+      0.1667,
+      0.1667
+    ],
+    "train_wall_s": 2319.54,
+    "vram_peak_mb": 41.0,
+    "eval_wide_dr_n": 200,
+    "eval_wide_dr_win_rate_pct": 1.0,
+    "eval_wide_dr_loss_rate_pct": 0.5,
+    "eval_wide_dr_survival_rate_pct": 95.25,
+    "eval_wide_dr_mac_rate_pct": 0.0,
+    "nan_detected": false,
+    "checkpoint": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_happo_2v2_hetero.npz"
+  }
+}
