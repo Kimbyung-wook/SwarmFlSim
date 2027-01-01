@@ -1,10 +1,10 @@
  ---------------------------------------------------------------
  Vortex Lattice Output -- Total Forces
 
- Configuration: NATO AVT-161 SACCON UCAV                                    
+ Configuration: NATO RTO AVT-161 SACCON (53-deg Tailless Lam                
      # Surfaces =   2
-     # Strips   =  52
-     # Vortices = 624
+     # Strips   =  48
+     # Vortices = 480
 
   Sref = 0.77000       Cref = 0.47900       Bref =  1.5380    
   Xref = 0.60000       Yref =  0.0000       Zref =  0.0000    
@@ -13,21 +13,21 @@
 
  Run case: Cruise Trim (Alt=0 m, M=0.15)           
 
-  Alpha =   2.58125     pb/2V =  -0.00000     p'b/2V =  -0.00000
+  Alpha =   2.42901     pb/2V =  -0.00000     p'b/2V =  -0.00000
   Beta  =   0.00000     qc/2V =   0.00000
   Mach  =     0.149     rb/2V =  -0.00000     r'b/2V =  -0.00000
 
-  CXtot =  -0.01103     Cltot =  -0.00000     Cl'tot =  -0.00000
-  CYtot =   0.00000     Cmtot =   0.00000
-  CZtot =  -0.15035     Cntot =  -0.00000     Cn'tot =  -0.00000
+  CXtot =  -0.01146     Cltot =  -0.00000     Cl'tot =  -0.00000
+  CYtot =  -0.00000     Cmtot =   0.00000
+  CZtot =  -0.15032     Cntot =  -0.00000     Cn'tot =  -0.00000
 
   CLtot =   0.14970
-  CDtot =   0.01779
-  CDvis =   0.01500     CDind = 0.0027850
-  CLff  =   0.14983     CDff  = 0.0028555    | Trefftz
-  CYff  =   0.00000         e =    0.8146    | Plane  
+  CDtot =   0.01782
+  CDvis =   0.01500     CDind = 0.0028214
+  CLff  =   0.14982     CDff  = 0.0029541    | Trefftz
+  CYff  =   0.00000         e =    0.7873    | Plane  
 
-   elevator        =   3.91131
+   elevator        =   4.43880
    aileron         =   0.00000
 
  ---------------------------------------------------------------
@@ -36,33 +36,33 @@
 
                              alpha                beta
                   ----------------    ----------------
- z' force CL |    CLa =   3.200984    CLb =  -0.000000
- y  force CY |    CYa =  -0.000000    CYb =  -0.001321
- x  force CD |    CDa =   0.094183    CDb =  -0.000000
- x' mom.  Cl'|    Cla =   0.000000    Clb =  -0.018735
- y  mom.  Cm |    Cma =   0.087975    Cmb =  -0.000000
- z' mom.  Cn'|    Cna =   0.000000    Cnb =  -0.002095
+ z' force CL |    CLa =   3.264557    CLb =   0.000000
+ y  force CY |    CYa =  -0.000000    CYb =  -0.001249
+ x  force CD |    CDa =   0.094420    CDb =   0.000000
+ x' mom.  Cl'|    Cla =   0.000000    Clb =  -0.018641
+ y  mom.  Cm |    Cma =   0.147922    Cmb =   0.000000
+ z' mom.  Cn'|    Cna =  -0.000000    Cnb =  -0.006472
 
                      roll rate  p'      pitch rate  q'        yaw rate  r'
                   ----------------    ----------------    ----------------
- z' force CL |    CLp =  -0.000000    CLq =   3.909296    CLr =  -0.000000
- y  force CY |    CYp =   0.082121    CYq =   0.000000    CYr =  -0.008550
- x  force CD |    CDp =  -0.000000    CDq =   0.100667    CDr =   0.000000
- x' mom.  Cl'|    Clp =  -0.245094    Clq =   0.000000    Clr =   0.018540
- y  mom.  Cm |    Cmp =   0.000000    Cmq =  -1.653246    Cmr =   0.000000
- z' mom.  Cn'|    Cnp =  -0.016533    Cnq =   0.000000    Cnr =  -0.001001
+ z' force CL |    CLp =   0.000000    CLq =   3.896017    CLr =  -0.000000
+ y  force CY |    CYp =   0.078972    CYq =   0.000000    CYr =  -0.016835
+ x  force CD |    CDp =  -0.000000    CDq =   0.098429    CDr =  -0.000000
+ x' mom.  Cl'|    Clp =  -0.244504    Clq =  -0.000000    Clr =   0.018239
+ y  mom.  Cm |    Cmp =   0.000000    Cmq =  -1.708101    Cmr =   0.000000
+ z' mom.  Cn'|    Cnp =  -0.016426    Cnq =  -0.000000    Cnr =  -0.002523
 
                   elevator     d01     aileron      d02 
                   ----------------    ----------------
- z' force CL |   CLd01 =   0.014702   CLd02 =   0.000000
- y  force CY |   CYd01 =   0.000000   CYd02 =   0.000208
- x  force CD |   CDd01 =   0.000549   CDd02 =   0.000000
- x' mom.  Cl'|   Cld01 =   0.000000   Cld02 =  -0.001786
- y  mom.  Cm |   Cmd01 =  -0.005517   Cmd02 =  -0.000000
- z' mom.  Cn'|   Cnd01 =  -0.000000   Cnd02 =  -0.000068
- Trefftz drag| CDffd01 =   0.000557 CDffd02 =   0.000000
- span eff.   |    ed01 =   0.001236    ed02 =  -0.000000
+ z' force CL |   CLd01 =   0.014246   CLd02 =  -0.000000
+ y  force CY |   CYd01 =   0.000000   CYd02 =   0.000202
+ x  force CD |   CDd01 =   0.000549   CDd02 =  -0.000000
+ x' mom.  Cl'|   Cld01 =  -0.000000   Cld02 =  -0.001770
+ y  mom.  Cm |   Cmd01 =  -0.005382   Cmd02 =   0.000000
+ z' mom.  Cn'|   Cnd01 =  -0.000000   Cnd02 =  -0.000070
+ Trefftz drag| CDffd01 =   0.000568 CDffd02 =  -0.000000
+ span eff.   |    ed01 =  -0.001475    ed02 =   0.000000
 
 
 
- Neutral point  Xnp =   0.586835
+ Neutral point  Xnp =   0.578296

@@ -1,0 +1,21 @@
+# VSPGEOM v3 Tag Key File
+C:/Users/user/Documents/claude_space/swarm_flight/experiments/cca_openvsp/cca_mq28/cca_mq28.vspgeom
+6
+
+# part#,geom#,surf#,gname,gid,thick,plate,copy#,geomcopy#
+1,0,0,cca_mq28_Chined_Fuselage_V,KFIBRYCZBR,0,1,1,1
+2,0,0,cca_mq28_Chined_Fuselage_H,KFIBRYCZBR,0,2,1,1
+3,1,0,Main_Wing_MultiSec_C,FPVWTZWMXJ,0,3,1,2
+4,1,1,Main_Wing_MultiSec_C,FPVWTZWMXJ,0,3,2,2
+5,2,0,Canted_VTail_3Sec_C,EGOKZAGKAQ,0,3,1,3
+6,2,1,Canted_VTail_3Sec_C,EGOKZAGKAQ,0,3,2,3
+
+6
+
+# tag#,part#,ssname1,ssname2,...,ssid1,ssid2,...
+1,1
+2,2
+3,3
+4,4
+5,5
+6,6

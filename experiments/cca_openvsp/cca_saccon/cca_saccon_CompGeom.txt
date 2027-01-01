@@ -1,0 +1,21 @@
+...Comp Geom...
+3 Num Comps
+5 Total Num Meshes
+8988 Total Num Tris
+
+Theo_Area   Wet_Area   Theo_Vol    Wet_Vol  Name
+    1.744      1.744      0.039      0.039  Main_Wing_MultiSec
+    1.744      0.000      0.039      0.000  MeshGeom       
+    1.744      0.000      0.039      0.000  MeshGeom       
+-------------------------------------------------
+    5.232      1.744      0.116      0.039  Totals         
+
+Tag_Theo_Area   Tag_Wet_Area    Tag_Name
+        0.872          0.872    Main_Wing_MultiSec_S_Surf0
+        0.872          0.872    Main_Wing_MultiSec_S_Surf1
+        0.872          0.000    MeshGeom_S_Surf0
+        0.872          0.000    MeshGeom_S_Surf1
+        1.744          0.000    MeshGeom_S_Surf0
+WARNING: 2 open meshes merged
+     Merged: Main_Wing_MultiSec
+     Merged: MeshGeom

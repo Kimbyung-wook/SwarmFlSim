@@ -1,0 +1,12 @@
+Name, Theo_Area, Wet_Area, Theo_Vol, Wet_Vol
+Main_Wing_MultiSec,1.744158,1.744158,0.038532,0.038532
+MeshGeom,1.744158,0.000000,0.038532,0.000000
+MeshGeom,1.744158,0.000000,0.038532,0.000000
+Totals,5.232474,1.744158,0.115595,0.038532
+
+Tag_Name, Tag_Theo_Area, Tag_Wet_Area
+Main_Wing_MultiSec_S_Surf0,0.872079,0.872079
+Main_Wing_MultiSec_S_Surf1,0.872079,0.872079
+MeshGeom_S_Surf0,0.872079,0.000000
+MeshGeom_S_Surf1,0.872079,0.000000
+MeshGeom_S_Surf0,1.744158,0.000000

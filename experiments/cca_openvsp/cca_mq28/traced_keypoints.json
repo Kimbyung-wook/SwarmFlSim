@@ -1,0 +1,222 @@
+{
+  "cca_id": "cca_mq28",
+  "name": "Boeing MQ-28 Ghost Bat (Long Sensor Nose + Cranked Lambda Wing + 50° Canted Twin Tail)",
+  "L_m": 11.7,
+  "b_m": 7.3,
+  "S_ref_m2": 14.2,
+  "c_ref_m": 2.08,
+  "x_cg_m": 5.55,
+  "primary_photo": "ref_views/side_3q.jpg",
+  "secondary_photo": "ref_views/iso_front.jpg",
+  "silhouette_profile": {
+    "aspect_h_over_l": 0.4139,
+    "x_norm": [
+      0.0,
+      0.062,
+      0.125,
+      0.188,
+      0.25,
+      0.312,
+      0.375,
+      0.438,
+      0.5,
+      0.562,
+      0.625,
+      0.688,
+      0.75,
+      0.812,
+      0.875,
+      0.938,
+      1.0
+    ],
+    "z_top_norm": [
+      0.0868,
+      0.0868,
+      0.0878,
+      0.135,
+      0.2069,
+      0.0978,
+      0.1717,
+      0.1454,
+      0.1231,
+      0.1275,
+      0.1305,
+      0.128,
+      0.1161,
+      0.1151,
+      0.1186,
+      0.1201,
+      0.1335
+    ],
+    "z_bot_norm": [
+      -0.14,
+      -0.0928,
+      -0.0923,
+      -0.2069,
+      -0.2015,
+      -0.2069,
+      -0.199,
+      -0.1916,
+      -0.1836,
+      -0.1762,
+      -0.1692,
+      -0.1618,
+      -0.1891,
+      -0.2035,
+      -0.1429,
+      -0.1365,
+      -0.129
+    ]
+  },
+  "wing_sections_traced": [
+    {
+      "label": "Root_Centerline",
+      "x_le_over_L": 0.2949,
+      "y_over_b2": 0.0,
+      "c_over_L": 0.3504,
+      "x_le_m": 3.45,
+      "y_m": 0.0,
+      "z_m": 0.02,
+      "c_m": 4.1,
+      "t_c": 0.1,
+      "twist_deg": 0.4
+    },
+    {
+      "label": "LERX_Shoulder",
+      "x_le_over_L": 0.3632,
+      "y_over_b2": 0.1863,
+      "c_over_L": 0.2778,
+      "x_le_m": 4.25,
+      "y_m": 0.68,
+      "z_m": 0.02,
+      "c_m": 3.25,
+      "t_c": 0.1,
+      "twist_deg": 0.2
+    },
+    {
+      "label": "Inboard_Crank",
+      "x_le_over_L": 0.4316,
+      "y_over_b2": 0.3699,
+      "c_over_L": 0.2009,
+      "x_le_m": 5.05,
+      "y_m": 1.35,
+      "z_m": 0.03,
+      "c_m": 2.35,
+      "t_c": 0.09,
+      "twist_deg": 0.0
+    },
+    {
+      "label": "Mid_Wing_Sawtooth",
+      "x_le_over_L": 0.5197,
+      "y_over_b2": 0.6795,
+      "c_over_L": 0.1299,
+      "x_le_m": 6.08,
+      "y_m": 2.48,
+      "z_m": 0.05,
+      "c_m": 1.52,
+      "t_c": 0.08,
+      "twist_deg": -0.6
+    },
+    {
+      "label": "Outboard_Panel",
+      "x_le_over_L": 0.5829,
+      "y_over_b2": 0.9178,
+      "c_over_L": 0.0821,
+      "x_le_m": 6.82,
+      "y_m": 3.35,
+      "z_m": 0.06,
+      "c_m": 0.96,
+      "t_c": 0.08,
+      "twist_deg": -1.0
+    },
+    {
+      "label": "Clipped_Wingtip",
+      "x_le_over_L": 0.6085,
+      "y_over_b2": 1.0,
+      "c_over_L": 0.0496,
+      "x_le_m": 7.12,
+      "y_m": 3.65,
+      "z_m": 0.07,
+      "c_m": 0.58,
+      "t_c": 0.07,
+      "twist_deg": -1.2
+    }
+  ],
+  "fuselage_stations_traced": [
+    {
+      "x": 0.0,
+      "w": 0.04,
+      "h": 0.04,
+      "zc": -0.06,
+      "note": "Modular sensor nose tip"
+    },
+    {
+      "x": 1.5,
+      "w": 0.78,
+      "h": 0.52,
+      "zc": -0.02,
+      "note": "Nose chine flare"
+    },
+    {
+      "x": 3.2,
+      "w": 1.16,
+      "h": 0.78,
+      "zc": 0.04,
+      "note": "Side DSI intake cheeks"
+    },
+    {
+      "x": 5.6,
+      "w": 1.24,
+      "h": 0.88,
+      "zc": 0.06,
+      "note": "Main fuselage & bay"
+    },
+    {
+      "x": 8.2,
+      "w": 1.1,
+      "h": 0.76,
+      "zc": 0.04,
+      "note": "Aft engine section"
+    },
+    {
+      "x": 10.2,
+      "w": 0.82,
+      "h": 0.52,
+      "zc": 0.02,
+      "note": "Twin-tail beaver deck"
+    },
+    {
+      "x": 11.7,
+      "w": 0.36,
+      "h": 0.22,
+      "zc": 0.0,
+      "note": "Shielded exhaust trough"
+    }
+  ],
+  "tail_sections_traced": [
+    {
+      "label": "TwinTail_Root",
+      "x_le": 8.95,
+      "y": 0.56,
+      "z": 0.14,
+      "c": 1.72,
+      "t_c": 0.09
+    },
+    {
+      "label": "TwinTail_Mid",
+      "x_le": 9.75,
+      "y": 1.22,
+      "z": 0.93,
+      "c": 1.16,
+      "t_c": 0.08
+    },
+    {
+      "label": "TwinTail_Tip",
+      "x_le": 10.52,
+      "y": 1.88,
+      "z": 1.72,
+      "c": 0.62,
+      "t_c": 0.07
+    }
+  ]
+}

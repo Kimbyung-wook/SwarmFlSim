@@ -536,9 +536,122 @@ def _write_body_file(dst: Path, name: str, profile: list[tuple[float, float]]) -
     dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _build_avl_from_traced(cca_id: str, spec: dict[str, Any]) -> tuple[str, list[tuple[float, float]]] | None:
+    """`experiments/cca_openvsp/<base>/traced_keypoints.json`에서 다단 형상을 읽어 .avl + body 프로파일을 생성한다."""
+    base_id = cca_id.replace("_avl", "")
+    kp_path = ROOT / "experiments" / "cca_openvsp" / base_id / "traced_keypoints.json"
+    if not kp_path.exists():
+        return None
+    kp = json.loads(kp_path.read_text(encoding="utf-8"))
+    spec["x_cg"] = kp["x_cg_m"]
+
+    lines = [
+        f"# {kp['name']} — MIT AVL 3.52 Multi-Section VLM + BODY (from traced_keypoints.json, SI: m)",
+        f"{spec['name'][:44]}",
+        f"{spec['mach_ref']:.3f}                    # Mach",
+        "0     0     0.0         # iYsym  iZsym  Zsym",
+        f"{kp['S_ref_m2']:.3f} {kp['c_ref_m']:.3f} {kp['b_m']:.3f}      # Sref   Cref   Bref",
+        f"{kp['x_cg_m']:.3f} 0.000 0.000       # Xref   Yref   Zref",
+        f"{spec['cd0_raymer']:.4f}                  # CDp (Raymer wetted-area parasitic drag)",
+        "",
+        "#====================================================================",
+        "SURFACE",
+        "Main Wing (Multi-Section Traced)",
+        "10  1.0  24  -2.0",
+        "YDUPLICATE",
+        "0.0",
+        "ANGLE",
+        f"{1.5 if 'xq58a' in cca_id else (1.2 if 'mq28' in cca_id else (0.8 if 'yfq44a' in cca_id else 0.0)):.1f}",
+        "",
+    ]
+    ws = kp["wing_sections_traced"]
+    for idx, s in enumerate(ws):
+        lines.append(f"# {s['label']}")
+        lines.append("SECTION")
+        lines.append(f"{s['x_le_m']:.3f}  {s['y_m']:.3f}  {s['z_m']:.3f}  {s['c_m']:.3f}  {s['twist_deg']:.2f}")
+        lines.append("NACA")
+        lines.append("2410" if s["t_c"] >= 0.095 and "yfq44a" not in cca_id and "saccon" not in cca_id else f"00{int(round(s['t_c']*100)):02d}")
+        if "saccon" in cca_id:
+            if idx in (1, 2):
+                lines.append("CONTROL\nelevator  1.0  0.75  0.0  1.0  0.0  +1.0")
+            if idx in (2, 3):
+                lines.append("CONTROL\naileron   1.0  0.75  0.0  1.0  0.0  -1.0")
+        elif idx >= 2:
+            lines.append("CONTROL\naileron   1.0  0.72  0.0  1.0  0.0  -1.0")
+        lines.append("")
+
+    if "tail_sections_traced" in kp:
+        lines += [
+            "#====================================================================",
+            "SURFACE",
+            "Canted V/Twin Tail (3-Section Traced)",
+            "8   1.0  14  1.0",
+            "YDUPLICATE",
+            "0.0",
+            "ANGLE",
+            "-1.0",
+            "",
+        ]
+        for s in kp["tail_sections_traced"]:
+            lines.append(f"SECTION\n{s['x_le']:.3f}  {s['y']:.3f}  {s['z']:.3f}  {s['c']:.3f}  0.0\nNACA\n0008")
+            lines.append("CONTROL\nelevator  1.0  0.60  0.0  1.0  0.0  +1.0")
+            lines.append("CONTROL\nrudder    1.0  0.60  0.0  1.0  0.0  -1.0\n")
+
+    if "htail_sections_traced" in kp:
+        lines += [
+            "#====================================================================",
+            "SURFACE",
+            "Horizontal Stabilator (3-Section Traced)",
+            "8   1.0  10  1.0",
+            "YDUPLICATE",
+            "0.0",
+            "ANGLE",
+            "-0.5",
+            "",
+        ]
+        for s in kp["htail_sections_traced"]:
+            lines.append(f"SECTION\n{s['x_le']:.3f}  {s['y']:.3f}  {s['z']:.3f}  {s['c']:.3f}  0.0\nNACA\n0006")
+            lines.append("CONTROL\nelevator  1.0  0.50  0.0  1.0  0.0  +1.0\n")
+        lines += [
+            "#====================================================================",
+            "SURFACE",
+            "Vertical Fin (3-Section Traced)",
+            "8   1.0  12  1.0",
+            "ANGLE",
+            "0.0",
+            "",
+        ]
+        for s in kp["vtail_sections_traced"]:
+            lines.append(f"SECTION\n{s['x_le']:.3f}  {s['y']:.3f}  {s['z']:.3f}  {s['c']:.3f}  0.0\nNACA\n0006")
+            lines.append("CONTROL\nrudder    1.0  0.60  0.0  0.0  1.0  +1.0\n")
+
+    lines += [
+        "#====================================================================",
+        "BODY",
+        "Fuselage (Multi-Station Axisymmetric Equivalent)",
+        "16  1.0",
+        "BFILE",
+        f"{cca_id}_body.dat",
+        "",
+    ]
+
+    # 등가 반경 프로파일 (tail -> nose, traced fuselage stations 기반)
+    fsts = kp["fuselage_stations_traced"]
+    scale = 0.72 if "saccon" in cca_id else 0.82
+    prof = [(st["x"], round(0.5 * math.sqrt(st["w"] * st["h"]) * scale, 4)) for st in reversed(fsts)]
+    # 끝단 폐합
+    prof[0] = (prof[0][0], 0.0)
+    prof[-1] = (prof[-1][0], 0.0)
+    return "\n".join(lines), prof
+
+
 def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
     work_dir = CCA_ROOT / cca_id
     work_dir.mkdir(parents=True, exist_ok=True)
+
+    traced = _build_avl_from_traced(cca_id, spec)
+    avl_text = traced[0] if traced else spec["avl_body"]
+    body_prof = traced[1] if traced else spec["body_profile"]
 
     rho_ref = float(spec.get("rho_ref", 0.6601))
     qbar = 0.5 * rho_ref * (spec["va_ref_mps"] ** 2)
@@ -555,8 +668,8 @@ def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
     ps_src = work_dir / "plot.ps"
     ps_dst = work_dir / "avl_geom_iso.ps"
 
-    avl_path.write_text(spec["avl_body"], encoding="utf-8")
-    _write_body_file(body_path, spec["name"], spec["body_profile"])
+    avl_path.write_text(avl_text, encoding="utf-8")
+    _write_body_file(body_path, spec["name"], body_prof)
     _write_mass_file(mass_path, spec)
     _write_run_file(run_path, spec, cl_trim)
 

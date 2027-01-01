@@ -1,37 +1,37 @@
-# NATO RTO AVT-161 SACCON — MIT AVL 3.52 VLM Wind-Tunnel Benchmark (SI: m)
-NATO AVT-161 SACCON UCAV
-0.149                   # Mach (DNW-NWB V=50 m/s)
+# NATO RTO AVT-161 SACCON (53° Exact 4-Section Lambda Flying Wing) — MIT AVL 3.52 Multi-Section VLM + BODY (from traced_keypoints.json, SI: m)
+NATO RTO AVT-161 SACCON (53-deg Tailless Lam
+0.149                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
-0.770 0.479 1.538       # Sref   Cref   Bref
-0.600 0.000 0.000       # Xref (MRP=0.60 m) Yref Zref
-0.0150                  # CDp (DNW-NWB wind-tunnel CD0)
+0.770 0.479 1.538      # Sref   Cref   Bref
+0.600 0.000 0.000       # Xref   Yref   Zref
+0.0150                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
 SURFACE
-SACCON 53-deg Lambda Wing
-12  1.0  26  -2.0
+Main Wing (Multi-Section Traced)
+10  1.0  24  -2.0
 YDUPLICATE
 0.0
 ANGLE
 0.0
 
-# Root (Apex x=0.0, c=1.06 m)
+# Apex_Root
 SECTION
-0.000  0.000  0.000  1.060  0.0
+0.000  0.000  0.000  1.060  0.00
 NACA
 0012
 
-# Inner-Wing Crank (y=0.22 m, LE sweep 53 deg -> x=0.292 m, TE crank)
+# TE_Crank_Inner
 SECTION
-0.292  0.220  0.000  0.640  0.0
+0.292  0.220  0.000  0.640  0.00
 NACA
 0010
 CONTROL
 elevator  1.0  0.75  0.0  1.0  0.0  +1.0
 
-# Mid-Wing (y=0.52 m, LE sweep 53 deg -> x=0.690 m, washout -2.5 deg)
+# TE_Crank_Outer
 SECTION
-0.690  0.520  0.000  0.410  -2.5
+0.690  0.520  0.000  0.410  -2.50
 NACA
 0009
 CONTROL
@@ -39,9 +39,9 @@ elevator  1.0  0.75  0.0  1.0  0.0  +1.0
 CONTROL
 aileron   1.0  0.75  0.0  1.0  0.0  -1.0
 
-# Wingtip (y=0.769 m, LE sweep 53 deg -> x=1.020 m, washout -5.0 deg)
+# Lambda_Tip
 SECTION
-1.020  0.769  0.000  0.200  -5.0
+1.020  0.769  0.000  0.200  -5.00
 NACA
 0008
 CONTROL
@@ -49,7 +49,7 @@ aileron   1.0  0.75  0.0  1.0  0.0  -1.0
 
 #====================================================================
 BODY
-Centerbody Fairing (Axisymmetric YZ Circular Cross-Section)
-14  1.0
+Fuselage (Multi-Station Axisymmetric Equivalent)
+16  1.0
 BFILE
 cca_saccon_avl_body.dat

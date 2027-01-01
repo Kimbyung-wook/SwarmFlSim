@@ -1,0 +1,828 @@
+Setting Sref to: 23.690000 
+Setting Cref to: 2.750000 
+Setting Bref to: 9.450000 
+Setting X_cg to: 6.500000 
+Setting Y_cg to: 0.000000 
+Setting Z_cg to: 0.000000 
+Number of Machs: 1 
+Mach: 0.450000 
+Number of AoAs: 1 
+AoA: 4.000000 
+Number of Betas: 1 
+Beta: 0.000000 
+Number of ReCs: 1 
+ReC: 24000000.000000 
+Setting Vinf to: 144.200000 
+Setting Rho to: 0.736100 
+Setting Symmetry to: 0 
+Setting FarDist to: -1.000000 
+Setting NumWakeNodes to: 32 
+Setting WakeIters to: 3 
+Number of NumberOfAdjointForceAndMomentCases_: 0 
+Number of NumberOfAdjointComponentListSettings_: 0 
+Sref            = 23.690000 
+Cref            = 2.750000 
+Bref            = 9.450000 
+X_cg            = 6.500000 
+Y_cg            = 0.000000 
+Z_cg            = 0.000000 
+Mach            = 0.450000 
+AoA             = 4.000000 
+Beta            = 0.000000 
+Vinf            = 144.200000 
+Vref            = 144.200000 
+Rho             = 0.736100 
+ReCref          = 24000000.000000 
+StallModel      = 0  
+Clo2D           = 0.000000 
+CLMax2D_        = 1.000000 
+Symmetry        = 0  
+FarDist         = -1.000000 
+NumWakeNodes    = 32  
+WakeIters       = 3  
+VSPAERO v.7.2.2 --- Compiled on: Jan  1 2027 at 01:59:17 PST 
+
+
+
+
+Initializing OPENMP for 8 threads 
+NumberOfThreads_: 8 
+_OPENMP Version string: 200203
+NumNodes: 1173 
+MaxNumberOfGridLevels_: 20 
+NumLoops: 1040 
+NumNodesInList: 51 
+KuttaNodeList_[1]: 851 
+KuttaNodeList_[2]: 834 
+KuttaNodeList_[3]: 817 
+KuttaNodeList_[4]: 800 
+KuttaNodeList_[5]: 783 
+KuttaNodeList_[6]: 766 
+KuttaNodeList_[7]: 749 
+KuttaNodeList_[8]: 732 
+KuttaNodeList_[9]: 715 
+KuttaNodeList_[10]: 698 
+KuttaNodeList_[11]: 682 
+KuttaNodeList_[12]: 665 
+KuttaNodeList_[13]: 648 
+KuttaNodeList_[14]: 631 
+KuttaNodeList_[15]: 614 
+KuttaNodeList_[16]: 597 
+KuttaNodeList_[17]: 580 
+KuttaNodeList_[18]: 563 
+KuttaNodeList_[19]: 546 
+KuttaNodeList_[20]: 529 
+KuttaNodeList_[21]: 512 
+KuttaNodeList_[22]: 495 
+KuttaNodeList_[23]: 478 
+KuttaNodeList_[24]: 461 
+KuttaNodeList_[25]: 444 
+KuttaNodeList_[26]: 1 
+KuttaNodeList_[27]: 2 
+KuttaNodeList_[28]: 35 
+KuttaNodeList_[29]: 52 
+KuttaNodeList_[30]: 69 
+KuttaNodeList_[31]: 86 
+KuttaNodeList_[32]: 103 
+KuttaNodeList_[33]: 120 
+KuttaNodeList_[34]: 137 
+KuttaNodeList_[35]: 154 
+KuttaNodeList_[36]: 171 
+KuttaNodeList_[37]: 188 
+KuttaNodeList_[38]: 205 
+KuttaNodeList_[39]: 222 
+KuttaNodeList_[40]: 239 
+KuttaNodeList_[41]: 256 
+KuttaNodeList_[42]: 273 
+KuttaNodeList_[43]: 290 
+KuttaNodeList_[44]: 307 
+KuttaNodeList_[45]: 324 
+KuttaNodeList_[46]: 341 
+KuttaNodeList_[47]: 358 
+KuttaNodeList_[48]: 375 
+KuttaNodeList_[49]: 392 
+KuttaNodeList_[50]: 409 
+KuttaNodeList_[51]: 426 
+NumNodesInList: 6 
+KuttaNodeList_[52]: 868 
+KuttaNodeList_[53]: 869 
+KuttaNodeList_[54]: 902 
+KuttaNodeList_[55]: 919 
+KuttaNodeList_[56]: 936 
+KuttaNodeList_[57]: 953 
+NumNodesInList: 6 
+KuttaNodeList_[58]: 1055 
+KuttaNodeList_[59]: 1038 
+KuttaNodeList_[60]: 1022 
+KuttaNodeList_[61]: 1005 
+KuttaNodeList_[62]: 972 
+KuttaNodeList_[63]: 970 
+NumNodesInList: 6 
+KuttaNodeList_[64]: 1072 
+KuttaNodeList_[65]: 1073 
+KuttaNodeList_[66]: 1106 
+KuttaNodeList_[67]: 1123 
+KuttaNodeList_[68]: 1140 
+KuttaNodeList_[69]: 1157 
+VSPGEOM defined NumKuttaNodes: 69 
+Found 5 VSPGEOM Surfaces 
+Found 5 VSPGEOM Surfaces 
+DumChar: # VSPGEOM v3 Tag Key File
+ 
+DumChar: C:/Users/user/Documents/claude_space/swarm_flight/experiments/fighter_aero/fighter_t50/fighter_t50.vspgeom
+ 
+DumChar: 5
+ 
+NumberOfVSPSurfaces: 5 
+DumChar: 
+ 
+DumChar: # part#,geom#,surf#,gname,gid,thick,plate,copy#,geomcopy#
+ 
+Thick/thin data exists... DumChar: # part#,geom#,surf#,gname,gid,thick,plate,copy#,geomcopy#
+ 
+Part: 1 ... CompID: 1 ... SurfID: 0 
+Surface: 1 exists in triangulation and has OpenVSP Name: MainWing_C 
+CompID: 1 
+Setting OpenVSP_ComponentIDForSurface_ to : 1 
+Surface: 1 is thin 
+Setting ComponentIDForSurface_ to : 2 
+Part: 2 ... CompID: 1 ... SurfID: 1 
+Surface: 2 exists in triangulation and has OpenVSP Name: MainWing_C 
+CompID: 1 
+Setting OpenVSP_ComponentIDForSurface_ to : 1 
+Surface: 2 is thin 
+Setting ComponentIDForSurface_ to : 2 
+Part: 3 ... CompID: 0 ... SurfID: 0 
+Surface: 3 exists in triangulation and has OpenVSP Name: HStabilator_C 
+CompID: 0 
+Setting OpenVSP_ComponentIDForSurface_ to : 0 
+Surface: 3 is thin 
+Setting ComponentIDForSurface_ to : 1 
+Part: 4 ... CompID: 0 ... SurfID: 1 
+Surface: 4 exists in triangulation and has OpenVSP Name: HStabilator_C 
+CompID: 0 
+Setting OpenVSP_ComponentIDForSurface_ to : 0 
+Surface: 4 is thin 
+Setting ComponentIDForSurface_ to : 1 
+Part: 5 ... CompID: 2 ... SurfID: 0 
+Surface: 5 exists in triangulation and has OpenVSP Name: VTail_C 
+CompID: 2 
+Setting OpenVSP_ComponentIDForSurface_ to : 2 
+Surface: 5 is thin 
+Setting ComponentIDForSurface_ to : 3 
+Found 5 used surfaces based on parsing VSPGEOM file 
+Found 5 used surfaces based on parsing VKEY file ... 
+Marking tris on thick and thin surfaces 
+Determining the number of thin and thick surfaces 
+NumberOfThinSurfaces_: 5 
+NumberOfThickSurfaces_: 0 
+Renumbering surfaces 
+Renumbering surface lists 
+Determining number of unique components 
+Found 3 unique components 
+ComponentIDForComponent_[1]: 2 
+ComponentIDForComponent_[2]: 1 
+ComponentIDForComponent_[3]: 3 
+ComponentIDForSurface_[1]: 1 
+ComponentIDForSurface_[2]: 1 
+ComponentIDForSurface_[3]: 2 
+ComponentIDForSurface_[4]: 2 
+ComponentIDForSurface_[5]: 3 
+ComponentIDForComponent_[1]: 2 
+ComponentIDForComponent_[2]: 1 
+ComponentIDForComponent_[3]: 3 
+Surface: 1 --> Component: 1 --> SurfaceName: MainWing_C 
+Surface: 2 --> Component: 1 --> SurfaceName: MainWing_C 
+Surface: 3 --> Component: 2 --> SurfaceName: HStabilator_C 
+Surface: 4 --> Component: 2 --> SurfaceName: HStabilator_C 
+Surface: 5 --> Component: 3 --> SurfaceName: VTail_C 
+SurfaceIsThick_[1]: 0 
+SurfaceIsThick_[2]: 0 
+SurfaceIsThick_[3]: 0 
+SurfaceIsThick_[4]: 0 
+SurfaceIsThick_[5]: 0 
+Component: 1 with ID: 1 is thin 
+Component: 2 with ID: 2 is thin 
+Component: 3 with ID: 3 is thin 
+Pure tri mesh has 2080 tris 
+After building ...pure tri mesh has 2080 tris 
+Looking for fighter_t50.ControlSurfaces.taglist control surface definition file ... 
+Did not find any control surface definitions... 
+Did not find a groups file... so setting up a single group for steady analysis 
+NumberOfComponentGroups_: 1 
+AllComponentsAreFixed_: 0 
+ThereIsRelativeComponentMotion_: 0 
+There are thin 3 components 
+Number of thin  tris:        2080 
+Number of thick tris:        0 
+Number of thin + thick tris: 2080 
+Number actual total tris:    2080 
+There are thin components... renumbering for edge data structures 
+NumberOfThickTris: 0 
+ComponentIDForComponent(1): 1 
+ComponentIDForComponent(2): 2 
+ComponentIDForComponent(3): 3 
+ComponentIsThick(1): 0 
+ComponentIsThick(2): 0 
+ComponentIsThick(3): 0 
+Surface 1 has 1600 tris and is being stored in temp mesh: 1 
+Surface 2 has 320 tris and is being stored in temp mesh: 2 
+Surface 3 has 160 tris and is being stored in temp mesh: 3 
+Created 3 thin surface mesh structures 
+Created 3 total mesh structures 
+Searching for thin/thick or thin/thin intersections... 
+Number of kutta nodes before trimming: 69 
+NumberOfKuttaNodes after trimming: 69 
+NumberOfKuttaNodes: 69 
+NumberOfKuttaEdges: 65 
+Working on VortexSheet: 1 
+KuttaNodeList[k].IsKuttaNode: 1 
+IncidentKuttaEdgesOnNode_[k]: 1 
+Found a starting wake sheet node... 426 
+Working on CurrentComponentID: 1 
+VortexSheet: 1 finished... which has 51 kutta nodes ... and 51 out of 69 kutta nodes are now allocated 
+Working on VortexSheet: 2 
+KuttaNodeList[k].IsKuttaNode: 1 
+IncidentKuttaEdgesOnNode_[k]: 1 
+Found a starting wake sheet node... 868 
+Working on CurrentComponentID: 2 
+VortexSheet: 2 finished... which has 6 kutta nodes ... and 57 out of 69 kutta nodes are now allocated 
+Working on VortexSheet: 3 
+KuttaNodeList[k].IsKuttaNode: 1 
+IncidentKuttaEdgesOnNode_[k]: 1 
+Found a starting wake sheet node... 970 
+Working on CurrentComponentID: 2 
+VortexSheet: 3 finished... which has 6 kutta nodes ... and 63 out of 69 kutta nodes are now allocated 
+Working on VortexSheet: 4 
+KuttaNodeList[k].IsKuttaNode: 1 
+IncidentKuttaEdgesOnNode_[k]: 1 
+Found a starting wake sheet node... 1072 
+Working on CurrentComponentID: 3 
+VortexSheet: 4 finished... which has 6 kutta nodes ... and 69 out of 69 kutta nodes are now allocated 
+Creating wake grids... 
+WakeAngle: 1.000000 0.000000 0.000000 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+Wake FarFieldDist_ set to: 9.447834 
+
+There are:          4 Vortex Sheets 
+NumberOfWakeTrailingNodes_: 32 
+NumberOfWakeNodes: 2208 
+NumberOfWakeLoops: 2015 
+Merging fine wake grids... 
+Merging coarse wake grids... 
+Model is a VSPGEOM VLM geometry 
+NumberOfComponents_: 3
+Total NumberOfNodes:      3381 
+Total NumberOfLoops:      6110 
+Total NumberOfEdges:      9483 
+Total NumberOfKuttaNodes: 69 
+NumberOfSurfaces_:        5 
+Total surface area: 40.073850 
+Minimum loop area constraint set to: 40.073850 
+Agglomerating mesh... 
+Grid:0 --> # loops:       6110 ...# Edges:       9483 ...# Nodes:       3381  
+There are: 3381 coarse grid nodes 
+There are: 6428 coarse grid edges 
+There are: 3055 coarse grid loops 
+Number of Kutta Nodes: 69 
+Grid:1 --> # loops:       3055 ...# Edges:       6428 ...# Nodes:       3381  
+There are: 2676 coarse grid nodes 
+There are: 3523 coarse grid edges 
+There are: 855 coarse grid loops 
+Number of Kutta Nodes: 69 
+Merged: 1293 edges that were colinear 
+Grid:2 --> # loops:        855 ...# Edges:       2230 ...# Nodes:       1383 
+There are: 1202 coarse grid nodes 
+There are: 1491 coarse grid edges 
+There are: 297 coarse grid loops 
+Number of Kutta Nodes: 69 
+Merged: 284 edges that were colinear 
+Grid:3 --> # loops:        297 ...# Edges:       1207 ...# Nodes:        918 
+There are: 824 coarse grid nodes 
+There are: 943 coarse grid edges 
+There are: 127 coarse grid loops 
+Number of Kutta Nodes: 69 
+Merged: 66 edges that were colinear 
+Grid:4 --> # loops:        127 ...# Edges:        877 ...# Nodes:        758 
+There are: 721 coarse grid nodes 
+There are: 799 coarse grid edges 
+There are: 86 coarse grid loops 
+Number of Kutta Nodes: 69 
+Merged: 10 edges that were colinear 
+NumberOfGridLevels_: 4 
+NumberOfSurfaces_: 5 
+WakeAngle: 1.000000 0.000000 0.000000 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+Wake FarFieldDist_ set to: 9.447834 
+
+There are:          4 Vortex Sheets 
+Creating vortex sheet data... 
+There are: 51 kutta nodes for sheet: 1 
+There are: 6 kutta nodes for sheet: 2 
+There are: 6 kutta nodes for sheet: 3 
+There are: 6 kutta nodes for sheet: 4 
+CoreWidth_: 0.056561 
+There are:         51 kutta nodes for vortex sheet:          1  
+CoreWidth_: 0.090221 
+There are:          6 kutta nodes for vortex sheet:          2  
+CoreWidth_: 0.090221 
+There are:          6 kutta nodes for vortex sheet:          3  
+CoreWidth_: 0.153834 
+There are:          6 kutta nodes for vortex sheet:          4  
+Done creating vortex sheet data... 
+j: 1 --> U1,2: 0.828571 0.857143 
+j: 2 --> U1,2: 0.800000 0.828571 
+j: 3 --> U1,2: 0.771429 0.800000 
+j: 4 --> U1,2: 0.742857 0.771429 
+j: 5 --> U1,2: 0.714286 0.742857 
+j: 6 --> U1,2: 0.685714 0.714286 
+j: 7 --> U1,2: 0.657143 0.685714 
+j: 8 --> U1,2: 0.628571 0.657143 
+j: 9 --> U1,2: 0.600000 0.628571 
+j: 10 --> U1,2: 0.571429 0.600000 
+j: 11 --> U1,2: 0.542857 0.571429 
+j: 12 --> U1,2: 0.514286 0.542857 
+j: 13 --> U1,2: 0.485714 0.514286 
+j: 14 --> U1,2: 0.457143 0.485714 
+j: 15 --> U1,2: 0.428571 0.457143 
+j: 16 --> U1,2: 0.400000 0.428571 
+j: 17 --> U1,2: 0.371429 0.400000 
+j: 18 --> U1,2: 0.342857 0.371429 
+j: 19 --> U1,2: 0.314286 0.342857 
+j: 20 --> U1,2: 0.285714 0.314286 
+j: 21 --> U1,2: 0.257143 0.285714 
+j: 22 --> U1,2: 0.228571 0.257143 
+j: 23 --> U1,2: 0.200000 0.228571 
+j: 24 --> U1,2: 0.171429 0.200000 
+j: 25 --> U1,2: 0.142857 0.171429 
+j: 26 --> U1,2: 0.142857 0.171429 
+j: 27 --> U1,2: 0.171429 0.200000 
+j: 28 --> U1,2: 0.200000 0.228571 
+j: 29 --> U1,2: 0.228571 0.257143 
+j: 30 --> U1,2: 0.257143 0.285714 
+j: 31 --> U1,2: 0.285714 0.314286 
+j: 32 --> U1,2: 0.314286 0.342857 
+j: 33 --> U1,2: 0.342857 0.371429 
+j: 34 --> U1,2: 0.371429 0.400000 
+j: 35 --> U1,2: 0.400000 0.428571 
+j: 36 --> U1,2: 0.428571 0.457143 
+j: 37 --> U1,2: 0.457143 0.485714 
+j: 38 --> U1,2: 0.485714 0.514286 
+j: 39 --> U1,2: 0.514286 0.542857 
+j: 40 --> U1,2: 0.542857 0.571429 
+j: 41 --> U1,2: 0.571429 0.600000 
+j: 42 --> U1,2: 0.600000 0.628571 
+j: 43 --> U1,2: 0.628571 0.657143 
+j: 44 --> U1,2: 0.657143 0.685714 
+j: 45 --> U1,2: 0.685714 0.714286 
+j: 46 --> U1,2: 0.714286 0.742857 
+j: 47 --> U1,2: 0.742857 0.771429 
+j: 48 --> U1,2: 0.771429 0.800000 
+j: 49 --> U1,2: 0.800000 0.828571 
+j: 50 --> U1,2: 0.828571 0.857143 
+j: 1 --> U1,2: 0.333333 0.400000 
+j: 2 --> U1,2: 0.400000 0.466667 
+j: 3 --> U1,2: 0.466667 0.533333 
+j: 4 --> U1,2: 0.533333 0.600000 
+j: 5 --> U1,2: 0.600000 0.666667 
+j: 1 --> U1,2: 0.333333 0.400000 
+j: 2 --> U1,2: 0.400000 0.466667 
+j: 3 --> U1,2: 0.466667 0.533333 
+j: 4 --> U1,2: 0.533333 0.600000 
+j: 5 --> U1,2: 0.600000 0.666667 
+j: 1 --> U1,2: 0.333333 0.400000 
+j: 2 --> U1,2: 0.400000 0.466667 
+j: 3 --> U1,2: 0.466667 0.533333 
+j: 4 --> U1,2: 0.533333 0.600000 
+j: 5 --> U1,2: 0.600000 0.666667 
+Found 4 wake surfaces for component group: 1 
+Found vortex sheet: 1 for component group: 1 
+Found vortex sheet: 2 for component group: 1 
+Found vortex sheet: 3 for component group: 1 
+Found vortex sheet: 4 for component group: 1 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+Minimum loop area: 4.404014e-03 
+Character Minimum loop length: 9.385110e-02 
+Setting surface edge cutoff to: 1.000000e-05 
+Number Of Trailing Vortices: 69 
+Model type: VLM 
+Number Of Vortex Loop Equations: 1040 
+Number Of Wake Node Equations:   6624 
+Number Of Stall Equations:       65 
+Total Number Of Equations:       7729 
+No high lift data file found... 
+Creating vortex loop matrix preconditioners data structure... 
+Starting at level: 4 with a target of 500 loops 
+Level: 4 has MaxLoops of: 64 
+Using level: 4 to create matrix preconditioners. 
+Created: 2 Matrix preconditioners 
+Min matrix: 512 Loops 
+Max matrix: 528 Loops 
+Avg matrix: 520 Loops 
+
+Using 1040 out of 1040 surface loops 
+Creating wake nodes matrix preconditioners data structure... 
+Starting... Creating vorticity gradient data structure .. 
+Finished... Creating vorticity gradient data structure .. 
+VSPGeom().Grid(MGLevel_).NumberOfLoops(): 3055 
+NumberOfEngineFaces_: 0 
+VSPGeom().NumberOfSurfaces(): 5 
+Done with setup... 
+Calculating Stability Derivatives... 
+Calculating stability derivative case: 1 of 7 
+WakeAngle_: 0.997564 -0.000000 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572682 
+Surface: 1 ... ComponentID: 1 ... Name: MainWing_C ... SurfaceGIDList: IAKBGCHYMT 
+Surface: 2 ... ComponentID: 1 ... Name: MainWing_C ... SurfaceGIDList: IAKBGCHYMT 
+Surface: 3 ... ComponentID: 2 ... Name: HStabilator_C ... SurfaceGIDList: YOZZWRHEKI 
+Surface: 4 ... ComponentID: 2 ... Name: HStabilator_C ... SurfaceGIDList: YOZZWRHEKI 
+Surface: 5 ... ComponentID: 3 ... Name: VTail_C ... SurfaceGIDList: GGBPDJGSYG 
+Solving... Mach: 0.450000 ... Alpha: 4.000000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88120 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60342 / -1.00000   ...  Max:    2.27778 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.98777 / -1.00000   ...  Max:    1.89342 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.25551 / -1.00000   ...  Max:    1.62568 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.11671 / -1.00000   ...  Max:    0.76449 / 1.15897    
+        1   0.45000   4.00000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54924   1.00255   0.51900 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.76449 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.34145 / -1.00000   ...  Max:    0.42304 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.47676 / -1.00000   ...  Max:    0.28772 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.84994 / -1.00000   ...  Max:   -0.08545 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.26587 / -1.00000   ...  Max:   -0.50138 / 1.15897    
+        2   0.45000   4.00000   0.00000  -0.00105   0.29197   0.29092   0.01503   0.00842   0.02345  12.44940   0.85490  -0.00002  -0.04672  -0.00003   0.29220   0.00676  13.40764   1.06636   0.00000  -0.48671   1.03070   1.97600 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.03666 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.83850 / -1.00000   ...  Max:   -0.80184 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.11229 / -1.00000   ...  Max:   -1.07563 / 1.15897    
+        3   0.45000   4.00000   0.00000  -0.00105   0.29270   0.29165   0.01504   0.00842   0.02346  12.47870   0.85919  -0.00002  -0.04622  -0.00001   0.29290   0.00677  13.43173   1.06997   0.00000  -1.42776  -0.26666   3.60000 
+
+Calculating stability derivative case: 2 of 7 
+WakeAngle_: 0.997552 -0.000000 0.069931 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572715 
+Solving... Mach: 0.450000 ... Alpha: 4.010000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88244 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60477 / -1.00000   ...  Max:    2.27766 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.99018 / -1.00000   ...  Max:    1.89225 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.24966 / -1.00000   ...  Max:    1.63278 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.20326 / -1.00000   ...  Max:    0.67918 / 1.15897    
+        1   0.45000   4.01000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.55032   1.00363   0.50900 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.67918 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.30977 / -1.00000   ...  Max:    0.36941 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.45702 / -1.00000   ...  Max:    0.22216 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.80933 / -1.00000   ...  Max:   -0.13015 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.22632 / -1.00000   ...  Max:   -0.54714 / 1.15897    
+        2   0.45000   4.01000   0.00000  -0.00105   0.29283   0.29178   0.01504   0.00846   0.02350  12.46181   0.85556  -0.00010  -0.04673  -0.00002   0.29306   0.00680  13.42045   1.06619   0.00000  -0.57278   0.85719   1.91700 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.02049 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.86846 / -1.00000   ...  Max:   -0.84797 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.14185 / -1.00000   ...  Max:   -1.12135 / 1.15897    
+        3   0.45000   4.01000   0.00000  -0.00105   0.29344   0.29238   0.01504   0.00846   0.02350  12.48612   0.85914  -0.00002  -0.04634  -0.00001   0.29364   0.00680  13.44318   1.06996   0.00000  -1.43180  -0.32893   3.71300 
+
+Calculating stability derivative case: 3 of 7 
+WakeAngle_: 0.997564 -0.000175 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572755 
+Solving... Mach: 0.450000 ... Alpha: 4.000000 ... Beta: 0.010000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88135 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60474 / -1.00000   ...  Max:    2.27661 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.99018 / -1.00000   ...  Max:    1.89117 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.24968 / -1.00000   ...  Max:    1.63167 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.20306 / -1.00000   ...  Max:    0.67829 / 1.15897    
+        1   0.45000   4.00000   0.01000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54924   1.00255   0.52600 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.67829 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.30987 / -1.00000   ...  Max:    0.36842 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.45727 / -1.00000   ...  Max:    0.22102 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.80938 / -1.00000   ...  Max:   -0.13110 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.22635 / -1.00000   ...  Max:   -0.54806 / 1.15897    
+        2   0.45000   4.00000   0.01000  -0.00105   0.29210   0.29105   0.01503   0.00842   0.02345  12.45417   0.85557  -0.00007  -0.04661  -0.00008   0.29233   0.00677  13.40895   1.06618   0.00000  -0.57383   0.85613   1.97700 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.01823 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.86787 / -1.00000   ...  Max:   -0.84964 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.14051 / -1.00000   ...  Max:   -1.12228 / 1.15897    
+        3   0.45000   4.00000   0.01000  -0.00105   0.29271   0.29165   0.01504   0.00842   0.02346  12.47872   0.85919   0.00001  -0.04622  -0.00006   0.29290   0.00677  13.43170   1.06996   0.00000  -1.42903  -0.32985   3.40200 
+
+Calculating stability derivative case: 4 of 7 
+WakeAngle_: 0.997564 -0.000000 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572682 
+Solving... Mach: 0.450000 ... Alpha: 4.000000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88163 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60474 / -1.00000   ...  Max:    2.27689 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.99027 / -1.00000   ...  Max:    1.89136 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.24804 / -1.00000   ...  Max:    1.63360 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.20337 / -1.00000   ...  Max:    0.67827 / 1.15897    
+        1   0.45000   4.00000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149  -0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54924   1.00444   0.46900 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.67835 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.30937 / -1.00000   ...  Max:    0.36899 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.45645 / -1.00000   ...  Max:    0.22191 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.80859 / -1.00000   ...  Max:   -0.13024 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.22623 / -1.00000   ...  Max:   -0.54788 / 1.15897    
+        2   0.45000   4.00000   0.00000  -0.00105   0.29210   0.29104   0.01503   0.00842   0.02345  12.45414   0.85557   0.00002  -0.04661  -0.00003   0.29233   0.00677  13.40888   1.06618   0.00000  -0.57310   0.85759   1.80400 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.01824 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.86720 / -1.00000   ...  Max:   -0.84897 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.13993 / -1.00000   ...  Max:   -1.12169 / 1.15897    
+        3   0.45000   4.00000   0.00000  -0.00105   0.29271   0.29166   0.01504   0.00842   0.02346  12.47853   0.85915   0.00010  -0.04622  -0.00001   0.29290   0.00677  13.43180   1.06998   0.00000  -1.43261  -0.33008   3.15600 
+
+Calculating stability derivative case: 5 of 7 
+WakeAngle_: 0.997564 -0.000000 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572682 
+Solving... Mach: 0.450000 ... Alpha: 4.000000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88208 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60465 / -1.00000   ...  Max:    2.27743 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.99024 / -1.00000   ...  Max:    1.89184 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.25002 / -1.00000   ...  Max:    1.63207 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.20357 / -1.00000   ...  Max:    0.67851 / 1.15897    
+        1   0.45000   4.00000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149  -0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54993   1.00377   0.50700 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.67835 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.31022 / -1.00000   ...  Max:    0.36812 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.45724 / -1.00000   ...  Max:    0.22111 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.80911 / -1.00000   ...  Max:   -0.13076 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.22642 / -1.00000   ...  Max:   -0.54808 / 1.15897    
+        2   0.45000   4.00000   0.00000  -0.00105   0.29281   0.29176   0.01503   0.00845   0.02349  12.46630   0.85643  -0.00010  -0.04705  -0.00002   0.29305   0.00674  13.45544   1.07518   0.00000  -0.57178   0.85620   1.88900 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.12213 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.56003 / -1.00000   ...  Max:   -0.43790 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -0.85765 / -1.00000   ...  Max:   -0.73552 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     3 ... Red:   -1.11078 / -1.00000   ...  Max:   -0.98865 / 1.15897    
+        3   0.45000   4.00000   0.00000  -0.00105   0.29399   0.29293   0.01504   0.00851   0.02355  12.48176   0.85718  -0.00002  -0.04696  -0.00000   0.29419   0.00681  13.46691   1.07375   0.00000  -1.43418  -0.32375   3.56300 
+
+Calculating stability derivative case: 6 of 7 
+WakeAngle_: 0.997564 -0.000000 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572682 
+Solving... Mach: 0.450000 ... Alpha: 4.000000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88134 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60481 / -1.00000   ...  Max:    2.27653 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.99013 / -1.00000   ...  Max:    1.89121 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.24954 / -1.00000   ...  Max:    1.63180 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.20306 / -1.00000   ...  Max:    0.67828 / 1.15897    
+        1   0.45000   4.00000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54924   1.00255   0.47400 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.67868 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.31026 / -1.00000   ...  Max:    0.36841 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.45766 / -1.00000   ...  Max:    0.22101 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.80958 / -1.00000   ...  Max:   -0.13090 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.22647 / -1.00000   ...  Max:   -0.54779 / 1.15897    
+        2   0.45000   4.00000   0.00000  -0.00105   0.29210   0.29105   0.01503   0.00842   0.02345  12.45416   0.85557  -0.00016  -0.04661   0.00010   0.29233   0.00677  13.40901   1.06619   0.00000  -0.57182   0.85611   1.97300 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.03297 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.88441 / -1.00000   ...  Max:   -0.85144 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.15940 / -1.00000   ...  Max:   -1.12643 / 1.15897    
+        3   0.45000   4.00000   0.00000  -0.00105   0.29271   0.29166   0.01504   0.00845   0.02349  12.46152   0.85588  -0.00009  -0.04623   0.00015   0.29291   0.00681  13.40907   1.06414   0.00000  -1.42577  -0.33183   3.63900 
+
+Calculating stability derivative case: 7 of 7 
+WakeAngle_: 0.997564 -0.000000 0.069756 
+Xmax_ - Xmin_: 8.833939 
+Ymax_ - Ymin_: 9.447834 
+Zmax_ - Zmin_: 3.771226 
+
+The wake FarDist set to: 9.447834 
+Updating wake grids... 
+SigmaAvg_: 0.299008 
+Creating interaction lists... 
+
+Forward sweep... 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Forward Mode: total multipole speed up ratio: 2.572682 
+Solving... Mach: 0.550000 ... Alpha: 4.000000 ... Beta: 0.000000 
+
+                                                                    Surface Integration Forces and Moments -->                                                  Wake Induced Forces -->  
+                                                                    Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-Surf-  Wake-Wake-Wake-Wake-Wake-Wake-Wake-Wake 
+    Iter    Mach       AoA      Beta       CLo       CLi      CLtot     CDo        CDi      CDtot      L/D        E       CMxtot    CMytot    Cmztot    CLiw       CDiw    LoDwake    Ewake      T/QS      L2Res    MaxRes  Wall_Time 
+Wake Iter:     1 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    2.88875 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     1 / 3     ... GMRES Iter:     1 ... Red:   -0.60150 / -1.00000   ...  Max:    2.28725 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     2 ... Red:   -0.98586 / -1.00000   ...  Max:    1.90289 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     3 ... Red:   -1.24177 / -1.00000   ...  Max:    1.64699 / 1.15897    
+Wake Iter:     1 / 3     ... GMRES Iter:     4 ... Red:   -2.19726 / -1.00000   ...  Max:    0.69150 / 1.15897    
+        1   0.55000   4.00000   0.00000  -0.00102   0.00000  -0.00102   0.01460   0.00000   0.01460   0.00000   0.00000   0.00000   0.00149   0.00000   0.00000   0.00000   0.00000   0.00000   0.00000   0.54924   1.00255   0.52100 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     2 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.69150 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     2 / 3     ... GMRES Iter:     1 ... Red:   -0.30371 / -1.00000   ...  Max:    0.38778 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     2 ... Red:   -0.44631 / -1.00000   ...  Max:    0.24519 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     3 ... Red:   -0.79780 / -1.00000   ...  Max:   -0.10630 / 1.15897    
+Wake Iter:     2 / 3     ... GMRES Iter:     4 ... Red:   -1.21549 / -1.00000   ...  Max:   -0.52399 / 1.15897    
+        2   0.55000   4.00000   0.00000  -0.00105   0.29927   0.29822   0.01506   0.00880   0.02386  12.54357   0.85916  -0.00009  -0.04765  -0.00003   0.29951   0.00710  13.51727   1.06662   0.00000  -0.55414   0.88132   2.05900 
+1000 / 3055 
+2000 / 3055 
+3000 / 3055 
+Working on level 2 of 4 
+Working on level 3 of 4 
+Working on level 4 of 4 
+Wake Iter:     3 / 3     ... GMRES Iter:     0 ... Red:    0.00000 / -1.00000   ...  Max:    0.03183 / 1.15897    ... KTRes: 0.00000    
+Wake Iter:     3 / 3     ... GMRES Iter:     1 ... Red:   -0.85431 / -1.00000   ...  Max:   -0.82248 / 1.15897    
+Wake Iter:     3 / 3     ... GMRES Iter:     2 ... Red:   -1.14166 / -1.00000   ...  Max:   -1.10983 / 1.15897    
+        3   0.55000   4.00000   0.00000  -0.00105   0.29989   0.29884   0.01506   0.00881   0.02387  12.56394   0.86199  -0.00002  -0.04724  -0.00001   0.30010   0.00711  13.53613   1.06941   0.00000  -1.42608  -0.31202   3.77200 
+
+Calculating Control Derivatives... 
+
+
+
+
+
+
+
+Total setup and solve time: 36.389000 seconds 
+
+--- STDERR ---

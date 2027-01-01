@@ -1,0 +1,158 @@
+{
+  "cca_id": "cca_saccon",
+  "name": "NATO RTO AVT-161 SACCON (53° Exact 4-Section Lambda Flying Wing)",
+  "L_m": 1.06,
+  "b_m": 1.538,
+  "S_ref_m2": 0.77,
+  "c_ref_m": 0.479,
+  "x_cg_m": 0.6,
+  "primary_photo": "ref_views/planform_underside.jpg",
+  "secondary_photo": "ref_views/top_iso.jpg",
+  "silhouette_profile": {
+    "aspect_h_over_l": 0.765,
+    "x_norm": [
+      0.0,
+      0.062,
+      0.125,
+      0.188,
+      0.25,
+      0.312,
+      0.375,
+      0.438,
+      0.5,
+      0.562,
+      0.625,
+      0.688,
+      0.75,
+      0.812,
+      0.875,
+      0.938,
+      1.0
+    ],
+    "z_top_norm": [
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825,
+      0.3825
+    ],
+    "z_bot_norm": [
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825,
+      -0.3825
+    ]
+  },
+  "wing_sections_traced": [
+    {
+      "label": "Apex_Root",
+      "x_le_over_L": 0.0,
+      "y_over_b2": 0.0,
+      "c_over_L": 1.0,
+      "x_le_m": 0.0,
+      "y_m": 0.0,
+      "z_m": 0.0,
+      "c_m": 1.06,
+      "t_c": 0.12,
+      "twist_deg": 0.0
+    },
+    {
+      "label": "TE_Crank_Inner",
+      "x_le_over_L": 0.2755,
+      "y_over_b2": 0.2861,
+      "c_over_L": 0.6038,
+      "x_le_m": 0.292,
+      "y_m": 0.22,
+      "z_m": 0.0,
+      "c_m": 0.64,
+      "t_c": 0.1,
+      "twist_deg": 0.0
+    },
+    {
+      "label": "TE_Crank_Outer",
+      "x_le_over_L": 0.6509,
+      "y_over_b2": 0.6762,
+      "c_over_L": 0.3868,
+      "x_le_m": 0.69,
+      "y_m": 0.52,
+      "z_m": 0.0,
+      "c_m": 0.41,
+      "t_c": 0.09,
+      "twist_deg": -2.5
+    },
+    {
+      "label": "Lambda_Tip",
+      "x_le_over_L": 0.9623,
+      "y_over_b2": 1.0,
+      "c_over_L": 0.1887,
+      "x_le_m": 1.02,
+      "y_m": 0.769,
+      "z_m": 0.0,
+      "c_m": 0.2,
+      "t_c": 0.08,
+      "twist_deg": -5.0
+    }
+  ],
+  "fuselage_stations_traced": [
+    {
+      "x": 0.0,
+      "w": 0.02,
+      "h": 0.015,
+      "zc": 0.0,
+      "note": "Lambda apex"
+    },
+    {
+      "x": 0.22,
+      "w": 0.16,
+      "h": 0.068,
+      "zc": 0.008,
+      "note": "Forward centerbody hump"
+    },
+    {
+      "x": 0.52,
+      "w": 0.22,
+      "h": 0.082,
+      "zc": 0.01,
+      "note": "Centerbody max thickness"
+    },
+    {
+      "x": 0.82,
+      "w": 0.15,
+      "h": 0.056,
+      "zc": 0.006,
+      "note": "Aft centerbody taper"
+    },
+    {
+      "x": 1.06,
+      "w": 0.03,
+      "h": 0.016,
+      "zc": 0.0,
+      "note": "Trailing edge apex"
+    }
+  ]
+}

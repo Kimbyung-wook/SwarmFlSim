@@ -1,0 +1,4 @@
+Warning: Geom ID ENYGRFFNBLnot included in Parasite Drag calculation
+ PARASITE_CD0=0.015178 
+
+--- STDERR ---

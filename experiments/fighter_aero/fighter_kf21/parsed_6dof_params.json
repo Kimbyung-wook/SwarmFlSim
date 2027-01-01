@@ -1,0 +1,79 @@
+{
+  "id": "fighter_kf21",
+  "name": "KAI KF-21 Boramae",
+  "tier": "Public-Spec AVL/VSPAERO Estimation Tier (Distribution A)",
+  "returncode": 0,
+  "geometry": {
+    "length_m": 16.9,
+    "b_ref": 11.2,
+    "s_ref": 46.5,
+    "c_ref": 4.45,
+    "aspect_ratio": 2.698,
+    "x_cg": 8.4
+  },
+  "mass_propulsion": {
+    "mass_kg": 17200.0,
+    "ixx": 36500.0,
+    "iyy": 192000.0,
+    "izz": 218000.0,
+    "ixz": -1800.0,
+    "thrust_max_n": 195800.0
+  },
+  "trim_condition": {
+    "alt_m": 5000.0,
+    "mach": 0.45,
+    "va_mps": 144.2,
+    "cl_trim": 0.474
+  },
+  "avl_derivatives": {
+    "alpha_deg": 2.61259,
+    "CLtot": 0.474,
+    "CDtot": 0.07168,
+    "CDind": 0.0531849,
+    "CDvis": 0.0185,
+    "e_oswald": 0.4972,
+    "CLa": 4.623758,
+    "CYb": -0.614085,
+    "Clb": -0.156029,
+    "Cma": 0.032363,
+    "Cnb": 0.082838,
+    "CLq": 6.253635,
+    "Cmq": -3.228454,
+    "Clp": -0.280929,
+    "Clr": 0.214665,
+    "Cnp": 0.036007,
+    "Cnr": -0.263583,
+    "Clda_deg": -0.002697,
+    "Cmde_deg": -0.008411,
+    "Cndr_deg": 0.004464,
+    "CLde_deg": 0.006858,
+    "CYdr_deg": -0.008133,
+    "x_np": 8.368853,
+    "Clda": -0.15453,
+    "Cmde": -0.48191,
+    "Cndr": 0.25577,
+    "CLde": 0.39293,
+    "CYdr": -0.46599
+  },
+  "derived_6dof": {
+    "CD0": 0.0185,
+    "e_oswald_raw": 0.4972,
+    "e_oswald_eff": 0.55,
+    "k_induced": 0.2145,
+    "ld_max": 7.94,
+    "x_np": 8.368853,
+    "static_margin_pct": -0.7
+  },
+  "cross_validation_vs_baseline": {},
+  "artifacts": {
+    "avl": "experiments/fighter_aero/fighter_kf21/fighter_kf21.avl",
+    "body": "experiments/fighter_aero/fighter_kf21/fighter_kf21_body.dat",
+    "mass": "experiments/fighter_aero/fighter_kf21/fighter_kf21.mass",
+    "run": "experiments/fighter_aero/fighter_kf21/fighter_kf21.run",
+    "traced_keypoints": "experiments/fighter_aero/fighter_kf21/traced_keypoints.json",
+    "st_derivs": "experiments/fighter_aero/fighter_kf21/st_derivs.txt",
+    "sb_derivs": "experiments/fighter_aero/fighter_kf21/sb_derivs.txt",
+    "eigenmodes": "experiments/fighter_aero/fighter_kf21/eigenmodes.txt",
+    "geom_iso_ps": "experiments/fighter_aero/fighter_kf21/avl_geom_iso.ps"
+  }
+}

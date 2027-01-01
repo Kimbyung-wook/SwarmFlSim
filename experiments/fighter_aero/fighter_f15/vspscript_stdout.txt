@@ -1,0 +1,4 @@
+Warning: Geom ID JDRSAPWIOLnot included in Parasite Drag calculation
+ PARASITE_CD0=0.013732 
+
+--- STDERR ---

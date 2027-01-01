@@ -1,0 +1,19 @@
+# VSPGEOM v3 Tag Key File
+C:/Users/user/Documents/claude_space/swarm_flight/experiments/fighter_aero/fighter_t50/fighter_t50.vspgeom
+5
+
+# part#,geom#,surf#,gname,gid,thick,plate,copy#,geomcopy#
+1,1,0,MainWing_C,IAKBGCHYMT,0,3,1,2
+2,1,1,MainWing_C,IAKBGCHYMT,0,3,2,2
+3,0,0,HStabilator_C,YOZZWRHEKI,0,3,1,1
+4,0,1,HStabilator_C,YOZZWRHEKI,0,3,2,1
+5,2,0,VTail_C,GGBPDJGSYG,0,3,1,3
+
+5
+
+# tag#,part#,ssname1,ssname2,...,ssid1,ssid2,...
+1,1
+2,2
+3,3
+4,4
+5,5

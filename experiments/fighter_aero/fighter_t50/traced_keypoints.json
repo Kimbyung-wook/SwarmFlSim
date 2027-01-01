@@ -1,0 +1,65 @@
+{
+  "id": "fighter_t50",
+  "name": "KAI T-50 Golden Eagle",
+  "length_m": 13.14,
+  "b_ref_m": 9.45,
+  "source_photo": "KAI_T-50_Golden_Eagle_Demo_flight.jpg (Wikimedia Commons)",
+  "planform_features": [
+    "F-16-derived curved LERX strake over side intakes (x/L=0.28..0.44)",
+    "Moderate-sweep trapezoidal main wing w/ wingtip missile rails (5 spanwise stations)",
+    "All-moving horizontal stabilators with slight anhedral",
+    "Single swept vertical tail with dorsal spine fairing"
+  ],
+  "wing_stations": [
+    {
+      "label": "lerx_forward_apex",
+      "x_le": 3.65,
+      "y": 0.56,
+      "z": 0.03,
+      "chord": 5.55,
+      "x_le_over_L": 0.2778,
+      "y_over_half_b": 0.1185,
+      "chord_over_L": 0.4224
+    },
+    {
+      "label": "intake_shoulder_lerx",
+      "x_le": 4.75,
+      "y": 0.96,
+      "z": 0.02,
+      "chord": 4.55,
+      "x_le_over_L": 0.3615,
+      "y_over_half_b": 0.2032,
+      "chord_over_L": 0.3463
+    },
+    {
+      "label": "lerx_wing_break",
+      "x_le": 5.75,
+      "y": 1.32,
+      "z": 0.0,
+      "chord": 3.65,
+      "x_le_over_L": 0.4376,
+      "y_over_half_b": 0.2794,
+      "chord_over_L": 0.2778
+    },
+    {
+      "label": "mid_wing_flaperon",
+      "x_le": 6.85,
+      "y": 3.02,
+      "z": -0.02,
+      "chord": 2.35,
+      "x_le_over_L": 0.5213,
+      "y_over_half_b": 0.6392,
+      "chord_over_L": 0.1788
+    },
+    {
+      "label": "wingtip_rail",
+      "x_le": 7.95,
+      "y": 4.725,
+      "z": -0.05,
+      "chord": 1.02,
+      "x_le_over_L": 0.605,
+      "y_over_half_b": 1.0,
+      "chord_over_L": 0.0776
+    }
+  ]
+}

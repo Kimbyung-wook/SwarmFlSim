@@ -1,61 +1,95 @@
-# Kratos XQ-58A Valkyrie — MIT AVL 3.52 VLM + BODY Model (SI: m)
-XQ-58A Valkyrie CCA
-0.72                    # Mach
+# Kratos XQ-58A Valkyrie (Chined Stealth + Dorsal S-Duct + Multi-Section Wing + 40° V-Tail) — MIT AVL 3.52 Multi-Section VLM + BODY (from traced_keypoints.json, SI: m)
+Kratos XQ-58A Valkyrie (V-Tail Stealth CCA)
+0.720                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
-11.40 1.48  8.20        # Sref   Cref   Bref
-4.62  0.00  0.00        # Xref   Yref   Zref
+11.400 1.480 8.200      # Sref   Cref   Bref
+4.550 0.000 0.000       # Xref   Yref   Zref
 0.0175                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
 SURFACE
-Main Wing
-10  1.0  22  -2.0       # Nchord Cspace Nspan Sspace
+Main Wing (Multi-Section Traced)
+10  1.0  24  -2.0
 YDUPLICATE
 0.0
 ANGLE
 1.5
 
+# Root_Centerline
 SECTION
-3.25  0.00  0.00  2.05  0.0
+2.450  0.000  -0.040  3.250  0.50
 NACA
 2410
 
+# Chine_LERX_Kink
 SECTION
-3.95  1.10  0.04  1.68  0.0
+3.150  0.520  -0.040  2.400  0.20
+NACA
+2410
+
+# Inboard_Crank
+SECTION
+3.750  1.150  -0.020  1.720  0.00
 NACA
 2410
 CONTROL
-aileron  1.0  0.70  0.0  1.0  0.0  -1.0
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
 
+# Mid_Wing
 SECTION
-5.95  4.10  0.14  0.73  -1.0
+4.780  2.650  0.030  1.180  -0.60
 NACA
 0009
 CONTROL
-aileron  1.0  0.70  0.0  1.0  0.0  -1.0
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
+
+# Outboard_Taper
+SECTION
+5.560  3.800  0.070  0.780  -1.20
+NACA
+0008
+CONTROL
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
+
+# Raked_Wingtip
+SECTION
+5.880  4.100  0.080  0.420  -1.50
+NACA
+0007
+CONTROL
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
 
 #====================================================================
 SURFACE
-V-Tail (40 deg Dihedral)
-8   1.0  12  1.0
+Canted V/Twin Tail (3-Section Traced)
+8   1.0  14  1.0
 YDUPLICATE
 0.0
 ANGLE
 -1.0
 
 SECTION
-7.25  0.30  0.15  1.15  0.0
+6.950  0.280  0.120  1.280  0.0
 NACA
-0009
+0008
 CONTROL
 elevator  1.0  0.60  0.0  1.0  0.0  +1.0
 CONTROL
 rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 SECTION
-8.35  1.64  1.28  0.55  0.0
+7.620  1.020  0.740  0.880  0.0
 NACA
-0009
+0008
+CONTROL
+elevator  1.0  0.60  0.0  1.0  0.0  +1.0
+CONTROL
+rudder    1.0  0.60  0.0  1.0  0.0  -1.0
+
+SECTION
+8.220  1.660  1.280  0.520  0.0
+NACA
+0008
 CONTROL
 elevator  1.0  0.60  0.0  1.0  0.0  +1.0
 CONTROL
@@ -63,7 +97,7 @@ rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 #====================================================================
 BODY
-Fuselage (Axisymmetric YZ Circular Cross-Section)
+Fuselage (Multi-Station Axisymmetric Equivalent)
 16  1.0
 BFILE
 cca_xq58a_avl_body.dat

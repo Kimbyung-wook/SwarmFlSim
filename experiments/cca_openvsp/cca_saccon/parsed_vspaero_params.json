@@ -1,0 +1,167 @@
+{
+  "cca_id": "cca_saccon",
+  "name": "NATO RTO AVT-161 SACCON (53° Exact 4-Section Lambda Flying Wing)",
+  "openvsp_version": "3.58.0",
+  "num_wing_sections": 4,
+  "geometry_refs": {
+    "s_ref": 0.77,
+    "c_ref": 0.479,
+    "b_ref": 1.538,
+    "x_cg": 0.6,
+    "mach": 0.149
+  },
+  "parasite_drag": {
+    "cd0_total": 0.01059,
+    "swet_total_m2": null
+  },
+  "cd0_raymer_avl": 0.015,
+  "vspaero_stab": {
+    "CL_base": 0.0464242,
+    "CL_alpha": 3.0491324,
+    "CL_beta": 0.0390304,
+    "CL_p": 0.2303474,
+    "CL_q": 17.7521296,
+    "CL_r": 0.1839849,
+    "CD_base": 0.0147883,
+    "CD_alpha": 0.0373464,
+    "CD_beta": -0.0037387,
+    "CD_p": 0.0214297,
+    "CD_q": 0.0300211,
+    "CD_r": 0.0004516,
+    "CMl_base": 1.46e-05,
+    "CMl_alpha": 0.0063748,
+    "CMl_beta": -0.0087324,
+    "CMl_p": -0.2903269,
+    "CMl_q": -0.2026333,
+    "CMl_r": 0.0022062,
+    "CMm_base": 0.023616,
+    "CMm_alpha": 0.0858194,
+    "CMm_beta": 0.0097307,
+    "CMm_p": -0.0130637,
+    "CMm_q": -3.7216641,
+    "CMm_r": 0.0093842,
+    "CMn_base": 1e-06,
+    "CMn_alpha": -8.54e-05,
+    "CMn_beta": 9e-07,
+    "CMn_p": -0.0105266,
+    "CMn_q": -0.0012713,
+    "CMn_r": -0.0040553,
+    "SM": -0.0281455,
+    "X_np": 0.5865183
+  },
+  "vspaero_summary": {
+    "CLa": 3.0491,
+    "Cma": 0.0858,
+    "Clb": -0.0087,
+    "Cnb": 0.0,
+    "Xnp": 0.5865,
+    "SM_pct": -2.81,
+    "cd0_parasite_drag": 0.01059,
+    "ld_max_with_pd_cd0": 14.16,
+    "ld_max_with_raymer_cd0": 12.07
+  },
+  "polar_sweep": [
+    {
+      "AoA": -4.0,
+      "CL": -0.26825,
+      "CDi": 0.00679,
+      "CDtot_vspaero": 0.0214,
+      "CMm": 0.01501
+    },
+    {
+      "AoA": -2.0,
+      "CL": -0.16363,
+      "CDi": 0.00239,
+      "CDtot_vspaero": 0.01677,
+      "CMm": 0.01791
+    },
+    {
+      "AoA": 0.0,
+      "CL": -0.05869,
+      "CDi": 0.0003,
+      "CDtot_vspaero": 0.01455,
+      "CMm": 0.0208
+    },
+    {
+      "AoA": 2.0,
+      "CL": 0.04643,
+      "CDi": 0.00055,
+      "CDtot_vspaero": 0.01479,
+      "CMm": 0.02362
+    },
+    {
+      "AoA": 4.0,
+      "CL": 0.15157,
+      "CDi": 0.0031,
+      "CDtot_vspaero": 0.01744,
+      "CMm": 0.02629
+    },
+    {
+      "AoA": 6.0,
+      "CL": 0.25692,
+      "CDi": 0.00784,
+      "CDtot_vspaero": 0.0224,
+      "CMm": 0.02866
+    },
+    {
+      "AoA": 8.0,
+      "CL": 0.36128,
+      "CDi": 0.01492,
+      "CDtot_vspaero": 0.0298,
+      "CMm": 0.03096
+    },
+    {
+      "AoA": 10.0,
+      "CL": 0.46489,
+      "CDi": 0.02424,
+      "CDtot_vspaero": 0.03955,
+      "CMm": 0.0331
+    },
+    {
+      "AoA": 12.0,
+      "CL": 0.56743,
+      "CDi": 0.03573,
+      "CDtot_vspaero": 0.05156,
+      "CMm": 0.03501
+    },
+    {
+      "AoA": 14.0,
+      "CL": 0.66871,
+      "CDi": 0.04933,
+      "CDtot_vspaero": 0.06579,
+      "CMm": 0.03663
+    }
+  ],
+  "avl_comparison": {
+    "alpha_deg": 2.42901,
+    "CL_trim": 0.1497,
+    "CD_trim": 0.01782,
+    "CD_ind": 0.0028214,
+    "e_oswald": 0.7873,
+    "Xnp": 0.578296,
+    "CLa": 3.264557,
+    "CYb": -0.001249,
+    "Clb": -0.018641,
+    "Cma": 0.147922,
+    "Cnb": -0.006472,
+    "CLq": 3.896017,
+    "Cmq": -1.708101,
+    "CYp": 0.078972,
+    "CYr": -0.016835,
+    "Clp": -0.244504,
+    "Clr": 0.018239,
+    "Cnp": -0.016426,
+    "Cnr": -0.002523,
+    "cl_trim_cmd": 0.1497,
+    "static_margin_pct": -4.53,
+    "aspect_ratio": 3.072,
+    "k_induced": 0.1316,
+    "ld_max_viscous": 11.25
+  },
+  "vspaero_polar_slope": {
+    "CLa": 3.0118,
+    "Cma": 0.0786,
+    "Xnp": 0.5875,
+    "SM_pct": -2.61
+  }
+}

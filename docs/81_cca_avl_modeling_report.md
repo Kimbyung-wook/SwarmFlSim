@@ -42,10 +42,10 @@
 
 | 기체 ID | 해석 마하 | $C_{L_\alpha}$ (`/rad`) | $C_{m_\alpha}$ (`/rad`) | $X_{cg} / X_{np}$ (`m`) | **Static Margin** | $C_{l_\beta}$ (`/rad`) | $C_{n_\beta}$ (`/rad`) | $C_{D_0}$ (Raymer) | $L/D_{\max}$ | 원문 링크 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`cca_xq58a_avl`** | `0.72` | `6.003` | `-0.707` | `4.62 / 4.794` | **`+11.8%`** | `-0.115` | `+0.038` | `0.0175` | **`13.1`** | [`st_derivs.txt`](../experiments/cca_avl/cca_xq58a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_xq58a_avl/cca_xq58a_avl_body.dat) |
-| **`cca_mq28_avl`** | `0.78` | `5.426` | `-0.736` | `5.52 / 5.802` | **`+13.6%`** | `-0.155` | `+0.099` | `0.0195` | `9.9` | [`st_derivs.txt`](../experiments/cca_avl/cca_mq28_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_mq28_avl/cca_mq28_avl_body.dat) |
-| **`cca_yfq44a_avl`** | `0.80` | `4.616` | `-0.382` | `2.86 / 3.016` | **`+8.3%`** | `-0.067` | `+0.066` | `0.0210` | `10.0` | [`st_derivs.txt`](../experiments/cca_avl/cca_yfq44a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_yfq44a_avl/cca_yfq44a_avl_body.dat) |
-| **`cca_saccon_avl`** | `0.149` | `3.201` | `+0.088` | `0.600 / 0.587` | **`-2.8%`** | `-0.019` | `-0.002` | `0.0150` | `11.4` | [`st_derivs.txt`](../experiments/cca_avl/cca_saccon_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_saccon_avl/cca_saccon_avl_body.dat) |
+| **`cca_xq58a_avl`** | `0.72` | `6.289` | `-0.181` | `4.55 / 4.593` | **`+2.9%`** | `-0.103` | `+0.049` | `0.0175` | **`13.1`** | [`st_derivs.txt`](../experiments/cca_avl/cca_xq58a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_xq58a_avl/cca_xq58a_avl_body.dat) |
+| **`cca_mq28_avl`** | `0.78` | `5.477` | `-0.684` | `5.55 / 5.810` | **`+12.5%`** | `-0.151` | `+0.148` | `0.0195` | `9.9` | [`st_derivs.txt`](../experiments/cca_avl/cca_mq28_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_mq28_avl/cca_mq28_avl_body.dat) |
+| **`cca_yfq44a_avl`** | `0.80` | `4.495` | `+0.239` | `2.90 / 2.800` | **`-5.3%`** | `-0.066` | `+0.070` | `0.0210` | `10.2` | [`st_derivs.txt`](../experiments/cca_avl/cca_yfq44a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_yfq44a_avl/cca_yfq44a_avl_body.dat) |
+| **`cca_saccon_avl`** | `0.149` | `3.265` | `+0.148` | `0.600 / 0.578` | **`-4.5%`** | `-0.019` | `-0.006` | `0.0150` | `11.2` | [`st_derivs.txt`](../experiments/cca_avl/cca_saccon_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_saccon_avl/cca_saccon_avl_body.dat) |
 
 ---
 

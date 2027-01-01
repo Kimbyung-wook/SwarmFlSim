@@ -1,0 +1,65 @@
+{
+  "id": "fighter_kf21",
+  "name": "KAI KF-21 Boramae",
+  "length_m": 16.9,
+  "b_ref_m": 11.2,
+  "source_photo": "KF-21_Boramae_First_Production.jpg (KAI / DAPA Public Release)",
+  "planform_features": [
+    "Stealth chine forebody & caret-intake blend (x/L=0.25..0.37)",
+    "Diamond/trapezoidal main wing: 42 deg LE sweep + forward-swept TE (-12 deg, F-22/KF-21 planform, 5 stations)",
+    "25 deg outward-canted twin stealth vertical tails",
+    "Planform-aligned diamond horizontal stabilators (3 spanwise stations)"
+  ],
+  "wing_stations": [
+    {
+      "label": "forebody_chine_blend",
+      "x_le": 4.25,
+      "y": 0.92,
+      "z": 0.06,
+      "chord": 8.45,
+      "x_le_over_L": 0.2515,
+      "y_over_half_b": 0.1643,
+      "chord_over_L": 0.5
+    },
+    {
+      "label": "intake_wing_root",
+      "x_le": 6.15,
+      "y": 1.48,
+      "z": 0.05,
+      "chord": 6.45,
+      "x_le_over_L": 0.3639,
+      "y_over_half_b": 0.2643,
+      "chord_over_L": 0.3817
+    },
+    {
+      "label": "inboard_trapezoid",
+      "x_le": 7.65,
+      "y": 2.95,
+      "z": 0.03,
+      "chord": 4.65,
+      "x_le_over_L": 0.4527,
+      "y_over_half_b": 0.5268,
+      "chord_over_L": 0.2751
+    },
+    {
+      "label": "outboard_trapezoid",
+      "x_le": 9.15,
+      "y": 4.35,
+      "z": 0.01,
+      "chord": 2.9,
+      "x_le_over_L": 0.5414,
+      "y_over_half_b": 0.7768,
+      "chord_over_L": 0.1716
+    },
+    {
+      "label": "clipped_stealth_tip",
+      "x_le": 10.45,
+      "y": 5.6,
+      "z": 0.0,
+      "chord": 1.38,
+      "x_le_over_L": 0.6183,
+      "y_over_half_b": 1.0,
+      "chord_over_L": 0.0817
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "id": "fighter_f16",
+  "name": "F-16C Fighting Falcon",
+  "tier": "Tier A Baseline Cross-Validation (NASA TP-1538 / JSBSim)",
+  "returncode": 0,
+  "geometry": {
+    "length_m": 15.06,
+    "b_ref": 9.144,
+    "s_ref": 27.871,
+    "c_ref": 3.4503,
+    "aspect_ratio": 3.0,
+    "x_cg": 7.3
+  },
+  "mass_propulsion": {
+    "mass_kg": 9298.6,
+    "ixx": 12874.8,
+    "iyy": 75673.6,
+    "izz": 85552.1,
+    "ixz": 1331.4,
+    "thrust_max_n": 129450.0
+  },
+  "trim_condition": {
+    "alt_m": 5000.0,
+    "mach": 0.45,
+    "va_mps": 144.2,
+    "cl_trim": 0.4275
+  },
+  "avl_derivatives": {
+    "alpha_deg": 1.27506,
+    "CLtot": 0.4275,
+    "CDtot": 0.05889,
+    "CDind": 0.0398947,
+    "CDvis": 0.019,
+    "e_oswald": 0.4641,
+    "CLa": 4.956676,
+    "CYb": -0.670425,
+    "Clb": -0.130365,
+    "Cma": 0.133505,
+    "Cnb": 0.167985,
+    "CLq": 6.887527,
+    "Cmq": -3.853202,
+    "Clp": -0.310932,
+    "Clr": 0.231005,
+    "Cnp": 0.070511,
+    "Cnr": -0.474721,
+    "Clda_deg": -0.004033,
+    "Cmde_deg": -0.011328,
+    "Cndr_deg": 0.004198,
+    "CLde_deg": 0.007721,
+    "CYdr_deg": -0.006229,
+    "x_np": 7.207069,
+    "Clda": -0.23107,
+    "Cmde": -0.64905,
+    "Cndr": 0.24053,
+    "CLde": 0.44238,
+    "CYdr": -0.3569
+  },
+  "derived_6dof": {
+    "CD0": 0.019,
+    "e_oswald_raw": 0.4641,
+    "e_oswald_eff": 0.55,
+    "k_induced": 0.1929,
+    "ld_max": 8.26,
+    "x_np": 7.207069,
+    "static_margin_pct": -2.69
+  },
+  "cross_validation_vs_baseline": {
+    "CLa": {
+      "baseline": 4.35,
+      "avl": 4.9567,
+      "rel_err_pct": 13.9
+    },
+    "Cma": {
+      "baseline": 0.08,
+      "avl": 0.1335,
+      "rel_err_pct": 66.9
+    },
+    "Cmde": {
+      "baseline": -1.15,
+      "avl": -0.6491,
+      "rel_err_pct": 43.6
+    },
+    "Cmq": {
+      "baseline": -9.5,
+      "avl": -3.8532,
+      "rel_err_pct": 59.4
+    },
+    "CYb": {
+      "baseline": -0.98,
+      "avl": -0.6704,
+      "rel_err_pct": 31.6
+    },
+    "Clb": {
+      "baseline": -0.095,
+      "avl": -0.1304,
+      "rel_err_pct": -37.2
+    },
+    "Clda": {
+      "baseline": 0.145,
+      "avl": -0.2311,
+      "rel_err_pct": -259.4
+    },
+    "Clp": {
+      "baseline": -0.42,
+      "avl": -0.3109,
+      "rel_err_pct": 26.0
+    },
+    "Cnb": {
+      "baseline": 0.18,
+      "avl": 0.168,
+      "rel_err_pct": -6.7
+    },
+    "Cndr": {
+      "baseline": -0.095,
+      "avl": 0.2405,
+      "rel_err_pct": 353.2
+    },
+    "Cnr": {
+      "baseline": -0.38,
+      "avl": -0.4747,
+      "rel_err_pct": -24.9
+    },
+    "ld_max": {
+      "baseline": 9.53,
+      "avl": 8.26,
+      "rel_err_pct": -13.3
+    }
+  },
+  "artifacts": {
+    "avl": "experiments/fighter_aero/fighter_f16/fighter_f16.avl",
+    "body": "experiments/fighter_aero/fighter_f16/fighter_f16_body.dat",
+    "mass": "experiments/fighter_aero/fighter_f16/fighter_f16.mass",
+    "run": "experiments/fighter_aero/fighter_f16/fighter_f16.run",
+    "traced_keypoints": "experiments/fighter_aero/fighter_f16/traced_keypoints.json",
+    "st_derivs": "experiments/fighter_aero/fighter_f16/st_derivs.txt",
+    "sb_derivs": "experiments/fighter_aero/fighter_f16/sb_derivs.txt",
+    "eigenmodes": "experiments/fighter_aero/fighter_f16/eigenmodes.txt",
+    "geom_iso_ps": "experiments/fighter_aero/fighter_f16/avl_geom_iso.ps"
+  }
+}

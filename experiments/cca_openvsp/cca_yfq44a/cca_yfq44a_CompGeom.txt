@@ -1,0 +1,31 @@
+...Comp Geom...
+6 Num Comps
+17 Total Num Meshes
+18377 Total Num Tris
+
+Theo_Area   Wet_Area   Theo_Vol    Wet_Vol  Name
+   10.716      9.698      1.518      1.380  cca_yfq44a_Chined_Fuselage
+   19.122     14.893      0.972      0.760  Main_Wing_MultiSec
+    1.783      1.748      0.025      0.025  Horiz_Stab_3Sec
+    1.783      1.748      0.025      0.025  Horiz_Stab_3Sec
+    2.802      2.740      0.055      0.054  Vert_Fin_3Sec  
+   36.206      0.000      2.595      0.000  MeshGeom       
+   29.079      0.000      2.213      0.000  MeshGeom       
+    1.748      0.000      0.030      0.000  MeshGeom       
+-------------------------------------------------
+  103.238     30.827      7.433      2.243  Totals         
+
+Tag_Theo_Area   Tag_Wet_Area    Tag_Name
+       10.716          9.698    cca_yfq44a_Chined_Fuselage_S_Surf0
+        9.561          7.446    Main_Wing_MultiSec_S_Surf0
+        9.561          7.446    Main_Wing_MultiSec_S_Surf1
+        1.783          1.748    Horiz_Stab_3Sec_S_Surf0
+        1.783          1.748    Horiz_Stab_3Sec_S_Surf1
+        2.802          2.740    Vert_Fin_3Sec_S_Surf0
+       24.862          0.000    MeshGeom_S_Surf0
+       11.344          0.000    MeshGeom_S_Surf1
+       29.079          0.000    MeshGeom_S_Surf0
+        1.748          0.000    MeshGeom_S_Surf1
+WARNING: 2 open meshes merged
+     Merged: Main_Wing_MultiSec
+     Merged: MeshGeom

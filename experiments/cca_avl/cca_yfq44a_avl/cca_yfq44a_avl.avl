@@ -1,42 +1,67 @@
-# Anduril YFQ-44A Fury — MIT AVL 3.52 VLM + BODY Model (SI: m)
-YFQ-44A Fury CCA
-0.80                    # Mach
+# Anduril YFQ-44A Fury (Fighter Nose + Blended LERX Strake + Trapezoidal Wing + Single Fin) — MIT AVL 3.52 Multi-Section VLM + BODY (from traced_keypoints.json, SI: m)
+Anduril YFQ-44A Fury (High-Agility 9G A2A CC
+0.800                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
-9.20  1.88  5.20        # Sref   Cref   Bref
-2.86  0.00  0.00        # Xref   Yref   Zref
+9.200 1.880 5.200      # Sref   Cref   Bref
+2.900 0.000 0.000       # Xref   Yref   Zref
 0.0210                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
 SURFACE
-Main Wing
-10  1.0  20  -2.0
+Main Wing (Multi-Section Traced)
+10  1.0  24  -2.0
 YDUPLICATE
 0.0
 ANGLE
 0.8
 
+# Root_Centerline
 SECTION
-1.85  0.00  0.00  2.60  0.0
+1.350  0.000  0.000  3.150  0.30
 NACA
 0008
 
+# Blended_LERX
 SECTION
-2.50  0.90  0.00  2.02  0.0
+1.820  0.520  0.000  2.550  0.10
 NACA
 0008
+
+# Wing_LERX_Break
+SECTION
+2.380  0.950  0.000  1.980  0.00
+NACA
+0007
 CONTROL
-aileron  1.0  0.70  0.0  1.0  0.0  -1.0
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
 
+# Mid_Trapezoid
 SECTION
-3.75  2.60  0.00  0.94  -0.5
+3.050  1.850  0.000  1.320  -0.30
 NACA
 0006
 CONTROL
-aileron  1.0  0.70  0.0  1.0  0.0  -1.0
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
+
+# Outboard_Wing
+SECTION
+3.450  2.380  0.000  0.920  -0.50
+NACA
+0006
+CONTROL
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
+
+# Fighter_Wingtip
+SECTION
+3.650  2.600  0.000  0.680  -0.60
+NACA
+0005
+CONTROL
+aileron   1.0  0.72  0.0  1.0  0.0  -1.0
 
 #====================================================================
 SURFACE
-Horizontal Stabilator
+Horizontal Stabilator (3-Section Traced)
 8   1.0  10  1.0
 YDUPLICATE
 0.0
@@ -44,14 +69,21 @@ ANGLE
 -0.5
 
 SECTION
-4.65  0.32  0.00  1.05  0.0
+4.620  0.300  -0.020  1.080  0.0
 NACA
 0006
 CONTROL
 elevator  1.0  0.50  0.0  1.0  0.0  +1.0
 
 SECTION
-5.30  1.45  0.00  0.45  0.0
+4.980  0.920  -0.020  0.720  0.0
+NACA
+0006
+CONTROL
+elevator  1.0  0.50  0.0  1.0  0.0  +1.0
+
+SECTION
+5.280  1.450  -0.020  0.420  0.0
 NACA
 0006
 CONTROL
@@ -59,28 +91,35 @@ elevator  1.0  0.50  0.0  1.0  0.0  +1.0
 
 #====================================================================
 SURFACE
-Vertical Fin
-8   1.0  10  1.0
+Vertical Fin (3-Section Traced)
+8   1.0  12  1.0
 ANGLE
 0.0
 
 SECTION
-4.40  0.00  0.18  1.38  0.0
+4.320  0.000  0.180  1.420  0.0
 NACA
 0006
 CONTROL
-rudder   1.0  0.60  0.0  0.0  1.0  +1.0
+rudder    1.0  0.60  0.0  0.0  1.0  +1.0
 
 SECTION
-5.25  0.00  1.70  0.58  0.0
+4.820  0.000  0.950  0.940  0.0
 NACA
 0006
 CONTROL
-rudder   1.0  0.60  0.0  0.0  1.0  +1.0
+rudder    1.0  0.60  0.0  0.0  1.0  +1.0
+
+SECTION
+5.260  0.000  1.680  0.520  0.0
+NACA
+0006
+CONTROL
+rudder    1.0  0.60  0.0  0.0  1.0  +1.0
 
 #====================================================================
 BODY
-Fuselage (Axisymmetric YZ Circular Cross-Section)
+Fuselage (Multi-Station Axisymmetric Equivalent)
 16  1.0
 BFILE
 cca_yfq44a_avl_body.dat

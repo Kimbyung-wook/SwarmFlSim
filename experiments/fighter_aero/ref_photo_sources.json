@@ -1,0 +1,32 @@
+{
+  "fighter_f16": {
+    "filename": "F-16_June_2008.jpg",
+    "commons_page": "https://commons.wikimedia.org/wiki/File:F-16_June_2008.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/F-16_June_2008.jpg/1280px-F-16_June_2008.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "bytes": "185887"
+  },
+  "fighter_fa18": {
+    "filename": "\"Profane_11_flight\"_WA(DT)13_Atsugi_route_2_depature(1st_Sortie)(3)._(8623535801).jpg",
+    "commons_page": "https://commons.wikimedia.org/wiki/File:\"Profane_11_flight\"_WA(DT)13_Atsugi_route_2_depature(1st_Sortie)(3)._(8623535801).jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/%22Profane_11_flight%22_WA%28DT%2913_Atsugi_route_2_depature%281st_Sortie%29%283%29._%288623535801%29.jpg/1280px-%22Profane_11_flight%22_WA%28DT%2913_Atsugi_route_2_depature%281st_Sortie%29%283%29._%288623535801%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "bytes": "87521"
+  },
+  "fighter_f15": {
+    "filename": "First_production_McDonnell_Douglas_F-15C_in_flight.jpg",
+    "commons_page": "https://commons.wikimedia.org/wiki/File:First_production_McDonnell_Douglas_F-15C_in_flight.jpg",
+    "download_url": "https://upload.wikimedia.org/wikipedia/commons/9/91/First_production_McDonnell_Douglas_F-15C_in_flight.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+    "bytes": "45071"
+  },
+  "fighter_t50": {
+    "filename": "KAI_T-50_Golden_Eagle_Demo_flight.jpg",
+    "commons_page": "https://commons.wikimedia.org/wiki/File:KAI_T-50_Golden_Eagle_Demo_flight.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0a/KAI_T-50_Golden_Eagle_Demo_flight.jpg/1280px-KAI_T-50_Golden_Eagle_Demo_flight.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "bytes": "102239"
+  },
+  "fighter_kf21": {
+    "filename": "KF-21_Boramae_First_Production.jpg",
+    "commons_page": "https://commons.wikimedia.org/wiki/File:KF-21_Boramae_First_Production.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/KF-21_Boramae_First_Production.jpg/1280px-KF-21_Boramae_First_Production.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "bytes": "180603"
+  }
+}

@@ -85,27 +85,27 @@
  AVL   c>  
  Reading file: cca_yfq44a_avl.avl  ...
 
- Configuration: YFQ-44A Fury CCA                                            
+ Configuration: Anduril YFQ-44A Fury (High-Agility 9G A2A CC                
 
-   Building surface: Main Wing                               
+   Building surface: Main Wing (Multi-Section Traced)        
   
-   Building duplicate image-surface: Main Wing (YDUP)                        
+   Building duplicate image-surface: Main Wing (Multi-Section Traced) (YDUP) 
 
-   Building surface: Horizontal Stabilator                   
+   Building surface: Horizontal Stabilator (3-Section Traced)
   
-   Building duplicate image-surface: Horizontal Stabilator (YDUP)            
+   Building duplicate image-surface: Horizontal Stabilator (3-Section Traced)
 
-   Building surface: Vertical Fin                            
+   Building surface: Vertical Fin (3-Section Traced)         
 
-   Building body: Fuselage (Axisymmetric YZ Circular Cross
+   Building body: Fuselage (Multi-Station Axisymmetric Equ
      Reading body shape from file: cca_yfq44a_avl_body.dat
 
  Mach =    0.8000
 
     1 Bodies
     5 Solid surfaces
-   70 Strips
-  640 Vortices
+   80 Strips
+  736 Vortices
 
     3 Control variables
     0 Design parameters
@@ -118,9 +118,9 @@
  Mass        =    1900.      Munit
  Mass        =    1900.      kg
 
- Ref. x,y,z  =    2.860       0.000       0.000      Lunit
- C.G. x,y,z  =    2.860       0.000       0.000      Lunit
- C.G. x,y,z  =    2.860       0.000       0.000      m
+ Ref. x,y,z  =    2.900       0.000       0.000      Lunit
+ C.G. x,y,z  =    2.900       0.000       0.000      Lunit
+ C.G. x,y,z  =    2.900       0.000       0.000      m
 
  Ixx -Ixy -Ixz   |    950.0      -0.000      -140.0      |
       Iyy -Iyz = |                4800.      -0.000      |  kg-m^2
@@ -129,12 +129,12 @@
  Apparent mass, inertia
 
  mxx  mxy  mxz   |    0.000       0.000       0.000      |
-      myy  myz = |               0.7663       0.000      |  kg
-           mzz   |                            9.025      |
+      myy  myz = |               0.7321       0.000      |  kg
+           mzz   |                            9.989      |
 
- Ixx -Ixy -Ixz   |    11.89      0.1413E-14  -3.024      |
-      Iyy -Iyz = |                123.5       0.000      |  kg-m^2
-           Izz   |                            21.20      |
+ Ixx -Ixy -Ixz   |    10.53      0.4872E-15  -2.741      |
+      Iyy -Iyz = |                118.8     -0.3339E-32  |  kg-m^2
+           Izz   |                            19.87      |
 
  Use MSET to apply these mass,inertias to run cases
 
@@ -193,41 +193,41 @@
   Building bound-vortex velocity matrix...
 
  iter d(alpha)   d(beta)    d(pb/2V)   d(qc/2V)   d(rb/2V)   aileron    elevator   rudder     
-   1  0.730E+00 -0.000E+00 -0.000E+00  0.225E-32 -0.000E+00  0.144E-14 -0.949E-01  0.446E-16
-   2  0.202E-03 -0.000E+00  0.000E+00 -0.825E-22 -0.000E+00 -0.386E-15 -0.168E-03 -0.793E-16
-   3  0.271E-10 -0.000E+00 -0.000E+00  0.825E-22 -0.000E+00  0.655E-15 -0.229E-10  0.870E-16
+   1  0.569E+00 -0.000E+00 -0.000E+00 -0.855E-34 -0.000E+00 -0.540E-16  0.158E+01 -0.188E-15
+   2  0.141E-03 -0.000E+00  0.000E+00 -0.369E-22 -0.000E+00 -0.113E-15 -0.100E-03 -0.893E-17
+   3  0.114E-10 -0.000E+00 -0.000E+00  0.369E-22 -0.000E+00 -0.483E-15 -0.255E-12 -0.906E-16
  ---------------------------------------------------------------
  Vortex Lattice Output -- Total Forces
 
- Configuration: YFQ-44A Fury CCA                                            
+ Configuration: Anduril YFQ-44A Fury (High-Agility 9G A2A CC                
      # Surfaces =   5
-     # Strips   =  70
-     # Vortices = 640
+     # Strips   =  80
+     # Vortices = 736
 
   Sref =  9.2000       Cref =  1.8800       Bref =  5.2000    
-  Xref =  2.8600       Yref =  0.0000       Zref =  0.0000    
+  Xref =  2.9000       Yref =  0.0000       Zref =  0.0000    
 
  Standard axis orientation,  X fwd, Z down         
 
  Run case: Cruise Trim (Alt=6000 m, M=0.80)        
 
-  Alpha =   0.72981     pb/2V =  -0.00000     p'b/2V =  -0.00000
-  Beta  =   0.00000     qc/2V =  -0.00000
+  Alpha =   0.56910     pb/2V =  -0.00000     p'b/2V =  -0.00000
+  Beta  =   0.00000     qc/2V =   0.00000
   Mach  =     0.800     rb/2V =  -0.00000     r'b/2V =  -0.00000
 
-  CXtot =  -0.02080     Cltot =  -0.00000     Cl'tot =  -0.00000
-  CYtot =   0.00000     Cmtot =   0.00000
-  CZtot =  -0.09617     Cntot =  -0.00000     Cn'tot =  -0.00000
+  CXtot =  -0.02102     Cltot =  -0.00000     Cl'tot =  -0.00000
+  CYtot =  -0.00000     Cmtot =  -0.00000
+  CZtot =  -0.09611     Cntot =   0.00000     Cn'tot =   0.00000
 
   CLtot =   0.09590
-  CDtot =   0.02202
-  CDvis =   0.02100     CDind = 0.0010228
-  CLff  =   0.09591     CDff  = 0.0010883    | Trefftz
-  CYff  =   0.00000         e =    0.9155    | Plane  
+  CDtot =   0.02197
+  CDvis =   0.02100     CDind = 0.0009711
+  CLff  =   0.09591     CDff  = 0.0010168    | Trefftz
+  CYff  =  -0.00000         e =    0.9798    | Plane  
 
-   aileron         =   0.00000
-   elevator        =  -0.09507
-   rudder          =   0.00000
+   aileron         =  -0.00000
+   elevator        =   1.57811
+   rudder          =  -0.00000
 
  ---------------------------------------------------------------
 
@@ -436,7 +436,7 @@ Enter filename, or <return> for screen output   s>
   
    run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
          deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
- >  1   0.730      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.86      0.00     0.190E+04  950.     0.480E+04 0.540E+04
+ >  1   0.569      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.90      0.00     0.190E+04  950.     0.480E+04 0.540E+04
  ==========================================================
 
  "#" select run case for eigenmode analysis (0 = all)
@@ -464,64 +464,64 @@ Enter filename, or <return> for screen output   s>
 
  .MODE   c>  
  iter d(alpha)   d(beta)    d(pb/2V)   d(qc/2V)   d(rb/2V)   aileron    elevator   rudder     
-   1 -0.980E-17 -0.000E+00 -0.000E+00  0.236E-34 -0.000E+00 -0.385E-15  0.104E-15 -0.259E-16
+   1  0.178E-15 -0.000E+00 -0.000E+00  0.907E-35 -0.000E+00 -0.171E-15 -0.140E-16 -0.442E-16
 
 
  Run case  1:  Cruise Trim (Alt=6000 m, M=0.80)        
 
-  mode 1: -0.121543       3.43181    
- u  :    -0.0000    -0.0000      v  :    -7.5280     5.2200      x  :  0.1411E-17  0.1119E-17
- w  :     0.0000     0.0000      p  :    -0.0856     0.5482      y  :  0.2831E-01  0.8675E-01
- q  :     0.0000    -0.0000      r  :    -0.0673    -0.0935      z  :  0.1194E-16  0.1461E-15
- the:    -0.0000    -0.0000      phi:    -0.1604    -0.0193      psi:  0.2652E-01 -0.2054E-01
+  mode 1: -0.109871       3.52832    
+ u  :    -0.0000     0.0000      v  :     5.7097    10.3148      x  :  0.1315E-17 -0.5032E-18
+ w  :     0.0000     0.0000      p  :     0.6724     0.1606      y  :  0.1019     -0.1800E-01
+ q  :    -0.0000    -0.0000      r  :    -0.1346     0.0762      z  :  0.9188E-16  0.1180E-16
+ the:    -0.0000     0.0000      phi:    -0.0395     0.1918      psi: -0.2275E-01 -0.3744E-01
 
-  mode 2: -0.121543      -3.43181    
- u  :    -0.0000     0.0000      v  :    -7.5280    -5.2200      x  :  0.1411E-17 -0.1119E-17
- w  :     0.0000    -0.0000      p  :    -0.0856    -0.5482      y  :  0.2831E-01 -0.8675E-01
- q  :     0.0000     0.0000      r  :    -0.0673     0.0935      z  :  0.1194E-16 -0.1461E-15
- the:    -0.0000     0.0000      phi:    -0.1604     0.0193      psi:  0.2652E-01  0.2054E-01
+  mode 2: -0.109871      -3.52832    
+ u  :    -0.0000    -0.0000      v  :     5.7097   -10.3148      x  :  0.1315E-17  0.5032E-18
+ w  :     0.0000    -0.0000      p  :     0.6724    -0.1606      y  :  0.1019      0.1800E-01
+ q  :    -0.0000     0.0000      r  :    -0.1346    -0.0762      z  :  0.9188E-16 -0.1180E-16
+ the:    -0.0000    -0.0000      phi:    -0.0395    -0.1918      psi: -0.2275E-01  0.3744E-01
 
-  mode 3:  -3.36636       0.00000    
- u  :    -0.0000     0.0000      v  :    -0.8538     0.0000      x  :  0.3427E-18   0.000    
- w  :     0.0000     0.0000      p  :     1.1488     0.0000      y  :  0.3094       0.000    
- q  :     0.0000     0.0000      r  :     0.0121     0.0000      z  : -0.9433E-16   0.000    
- the:    -0.0000     0.0000      phi:     0.3413     0.0000      psi:  0.3605E-02   0.000    
+  mode 3:  -3.32525       0.00000    
+ u  :    -0.0000     0.0000      v  :    -0.9136     0.0000      x  :  0.6179E-18   0.000    
+ w  :     0.0000     0.0000      p  :     1.1327     0.0000      y  :  0.3169       0.000    
+ q  :     0.0000     0.0000      r  :     0.0094     0.0000      z  : -0.4443E-15   0.000    
+ the:    -0.0000     0.0000      phi:     0.3406     0.0000      psi:  0.2829E-02   0.000    
 
-  mode 4: -0.115048E-01   0.00000    
- u  :     0.0000     0.0000      v  :    -0.2233     0.0000      x  : -0.3165E-13   0.000    
- w  :    -0.0000     0.0000      p  :    -0.0108     0.0000      y  : -0.6909E+05   0.000    
- q  :    -0.0000     0.0000      r  :     0.0360     0.0000      z  : -0.4327E-14   0.000    
- the:     0.0000     0.0000      phi:    -0.9351     0.0000      psi:   3.131       0.000    
+  mode 4: -0.102689E-01   0.00000    
+ u  :     0.0000     0.0000      v  :    -0.2069     0.0000      x  : -0.3948E-13   0.000    
+ w  :     0.0000     0.0000      p  :    -0.0096     0.0000      y  : -0.8712E+05   0.000    
+ q  :     0.0000     0.0000      r  :     0.0362     0.0000      z  : -0.7131E-14   0.000    
+ the:     0.0000     0.0000      phi:    -0.9390     0.0000      psi:   3.528       0.000    
 
-  mode 5:  -1.36251       5.26226    
- u  :     0.4491     0.0521      v  :     0.0000     0.0000      x  : -0.1754E-01  0.1513E-01
- w  :   -33.2502   -26.0575      p  :    -0.0000     0.0000      y  :  0.3302E-15  0.5933E-16
- q  :    -0.4829     0.7546      r  :    -0.0000     0.0000      z  :  -2.628     -0.5323    
- the:     0.1567     0.0512      phi:    -0.0000    -0.0000      psi: -0.6707E-16 -0.1208E-16
+  mode 5:  -5.48015       0.00000    
+ u  :    -0.0923     0.0000      v  :     0.0000     0.0000      x  : -0.2717E-02   0.000    
+ w  :    15.9266     0.0000      p  :     0.0000     0.0000      y  :  0.7898E-17   0.000    
+ q  :     0.2338     0.0000      r  :    -0.0000     0.0000      z  : -0.9366       0.000    
+ the:    -0.0427     0.0000      phi:     0.0000     0.0000      psi: -0.5182E-17   0.000    
 
-  mode 6:  -1.36251      -5.26226    
- u  :     0.4491    -0.0521      v  :     0.0000    -0.0000      x  : -0.1754E-01 -0.1513E-01
- w  :   -33.2502    26.0575      p  :    -0.0000    -0.0000      y  :  0.3302E-15 -0.5933E-16
- q  :    -0.4829    -0.7546      r  :    -0.0000    -0.0000      z  :  -2.628      0.5323    
- the:     0.1567    -0.0512      phi:    -0.0000     0.0000      psi: -0.6707E-16  0.1208E-16
+  mode 6:   2.95540       0.00000    
+ u  :    -0.9171     0.0000      v  :     0.0000     0.0000      x  : -0.1468       0.000    
+ w  :    29.7208     0.0000      p  :     0.0000     0.0000      y  : -0.1388E-16   0.000    
+ q  :    -0.5683     0.0000      r  :     0.0000     0.0000      z  :  -6.404       0.000    
+ the:    -0.1923     0.0000      phi:    -0.0000     0.0000      psi: -0.1745E-16   0.000    
 
-  mode 7: -0.902045E-02  0.529016E-01
- u  :   139.6187   -80.5952      v  :    -0.0000    -0.0000      x  :  -1952.      -2272.    
- w  :     1.4561    -0.8679      p  :    -0.0000     0.0000      y  :  0.3681E-10  0.3409E-10
- q  :    -0.0411     0.0235      r  :     0.0000     0.0000      z  :   2699.      -3167.    
- the:     0.5603     0.6809      phi:    -0.0000    -0.0000      psi: -0.8525E-14  0.6328E-14
+  mode 7: -0.935237E-02  0.564950E-01
+ u  :   141.3348    67.4292      v  :    -0.0000     0.0000      x  :   718.9      -2633.    
+ w  :     1.8523     0.9396      p  :     0.0000     0.0000      y  :  0.7307E-11 -0.6214E-10
+ q  :    -0.0468    -0.0232      r  :     0.0000    -0.0000      z  :   4005.       500.0    
+ the:    -0.2670     0.8723      phi:    -0.0000     0.0000      psi:  0.1353E-13  0.4101E-14
 
-  mode 8: -0.902045E-02 -0.529016E-01
- u  :   139.6187    80.5952      v  :    -0.0000     0.0000      x  :  -1952.       2272.    
- w  :     1.4561     0.8679      p  :    -0.0000    -0.0000      y  :  0.3681E-10 -0.3409E-10
- q  :    -0.0411    -0.0235      r  :     0.0000    -0.0000      z  :   2699.       3167.    
- the:     0.5603    -0.6809      phi:    -0.0000     0.0000      psi: -0.8525E-14 -0.6328E-14
+  mode 8: -0.935237E-02 -0.564950E-01
+ u  :   141.3348   -67.4292      v  :    -0.0000    -0.0000      x  :   718.9       2633.    
+ w  :     1.8523    -0.9396      p  :     0.0000    -0.0000      y  :  0.7307E-11  0.6214E-10
+ q  :    -0.0468     0.0232      r  :     0.0000     0.0000      z  :   4005.      -500.0    
+ the:    -0.2670    -0.8723      phi:    -0.0000    -0.0000      psi:  0.1353E-13 -0.4101E-14
 
   Run-case parameters for eigenmode analyses ... 
   
    run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
          deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
- >  1   0.730      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.86      0.00     0.190E+04  950.     0.480E+04 0.540E+04
+ >  1   0.569      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.90      0.00     0.190E+04  950.     0.480E+04 0.540E+04
  ==========================================================
 
  "#" select run case for eigenmode analysis (0 = all)
@@ -553,7 +553,7 @@ Enter filename, or <return> for screen output   s>
   
    run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
          deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
- >  1   0.730      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.86      0.00     0.190E+04  950.     0.480E+04 0.540E+04
+ >  1   0.569      0.00     0.959E-01 0.210E-01  0.00      253.     0.660      0.00      0.00      2.90      0.00     0.190E+04  950.     0.480E+04 0.540E+04
  ==========================================================
 
  "#" select run case for eigenmode analysis (0 = all)

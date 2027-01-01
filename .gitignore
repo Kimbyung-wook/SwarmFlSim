@@ -55,3 +55,6 @@ ref/
 avl/avl352.exe
 avl/avl3.52.tgz
 avl/avl3.52/
+
+# NASA OpenVSP + VSPAERO 로컬 포터블 바이너리 (대용량 비추적)
+openvsp/
