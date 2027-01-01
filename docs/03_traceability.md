@@ -24,8 +24,8 @@
 | REQ-UI-005 | PRP-UI-002, PRP-LNK-002 | DEC-011, DEC-031, DEC-032, DEC-091, DEC-132, DEC-143 | WP6, WP4, WP5 | IMP-API-036, IMP-BRG-003, IMP-MON-001~033, IMP-LNK-008~009, 035, IMP-UI-099, 101, 105 | TC-API-020, TC-BRG-013, TC-MON-001~018, 031~033, TC-LNK-001, 004~006, 008~011, 043, TC-QA-163, 246, TC-UI-092, 095, 102 | 검증완료 |
 | REQ-UI-006 | PRP-UI-001, PRP-NET-002 | DEC-020, DEC-027, DEC-109, DEC-141 | WP5 | IMP-BRG-001, IMP-UI-021~022, 024, 034, 095, 102, IMP-MON-003 | TC-BRG-010~011, TC-UI-011~017, 019, 087, 095~096, TC-MON-002 | 검증완료 |
 | REQ-UI-007 | PRP-UI-001 | DEC-003 | WP5 | IMP-UI-003, 007, 014, 017, 094, 097 | TC-UI-001, 007, 009, 086, 090 | 검증완료 |
-| REQ-DYN-001 | PRP-DYN-001 | DEC-007, DEC-137, DEC-144 | WP2, WP7 | IMP-CORE-004, 008, IMP-DYN-001~002, 006, 011~015, IMP-SCN-018~019, IMP-INT-002 | TC-CORE-005, 007~008, 013, 017, TC-DYN-001~003, 009, 011~012, 018~023, TC-SCN-025~026, TC-INT-001, TC-QA-229, 247~249 | 검증완료 |
-| REQ-DYN-002 | PRP-DYN-001 | DEC-007, DEC-126, DEC-133, DEC-134, DEC-135, DEC-144, DEC-145 | WP2, WP7, WP10 | IMP-API-028, 037, IMP-DYN-001~002, 007, 010~015, IMP-CORE-034, 039, 041, IMP-SCN-017, 020 | TC-API-013, 021, TC-DYN-001~003, 009, 011, 013, 016~023, TC-CORE-050~051, 056, TC-SITL-001, TC-SCN-024, 027, TC-QA-229, 248~250 | 검증완료 |
+| REQ-DYN-001 | PRP-DYN-001 | DEC-007, DEC-137, DEC-144, DEC-146 | WP2, WP7 | IMP-CORE-004, 008, IMP-DYN-001~002, 006, 011~017, IMP-SCN-018~019, 021, IMP-INT-002 | TC-CORE-005, 007~008, 013, 017, TC-DYN-001~003, 009, 011~012, 018~026, TC-SCN-025~026, TC-INT-001, TC-QA-229, 247~249, 255 | 검증완료 |
+| REQ-DYN-002 | PRP-DYN-001 | DEC-007, DEC-126, DEC-133, DEC-134, DEC-135, DEC-144, DEC-145, DEC-146 | WP2, WP7, WP10 | IMP-API-028, 037~038, IMP-DYN-001~002, 007, 010~017, IMP-CORE-034, 039, 041, IMP-SCN-017, 020~021 | TC-API-013, 021~022, TC-DYN-001~003, 009, 011, 013, 016~026, TC-CORE-050~051, 056, TC-SITL-001, TC-SCN-024, 027, TC-QA-229, 248~250, 255 | 검증완료 |
 | REQ-DYN-003 | PRP-DYN-002, PRP-SIM-002 | DEC-005 | WP1, WP2 | IMP-API-006, IMP-CORE-002, 017, 020, 021, IMP-DYN-004 | TC-CORE-001~006, 009~010, 028~030, 032, 033, TC-DYN-001, 005~008 | 검증완료 |
 | REQ-DYN-004 | PRP-DYN-002 | DEC-005, DEC-126 | WP2 | IMP-API-006, IMP-CORE-008, IMP-DYN-003~004, 006, 011 | TC-CORE-013, 017, 050, TC-DYN-001, 004~008, 012, 018~020 | 검증완료 |
 | REQ-DYN-005 | PRP-DYN-003 | DEC-012, DEC-064, DEC-066, DEC-133, DEC-138 | WP2, WP8 | IMP-PAY-005, 008~009, 012~013, IMP-CORE-022, 036 | TC-PAY-008~011, 014~019, 022~023, TC-CORE-053, TC-QA-225~228 | 검증완료 |
@@ -42,7 +42,7 @@
 | REQ-LNK-003 | PRP-LNK-001 | DEC-009, DEC-078, DEC-101, DEC-105, DEC-136, DEC-138 | WP3, WP4 | IMP-CORE-011, IMP-LNK-010, IMP-LNK-024, 032~033, IMP-AGT-037~039, IMP-AGT-054~055, IMP-AGT-059, 076~077 | TC-CORE-016, TC-LNK-007, TC-LNK-027~029, 040~041, TC-AGT-094~117, TC-QA-119~126, TC-AGT-144~145, TC-AGT-149, 184~185, TC-QA-202, 227, 230, 233, 235 | 검증완료 |
 | REQ-LNK-004 | PRP-LNK-001, PRP-LNK-002 | DEC-008 | WP4 | IMP-LNK-001, 008 | TC-LNK-001, 004~006, 008~009, 011 | 검증완료 |
 | REQ-CFG-001 | PRP-CFG-001 | DEC-029, DEC-049, DEC-050, DEC-109, DEC-126, DEC-132, DEC-136, DEC-138, DEC-144 | WP5, WP7 | IMP-API-008~010, 029, IMP-CORE-006~007, 025, 036, IMP-SCN-001, 003, 006~008, 011~017, IMP-UI-100, 103, 106 | TC-API-014, TC-CORE-009, 011~012, 039, 050, 053, TC-SCN-001~002, 004~010, 014~024, TC-UI-093~094, 097~100, 103, TC-QA-232~239 | 검증완료 |
-| REQ-CFG-002 | PRP-CFG-001 | DEC-132, DEC-138, DEC-144, DEC-145 | WP7, WP5 | IMP-SCN-001~004, 016, 018~020, IMP-UI-100 | TC-SCN-001~007, 023, 025~027, TC-UI-093 | 검증완료 |
+| REQ-CFG-002 | PRP-CFG-001 | DEC-132, DEC-138, DEC-144, DEC-145, DEC-146 | WP7, WP5 | IMP-SCN-001~004, 016, 018~021, IMP-UI-100 | TC-SCN-001~007, 023, 025~027, TC-UI-093 | 검증완료 |
 | REQ-CFG-003 | PRP-CFG-001 | DEC-035, DEC-036, DEC-136 | WP1, WP3, WP5, WP7 | IMP-API-012~013, IMP-SCN-009, IMP-CORE-013, IMP-DYN-008, IMP-AGT-021~022, IMP-UI-045~051, 104 | TC-API-006~007, TC-SCN-011, TC-DYN-014, TC-CORE-019~023, TC-AGT-029~034, TC-UI-028~031, 101 | 검증완료 |
 | REQ-PAY-001 | PRP-PAY-001, PRP-CFG-001 | DEC-046, DEC-138 | WP8, WP7 | IMP-API-029, IMP-PAY-002, IMP-SCN-010, 015~016 | TC-API-014, TC-PAY-013, TC-SCN-012~013, 022~023 | 검증완료 |
 | REQ-PAY-002 | PRP-PAY-001 | DEC-018, DEC-047, DEC-051, DEC-056, DEC-063 | WP8, WP3 | IMP-PAY-001, 003, IMP-CORE-022, IMP-AGT-029~031 | TC-PAY-001~004, 019, TC-CORE-034, 037, TC-AGT-051~062, TC-QA-232, 234, 237~238 | 검증완료 |
@@ -383,6 +383,15 @@
 | TC-AGT-207 | `L1CbfSafetyFilter` Hard Deck·실속·MAC 분리 및 `bfm_rule`/`bfm_rl` L1 경계 준수 단위 시험 | `algorithms/tests/test_cbf_rta.py` | REQ-BHV-001, REQ-STD-001, IMP-AGT-099 |
 | TC-QA-253 | 공대지 SEAD/DEAD 3역할 패키지(`ea-1`·`sead-1`·`isr-1` vs `sam-1`) + `agm_standoff` 실스택 Lockstep E2E 및 결정성 검증 | `qa/test_sead_package_e2e.py`, `scenario/examples/sead_dead_package_demo.json` | REQ-BHV-001, REQ-BHV-003, REQ-PAY-004, IMP-PAY-016, IMP-AGT-098 |
 | TC-QA-254 | 4:4 BVR(`40 km` 조우) → WVR 연속 다층 교전(`bvr_aam_doctrine` `skate`/`banzai` → `WVR_MERGE` `bfm_rule` + `gun_20mm`) 실스택 Lockstep E2E 및 결정성 검증 | `qa/test_bvr4v4_wvr_e2e.py`, `scenario/examples/bvr_to_wvr_4v4.json` | REQ-BHV-001, REQ-BHV-003, REQ-PAY-004, IMP-PAY-015, IMP-AGT-096 |
+| IMP-API-038 | 계약 `0.32.0` `DynamicsKind.DYNAMICS_KIND_DOF6_FIGHTER = 8` Protobuf 및 Python 바인딩 추가 | `proto/swarm/v1/entity.proto`, `api/python/src/swarm_api/__init__.py` | REQ-DYN-002, DEC-146 |
+| TC-API-022 | 계약 `0.32.0` 버전 및 `DYNAMICS_KIND_DOF6_FIGHTER = 8` 직렬화 검증 | `api/python/tests/test_contract_epoch.py` | REQ-DYN-002, IMP-API-038, DEC-146 |
+| IMP-SCN-021 | 시나리오 JSON Schema 및 검증기 `"dof6_fighter"` / `airframe`(`f16`/`fa18`/`f15`) 수용 | `scenario/src/swarm_scenario/schema/scenario.schema.json`, `scenario/src/swarm_scenario/validate.py` | REQ-CFG-002, REQ-DYN-001, DEC-146 |
+| IMP-DYN-016 | C++20 17상태 쿼터니언 6-DoF 전투기 3기종(`f16`/`fa18`/`f15`) 강체 동역학 및 팩토리 통합 | `dynamics/include/swarm/dyn/dof6_fighter.hpp`, `dynamics/src/dof6_fighter.cpp`, `dynamics/src/factory.cpp` | REQ-DYN-001, REQ-DYN-002, DEC-146 |
+| IMP-DYN-017 | C++20 6-DoF 전투기 내루프 FLCS/CAS(RSS 안정화·AOA 리미터·ARI) 및 외루프 GNC(`gnc_kinematic`/`gnc_hsa`) | `dynamics/src/dof6_fighter.cpp` | REQ-DYN-001, REQ-DYN-002, DEC-146 |
+| TC-DYN-024 | 6-DoF 전투기 3기종(`f16`/`fa18`/`f15`) 트림 잔차(`< 1e-8`) 및 수평 직진 단위 시험 | `dynamics/tests/test_dynamics.cpp` (`ctest` 114/114) | REQ-DYN-001, IMP-DYN-016, DEC-146 |
+| TC-DYN-025 | F-16 HSA 계단 응답·고-G/AOA 리미터·F/A-18 고AOA·F-15 고상승 단위 시험 | `dynamics/tests/test_dynamics.cpp` (`ctest` 114/114) | REQ-DYN-001, IMP-DYN-017, DEC-146 |
+| TC-DYN-026 | `DYNAMICS_KIND_DOF6_FIGHTER` 팩토리·`map_control` 3모드·360° 수직 루프 무특이점 단위 시험 | `dynamics/tests/test_dynamics.cpp` (`ctest` 114/114) | REQ-DYN-002, IMP-DYN-016, IMP-DYN-017, DEC-146 |
+| TC-QA-255 | 6-DoF 전투기 1:1 WVR(`f16` vs `fa18` + `bfm_rule` + `gun_20mm`) 실스택 Lockstep E2E 및 결정성 검증 | `qa/test_dof6_fighter_e2e.py`, `scenario/examples/dof6_fighter_wvr_1v1.json` | REQ-DYN-001, REQ-DYN-002, IMP-DYN-016, IMP-DYN-017, DEC-146 |
 
 ## 시험 결과
 
@@ -672,6 +681,11 @@
 | TC-AGT-207 | 통과 | 2027-01-01 | `algorithms/tests/test_cbf_rta.py` (`IMP-AGT-099`): `L1CbfSafetyFilter` 3대 CBF(Hard Deck·실속·MAC 분리) 및 `bfm_rule`/`bfm_rl` 기본 통합·C4 L1 경계 위반 `0`건 검증 |
 | TC-QA-253 | 통과 (SEAD/DEAD 3역할 실스택) | 2027-01-01 | `qa/test_sead_package_e2e.py` (`IMP-PAY-016`/`TC-PAY-026`, `IMP-AGT-098`/`TC-AGT-206`): EA 선행 재밍(`t=0.0 s`) → 스탠드오프 발사(`13,907.8 m`, 최소 이격 `13,534.1 m > 10 km` SAM WEZ) → `sam-1` 파괴(`t=29.49 s`), 아군 3기 전원 생존, `NaN=0`, 2회 결정성 100%, C4 경계 위반 `0`건 |
 | TC-QA-254 | 통과 (4:4 BVR 40 km → WVR 실스택) | 2027-01-01 | `qa/test_bvr4v4_wvr_e2e.py` (`scenario/examples/bvr_to_wvr_4v4.json`, `IMP-PAY-015`, `IMP-AGT-096`): 초기 `40 km` 조우 → P2P 표적 분배 → BVR `aam_bvr` 발사·Crank/F-Pole → `WVR_MERGE`(`bfm_rule`+`gun_20mm`) 자동 핸드오버·근접 병합(`< 10 km`), `NaN=0`, Hard Deck 준수, 동일 시드 2회 결정성 100% (`113.93 s`) |
+| TC-API-022 | 통과 (`206 passed`) | 2027-01-01 | `api/python/tests/test_contract_epoch.py` (`IMP-API-038`, `DEC-146`): 계약 `0.32.0` 및 `DYNAMICS_KIND_DOF6_FIGHTER = 8` 직렬화 검증 |
+| TC-DYN-024 | 통과 (`ctest` 114/114) | 2027-01-01 | `dynamics/tests/test_dynamics.cpp` (`IMP-DYN-016`, `DEC-146`): 3기종(`f16`/`fa18`/`f15`) 트림 잔차 `8.69e-10 / 8.61e-10 / 1.03e-09`, `q_err=1.11e-16` |
+| TC-DYN-025 | 통과 (`ctest` 114/114) | 2027-01-01 | `dynamics/tests/test_dynamics.cpp` (`IMP-DYN-017`, `DEC-146`): F-16 HSA(`alt=3,449.5 m`, `va=259.7 m/s`, `hdg=48.8°`), F-16 AOA 보호(`19.0°`), F/A-18 고AOA(`39.4°`), F-15 고상승(`281.2 > 266.8 m/s`) |
+| TC-DYN-026 | 통과 (`ctest` 114/114) | 2027-01-01 | `dynamics/tests/test_dynamics.cpp` (`IMP-DYN-016~017`, `DEC-146`): 팩토리·`map_control` 3모드·360° 수직 루프(`max_climb_sin=1.0000`, `min_vn=-68.3 m/s`, `max_q_err=2.22e-16`, `NaN=0`) |
+| TC-QA-255 | 통과 (6-DoF 전투기 1:1 실스택) | 2027-01-01 | `qa/test_dof6_fighter_e2e.py` (`scenario/examples/dof6_fighter_wvr_1v1.json`, `DEC-146`, `IMP-DYN-016~017`): `f16` vs `fa18` 600프레임 Lockstep 완주(`29.40 s`), `NaN=0`, `max_q_err < 1e-4`, Hard Deck 준수, 2회 결정성 100% |
 
 ## 프로세스 결정
 

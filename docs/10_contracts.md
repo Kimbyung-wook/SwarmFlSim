@@ -2,7 +2,8 @@
 
 - WP 세션들은 이 문서와 `proto/`, `api/`, `bus/`만으로 서로 연결한다 (DEC-015).
 - 이 계약을 바꿀 때는 WP0을 거친다. 바꾸면 `CONTRACT_VERSION`(`api/python/src/swarm_api/__init__.py`)을 올린다.
-- 계약 버전: 0.31.0
+- 계약 버전: 0.32.0
+  - 0.32.0: 6-DoF 전투기(F-16 Tier A / F/A-18 Tier A- / F-15 Tier B) 도입용 `DynamicsKind.DYNAMICS_KIND_DOF6_FIGHTER = 8` (시나리오 kind `"dof6_fighter"`, `airframe`: `"f16"` | `"fa18"` | `"f15"`) 추가 (`DEC-146`, `IMP-API-038`, `IMP-SCN-021`)
   - 0.31.0: P8 외부 물리(PX4/ArduPilot SITL) 수용용 `DynamicsKind.DYNAMICS_KIND_EXTERNAL = 7`, `ExternalState`(`MAPPING_CLASS_SIM`) 및 `onboard/<id>/ExternalState` 키 추가 (`DEC-145`, `IMP-API-037`)
   - 0.30.0: 수백 대 트래픽 1 Hz 집계 메시지(`LinkStatsAggregate`, `EntityLinkStats`, `PairLinkStats`, `MAPPING_CLASS_SIM`) 및 키 `link/stats/aggregate` 추가(`OPN-034`), WebSocket 브리지 프로토콜 v2(`ver=2`, `sub_id`, `flags`, `topic_id` 인턴, `?proto=2`/`hello.protocol=2` 협상, v1 하위 호환, `OPN-033`) 추가
   - 0.29.0: 임무 계획 변경 요청/상태 STD 메시지(`PlanModificationRequest`→`MA_PlanModificationRequest`, `PlanModificationStatus`→`MA_PlanModificationRequestStatus`, `L1_INTERFACE_MP`, `MPPort.plan_modification_requests()`/`MPPort.send()`, 양방향 `swarm/<src>/tx/mp/PlanModificationRequest`·`swarm/<dst>/rx/mp/PlanModificationRequest`·`PlanModificationStatus`) 추가 (DEC-130(2), OPN-087)
@@ -226,7 +227,7 @@ flowchart LR
 | 방향 | 텍스트 프레임 | 의미 |
 |---|---|---|
 | C → S | `{"op":"hello","protocol":2,"client":"ui-01","role":"operator","gcs":"gcs-01","operator":"op-1"}` | 첫 메시지. `protocol`(선택, 기본 1 또는 URL `?proto=`). `role`: `admin`(`control` 별칭 정규화) / `operator` / `approver` / `observer`. `gcs`가 비어 있으면 강제 `observer` (DEC-020). `operator` 생략 시 `client` 사용 |
-| S → C | `{"op":"welcome","protocol":2,"contract":"0.31.0","role":"operator","operator":"op-1","gcs":"gcs-01","permissions":[...]}` | 접속 승인. `protocol`은 협상된 버전(1 또는 2), `contract`는 `CONTRACT_VERSION`, `permissions`는 역할별 권한 토큰 목록 (`docs/63_ui_rbac_design.md`) |
+| S → C | `{"op":"welcome","protocol":2,"contract":"0.32.0","role":"operator","operator":"op-1","gcs":"gcs-01","permissions":[...]}` | 접속 승인. `protocol`은 협상된 버전(1 또는 2), `contract`는 `CONTRACT_VERSION`, `permissions`는 역할별 권한 토큰 목록 (`docs/63_ui_rbac_design.md`) |
 | C → S | `{"op":"sub","id":1,"key":"truth/**","max_hz":10}` | 구독. `max_hz` 0이면 제한 없음. 같은 키는 주기 안에서 마지막 메시지만 보낸다 |
 | S → C | `{"op":"sub_ack","id":1,"sub_id":1,"key":"truth/**","wildcard":true}` | (v2 전용) `sub` 수락 시 16-bit `sub_id`(`1..65535`) 할당 통지 |
 | S → C | `{"op":"topic_def","topic_id":1,"key":"truth/state","encoding":"application/protobuf;swarm.v1.TruthFrame"}` | (v2 전용) 와일드카드 구독에서 새 `(key, encoding)` 최초 등장 시 1회 선행 등록 |

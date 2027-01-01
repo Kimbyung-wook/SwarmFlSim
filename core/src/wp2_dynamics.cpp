@@ -5,6 +5,7 @@
 #include <stdexcept>
 
 #include "swarm/dyn/dof5_f16.hpp"
+#include "swarm/dyn/dof6_fighter.hpp"
 #include "swarm/dyn/models.hpp"
 #include "swarm/dyn/terrain.hpp"
 
@@ -55,6 +56,9 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
     if (spec.dynamics() == v1::DYNAMICS_KIND_DOF5) {
       return dyn::make_dof5_model(spec.airframe(), airframe_params(spec.dynamics(), spec.airframe()));
     }
+    if (spec.dynamics() == v1::DYNAMICS_KIND_DOF6_FIGHTER) {
+      return dyn::make_dof6_fighter_model(spec.airframe(), airframe_params(spec.dynamics(), spec.airframe()));
+    }
     return dyn::make_model(spec.dynamics(), airframe_params(spec.dynamics(), spec.airframe()));
   };
   p.make_integrator = [name = opt.integrator, params = opt.integrator_params] {
@@ -81,6 +85,15 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof6Model::kElevatorCmd] = x[dyn::Dof6Model::kElevator];
       u[dyn::Dof6Model::kRudderCmd] = x[dyn::Dof6Model::kRudder];
       u[dyn::Dof6Model::kThrottleCmd] = x[dyn::Dof6Model::kThrottle];
+    } else if (dynamic_cast<const dyn::Dof6FighterModel*>(&m)) {
+      const double va = std::sqrt(x[dyn::Dof6FighterModel::kU] * x[dyn::Dof6FighterModel::kU] +
+                                  x[dyn::Dof6FighterModel::kV] * x[dyn::Dof6FighterModel::kV] +
+                                  x[dyn::Dof6FighterModel::kW] * x[dyn::Dof6FighterModel::kW]);
+      u[dyn::Dof6FighterModel::kIn0] = std::max(va, 80.0);
+      u[dyn::Dof6FighterModel::kIn1] = 0.0;
+      u[dyn::Dof6FighterModel::kIn2] = 0.0;
+      u[dyn::Dof6FighterModel::kIn3] = 0.0;
+      u[dyn::Dof6FighterModel::kMode] = dyn::Dof6FighterModel::kModeKinematic;
     }
   };
   p.engine_out = [](const dyn::DynamicsModel& m, std::span<double> u) {
@@ -92,6 +105,12 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
       u[dyn::Dof5F16Model::kThrottleCmd] = 0.0;
     else if (dynamic_cast<const dyn::Dof6Model*>(&m))
       u[dyn::Dof6Model::kThrottleCmd] = 0.0;
+    else if (const auto* d6f = dynamic_cast<const dyn::Dof6FighterModel*>(&m)) {
+      if (u[dyn::Dof6FighterModel::kMode] > 1.5)
+        u[dyn::Dof6FighterModel::kIn0] = d6f->params().min_speed_mps;
+      else
+        u[dyn::Dof6FighterModel::kIn3] = 0.0;
+    }
   };
   // IMP-CORE-034 (DEC-134): 제어 입력 u를 반영한 관성 가속도 NED [m/s²] 계산
   p.compute_acc_ned = [](const dyn::DynamicsModel& m, std::span<const double> x, std::span<const double> u,
@@ -102,6 +121,10 @@ DynamicsProvider wp2_provider(const Wp2DynamicsOptions& opt) {
     }
     if (const auto* d6 = dynamic_cast<const dyn::Dof6Model*>(&m)) {
       d6->compute_acc_ned(x, u, env, acc_ned);
+      return true;
+    }
+    if (const auto* d6f = dynamic_cast<const dyn::Dof6FighterModel*>(&m)) {
+      d6f->compute_acc_ned(x, u, env, acc_ned);
       return true;
     }
     if (const auto* d3 = dynamic_cast<const dyn::Dof3Model*>(&m)) {

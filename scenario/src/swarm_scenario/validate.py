@@ -29,10 +29,12 @@ _DEPLOYED_FIELDS = (
 )
 
 
-# IMP-SCN-011, IMP-SCN-014, IMP-SCN-018, IMP-SCN-020 (DEC-126, OPN-098, DEC-145): Core가 받는 동역학 종류
-IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static", "external"})
+# IMP-SCN-011, IMP-SCN-014, IMP-SCN-018, IMP-SCN-020, IMP-SCN-021 (DEC-126, OPN-098, DEC-145, DEC-146): Core가 받는 동역학 종류
+IMPLEMENTED_DYNAMICS = frozenset({"dof2", "dof3", "dof5", "dof6", "scripted", "static", "external", "dof6_fighter"})
 # IMP-SCN-019 (DEC-144, IMP-DYN-015): dof5 다기종 기체 프리셋
 DOF5_AIRFRAMES = frozenset({"f16", "fa18", "f15", "red_degraded"})
+# IMP-SCN-021 (DEC-146): dof6_fighter 6-DoF 전투기 기체 프리셋
+DOF6_FIGHTER_AIRFRAMES = frozenset({"f16", "fa18", "f15"})
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,8 @@ def _semantic(doc: dict[str, Any]) -> list[Issue]:
         af = ent.get("airframe")
         if ent["dynamics"] == "dof5" and af and af not in (DOF5_AIRFRAMES | {"generic"}):
             issues.append(Issue(f"{base}/airframe", f"dof5는 {', '.join(sorted(DOF5_AIRFRAMES))} 기체 프리셋만 지원한다 (미지원: {af!r})"))
+        if ent["dynamics"] == "dof6_fighter" and af and af not in DOF6_FIGHTER_AIRFRAMES:
+            issues.append(Issue(f"{base}/airframe", f"dof6_fighter는 {', '.join(sorted(DOF6_FIGHTER_AIRFRAMES))} 기체 프리셋만 지원한다 (미지원: {af!r})"))
         lp_name = ent.get("link_profile")
         if lp_name and lp_name not in valid_profiles:
             issues.append(Issue(f"{base}/link_profile", f"없는 링크 프로파일 {lp_name!r} (DEC-029)"))

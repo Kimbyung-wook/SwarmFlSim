@@ -221,9 +221,14 @@ class _BfmBaseMA(MissionAutonomy):
         ctx.ports.md.record("cbf_reason", dec.reason)
         return dec.heading_rad, dec.speed_mps, dec.alt_m, dec.fire
 
+    @staticmethod
+    def _now_us(ctx: AgentContext) -> int:
+        v = getattr(ctx, "sim_time_us", None)
+        return int(v) if v is not None else round(float(ctx.sim_time_s) * 1_000_000)
+
     def _broadcast_p2p_state(self, ctx: AgentContext, nav: vi_pb2.NavigationReport) -> None:
         """5 Hz 주기로 아군 P2P PeerStatus 및 최근 탐지 TrackShare를 송신한다."""
-        now_us = ctx.sim_time_us
+        now_us = self._now_us(ctx)
         if now_us - self._last_peer_tx_us < 200_000:
             return
         self._last_peer_tx_us = now_us
@@ -243,7 +248,7 @@ class _BfmBaseMA(MissionAutonomy):
         self, ctx: AgentContext, stale_s: float
     ) -> tuple[list[_TargetTrack], list[_PeerTrack]]:
         """L1 MS detections + P2P inbox(TrackShare, PeerStatus)로 적기·아군 트랙을 갱신·거리순 정렬한다."""
-        now_us = ctx.sim_time_us
+        now_us = self._now_us(ctx)
         for d in ctx.ports.ms.detections():
             if d.target_id == ctx.entity_id:
                 continue
@@ -380,9 +385,10 @@ class _BfmBaseMA(MissionAutonomy):
         if not self.gun_id:
             return False
         if rng <= wez_r_max and ata_deg <= wez_cone_deg + 1.0:
-            if ctx.sim_time_us - self._last_fire_us >= 200_000:
+            now_us = self._now_us(ctx)
+            if now_us - self._last_fire_us >= 200_000:
                 ctx.ports.ms.command(ms_pb2.StrikeCommand(payload_id=self.gun_id, target_id=tgt.target_id))
-                self._last_fire_us = ctx.sim_time_us
+                self._last_fire_us = now_us
             return True
         return False
 
@@ -425,7 +431,7 @@ class BfmRuleMA(_BfmBaseMA):
     def on_params(self, ctx: AgentContext, changed: dict) -> None:
         self._load_params(ctx)
 
-    def on_step(self, ctx: AgentContext, dt_s: float) -> None:
+    def on_step(self, ctx: AgentContext, dt_s: float = 0.02) -> None:
         nav = ctx.ports.vi.nav()
         if nav is None:
             return
@@ -699,7 +705,7 @@ class BfmRlMA(_BfmBaseMA):
 
         return obs
 
-    def on_step(self, ctx: AgentContext, dt_s: float) -> None:
+    def on_step(self, ctx: AgentContext, dt_s: float = 0.02) -> None:
         nav = ctx.ports.vi.nav()
         if nav is None or self._policy is None:
             return

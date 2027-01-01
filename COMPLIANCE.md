@@ -1,6 +1,6 @@
 # SwarmFlSim 표준 적합성 선언서 (COMPLIANCE)
 
-- **대상 시스템**: `SwarmFlSim` (계약 버전 `0.31.0`, 기준 브랜치 `wp0-contracts`)
+- **대상 시스템**: `SwarmFlSim` (계약 버전 `0.32.0`, 기준 브랜치 `wp0-contracts`)
 - **최종 기준일**: 2026-12-31
 - **공식 양식 참고**: OpenArsenal `ams-gra-hello-world-sk` (`sensors-squall/COMPLIANCE.md` 패턴 — 구현·검증 항목, 미구현/보류 항목, 해당없음 프로파일 조건을 명확히 분리)
 - **권위 있는 상세 기준선 문서**:

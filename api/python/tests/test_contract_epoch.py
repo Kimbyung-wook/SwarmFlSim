@@ -1,10 +1,10 @@
-"""TC-API-010/011/013/014/015/019/020/021: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.31.0 스키마 검증"""
+"""TC-API-010/011/013/014/015/019/020/021/022: 모의 시각 기준 RunSpec.epoch_utc_us (DEC-098) 및 계약 0.25.0~0.32.0 스키마 검증"""
 import swarm_api
 from swarm.v1 import c2_pb2, common_pb2, entity_pb2, fa_pb2, link_pb2, mp_pb2, ms_pb2, options_pb2, p2p_pb2, sim_pb2, vi_pb2
 
 
 def test_contract_version():
-    assert swarm_api.CONTRACT_VERSION == "0.31.0"
+    assert swarm_api.CONTRACT_VERSION == "0.32.0"
 
 
 def test_epoch_field_roundtrip_and_default():
@@ -302,3 +302,18 @@ def test_contract_031_external_dynamics_and_state():
     assert back.kinematics.velocity_ned_mps.x == 15.0
     assert back.energy_frac == 0.82
     assert back.armed is True
+
+
+def test_contract_032_dof6_fighter_dynamics():
+    """TC-API-022: 계약 0.32.0 DYNAMICS_KIND_DOF6_FIGHTER = 8 직렬화 검증 (DEC-146, IMP-API-038)."""
+    assert entity_pb2.DYNAMICS_KIND_DOF6_FIGHTER == 8
+    spec = entity_pb2.EntitySpec(
+        id="blue-1",
+        kind=entity_pb2.ENTITY_KIND_UAV,
+        side=entity_pb2.SIDE_BLUE,
+        dynamics=entity_pb2.DYNAMICS_KIND_DOF6_FIGHTER,
+        airframe="f16",
+    )
+    back = entity_pb2.EntitySpec.FromString(spec.SerializeToString())
+    assert back.dynamics == entity_pb2.DYNAMICS_KIND_DOF6_FIGHTER
+    assert back.airframe == "f16"

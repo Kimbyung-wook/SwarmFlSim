@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "swarm/dyn/dof5_f16.hpp"
+#include "swarm/dyn/dof6_fighter.hpp"
 #include "swarm/dyn/factory.hpp"
 #include "swarm/dyn/geo.hpp"
 #include "swarm/dyn/integrators.hpp"
@@ -1223,13 +1224,211 @@ void tc023() {
   }
 }
 
+// TC-DYN-024 (IMP-DYN-016, DEC-146): 6-DoF 전투기 3기종(f16, fa18, f15) 수평 순항 트림 10초 유지, ||q||=1, NaN=0
+void tc024() {
+  const Environment env;
+  Rk4Integrator rk4(Rk4Integrator::Config{0.005});
+  const char* kJets[] = {"f16", "fa18", "f15"};
+
+  for (const char* af : kJets) {
+    auto dm = make_dof6_fighter_model(af);
+    check(dm != nullptr, "tc024 make_dof6_fighter_model non-null");
+    const auto& m = dynamic_cast<const Dof6FighterModel&>(*dm);
+
+    std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+    const auto tr = m.make_trim_state(37.5, 127.0, 3000.0, 220.0, 0.0, 0.0, x, u);
+    check(tr.ok && tr.residual < 1e-2, "tc024 trim converged");
+
+    bool any_nan = false;
+    double max_q_err = 0.0;
+    for (int i = 0; i < 500; ++i) {  // 10.0 s (FLCS+GNC 유지, F-16 RSS 안정화 포함)
+      rk4.step(m, i * 0.02, 0.02, x, u, env);
+      Dof6FighterModel::normalize_state_quat(x);
+      for (double v : x) {
+        if (!std::isfinite(v)) any_nan = true;
+      }
+      max_q_err = std::max(max_q_err, std::abs(Dof6FighterModel::quat_norm(x) - 1.0));
+    }
+    double va = 0.0, alpha = 0.0, beta = 0.0;
+    Dof6FighterModel::aero_angles(x, va, alpha, beta);
+    std::fprintf(stderr, "  [TC-DYN-024 %s] trim_res=%.2e alt=%.2fm va=%.2fm/s alpha=%.2fdeg beta=%.3fdeg q_err=%.2e\n",
+                 af, tr.residual, x[Dof6FighterModel::kAlt], va, alpha * geo::kRadToDeg, beta * geo::kRadToDeg,
+                 max_q_err);
+    check(!any_nan, "tc024 10s trim zero NaN");
+    check(max_q_err < 1e-12, "tc024 10s trim unit quaternion");
+    check_near(x[Dof6FighterModel::kAlt], 3000.0, 15.0, "tc024 10s trim altitude stable");
+    check_near(va, 220.0, 5.0, "tc024 10s trim speed stable");
+    check(std::abs(beta) < 2.0 * geo::kDegToRad, "tc024 10s trim zero sideslip");
+  }
+}
+
+// TC-DYN-025 (IMP-DYN-017, DEC-146): HsaCommand 계단 응답, 9G급 선회·F/A-18 고AOA·F-15 고상승·AOA 리미터 검증
+void tc025() {
+  const Environment env;
+  Rk4Integrator rk4(Rk4Integrator::Config{0.005});
+
+  // 1) F-16 HsaCommand 고도(+500m)/속도(+40m/s)/방위(+60deg) 계단 응답
+  {
+    const Dof6FighterModel m(Dof6FighterParams::f16_dof6());
+    std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+    m.make_trim_state(37.5, 127.0, 3000.0, 220.0, 0.0, 0.0, x, u);
+    const double tgt_hdg = 60.0 * geo::kDegToRad;
+    for (int i = 0; i < 600; ++i) {  // 12 s
+      const auto sc = m.gnc_hsa(x, tgt_hdg, 260.0, 3500.0, env);
+      u[Dof6FighterModel::kIn0] = sc.da_cmd_rad;
+      u[Dof6FighterModel::kIn1] = sc.de_cmd_rad;
+      u[Dof6FighterModel::kIn2] = sc.dr_cmd_rad;
+      u[Dof6FighterModel::kIn3] = sc.throttle;
+      u[Dof6FighterModel::kMode] = Dof6FighterModel::kModeActuator;
+      rk4.step(m, i * 0.02, 0.02, x, u, env);
+      Dof6FighterModel::normalize_state_quat(x);
+    }
+    KinematicSample ks;
+    m.to_kinematic(x, env, ks);
+    const double chi = std::atan2(ks.vel_ned_mps[1], ks.vel_ned_mps[0]);
+    const double va = std::sqrt(ks.vel_ned_mps[0] * ks.vel_ned_mps[0] + ks.vel_ned_mps[1] * ks.vel_ned_mps[1] +
+                                ks.vel_ned_mps[2] * ks.vel_ned_mps[2]);
+    std::fprintf(stderr, "  [TC-DYN-025 f16 HSA] alt=%.1fm va=%.1fm/s hdg=%.1fdeg\n", ks.alt_m, va,
+                 chi * geo::kRadToDeg);
+    check(ks.alt_m > 3350.0 && ks.alt_m < 3650.0, "tc025 f16 HSA altitude step");
+    check(va > 240.0 && va < 280.0, "tc025 f16 HSA speed step");
+    check(std::abs(chi - tgt_hdg) < 12.0 * geo::kDegToRad, "tc025 f16 HSA heading step");
+  }
+
+  // 2) F-16 고속 고-G 선회 + AOA 리미터(<= 28deg)
+  {
+    const Dof6FighterModel m(Dof6FighterParams::f16_dof6());
+    std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+    m.make_trim_state(37.5, 127.0, 2000.0, 320.0, 0.0, 0.0, x, u);
+    double max_nz = 0.0, max_alpha_deg = 0.0;
+    for (int i = 0; i < 150; ++i) {  // 3 s
+      const auto sc = m.flcs_control(x, 8.5, 0.0, 1.5, env);
+      u[0] = sc.da_cmd_rad;
+      u[1] = sc.de_cmd_rad;
+      u[2] = sc.dr_cmd_rad;
+      u[3] = sc.throttle;
+      u[4] = Dof6FighterModel::kModeActuator;
+      rk4.step(m, i * 0.02, 0.02, x, u, env);
+      Dof6FighterModel::normalize_state_quat(x);
+      double acc[3]{};
+      m.compute_acc_ned(x, u, env, acc);
+      const double nz_est = std::sqrt(acc[0] * acc[0] + acc[1] * acc[1] + (acc[2] - env.gravity_mps2) * (acc[2] - env.gravity_mps2)) /
+                            env.gravity_mps2;
+      max_nz = std::max(max_nz, nz_est);
+      double va = 0.0, a = 0.0, b = 0.0;
+      Dof6FighterModel::aero_angles(x, va, a, b);
+      max_alpha_deg = std::max(max_alpha_deg, a * geo::kRadToDeg);
+    }
+    std::fprintf(stderr, "  [TC-DYN-025 f16 pull] max_nz=%.2fg max_alpha=%.1fdeg\n", max_nz, max_alpha_deg);
+    check(max_nz >= 6.0, "tc025 f16 achieves high-G maneuver (>= 6g)");
+    check(max_alpha_deg <= 29.0, "tc025 f16 AOA limiter protects stall (< 29deg)");
+  }
+
+  // 3) F/A-18 고받음각(> 25deg, <= 43deg) 기동 & F-15 고상승(> F/A-18)
+  {
+    const Dof6FighterModel m18(Dof6FighterParams::fa18_dof6());
+    std::vector<double> x18(m18.state_size(), 0.0), u18(m18.input_size(), 0.0);
+    m18.make_trim_state(37.5, 127.0, 3000.0, 155.0, 0.0, 0.0, x18, u18);
+    double max_a18 = 0.0;
+    for (int i = 0; i < 150; ++i) {
+      const auto sc = m18.flcs_control(x18, 7.0, 0.0, 1.5, env);
+      u18 = {sc.da_cmd_rad, sc.de_cmd_rad, sc.dr_cmd_rad, sc.throttle, Dof6FighterModel::kModeActuator};
+      rk4.step(m18, i * 0.02, 0.02, x18, u18, env);
+      Dof6FighterModel::normalize_state_quat(x18);
+      double va = 0.0, a = 0.0, b = 0.0;
+      Dof6FighterModel::aero_angles(x18, va, a, b);
+      max_a18 = std::max(max_a18, a * geo::kRadToDeg);
+    }
+    std::fprintf(stderr, "  [TC-DYN-025 fa18 high-AOA] max_alpha=%.1fdeg\n", max_a18);
+    check(max_a18 > 25.0 && max_a18 < 45.0, "tc025 fa18 reaches high-AOA (25..45deg) safely");
+
+    // F-15 vs F/A-18 최대 A/B 30° 상승 가속(비잉여출력 P_s) 비교
+    const Dof6FighterModel m15(Dof6FighterParams::f15_dof6());
+    auto climb_end_speed = [&](const Dof6FighterModel& mj) {
+      std::vector<double> xj(mj.state_size(), 0.0), uj(mj.input_size(), 0.0);
+      mj.make_trim_state(37.5, 127.0, 3000.0, 260.0, 0.0, 30.0 * geo::kDegToRad, xj, uj);
+      xj[Dof6FighterModel::kPower] = 100.0;
+      for (int i = 0; i < 250; ++i) {  // 5 s
+        const auto sc = mj.flcs_control(xj, std::cos(30.0 * geo::kDegToRad), 0.0, 1.5, env);
+        uj = {sc.da_cmd_rad, sc.de_cmd_rad, sc.dr_cmd_rad, 1.5, Dof6FighterModel::kModeActuator};
+        rk4.step(mj, i * 0.02, 0.02, xj, uj, env);
+        Dof6FighterModel::normalize_state_quat(xj);
+      }
+      double va = 0.0, a = 0.0, b = 0.0;
+      Dof6FighterModel::aero_angles(xj, va, a, b);
+      return va;
+    };
+    const double v15 = climb_end_speed(m15);
+    const double v18 = climb_end_speed(m18);
+    std::fprintf(stderr, "  [TC-DYN-025 30deg climb 5s Va] f15=%.1fm/s fa18=%.1fm/s\n", v15, v18);
+    check(v15 > 260.0 && v15 > v18 + 5.0, "tc025 f15 outperforms fa18 in vertical energy climb");
+  }
+}
+
+// TC-DYN-026 (IMP-DYN-016, IMP-DYN-017, DEC-146): 360° 수직 루프(짐벌락 없음, ||q|| 오차 < 1e-12) 및 팩토리/매핑 검증
+void tc026() {
+  const Environment env;
+  Rk4Integrator rk4(Rk4Integrator::Config{0.005});
+
+  // 1) DYNAMICS_KIND_DOF6_FIGHTER 팩토리 및 map_control 3모드 검증
+  check(model_name(swarm::v1::DYNAMICS_KIND_DOF6_FIGHTER) == "dof6_fighter", "tc026 model_name");
+  auto dm = make_model(swarm::v1::DYNAMICS_KIND_DOF6_FIGHTER);
+  check(dm != nullptr && dm->state_size() == 17 && dm->dof() == 6, "tc026 factory creates 17-state 6-DoF fighter");
+
+  std::vector<double> u_map(dm->input_size(), 0.0);
+  swarm::v1::ControlOutput co_kin, co_att, co_act;
+  co_kin.mutable_kinematic()->set_speed_mps(240.0);
+  co_att.mutable_attitude()->set_throttle(1.0);
+  co_act.mutable_actuator()->set_throttle(0.8);
+  check(dm->map_control(co_kin, u_map) && u_map[Dof6FighterModel::kMode] == Dof6FighterModel::kModeKinematic,
+        "tc026 map_control KinematicCmd");
+  check(dm->map_control(co_att, u_map) && u_map[Dof6FighterModel::kMode] == Dof6FighterModel::kModeAttitude,
+        "tc026 map_control AttitudeCmd");
+  check(dm->map_control(co_act, u_map) && u_map[Dof6FighterModel::kMode] == Dof6FighterModel::kModeActuator,
+        "tc026 map_control ActuatorCmd");
+
+  // 2) F-16 360° 수직 루프 (짐벌락·NaN 0, ||q|| 오차 < 1e-12, +90° 수직 통과 + 배면 역방향 통과)
+  const Dof6FighterModel m(Dof6FighterParams::f16_dof6());
+  std::vector<double> x(m.state_size(), 0.0), u(m.input_size(), 0.0);
+  m.make_trim_state(37.5, 127.0, 4000.0, 380.0, 0.0, 0.0, x, u);
+  x[Dof6FighterModel::kPower] = 100.0;
+
+  double max_q_err = 0.0;
+  double max_climb_sin = 0.0;
+  double min_vn = 1e9;
+  bool any_nan = false;
+  for (int i = 0; i < 600; ++i) {  // 12 s
+    const auto sc = m.flcs_control(x, 6.8, 0.0, 1.5, env);
+    u = {sc.da_cmd_rad, sc.de_cmd_rad, sc.dr_cmd_rad, sc.throttle, Dof6FighterModel::kModeActuator};
+    rk4.step(m, i * 0.02, 0.02, x, u, env);
+    Dof6FighterModel::normalize_state_quat(x);
+    for (double v : x) {
+      if (!std::isfinite(v)) any_nan = true;
+    }
+    max_q_err = std::max(max_q_err, std::abs(Dof6FighterModel::quat_norm(x) - 1.0));
+    KinematicSample ks;
+    m.to_kinematic(x, env, ks);
+    const double spd = std::max(1.0, std::sqrt(ks.vel_ned_mps[0] * ks.vel_ned_mps[0] +
+                                               ks.vel_ned_mps[1] * ks.vel_ned_mps[1] +
+                                               ks.vel_ned_mps[2] * ks.vel_ned_mps[2]));
+    max_climb_sin = std::max(max_climb_sin, -ks.vel_ned_mps[2] / spd);
+    min_vn = std::min(min_vn, ks.vel_ned_mps[0]);
+  }
+  std::fprintf(stderr, "  [TC-DYN-026 360 loop] max_climb_sin=%.4f min_vn=%.1fm/s max_q_err=%.2e nan=%d\n",
+               max_climb_sin, min_vn, max_q_err, any_nan ? 1 : 0);
+  check(!any_nan, "tc026 360 vertical loop zero NaN");
+  check(max_q_err < 1e-12, "tc026 360 vertical loop ||q|| error < 1e-12");
+  check(max_climb_sin > 0.98, "tc026 360 vertical loop passes through +90deg vertical");
+  check(min_vn < -50.0, "tc026 360 vertical loop passes inverted over top (v_N < -50 m/s)");
+}
+
 const Case kCases[] = {
     {"TC-DYN-001", tc001}, {"TC-DYN-002", tc002}, {"TC-DYN-003", tc003}, {"TC-DYN-004", tc004},
     {"TC-DYN-005", tc005}, {"TC-DYN-006", tc006}, {"TC-DYN-007", tc007}, {"TC-DYN-008", tc008},
     {"TC-DYN-009", tc009}, {"TC-DYN-010", tc010}, {"TC-DYN-011", tc011}, {"TC-DYN-012", tc012}, {"TC-DYN-013", tc013},
     {"TC-DYN-014", tc014}, {"TC-DYN-015", tc015}, {"TC-DYN-016", tc016}, {"TC-DYN-017", tc017},
     {"TC-DYN-018", tc018}, {"TC-DYN-019", tc019}, {"TC-DYN-020", tc020}, {"TC-DYN-021", tc021}, {"TC-DYN-022", tc022},
-    {"TC-DYN-023", tc023},
+    {"TC-DYN-023", tc023}, {"TC-DYN-024", tc024}, {"TC-DYN-025", tc025}, {"TC-DYN-026", tc026},
 };
 
 }  // namespace

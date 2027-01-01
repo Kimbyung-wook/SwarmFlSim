@@ -3,6 +3,7 @@ add_library(swarm_dynamics STATIC
   src/models.cpp
   src/dof5_f16.cpp
   src/dof6.cpp
+  src/dof6_fighter.cpp
   src/integrators.cpp
   src/terrain.cpp
   src/factory.cpp
@@ -21,7 +22,7 @@ if(SWARM_BUILD_TESTS)
       TC-DYN-001 TC-DYN-002 TC-DYN-003 TC-DYN-004 TC-DYN-005 TC-DYN-006
       TC-DYN-007 TC-DYN-008 TC-DYN-009 TC-DYN-010 TC-DYN-011 TC-DYN-012 TC-DYN-013 TC-DYN-014
       TC-DYN-015 TC-DYN-016 TC-DYN-017 TC-DYN-018 TC-DYN-019 TC-DYN-020 TC-DYN-021 TC-DYN-022
-      TC-DYN-023)
+      TC-DYN-023 TC-DYN-024 TC-DYN-025 TC-DYN-026)
     add_test(NAME dyn.${tc} COMMAND swarm_dynamics_tests ${tc})
   endforeach()
 endif()
