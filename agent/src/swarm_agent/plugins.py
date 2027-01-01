@@ -19,6 +19,7 @@ _BUILTIN_FA_FALLBACK: dict[str, str] = {
 _BUILTIN_MA_FALLBACK: dict[str, str] = {
     "bvr_aam_doctrine": "swarm_algorithms.bvr_aam_doctrine:BvrAamDoctrine",
     "fpv_swarm_doctrine": "swarm_algorithms.fpv_swarm_doctrine:FpvSwarmDoctrine",
+    "sead_package_doctrine": "swarm_algorithms.sead_package_doctrine:SeadPackageDoctrine",
 }
 
 

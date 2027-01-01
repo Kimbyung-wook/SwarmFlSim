@@ -129,6 +129,7 @@ Cat category(const std::string& type, WeaponType& wt) {
   if (type == "aam_short") { wt = WeaponType::kAam; return Cat::kWeapon; }
   if (type == "aam_bvr") { wt = WeaponType::kAam; return Cat::kWeapon; }
   if (type == "agm_short") { wt = WeaponType::kAgm; return Cat::kWeapon; }
+  if (type == "agm_standoff") { wt = WeaponType::kAgm; return Cat::kWeapon; }
   if (type == "fpv") { wt = WeaponType::kFpv; return Cat::kWeapon; }
   if (type == "gun_20mm") { wt = WeaponType::kGun20mm; return Cat::kWeapon; }
   throw std::invalid_argument("payload: unknown type '" + type + "'");

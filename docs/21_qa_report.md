@@ -6265,3 +6265,19 @@ MCAP 타임라인 포렌식과 대조 격리 실험으로 lockstep 1×RT(`--full
 | **FPV `fpv_swarm_doctrine`** | 1,000 | $\Delta t_{\text{TOT}}$ **`0.290 ± 0.141 s`**, `<1.5 s` **`100.0%`**, 모기 생존 **`100.0%`**, ROE 차단 **`100.0%`** | `\|ΔTOT\| = 0.008 s` | 초기 IP/역풍 결함 `16.57 s → 0.290 s` (**57배 개선**) |
 
 - 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.
+
+## 63. 54차 점검: `agm_standoff` · `sead_package_doctrine` · `L1CbfSafetyFilter` · 4:4 BVR(40 km)→WVR 실스택 E2E (2027-01-01)
+
+대상: `wp0-contracts` 계약 `0.31.0` (`IMP-PAY-016`/`TC-PAY-026`, `IMP-AGT-098`/`TC-AGT-206`, `IMP-AGT-099`/`TC-AGT-207`, `TC-QA-253~254`), `build/msvc-release` (`ctest` **111/111**).
+목적: 스탠드오프 공대지 무장(`agm_standoff`), SEAD/DEAD 3역할 패키지 교리(`sead_package_doctrine`), L1 전용 CBF 안전 필터(`L1CbfSafetyFilter`) 본체 통합, 그리고 4:4 `40 km` BVR → WVR 연속 다층 교전의 실스택 E2E 동작·결정성·C4 경계 준수를 검증한다.
+
+| TC | 검증 대상 / 스크립트 | 실측 결과 | 판정 |
+|---|---|---|---|
+| **TC-PAY-026** | `payload/profiles/agm_standoff.json` 단위 시험 (`swarm_payload_tests`) | `25 km` 스탠드오프(`min=2 km`, 순항 ~240 m/s, `lethal_radius=25 m`) 로드·`MA_WEZ` 단조성·사거리 초과 거부·표적 파괴 (`ctest` **111/111** 통과) | **통과** |
+| **TC-AGT-206** | `sead_package_doctrine` 단위 시험 (`algorithms/tests/test_sead_package_doctrine.py`) | `ea_jammer`·`sead_shooter`·`isr_bda` 3역할 재밍 창·스탠드오프 발사·`BREAKAWAY`·`AUTO_RETARGET` 검증 | **통과** |
+| **TC-AGT-207** | `L1CbfSafetyFilter` 단위 시험 (`algorithms/tests/test_cbf_rta.py`) | Hard Deck·실속·MAC 3대 CBF 안전 필터 및 `bfm_rule`/`bfm_rl` 기본 활성(`cbf_enabled=True`) · C4 경계 위반 `0`건 | **통과** |
+| **TC-QA-253** | SEAD/DEAD 3역할 패키지 실스택 (`qa/test_sead_package_e2e.py`, `sead_dead_package_demo.json`) | EA 선행 재밍(`t=0.0 s`) → 스탠드오프 발사(`13,907.8 m`, 최소 이격 **`13,534.1 m > 10 km`** SAM WEZ) → `sam-1` 격파(`t=29.49 s`), 아군 3기 전원 생존, `NaN=0`, 2회 결정성 100% | **통과** |
+| **TC-QA-254** | 4:4 BVR(40 km) → WVR 다층 교전 실스택 (`qa/test_bvr4v4_wvr_e2e.py`, `bvr_to_wvr_4v4.json`) | 초기 `40 km` 조우 → P2P Target Sorting → `aam_bvr` 발사·Crank/F-Pole → `WVR_MERGE` (`bfm_rule`+`gun_20mm`) 자동 핸드오버·근접 병합(`< 10 km`), `NaN=0`, Hard Deck 준수, 2회 결정성 100% (`113.93 s`) | **통과** |
+
+- 시각 검토 가이드: 4대 신규 알고리즘의 2D 탑뷰 + 3D 기동 애니메이션은 [`docs/79_new_algorithms_2d3d_visual_guide.md`](79_new_algorithms_2d3d_visual_guide.md)에 수록.
+- 결함·관찰 현황 변동 없음: 열린 결함 **0건**, 열린 관찰 **0건** 유지.

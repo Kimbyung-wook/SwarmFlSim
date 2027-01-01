@@ -661,8 +661,8 @@ def extract_bfm_obs_t(
 class VecWvrBfmEnvGpu:
     """PyTorch GPU 배치 벡터화 1:1 5-DoF WVR 환경 (FastSAC / FlashSAC / FastTD3용).
 
-    광역 Domain Randomization:
-    - 거리 1~10 km, 속도 160~320 m/s, 고도 1,500~6,500 m, 방위 0~360 deg, 롤/피치 ±30 deg
+    광역 Domain Randomization (1~20 km 확장):
+    - 거리 1~20 km (기본), 속도 160~320 m/s, 고도 1,500~6,500 m, 방위 0~360 deg, 롤/피치 ±30 deg
     - 정책 입력 전용 가우시안 항법 잡음 (pos <= 12 m, vel <= 1.2 m/s)
     """
 
@@ -677,8 +677,10 @@ class VecWvrBfmEnvGpu:
         wez_cfg: GunWezConfig | None = None,
         dt: float = 0.02,
         action_repeat: int = 5,
-        max_time_s: float = 90.0,
+        max_time_s: float = 160.0,
         wide_dr: bool = True,
+        dr_dist_min_m: float = 1000.0,
+        dr_dist_max_m: float = 20000.0,
         obs_pos_sigma_max_m: float = 12.0,
         obs_vel_sigma_max_mps: float = 1.2,
         device: torch.device | str = "cuda",
@@ -691,8 +693,11 @@ class VecWvrBfmEnvGpu:
         self.wez_cfg = wez_cfg or GunWezConfig.jang_2012()
         self.dt = float(dt)
         self.action_repeat = max(1, int(action_repeat))
+        self.max_time_s = float(max_time_s)
         self.max_steps = int(round(max_time_s / (self.dt * self.action_repeat)))
         self.wide_dr = bool(wide_dr)
+        self.dr_dist_min_m = float(dr_dist_min_m)
+        self.dr_dist_max_m = float(dr_dist_max_m)
         self.obs_pos_sigma_max_m = float(obs_pos_sigma_max_m)
         self.obs_vel_sigma_max_mps = float(obs_vel_sigma_max_mps)
 
@@ -710,6 +715,13 @@ class VecWvrBfmEnvGpu:
         self.ep_pos_sigma = torch.zeros(self.num_envs, device=self.device)
         self.ep_vel_sigma = torch.zeros(self.num_envs, device=self.device)
 
+        # 사전 할당 버퍼 (50 Hz 스텝당 불필요한 할당 제거)
+        self._all_idx = torch.arange(self.num_envs, device=self.device)
+        self._red_act = torch.zeros((self.num_envs, 4), device=self.device)
+        self._red_act[:, 2] = 0.7
+        self._red_act[:, 3] = 0.4
+        self._zero_n = torch.zeros(self.num_envs, device=self.device)
+
     def _rand_u(self, n: int, lo: float, hi: float) -> torch.Tensor:
         return lo + (hi - lo) * torch.rand(n, device=self.device, generator=self.gen)
 
@@ -718,7 +730,7 @@ class VecWvrBfmEnvGpu:
         if n == 0:
             return
         if self.wide_dr:
-            dist = self._rand_u(n, 1000.0, 10000.0)
+            dist = self._rand_u(n, self.dr_dist_min_m, self.dr_dist_max_m)
             bearing = self._rand_u(n, 0.0, 2.0 * math.pi)
             b_alt = self._rand_u(n, 1500.0, 6500.0)
             r_alt = self._rand_u(n, 1500.0, 6500.0)
@@ -794,34 +806,29 @@ class VecWvrBfmEnvGpu:
         )
 
     def reset(self) -> torch.Tensor:
-        self._reset_indices(torch.arange(self.num_envs, device=self.device))
+        self._reset_indices(self._all_idx)
         return self._noisy_obs()
 
     @torch.no_grad()
     def step(
         self, action: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, torch.Tensor]]:
-        """배치 1 스텝 (내부 ``action_repeat``회 50 Hz RK4 진행 + 자동 리셋)."""
+        """배치 1 스텝 (내부 ``action_repeat``회 50 Hz RK4 진행 + 자동 리셋, 관측 캐싱 가속)."""
         total_reward = torch.zeros(self.num_envs, device=self.device)
-        done_any = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
-        won = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
-        lost = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
+        zeros_n = self._zero_n
 
         r_min = self.wez_cfg.r_min_m
         r_max = self.wez_cfg.r_max_m
         cone_rad = self.wez_cfg.cone_half_angle_deg * DEG2RAD
         dmg_rate = self.wez_cfg.max_damage_rate_per_s
         ammo_rate = self.wez_cfg.rate_of_fire_rps
+        red_act = self._red_act
 
-        # Red 규칙 행동: 순수 추격(a = [0, 0, 0.7, 0.4])
-        red_act = torch.zeros((self.num_envs, 4), device=self.device)
-        red_act[:, 2] = 0.7
-        red_act[:, 3] = 0.4
+        # 서브스텝 간 observables_batch 캐싱 (호출 10회 -> 6회로 40% 절감)
+        b_obs = self.blue_dyn.observables_batch(self.blue_x)
+        r_obs = self.red_dyn.observables_batch(self.red_x)
 
         for _ in range(self.action_repeat):
-            b_obs = self.blue_dyn.observables_batch(self.blue_x)
-            r_obs = self.red_dyn.observables_batch(self.red_x)
-
             b_acc, b_vc, b_fire = decode_tactical_action_t(self.blue_dyn, self.blue_x, self.red_x, b_obs, r_obs, action)
             r_acc, r_vc, r_fire = decode_tactical_action_t(self.red_dyn, self.red_x, self.blue_x, r_obs, b_obs, red_act)
 
@@ -831,11 +838,11 @@ class VecWvrBfmEnvGpu:
             self.blue_x = self.blue_dyn.step_rk4(self.blue_x, u_b, self.dt)
             self.red_x = self.red_dyn.step_rk4(self.red_x, u_r, self.dt)
 
-            b_obs2 = self.blue_dyn.observables_batch(self.blue_x)
-            r_obs2 = self.red_dyn.observables_batch(self.red_x)
+            b_obs = self.blue_dyn.observables_batch(self.blue_x)
+            r_obs = self.red_dyn.observables_batch(self.red_x)
             geom = compute_wvr_geometry_t(
-                b_obs2["pos_ned"], b_obs2["vel_ned"], b_obs2["nose_ned"],
-                r_obs2["pos_ned"], r_obs2["vel_ned"], r_obs2["nose_ned"],
+                b_obs["pos_ned"], b_obs["vel_ned"], b_obs["nose_ned"],
+                r_obs["pos_ned"], r_obs["vel_ned"], r_obs["nose_ned"],
             )
 
             # 기총 WEZ 피해 판정
@@ -843,19 +850,24 @@ class VecWvrBfmEnvGpu:
             rng_fac = ((r_max - geom["range_m"]) / max(r_max - r_min, 1.0)).clamp(0.0, 1.0)
             b_in_wez = in_rng & (geom["ata_rad"] <= cone_rad) & (self.blue_ammo > 0.0)
             r_in_wez = in_rng & (geom["ata_tgt_rad"] <= cone_rad) & (self.red_ammo > 0.0)
-            b_dmg = torch.where(b_in_wez & b_fire, dmg_rate * rng_fac * self.dt, torch.zeros_like(rng_fac))
-            r_dmg = torch.where(r_in_wez & r_fire, dmg_rate * rng_fac * self.dt, torch.zeros_like(rng_fac))
+            b_dmg = torch.where(b_in_wez & b_fire, dmg_rate * rng_fac * self.dt, zeros_n)
+            r_dmg = torch.where(r_in_wez & r_fire, dmg_rate * rng_fac * self.dt, zeros_n)
 
-            self.blue_ammo = (self.blue_ammo - torch.where(b_fire, ammo_rate * self.dt, 0.0)).clamp(min=0.0)
-            self.red_ammo = (self.red_ammo - torch.where(r_fire, ammo_rate * self.dt, 0.0)).clamp(min=0.0)
+            self.blue_ammo = (self.blue_ammo - torch.where(b_fire, ammo_rate * self.dt, zeros_n)).clamp(min=0.0)
+            self.red_ammo = (self.red_ammo - torch.where(r_fire, ammo_rate * self.dt, zeros_n)).clamp(min=0.0)
             self.red_health = (self.red_health - b_dmg).clamp(min=0.0)
             self.blue_health = (self.blue_health - r_dmg).clamp(min=0.0)
-            self.blue_wez_time += torch.where(b_in_wez, self.dt, 0.0)
+            self.blue_wez_time += torch.where(b_in_wez, self.dt, zeros_n)
 
-            # 보상: 피해 + 각도/거리 셰이핑
+            # 보상: 피해 + 각도/장거리 접근 셰이핑 + WEZ
             orient = 0.015 * ((1.0 - geom["ata_rad"] / math.pi) - (1.0 - geom["ata_tgt_rad"] / math.pi))
-            wez_bonus = torch.where(b_in_wez, 0.25, 0.0)
-            total_reward += torch.where(~done_any, 15.0 * b_dmg - 15.0 * r_dmg + orient + wez_bonus, 0.0)
+            far_close = torch.where(
+                geom["range_m"] > 2200.0,
+                0.008 * (geom["closing_speed_mps"] / 300.0).clamp(-1.0, 1.5),
+                zeros_n,
+            )
+            wez_bonus = torch.where(b_in_wez, 0.25, zeros_n)
+            total_reward += 15.0 * b_dmg - 15.0 * r_dmg + orient + far_close + wez_bonus
 
         self.step_count += 1
         b_deck = self.blue_x[:, ALT] < self.blue_dyn.p.hard_deck_m
@@ -873,14 +885,16 @@ class VecWvrBfmEnvGpu:
 
         won = (r_dead & ~b_dead & ~b_crash) | (r_crash & ~b_crash)
         lost = b_crash | (b_dead & ~r_dead)
-        total_reward += torch.where(b_crash, -80.0, 0.0)
-        total_reward += torch.where(won, 30.0, 0.0)
-        total_reward += torch.where(b_dead & ~b_crash, -25.0, 0.0)
+        total_reward += torch.where(b_crash, -80.0, zeros_n)
+        total_reward += torch.where(won, 30.0, zeros_n)
+        total_reward += torch.where(b_dead & ~b_crash, -25.0, zeros_n)
 
         info = {
             "won": won,
             "lost": lost,
             "done": done,
+            "blue_stall": b_stall,
+            "blue_deck": b_deck,
             "blue_wez_time": self.blue_wez_time.clone(),
             "nan_any": torch.isnan(self.blue_x).any() | torch.isnan(self.red_x).any(),
         }

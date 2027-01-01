@@ -1,0 +1,132 @@
+{
+  "schema_version": "0.1",
+  "name": "sead-dead-package-demo",
+  "description": "공대지 SEAD/DEAD 패키지 교전 교리 시연: EA 재머(ea-1) + Stand-off 타격기(sead-1, agm_standoff) + ISR/BDA(isr-1) vs 적 방공표적(sam-1) (IMP-PAY-016, IMP-AGT-098, TC-QA-253)",
+  "map": {
+    "origin": { "lat_deg": 37.55, "lon_deg": 128.45, "alt_m": 0.0 },
+    "extent": {
+      "south_deg": 37.20,
+      "north_deg": 37.95,
+      "west_deg": 128.00,
+      "east_deg": 128.90
+    }
+  },
+  "run": {
+    "mode": "lockstep",
+    "frame_hz": 50,
+    "seed": 20270101,
+    "rate": 10.0,
+    "duration_s": 90.0
+  },
+  "entities": [
+    {
+      "id": "gcs-01",
+      "kind": "gcs",
+      "side": "blue",
+      "dynamics": "static",
+      "initial": { "position": { "lat_deg": 37.42, "lon_deg": 128.45, "alt_m": 100.0 } },
+      "link_profile": "ideal"
+    },
+    {
+      "id": "ea-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "generic",
+      "initial": {
+        "position": { "lat_deg": 37.650, "lon_deg": 128.290, "alt_m": 5000.0 },
+        "velocity_ned_mps": { "x": 160.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "jam0", "type": "jammer", "profile": "ea_generic", "overrides": { "radius_m": 15000.0 } }
+      ],
+      "autonomy": {
+        "ma_plugin": "sead_package_doctrine",
+        "ma_params": {
+          "role": "ea_jammer",
+          "group": "sead-pkg",
+          "target_id": "sam-1",
+          "target_lat_deg": 37.650,
+          "target_lon_deg": 128.450,
+          "cruise_speed_mps": 160.0,
+          "cruise_alt_m": 5000.0,
+          "standoff_orbit_m": 14500.0,
+          "jam_activate_range_m": 25000.0
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "sead-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "generic",
+      "initial": {
+        "position": { "lat_deg": 37.525, "lon_deg": 128.450, "alt_m": 5000.0 },
+        "velocity_ned_mps": { "x": 180.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "agm0", "type": "agm_standoff", "profile": "agm_standoff_generic", "count": 2 }
+      ],
+      "autonomy": {
+        "ma_plugin": "sead_package_doctrine",
+        "ma_params": {
+          "role": "sead_shooter",
+          "group": "sead-pkg",
+          "target_id": "sam-1",
+          "target_lat_deg": 37.650,
+          "target_lon_deg": 128.450,
+          "cruise_speed_mps": 180.0,
+          "cruise_alt_m": 5000.0,
+          "sam_wez_m": 10000.0,
+          "require_jam_window": true,
+          "weapon_type": "agm_standoff"
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "isr-1",
+      "kind": "uav",
+      "side": "blue",
+      "dynamics": "dof3",
+      "airframe": "generic",
+      "initial": {
+        "position": { "lat_deg": 37.590, "lon_deg": 128.470, "alt_m": 5200.0 },
+        "velocity_ned_mps": { "x": 120.0, "y": 0.0, "z": 0.0 }
+      },
+      "payloads": [
+        { "id": "cam0", "type": "camera", "profile": "eo_wide", "overrides": { "max_range_m": 25000.0, "hfov_deg": 90.0, "vfov_deg": 60.0 } }
+      ],
+      "autonomy": {
+        "ma_plugin": "sead_package_doctrine",
+        "ma_params": {
+          "role": "isr_bda",
+          "group": "sead-pkg",
+          "target_id": "sam-1",
+          "target_lat_deg": 37.650,
+          "target_lon_deg": 128.450,
+          "cruise_speed_mps": 120.0,
+          "cruise_alt_m": 5200.0,
+          "isr_orbit_m": 7500.0,
+          "bda_delay_s": 1.5
+        }
+      },
+      "link_profile": "ideal",
+      "controlling_gcs": "gcs-01"
+    },
+    {
+      "id": "sam-1",
+      "kind": "ground_target",
+      "side": "red",
+      "dynamics": "static",
+      "initial": {
+        "position": { "lat_deg": 37.650, "lon_deg": 128.450, "alt_m": 0.0 }
+      },
+      "link_profile": "ideal"
+    }
+  ]
+}

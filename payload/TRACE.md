@@ -37,10 +37,11 @@ flowchart LR
 | IMP-PAY-013 | 모기 발사 독립 FPV 예약 슬롯(`stowed=true`, `carrier_entity`/`carrier_payload_id`) 매핑·`DeployedEntity` 활성화 및 외부 탄두 판정(`is_armed_external`, `step_external_warheads`: 근접신관·지면충돌·비행시간 만료·1 Hz `time_to_impact_s`, `owns=false` 유지, 미매핑 시 기존 fire-and-forget 하위 호환) | `include/swarm/payload/payload.hpp`, `src/payload_system.cpp` | DEC-138, DEC-012, DEC-124, REQ-PAY-004 | TC-PAY-023 |
 | IMP-PAY-014 | M61A1 20mm 기관포(`gun_20mm`/`m61a1`) 프로파일·동적 WEZ·즉시/누적 피해 판정: `min_range_m=152.4`, `max_range_m=914.4`, `seeker_fov_deg=4.0`(반각 2°, 재정의로 5° 등 설정 가능), `rounds_per_burst=10`, `damage_per_burst=1.0`(즉시 격추 또는 `<1.0` 누적 격추), 511발 탄약 관리, 기존 `aam_short`/`agm_short`/`fpv` 100% 하위 호환 | `profiles/gun_20mm.json`, `include/swarm/payload/weapon.hpp`, `src/weapon.cpp`, `src/wez.cpp`, `src/payload_system.cpp` | OPN-098, DEC-019, DEC-119, REQ-PAY-004 | TC-PAY-024 |
 | IMP-PAY-015 | 중거리 공대공 미사일(`aam_bvr`/`aam_bvr_generic`) 공개 학술 일반값 프로파일(Shaw 1985; Dantas et al. 2021 `arXiv:2111.04474`): 최대/락온 사거리 50 km, 최소 사거리 2 km, 탐색기 FOV 120°(반각 60°), 마하 3.0~3.5급 추력·활공(`thrust=240 m/s²`, `burn=6 s`, `max_flight=75 s`, `max_g=35`), `WeaponType::kAam` 동적 WEZ·PN 비행 연계 | `profiles/aam_bvr.json`, `src/payload_system.cpp` | DEC-019, DEC-114, DEC-119, REQ-PAY-004 | TC-PAY-025 |
+| IMP-PAY-016 | 장거리 스탠드오프 공대지 미사일(`agm_standoff`/`agm_standoff_generic`) 공개 학술 일반값 프로파일(AIAA 2005-7164; AIAA 2006-6588; IEEE TAES 2023): 최대/락온 사거리 25 km, 최소 사거리 2 km, 순항 ~240 m/s(`thrust=55 m/s²`, `burn=6 s`, `max_flight=130 s`, `lethal_radius=25 m`), `WeaponType::kAgm` 동적 WEZ·PN 비행 연계 | `profiles/agm_standoff.json`, `src/payload_system.cpp` | DEC-019, DEC-114, DEC-119, REQ-PAY-004 | TC-PAY-026 |
 
 ## 시험 (TC)
 
-ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-release 2026-12-31 `TC-PAY-001~025` 전체 25건 통과 (전체 `ctest` 110/110).
+ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-release 2027-01-01 `TC-PAY-001~026` 전체 26건 통과 (전체 `ctest` 111/111).
 
 | ID | 내용 | 근거 | 결과 |
 |---|---|---|---|
@@ -69,6 +70,7 @@ ctest 이름 `pay.TC-PAY-NNN`, 실행 파일 `swarm_payload_tests`. msvc-release
 | TC-PAY-023 | 모기 발사 독립 FPV 예약 슬롯: ID 순 매핑·`DeployedEntity` 활성화(`owns=false`, `is_armed_external=true`, Launch·Spawn·LAUNCHED TTI), `arm_time_s` 전 미폭파·후 근접신관 `ImpactEvent`·`KillEvent(impact)`·`StrikeActivity(IMPACT, proximity)`·FPV 자신+표적 `killed`, 비행시간 초과 `MISSED(expired)`, `reset()` 복원 및 지면 충돌 `IMPACT(ground)` | DEC-138, DEC-012, DEC-124 | 통과 |
 | TC-PAY-024 | M61A1 20mm 기관포(`gun_20mm`/`m61a1`): WEZ 6종 사거리·반각 2° 불변식, 최소(<152.4 m)/최대(>914.4 m)/FOV 밖(>2°) 거부(511발 불변), WEZ 내 즉시 격추(10발 차감·Launch/Impact/Kill), 반각 5°(`seeker_fov_deg=10`)·누적 피해(`damage_per_burst=0.4`, 3회 명중 격추) 및 `reset()` 복원 | IMP-PAY-014, OPN-098 | 통과 |
 | TC-PAY-025 | BVR 중거리 공대공 미사일(`aam_bvr`/`aam_bvr_generic`): 내장 로드, 고고도(6000 m)·250 m/s에서 `MA_WEZ` 6대 사거리 단조성(`0 < R_min < R_tr < R_pi <= R_opt <= R_guid <= R_aero`, `R_guid <= 50 km`), 55 km 사거리 초과 거부, 12 km 정면 접근 표적 PN 비행·근접신관 탄착·격추 및 잔량 차감 | IMP-PAY-015, DEC-019, DEC-114, DEC-119 | 통과 |
+| TC-PAY-026 | 장거리 스탠드오프 공대지 미사일(`agm_standoff`/`agm_standoff_generic`): 내장 로드, 고고도(5000 m)·220 m/s에서 `MA_WEZ` 6대 사거리 단조성(`R_min < R_tr < R_pi <= R_opt <= R_guid <= R_aero`, `R_guid <= 25 km`), 30 km 사거리 초과 거부, 14 km 스탠드오프 지상 표적 PN 비행·탄착·격파 및 잔량 차감 | IMP-PAY-016, DEC-019, DEC-114, DEC-119 | 통과 |
 
 ## 결정과 근거 (WP8 내부)
 

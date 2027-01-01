@@ -67,11 +67,13 @@ def _make_ctx(
     dets: list[ms_pb2.Detection],
     sim_time_us: int = 1_000_000,
     p2p_msgs: list[object] | None = None,
+    alt: float = 3000.0,
+    vel: tuple[float, float, float] = (230.0, 0.0, 0.0),
 ):
     nav = vi_pb2.NavigationReport(
         kinematics=entity_pb2.KinematicState(
-            position=common_pb2.Geodetic(lat_deg=37.500, lon_deg=128.450, alt_m=3000.0),
-            velocity_ned_mps=common_pb2.Vec3(x=230.0, y=0.0, z=0.0),
+            position=common_pb2.Geodetic(lat_deg=37.500, lon_deg=128.450, alt_m=alt),
+            velocity_ned_mps=common_pb2.Vec3(x=vel[0], y=vel[1], z=vel[2]),
             attitude=common_pb2.Quaternion(w=1.0, x=0.0, y=0.0, z=0.0),
         )
     )
@@ -91,14 +93,22 @@ class _FakeMD:
         self.records[name] = value
 
 
-def _enemy_det(lat: float = 37.504, lon: float = 128.450, alt: float = 3000.0, tid: str = "uav-red") -> ms_pb2.Detection:
+def _enemy_det(
+    lat: float = 37.504,
+    lon: float = 128.450,
+    alt: float = 3000.0,
+    tid: str = "uav-red",
+    vx: float = 210.0,
+    vy: float = 0.0,
+    vz: float = 0.0,
+) -> ms_pb2.Detection:
     return ms_pb2.Detection(
         payload_id="cam0",
         target_id=tid,
         kind=entity_pb2.ENTITY_KIND_UAV,
         side=entity_pb2.SIDE_RED,
         position=common_pb2.Geodetic(lat_deg=lat, lon_deg=lon, alt_m=alt),
-        velocity_ned_mps=common_pb2.Vec3(x=210.0, y=0.0, z=0.0),
+        velocity_ned_mps=common_pb2.Vec3(x=vx, y=vy, z=vz),
         range_m=445.0,
     )
 
@@ -217,3 +227,67 @@ def test_tc_agt_202_bfm_rule_preferred_circle_modes(circle: str) -> None:
         assert hsa.altitude_m >= 3400.0
     else:
         assert hsa.speed_mps == pytest.approx(230.0, abs=1.0)
+
+
+def test_tc_agt_207_cbf_rta_in_bfm_rule_and_rl() -> None:
+    """TC-AGT-207 (IMP-AGT-099): 본체 BfmRuleMA / BfmRlMA 내 L1 RL-CBF 3대 안전 필터 검증.
+
+    1) 정상 안전 영역: 무개입(cbf_intervened == 0.0, cbf_reason == 'none')
+    2) Hard Deck 임박(저고도 급강하): hard_deck 개입, 상승 명령 + 사격 억제
+    3) 실속 임박(저속 고피치): stall 개입, 노즈다운 언로드 + 가속 + 사격 억제
+    4) MAC 임박(L1 트랙 근접 정면 충돌): mac 개입, 분리 기동 + 사격 억제 (저속 시 하강/수평 편향)
+    5) cbf_rta.py L1 경계 AST 클린 검증 (DEC-013 / C4)
+    """
+    # 1) 안전 영역 무개입
+    ma = BfmRuleMA()
+    safe_enemy = _enemy_det(lat=37.520, lon=128.450, alt=3000.0, tid="red-1")
+    ctx_safe = _make_ctx("blue-1", {"cbf_enabled": True}, [safe_enemy], alt=3000.0, vel=(230.0, 0.0, 0.0))
+    ma.on_init(ctx_safe)
+    ma.on_step(ctx_safe, 0.02)
+    assert ctx_safe.ports.md.records["cbf_intervened"] == 0.0
+    assert ctx_safe.ports.md.records["cbf_reason"] == "none"
+
+    # 2) Hard Deck 임박 (고도 480 m, 하강률 50 m/s)
+    ma_deck = BfmRuleMA()
+    ctx_deck = _make_ctx("blue-1", {"cbf_enabled": True}, [safe_enemy], alt=480.0, vel=(200.0, 0.0, 50.0))
+    ma_deck.on_init(ctx_deck)
+    ma_deck.on_step(ctx_deck, 0.02)
+    assert ctx_deck.ports.md.records["cbf_intervened"] == 1.0
+    assert ctx_deck.ports.md.records["cbf_reason"] == "hard_deck"
+    assert ctx_deck.ports.vi.cmds[-1].hsa.altitude_m >= 900.0
+    assert not any(isinstance(c, ms_pb2.StrikeCommand) for c in ctx_deck.ports.ms.cmds)
+
+    # 3) 실속 임박 (V_a = 80 m/s, 피치 +30도 상승)
+    ma_stall = BfmRlMA()
+    ctx_stall = _make_ctx("blue-1", {"policy_algo": "sac", "cbf_enabled": True}, [safe_enemy], alt=2500.0, vel=(69.3, 0.0, -40.0))
+    ma_stall.on_init(ctx_stall)
+    ma_stall.on_step(ctx_stall, 0.02)
+    assert ctx_stall.ports.md.records["cbf_intervened"] == 1.0
+    assert ctx_stall.ports.md.records["cbf_reason"] == "stall"
+    assert ctx_stall.ports.vi.cmds[-1].hsa.altitude_m < 2500.0
+    assert ctx_stall.ports.vi.cmds[-1].hsa.speed_mps >= 250.0
+
+    # 4) MAC 임박 (적기 정면 220 m 고속 접근, 저속 115 m/s 구간 수평/비상승 분리 확인)
+    ma_mac = BfmRuleMA()
+    close_enemy = _enemy_det(lat=37.5020, lon=128.450, alt=3000.0, vx=-200.0, vy=0.0, vz=0.0, tid="red-1")
+    ctx_mac = _make_ctx("blue-1", {"cbf_enabled": True}, [close_enemy], alt=3000.0, vel=(115.0, 0.0, 0.0))
+    ma_mac.on_init(ctx_mac)
+    ma_mac.on_step(ctx_mac, 0.02)
+    assert ctx_mac.ports.md.records["cbf_intervened"] == 1.0
+    assert ctx_mac.ports.md.records["cbf_reason"] == "mac"
+    assert ctx_mac.ports.vi.cmds[-1].hsa.altitude_m <= 3000.0 + 1e-6  # 저속 구간 수직 풀업 억제
+    assert not any(isinstance(c, ms_pb2.StrikeCommand) for c in ctx_mac.ports.ms.cmds)
+
+    # 5) L1 경계 AST 클린 검증
+    cbf_path = Path(__file__).resolve().parents[1] / "src" / "swarm_algorithms" / "cbf_rta.py"
+    cbf_text = cbf_path.read_text(encoding="utf-8")
+    tree = ast.parse(cbf_text)
+    forbidden_mods = ("zenoh", "swarm_core", "swarm_agent", "experiments")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith(forbidden_mods)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith(forbidden_mods)
+    for key_prefix in ("truth/", "sim/ctrl/", "link/", "swarm/", "onboard/", "onboard_batch/"):
+        assert key_prefix not in cbf_text

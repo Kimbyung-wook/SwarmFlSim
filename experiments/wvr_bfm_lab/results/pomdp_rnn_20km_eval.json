@@ -1,0 +1,228 @@
+{
+  "meta": {
+    "workers": 8,
+    "papers": [
+      "Bae et al. (2023) IEEE Access POMDP+RNN WVR Air Combat",
+      "Sung & Shim (2023) KAIST USRG TempFuser arXiv:2308.03257"
+    ]
+  },
+  "pomdp_rnn_train": {
+    "total_iters": 20,
+    "total_env_steps": 876583,
+    "elapsed_s": 628.84,
+    "ckpt": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_pomdp_rnn_jang2012.npz",
+    "history": [
+      {
+        "iter": 1,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 15.51
+      },
+      {
+        "iter": 2,
+        "rollout_win_pct": 37.5,
+        "rollout_wez_s": 7.85
+      },
+      {
+        "iter": 3,
+        "rollout_win_pct": 37.5,
+        "rollout_wez_s": 8.55
+      },
+      {
+        "iter": 4,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 10.8
+      },
+      {
+        "iter": 5,
+        "rollout_win_pct": 0.0,
+        "rollout_wez_s": 10.18
+      },
+      {
+        "iter": 6,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 8.74
+      },
+      {
+        "iter": 7,
+        "rollout_win_pct": 62.5,
+        "rollout_wez_s": 7.83
+      },
+      {
+        "iter": 8,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 9.35
+      },
+      {
+        "iter": 9,
+        "rollout_win_pct": 25.0,
+        "rollout_wez_s": 8.19
+      },
+      {
+        "iter": 10,
+        "rollout_win_pct": 25.0,
+        "rollout_wez_s": 17.13
+      },
+      {
+        "iter": 11,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 12.07
+      },
+      {
+        "iter": 12,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 16.99
+      },
+      {
+        "iter": 13,
+        "rollout_win_pct": 50.0,
+        "rollout_wez_s": 10.93
+      },
+      {
+        "iter": 14,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 14.08
+      },
+      {
+        "iter": 15,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 14.28
+      },
+      {
+        "iter": 16,
+        "rollout_win_pct": 25.0,
+        "rollout_wez_s": 16.87
+      },
+      {
+        "iter": 17,
+        "rollout_win_pct": 0.0,
+        "rollout_wez_s": 13.98
+      },
+      {
+        "iter": 18,
+        "rollout_win_pct": 25.0,
+        "rollout_wez_s": 12.01
+      },
+      {
+        "iter": 19,
+        "rollout_win_pct": 12.5,
+        "rollout_wez_s": 17.13
+      },
+      {
+        "iter": 20,
+        "rollout_win_pct": 25.0,
+        "rollout_wez_s": 15.9
+      }
+    ]
+  },
+  "eval_20km": {
+    "n_per_policy": 200,
+    "wall_time_s": 1470.2,
+    "conditions": {
+      "range_m": [
+        1000.0,
+        20000.0
+      ],
+      "speed_mps": [
+        160.0,
+        320.0
+      ],
+      "alt_m": [
+        1500.0,
+        6500.0
+      ],
+      "azimuth_heading_deg": [
+        0.0,
+        360.0
+      ],
+      "roll_pitch_deg": [
+        -30.0,
+        30.0
+      ],
+      "obs_pos_sigma_m": 10.0,
+      "obs_vel_sigma_mps": 1.0,
+      "max_time_s": 160.0
+    },
+    "summaries": {
+      "bfm_pomdp_rnn": {
+        "policy": "bfm_pomdp_rnn",
+        "n": 200,
+        "wins": 172,
+        "losses": 1,
+        "draws": 27,
+        "win_rate_pct": 86.0,
+        "win_ci95_wilson_pct": [
+          80.51,
+          90.13
+        ],
+        "loss_rate_pct": 0.5,
+        "draw_rate_pct": 13.5,
+        "survival_rate_pct": 99.5,
+        "wez_time_mean_s": 8.56,
+        "stall_rate_pct": 0.5,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 64.4,
+        "nan_episodes": 0
+      },
+      "bfm_trpo_grpo": {
+        "policy": "bfm_trpo_grpo",
+        "n": 200,
+        "wins": 36,
+        "losses": 0,
+        "draws": 164,
+        "win_rate_pct": 18.0,
+        "win_ci95_wilson_pct": [
+          13.29,
+          23.91
+        ],
+        "loss_rate_pct": 0.0,
+        "draw_rate_pct": 82.0,
+        "survival_rate_pct": 100.0,
+        "wez_time_mean_s": 46.06,
+        "stall_rate_pct": 0.0,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 139.8,
+        "nan_episodes": 0
+      },
+      "bfm_trpo": {
+        "policy": "bfm_trpo",
+        "n": 200,
+        "wins": 44,
+        "losses": 0,
+        "draws": 156,
+        "win_rate_pct": 22.0,
+        "win_ci95_wilson_pct": [
+          16.82,
+          28.24
+        ],
+        "loss_rate_pct": 0.0,
+        "draw_rate_pct": 78.0,
+        "survival_rate_pct": 100.0,
+        "wez_time_mean_s": 45.23,
+        "stall_rate_pct": 0.0,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 136.0,
+        "nan_episodes": 0
+      },
+      "bfm_rule": {
+        "policy": "bfm_rule",
+        "n": 200,
+        "wins": 105,
+        "losses": 35,
+        "draws": 60,
+        "win_rate_pct": 52.5,
+        "win_ci95_wilson_pct": [
+          45.6,
+          59.31
+        ],
+        "loss_rate_pct": 17.5,
+        "draw_rate_pct": 30.0,
+        "survival_rate_pct": 82.5,
+        "wez_time_mean_s": 2.39,
+        "stall_rate_pct": 17.5,
+        "hard_deck_rate_pct": 0.0,
+        "duration_mean_s": 92.4,
+        "nan_episodes": 0
+      }
+    }
+  }
+}

@@ -220,37 +220,62 @@ class CbfSafetyFilter:
 
                 # 속도 직교 평면 투영
                 n_perp = n_hat - float(np.dot(n_hat, v_u)) * v_u
+                # 저속 구간(V_a < 130 m/s)에서는 수직 풀업(-z) 에너지 고갈·실속을 방지하기 위해 수평 편향
+                low_speed = va < 130.0
+                if low_speed and n_perp[2] < 0.0:
+                    n_perp[2] = 0.0
                 np_norm = float(np.linalg.norm(n_perp))
                 if np_norm < 0.35:
-                    # 정면 정충돌 특이점 해소: 롤 지연 없는 즉각 수직(풀업) + 우현 수평 복합 회피
+                    # 정면 정충돌 특이점 해소: 저속 시 순수 수평(+약하강) 회피, 정상 속도 시 수직+우현 복합 회피
                     right_u = np.array([-math.sin(chi), math.cos(chi), 0.0], dtype=float)
-                    # NED에서 -z가 상승(풀업). 윙레벨에서 롤 지연 없이 즉각 고-G 양력 생성
-                    v_dir = -1.0 if (alt < 1500.0 or (own_id_bias + idx_other) % 2 == 0) else -0.65
-                    h_dir = 0.45 if (own_id_bias % 2 == 0) else -0.45
+                    if low_speed:
+                        h_dir = 1.0 if (own_id_bias % 2 == 0) else -1.0
+                        v_dir = 0.15 if alt > cfg.z_margin_m + 300.0 else 0.0
+                    else:
+                        # NED에서 -z가 상승(풀업). 윙레벨에서 롤 지연 없이 즉각 고-G 양력 생성
+                        v_dir = -1.0 if (alt < 1500.0 or (own_id_bias + idx_other) % 2 == 0) else -0.65
+                        h_dir = 0.45 if (own_id_bias % 2 == 0) else -0.45
                     n_perp = h_dir * right_u + np.array([0.0, 0.0, v_dir], dtype=float)
                     n_perp = n_perp - float(np.dot(n_perp, v_u)) * v_u
+                    if low_speed and n_perp[2] < 0.0:
+                        n_perp[2] = 0.0
                     np_norm = max(float(np.linalg.norm(n_perp)), 1e-6)
                 n_dir = n_perp / np_norm
+
+                # 저속 구간 G-캡 제한: 유도항력 과다에 따른 실속 전이 방지
+                if low_speed:
+                    g_cap = 2.0 + 3.0 * max(0.0, min(1.0, (va - cfg.v_safe_mps) / max(130.0 - cfg.v_safe_mps, 1.0)))
+                    base_g = min(2.0, g_cap)
+                else:
+                    g_cap = cfg.mac_max_avoid_g
+                    base_g = 3.5
 
                 # Closed-form CBF-QP 최소 개입 반공간 투영: n_dir · a >= a_req
                 # 거리가 가까울수록·CPA가 짧을수록 요구 회피 가속도 증가
                 urgency_dist = max(0.0, (cfg.r_safe_m * 1.5 - dist) / (cfg.r_safe_m * 1.5))
                 urgency_cpa = max(0.0, (cfg.r_cpa_m - d_cpa) / max(cfg.r_cpa_m, 1.0)) if closing else 0.0
                 urgency = min(1.0, max(urgency_dist, urgency_cpa, 0.45 if cbf_lhs < 0.0 else 0.0))
-                a_req = (3.5 + (cfg.mac_max_avoid_g - 3.5) * urgency) * G_MPS2
+                a_req = (base_g + (g_cap - base_g) * urgency) * G_MPS2
 
                 proj_val = float(np.dot(n_dir, a_proj))
                 if proj_val < a_req:
                     a_proj = a_proj + (a_req - proj_val) * n_dir
 
             if mac_intervened:
-                # 직교 성분 유지 및 최대 회피 하중 클램프
+                # 직교 성분 유지 및 최대 회피 하중 클램프 (저속 G-캡 반영)
                 a_proj = a_proj - float(np.dot(a_proj, v_u)) * v_u
+                if va < 130.0 and a_proj[2] < 0.0:
+                    a_proj[2] = 0.0
                 a_mag = float(np.linalg.norm(a_proj))
-                a_lim = cfg.mac_max_avoid_g * G_MPS2
+                g_lim = (
+                    2.0 + 3.0 * max(0.0, min(1.0, (va - cfg.v_safe_mps) / max(130.0 - cfg.v_safe_mps, 1.0)))
+                    if va < 130.0
+                    else cfg.mac_max_avoid_g
+                )
+                a_lim = g_lim * G_MPS2
                 if a_mag > a_lim:
                     a_proj = a_proj * (a_lim / a_mag)
-                v_cmd = max(175.0, min(280.0, va))
+                v_cmd = max(210.0, min(280.0, va + 30.0))
                 safe_cmd = GncCommand(mode="accel", acc_cmd_ned=a_proj, speed_mps=float(v_cmd))
                 return CbfDecision(safe_cmd, False, True, "mac", h_mac_min)
 

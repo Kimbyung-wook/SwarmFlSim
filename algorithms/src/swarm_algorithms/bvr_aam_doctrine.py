@@ -122,6 +122,36 @@ def _friendly_in_safety_cone(
     return False
 
 
+class _WvrCtxProxy:
+    """BfmRuleMA 핸드오버 시 AgentContext에 sim_time_us 및 spec.side를 보강하는 경량 프록시."""
+
+    def __init__(self, ctx: AgentContext) -> None:
+        self._ctx = ctx
+        existing_spec = getattr(ctx, "spec", None)
+        if existing_spec is not None and getattr(existing_spec, "side", 0):
+            self._spec = existing_spec
+        else:
+            eid = str(getattr(ctx, "entity_id", "")).lower()
+            side = (
+                entity_pb2.SIDE_BLUE
+                if eid.startswith("blue")
+                else (entity_pb2.SIDE_RED if eid.startswith("red") else entity_pb2.SIDE_UNSPECIFIED)
+            )
+            self._spec = type("_Spec", (), {"side": side})()
+
+    @property
+    def sim_time_us(self) -> int:
+        v = getattr(self._ctx, "sim_time_us", None)
+        return int(v) if v is not None else round(float(self._ctx.sim_time_s) * 1_000_000)
+
+    @property
+    def spec(self):
+        return self._spec
+
+    def __getattr__(self, name: str):
+        return getattr(self._ctx, name)
+
+
 class BvrAamDoctrine(MissionAutonomy):
     """6상태 BVR/WVR AAM 교전 교리 MA 플러그인 (IMP-AGT-096).
 
@@ -409,6 +439,17 @@ class BvrAamDoctrine(MissionAutonomy):
         nav = ctx.ports.vi.nav()
         if nav is None:
             return
+
+        # ── 상태 6: WVR_MERGE (bfm_rule + aam_short / gun_20mm 자동 핸드오버) ──
+        # _ingest_inputs()가 ms.detections()를 선소진하지 않도록 최우선 분기한다.
+        if self.state == STATE_WVR_MERGE:
+            wctx = _WvrCtxProxy(ctx)
+            if not self._wvr_inited:
+                self._wvr_ma.on_init(wctx)
+                self._wvr_inited = True
+            self._wvr_ma.on_step(wctx, float(getattr(ctx, "dt_s", 0.02)))
+            return
+
         self._ingest_inputs(ctx, nav)
 
         # 센서 상시 탐색 가동
@@ -436,14 +477,6 @@ class BvrAamDoctrine(MissionAutonomy):
                 ctx.ports.p2p.send(p2p_pb2.PeerAlgorithmMessage(topic=BVR_SORT_TOPIC, payload=payload))
 
         station_id, wtype = self._pick_bvr_station(ctx)
-
-        # ── 상태 6: WVR_MERGE (bfm_rule + aam_short / gun_20mm 자동 핸드오버) ──
-        if self.state == STATE_WVR_MERGE:
-            if not self._wvr_inited:
-                self._wvr_ma.on_init(ctx)
-                self._wvr_inited = True
-            self._wvr_ma.on_step(ctx, float(getattr(ctx, "dt_s", 0.02)))
-            return
 
         # ── 상태 5: SKATE_OR_DEFEND (Notch ±90° -> Drag/Pump 180° -> Recommit) ──
         if self.state == STATE_SKATE_OR_DEFEND:
@@ -532,10 +565,11 @@ class BvrAamDoctrine(MissionAutonomy):
         # BVR AAM 소진 또는 근접 WVR 거리 진입 -> WVR_MERGE 핸드오버
         if not station_id or rng <= self.wvr_merge_range_m:
             self._set_state(ctx, STATE_WVR_MERGE)
+            wctx = _WvrCtxProxy(ctx)
             if not self._wvr_inited:
-                self._wvr_ma.on_init(ctx)
+                self._wvr_ma.on_init(wctx)
                 self._wvr_inited = True
-            self._wvr_ma.on_step(ctx, float(getattr(ctx, "dt_s", 0.02)))
+            self._wvr_ma.on_step(wctx, float(getattr(ctx, "dt_s", 0.02)))
             return
 
         r_min, r_tr, r_opt = self._dlz_bounds(station_id, wtype)

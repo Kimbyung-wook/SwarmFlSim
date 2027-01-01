@@ -72,6 +72,7 @@ WEIGHTS_DIR = ROOT / "algorithms" / "src" / "swarm_algorithms" / "weights"
 
 IQL_CKPT = CKPT_DIR / "bfm_iql_jang2012.npz"
 IQL_GRPO_CKPT = CKPT_DIR / "bfm_iql_grpo_jang2012.npz"
+TRPO_GRPO_CKPT = CKPT_DIR / "bfm_trpo_grpo_jang2012.npz"
 EVAL_JSON = RESULTS_DIR / "iql_grpo_eval.json"
 
 
@@ -791,11 +792,14 @@ def train_stage2a_iql(
 def train_stage2b_grpo(
     ex: ProcessPoolExecutor,
     init_ckpt: Path = IQL_CKPT,
+    save_ckpt: Path = IQL_GRPO_CKPT,
     total_iters: int = 18,
     groups_per_iter: int = 2,
     group_size: int = 8,
     beta_kl: float = 0.04,
     clip_eps: float = 0.2,
+    rollout_max_time_s: float = 90.0,
+    eval_max_time_s: float = 120.0,
     seed: int = 2027,
 ) -> dict[str, Any]:
     """Stage 2B: Critic-free GRPO (G=8 동일 시드 그룹 상대 정규화 + PPO-clip + KL(π||π_ref))."""
@@ -846,7 +850,7 @@ def train_stage2b_grpo(
                     "group_id": g_idx,
                     "env_seed": env_seed,
                     "act_seed": env_seed * 13 + k + it * 997,
-                    "max_time_s": 90.0,
+                    "max_time_s": rollout_max_time_s,
                     "action_repeat": 5,
                     "wide_dr": use_dr,
                     "weights": w_np,
@@ -965,13 +969,13 @@ def train_stage2b_grpo(
     }
     if best_tmp.exists():
         best_pol, best_rms, _ = MlpActorCritic.load_npz(best_tmp)
-        best_pol.save_npz(IQL_GRPO_CKPT, obs_rms=best_rms, metadata=meta)
+        best_pol.save_npz(save_ckpt, obs_rms=best_rms, metadata=meta)
         best_tmp.unlink(missing_ok=True)
     else:
-        _save_actor_npz(actor, obs_rms, IQL_GRPO_CKPT, meta)
+        _save_actor_npz(actor, obs_rms, save_ckpt, meta)
 
     print(
-        f"[Stage 2B GRPO DONE] saved={IQL_GRPO_CKPT.name} ({IQL_GRPO_CKPT.stat().st_size/1024:.1f} KB) "
+        f"[Stage 2B GRPO DONE] saved={save_ckpt.name} ({save_ckpt.stat().st_size/1024:.1f} KB) "
         f"steps={total_env_steps:,} elapsed={elapsed_s:.1f}s",
         flush=True,
     )
@@ -981,7 +985,7 @@ def train_stage2b_grpo(
         "beta_kl": beta_kl,
         "total_env_steps": total_env_steps,
         "elapsed_s": round(elapsed_s, 2),
-        "ckpt": str(IQL_GRPO_CKPT),
+        "ckpt": str(save_ckpt),
         "history": history,
     }
 
@@ -1042,9 +1046,31 @@ def main() -> None:
     ap.add_argument("--skip-iql", action="store_true")
     ap.add_argument("--skip-grpo", action="store_true")
     ap.add_argument("--eval-only", action="store_true")
+    ap.add_argument(
+        "--warm-start-trpo",
+        action="store_true",
+        help="bfm_trpo_jang2012.npz에서 직접 1~20 km GRPO 파인튜닝 → bfm_trpo_grpo_jang2012.npz 저장",
+    )
     args = ap.parse_args()
 
     workers = min(8, max(1, int(args.workers)))
+    if args.warm_start_trpo:
+        trpo_src = WEIGHTS_DIR / "bfm_trpo_jang2012.npz"
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            res = train_stage2b_grpo(
+                ex,
+                init_ckpt=trpo_src,
+                save_ckpt=TRPO_GRPO_CKPT,
+                total_iters=args.grpo_iters,
+                groups_per_iter=2,
+                group_size=8,
+                beta_kl=0.03,
+                rollout_max_time_s=140.0,
+                eval_max_time_s=160.0,
+                seed=2029,
+            )
+        print(f"[TRPO->GRPO DONE] {res['ckpt']} ({res['total_env_steps']:,} steps, {res['elapsed_s']}s)", flush=True)
+        return
     out: dict[str, Any] = {
         "meta": {
             "workers": workers,

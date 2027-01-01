@@ -21,6 +21,7 @@ from swarm.v1 import common_pb2, entity_pb2, ms_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import G_MPS2, ned_offset_s, wrap_pi_s
 
+from .cbf_rta import L1CbfConfig, L1CbfSafetyFilter, L1TrackState
 from .common import CommandIds, first_payload
 
 _B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
@@ -169,6 +170,56 @@ class _BfmBaseMA(MissionAutonomy):
         self._sensor_on = False
         self._sensor_target = ""
         self._own_side = ctx.spec.side if hasattr(ctx, "spec") and ctx.spec is not None else entity_pb2.SIDE_UNSPECIFIED
+        self._cbf = L1CbfSafetyFilter(L1CbfConfig())
+        self.cbf_enabled = True
+        self.last_cbf_reason = "none"
+
+    def _apply_cbf_hsa(
+        self,
+        ctx: AgentContext,
+        olat: float,
+        olon: float,
+        oalt: float,
+        own_vel: np.ndarray,
+        nom_hdg: float,
+        nom_spd: float,
+        nom_alt: float,
+        nom_fire: bool,
+        enemies: list[_TargetTrack],
+        peers: list[_PeerTrack],
+        hard_deck_m: float,
+    ) -> tuple[float, float, float, bool]:
+        """IMP-AGT-099 (DEC-013): L1 트랙(Detection/TrackShare/PeerStatus) 전용 3대 CBF 안전 필터."""
+        if not self.cbf_enabled:
+            self.last_cbf_reason = "none"
+            ctx.ports.md.record("cbf_intervened", 0.0)
+            ctx.ports.md.record("cbf_reason", "none")
+            return nom_hdg, nom_spd, nom_alt, nom_fire
+        others: list[L1TrackState] = [
+            L1TrackState(e.target_id, e.lat_deg, e.lon_deg, e.alt_m, e.vn, e.ve, e.vd)
+            for e in enemies
+        ]
+        others.extend(
+            L1TrackState(p.peer_id, p.lat_deg, p.lon_deg, p.alt_m, p.vn, p.ve, p.vd)
+            for p in peers
+        )
+        dec = self._cbf.filter_hsa(
+            own_id=ctx.entity_id,
+            own_lat=olat,
+            own_lon=olon,
+            own_alt=oalt,
+            own_vel_ned=own_vel,
+            nom_heading_rad=nom_hdg,
+            nom_speed_mps=nom_spd,
+            nom_alt_m=nom_alt,
+            nom_fire=nom_fire,
+            other_tracks=others,
+            hard_deck_m=hard_deck_m,
+        )
+        self.last_cbf_reason = dec.reason
+        ctx.ports.md.record("cbf_intervened", 1.0 if dec.intervened else 0.0)
+        ctx.ports.md.record("cbf_reason", dec.reason)
+        return dec.heading_rad, dec.speed_mps, dec.alt_m, dec.fire
 
     def _broadcast_p2p_state(self, ctx: AgentContext, nav: vi_pb2.NavigationReport) -> None:
         """5 Hz 주기로 아군 P2P PeerStatus 및 최근 탐지 TrackShare를 송신한다."""
@@ -349,6 +400,7 @@ class BfmRuleMA(_BfmBaseMA):
         ParamDef("wez_cone_deg", 5.0, _D, "deg", 1.0, 20.0, "기총 WEZ 반각 (jang_2012: 5 deg)"),
         ParamDef("track_stale_s", 5.0, _D, "s", 0.5, 60.0, "표적 트랙 만료 시간"),
         ParamDef("search_heading_deg", 0.0, _G, "deg", -360.0, 360.0, "표적 미탐지 시 수색 침로"),
+        ParamDef("cbf_enabled", True, _G, "", description="RL-CBF 3대 안전 필터(Hard Deck/실속/MAC) 활성 여부 (IMP-AGT-099)"),
     )
 
     def on_init(self, ctx: AgentContext) -> None:
@@ -368,6 +420,7 @@ class BfmRuleMA(_BfmBaseMA):
         self.wez_cone_deg = float(p.get("wez_cone_deg", 5.0))
         self.track_stale_s = float(p.get("track_stale_s", 5.0))
         self.search_heading_rad = math.radians(float(p.get("search_heading_deg", 0.0)))
+        self.cbf_enabled = bool(p.get("cbf_enabled", True))
 
     def on_params(self, ctx: AgentContext, changed: dict) -> None:
         self._load_params(ctx)
@@ -383,13 +436,19 @@ class BfmRuleMA(_BfmBaseMA):
         own_nose = _quat_nose_ned(k.attitude.w, k.attitude.x, k.attitude.y, k.attitude.z)
         chi = math.atan2(own_vel[1], own_vel[0]) if math.hypot(own_vel[0], own_vel[1]) > 1.0 else self.search_heading_rad
 
-        tgt = self._update_tracks(ctx, self.track_stale_s)
+        enemies, peers = self._update_tracks_and_peers(ctx, self.track_stale_s)
+        tgt = enemies[0] if enemies else None
         self._point_sensor(ctx, tgt)
 
         if tgt is None:
             self.bfm_state = "NEUTRAL"
             self.sub_maneuver = "search"
-            self._send_hsa(ctx, self.search_heading_rad, self.corner_speed_mps, max(oalt, 2500.0), self.hard_deck_m)
+            hdg_c, spd_c, alt_c, _ = self._apply_cbf_hsa(
+                ctx, olat, olon, oalt, own_vel,
+                self.search_heading_rad, self.corner_speed_mps, max(oalt, 2500.0), False,
+                enemies, peers, self.hard_deck_m,
+            )
+            self._send_hsa(ctx, hdg_c, spd_c, alt_c, self.hard_deck_m)
             return
 
         g = _compute_geometry(olat, olon, oalt, own_vel, own_nose, tgt)
@@ -461,8 +520,14 @@ class BfmRuleMA(_BfmBaseMA):
                 self.sub_maneuver = "two_circle_merge"
                 hdg_c, spd_c, alt_c = los_hdg, self.corner_speed_mps, tgt_alt
 
+        hdg_c, spd_c, alt_c, allow_fire = self._apply_cbf_hsa(
+            ctx, olat, olon, oalt, own_vel,
+            hdg_c, spd_c, alt_c, True,
+            enemies, peers, self.hard_deck_m,
+        )
         self._send_hsa(ctx, hdg_c, spd_c, alt_c, self.hard_deck_m)
-        self._maybe_fire_gun(ctx, tgt, rng, ata_deg, self.wez_r_max_m, self.wez_cone_deg)
+        if allow_fire:
+            self._maybe_fire_gun(ctx, tgt, rng, ata_deg, self.wez_r_max_m, self.wez_cone_deg)
         ctx.ports.md.record("bfm_state", self.bfm_state)
         ctx.ports.md.record("preferred_circle", self.preferred_circle)
         ctx.ports.md.record("j_lambda", float(g["j_lambda"]))
@@ -505,6 +570,7 @@ class BfmRlMA(_BfmBaseMA):
         ParamDef("wez_cone_deg", 5.0, _D, "deg", 1.0, 20.0, "기총 WEZ 반각"),
         ParamDef("track_stale_s", 5.0, _D, "s", 0.5, 60.0, "표적 트랙 만료 시간"),
         ParamDef("search_heading_deg", 0.0, _G, "deg", -360.0, 360.0, "표적 미탐지 시 수색 침로"),
+        ParamDef("cbf_enabled", True, _G, "", description="RL-CBF 3대 안전 필터(Hard Deck/실속/MAC) 활성 여부 (IMP-AGT-099)"),
     )
 
     def on_init(self, ctx: AgentContext) -> None:
@@ -528,6 +594,7 @@ class BfmRlMA(_BfmBaseMA):
         self.wez_cone_deg = float(p.get("wez_cone_deg", 5.0))
         self.track_stale_s = float(p.get("track_stale_s", 5.0))
         self.search_heading_rad = math.radians(float(p.get("search_heading_deg", 0.0)))
+        self.cbf_enabled = bool(p.get("cbf_enabled", True))
 
         target_path = self._resolve_weights_path()
         if str(target_path) != self._loaded_path:
@@ -652,7 +719,12 @@ class BfmRlMA(_BfmBaseMA):
         self._point_sensor(ctx, tgt)
 
         if tgt is None:
-            self._send_hsa(ctx, self.search_heading_rad, 230.0, max(oalt, 2500.0), self.hard_deck_m)
+            hdg_c, spd_c, alt_c, _ = self._apply_cbf_hsa(
+                ctx, olat, olon, oalt, own_vel,
+                self.search_heading_rad, 230.0, max(oalt, 2500.0), False,
+                enemies, peers, self.hard_deck_m,
+            )
+            self._send_hsa(ctx, hdg_c, spd_c, alt_c, self.hard_deck_m)
             return
 
         g = _compute_geometry(olat, olon, oalt, own_vel, own_nose, tgt)
@@ -714,8 +786,14 @@ class BfmRlMA(_BfmBaseMA):
                 des_hdg = away_hdg
                 des_alt = oalt + (150.0 if ctx.entity_id > p0.peer_id else -150.0)
 
+        des_hdg, des_spd, des_alt, allow_fire = self._apply_cbf_hsa(
+            ctx, olat, olon, oalt, own_vel,
+            des_hdg, des_spd, des_alt, True,
+            enemies, peers, self.hard_deck_m,
+        )
         self._send_hsa(ctx, des_hdg, des_spd, des_alt, self.hard_deck_m)
-        self._maybe_fire_gun(ctx, tgt, rng, ata_deg, self.wez_r_max_m, self.wez_cone_deg)
+        if allow_fire:
+            self._maybe_fire_gun(ctx, tgt, rng, ata_deg, self.wez_r_max_m, self.wez_cone_deg)
         ctx.ports.md.record("rl_algo", self.policy_algo)
         ctx.ports.md.record("obs_dim", float(self._policy.obs_dim))
         ctx.ports.md.record("j_lambda", float(g["j_lambda"]))
