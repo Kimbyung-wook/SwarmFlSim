@@ -19,7 +19,7 @@ from matplotlib.animation import FuncAnimation, PillowWriter
 from matplotlib.collections import LineCollection
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
@@ -57,9 +57,10 @@ MATCHED_VIEWS: dict[str, dict[str, Any]] = {
         "photo_caption": "USAF Public Domain — XQ-58A Valkyrie Launch (Left-Rear 3/4 Isometric, Eglin AFB)",
     },
     "cca_mq28_avl": {
-        "azim": 48, "elev": 10,
+        "azim": -48, "elev": 10,
+        "mirror_photo": True,
         "crop_frac": (0.04, 0.28, 0.92, 0.88),
-        "photo_caption": "USAF/RAAF Public Domain — Boeing MQ-28 Ghost Bat (Right-Front 3/4 Isometric, Valiant Shield)",
+        "photo_caption": "USAF/RAAF Public Domain — Boeing MQ-28 Ghost Bat (3/4 Isometric, mirrored for nose-left alignment)",
     },
     "cca_yfq44a_avl": {
         "azim": -48, "elev": 12,
@@ -67,9 +68,10 @@ MATCHED_VIEWS: dict[str, dict[str, Any]] = {
         "photo_caption": "USAF Public Domain — Anduril YFQ-44A Fury (Left-Front 3/4 Isometric, Ground Test)",
     },
     "cca_saccon_avl": {
-        "azim": 55, "elev": 22,
+        "azim": -55, "elev": 22,
+        "mirror_photo": True,
         "crop_frac": (0.02, 0.22, 0.98, 0.82),
-        "photo_caption": "NASA/USAF Public Domain Proxy — X-45A Tailless Lambda UCAV (Top-Right 3/4 Isometric)",
+        "photo_caption": "NASA/USAF Public Domain Proxy — X-45A Tailless Lambda UCAV (Top 3/4 Isometric, mirrored for nose-left)",
     },
 }
 
@@ -353,6 +355,8 @@ def _render_photo_vs_avl(cca_id: str, data: dict[str, Any]) -> None:
         if "crop_frac" in view:
             x0, y0, x1, y1 = view["crop_frac"]
             img = img.crop((int(img.width * x0), int(img.height * y0), int(img.width * x1), int(img.height * y1)))
+        if view.get("mirror_photo"):
+            img = ImageOps.mirror(img)
         if img.width > 1280:
             img = img.resize((1280, int(img.height * 1280 / img.width)), Image.Resampling.LANCZOS)
         ax_l.imshow(img)

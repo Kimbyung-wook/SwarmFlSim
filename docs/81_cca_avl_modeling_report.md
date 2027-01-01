@@ -24,13 +24,13 @@
 ### 2.1 XQ-58A Valkyrie (좌후방 3/4 사선 발사, `azim=-125°, elev=+12°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_xq58a_avl/avl_geom_iso.ps))
 ![XQ-58A Photo vs AVL](img/cca_avl/cca_xq58a_avl_photo_vs_avl.png)
 
-### 2.2 MQ-28 Ghost Bat (우전방 3/4 사선, `azim=+48°, elev=+10°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_mq28_avl/avl_geom_iso.ps))
+### 2.2 MQ-28 Ghost Bat (전방 3/4 사선, 기수 좌향 정렬, `azim=-48°, elev=+10°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_mq28_avl/avl_geom_iso.ps))
 ![MQ-28 Photo vs AVL](img/cca_avl/cca_mq28_avl_photo_vs_avl.png)
 
-### 2.3 YFQ-44A Fury (좌전방 3/4 사선 지상시험, `azim=-48°, elev=+12°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_yfq44a_avl/avl_geom_iso.ps))
+### 2.3 YFQ-44A Fury (좌전방 3/4 사선 지상시험, 기수 좌향, `azim=-48°, elev=+12°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_yfq44a_avl/avl_geom_iso.ps))
 ![YFQ-44A Photo vs AVL](img/cca_avl/cca_yfq44a_avl_photo_vs_avl.png)
 
-### 2.4 NATO AVT-161 SACCON (우상방 3/4 항공 사선, `azim=+55°, elev=+22°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_saccon_avl/avl_geom_iso.ps))
+### 2.4 NATO AVT-161 SACCON (상방 3/4 항공 사선, 기수 좌향 정렬, `azim=-55°, elev=+22°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_saccon_avl/avl_geom_iso.ps))
 ![SACCON Photo vs AVL](img/cca_avl/cca_saccon_avl_photo_vs_avl.png)
 
 ---
