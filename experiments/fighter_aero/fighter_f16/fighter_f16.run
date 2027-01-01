@@ -1,0 +1,28 @@
+---------------------------------------------
+ Run case  1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)
+
+ alpha        ->  CL          = 0.4275
+ beta         ->  beta        = 0.0000
+ pb/2V        ->  pb/2V       = 0.0000
+ qc/2V        ->  qc/2V       = 0.0000
+ rb/2V        ->  rb/2V       = 0.0000
+ aileron      ->  Cl roll mom = 0.0000
+ elevator     ->  Cm pitchmom = 0.0000
+ rudder       ->  Cn yaw  mom = 0.0000
+
+ alpha     =  2.00000     deg
+ beta      =  0.00000     deg
+ CL        =  0.42751
+ CDo       =  0.01900
+ bank      =  0.00000     deg
+ elevation =  0.00000     deg
+ heading   =  0.00000     deg
+ Mach      =  0.4500
+ velocity  =  144.20    m/s
+ density   =  0.73610     kg/m^3
+ grav.acc. =  9.80665     m/s^2
+ mass      =  9298.60    kg
+ Ixx       =  12874.80    kg-m^2
+ Iyy       =  75673.60    kg-m^2
+ Izz       =  85552.10    kg-m^2
+ Ixz       =  1331.40    kg-m^2

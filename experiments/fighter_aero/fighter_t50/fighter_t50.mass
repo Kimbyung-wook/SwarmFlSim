@@ -1,0 +1,10 @@
+# KAI T-50 Golden Eagle — Mass & Inertia File (SI: kg, m, s)
+Lunit = 1.0 m
+Munit = 1.0 kg
+Tunit = 1.0 s
+
+g   = 9.80665
+rho = 0.7361
+
+#  mass       x          y       z       Ixx        Iyy        Izz        Ixy  Ixz       Iyz
+8900.0   6.500  0.000   0.000   10500.0   54000.0   62000.0   0.0  950.0  0.0

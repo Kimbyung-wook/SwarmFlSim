@@ -1,0 +1,585 @@
+
+ ===================================================
+  Athena Vortex Lattice  Program      Version  3.52
+  Copyright (C) 2002   Mark Drela, Harold Youngren
+
+  This software comes with ABSOLUTELY NO WARRANTY,
+    subject to the GNU General Public License.
+
+  Caveat computor
+ ===================================================
+
+ ==========================================================
+   Quit    Exit program
+
+  .OPER    Compute operating-point run cases
+  .MODE    Eigenvalue analysis of run cases
+  .TIME    Time-domain calculations
+
+   LOAD f  Read configuration input file
+   MASS f  Read mass distribution file
+   MSHO    Show mass distribution
+   CASE f  Read run case file
+
+   CINI    Clear and initialize run cases
+   MSET i  Apply mass file data to stored run case(s)
+
+  .PLOP    Plotting options
+   NAME s  Specify new configuration name
+
+ AVL   c>   ...............................................
+
+  G raphics-enable flag         T
+  C olor PostScript output?     T
+  I ndividual PS file output?   F
+  H ardcopy movie PS output?    F
+
+  A spect ratio of plot object   0.7500
+  W indow/screen size fraction   0.7000
+
+  S ize of plot object           9.00"
+  P age dimensions              11.00 x  8.50"
+  M argins from page edges       0.00",  0.00"
+  F ont size (relative)          0.0170
+
+  O rientation of plot:        Landscape 
+  B lowup input method:        Keyboard  
+
+      Option, Value   (or <Return>)    c>   ...............................................
+
+  G raphics-enable flag         F
+  C olor PostScript output?     T
+  I ndividual PS file output?   F
+  H ardcopy movie PS output?    F
+
+  A spect ratio of plot object   0.7500
+  W indow/screen size fraction   0.7000
+
+  S ize of plot object           9.00"
+  P age dimensions              11.00 x  8.50"
+  M argins from page edges       0.00",  0.00"
+  F ont size (relative)          0.0170
+
+  O rientation of plot:        Landscape 
+  B lowup input method:        Keyboard  
+
+      Option, Value   (or <Return>)    c>   ...............................................
+
+  G raphics-enable flag         F
+  C olor PostScript output?     F
+  I ndividual PS file output?   F
+  H ardcopy movie PS output?    F
+
+  A spect ratio of plot object   0.7500
+  W indow/screen size fraction   0.7000
+
+  S ize of plot object           9.00"
+  P age dimensions              11.00 x  8.50"
+  M argins from page edges       0.00",  0.00"
+  F ont size (relative)          0.0170
+
+  O rientation of plot:        Landscape 
+  B lowup input method:        Keyboard  
+
+      Option, Value   (or <Return>)    c>  
+ AVL   c>  
+ Reading file: fighter_t50.avl  ...
+
+ Configuration: KAI T-50 Golden Eagle — Multi-Section Traced Geometry (MIT
+
+   Building surface: Main Wing + LERX & Side Intake Shoulder 
+  
+   Building duplicate image-surface: Main Wing + LERX & Side Intake Shoulder 
+
+   Building surface: Horizontal Stabilator (3-Section)       
+  
+   Building duplicate image-surface: Horizontal Stabilator (3-Section) (YDUP)
+
+   Building surface: Vertical Tail + Dorsal Base Fairing     
+
+   Building body: T-50 Axisymmetric Fuselage              
+     Reading body shape from file: fighter_t50_body.dat
+
+ Mach =    0.4500
+
+    1 Bodies
+    5 Solid surfaces
+   98 Strips
+ 1008 Vortices
+
+    3 Control variables
+    0 Design parameters
+
+ Initializing run cases...
+
+ AVL   c>  
+ Mass distribution read ...
+
+ Mass        =    8900.      Munit
+ Mass        =    8900.      kg
+
+ Ref. x,y,z  =    6.500       0.000       0.000      Lunit
+ C.G. x,y,z  =    6.500       0.000       0.000      Lunit
+ C.G. x,y,z  =    6.500       0.000       0.000      m
+
+ Ixx -Ixy -Ixz   |   0.1050E+05  -0.000      -950.0      |
+      Iyy -Iyz = |               0.5400E+05  -0.000      |  kg-m^2
+           Izz   |                           0.6200E+05  |
+ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ Apparent mass, inertia
+
+ mxx  mxy  mxz   |    0.000       0.000       0.000      |
+      myy  myz = |                6.451      0.1748E-16  |  kg
+           mzz   |                            47.89      |
+
+ Ixx -Ixy -Ixz   |    196.6      0.2566E-13  -103.2      |
+      Iyy -Iyz = |                3015.      0.2803E-15  |  kg-m^2
+           Izz   |                            824.9      |
+
+ Use MSET to apply these mass,inertias to run cases
+
+ AVL   c>  
+ Enter index of target run case (0=all, -1=abort):  0
+
+ AVL   c>   Ignoring unrecognized parameter: Ixz
+
+
+ Run cases read  ...
+    1: Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+
+
+ AVL   c>  
+ Operation of run case 1/1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+ ==========================================================
+
+  variable          constraint              
+  ------------      ------------------------
+  A lpha        ->  CL          =  0.4814         
+  B eta         ->  beta        =   0.000         
+  R oll  rate   ->  pb/2V       =   0.000         
+  P itch rate   ->  qc/2V       =   0.000         
+  Y aw   rate   ->  rb/2V       =   0.000         
+  D1  aileron   ->  Cl roll mom =   0.000         
+  D2  elevator  ->  Cm pitchmom =   0.000         
+  D3  rudder    ->  Cn yaw  mom =   0.000         
+  ------------      ------------------------
+
+  C1  set level or banked  horizontal flight constraints
+  C2  set steady pitch rate (looping) flight constraints
+  M odify parameters                                    
+
+ "#" select  run case          L ist defined run cases   
+  +  add new run case          S ave run cases to file   
+  -  delete  run case          F etch run cases from file
+  N ame current run case       W rite forces to file     
+
+ eX ecute run case             I nitialize variables     
+
+  G eometry plot               T refftz Plane plot       
+
+  ST  stability derivatives    FT  total   forces        
+  SB  body-axis derivatives    FN  surface forces        
+  RE  reference quantities     FS  strip   forces (FSB bodyaxes)
+  DE  design changes           FE  element forces        
+  O ptions                     FB  body forces           
+                               HM  hinge moments         
+  OB offbody flow survey       VM  strip shear,moment    
+  MRF  machine-readable format CPOM OML surface pressures
+
+ .OPER (case 1/1)   c>    Building normalwash AIC matrix...
+  Factoring normalwash AIC matrix...
+  Building source+doublet strength AIC matrix...
+  Building source+doublet velocity AIC matrix...
+  Building bound-vortex velocity matrix...
+
+ iter d(alpha)   d(beta)    d(pb/2V)   d(qc/2V)   d(rb/2V)   aileron    elevator   rudder     
+   1  0.176E+01 -0.000E+00  0.158E-31  0.680E-17  0.312E-32  0.753E-15 -0.209E+02  0.643E-15
+   2  0.230E-01 -0.000E+00 -0.156E-31 -0.695E-17 -0.321E-33 -0.940E-15 -0.285E+00  0.131E-14
+   3  0.704E-05 -0.000E+00  0.416E-32  0.150E-18 -0.000E+00  0.218E-14 -0.615E-04  0.108E-14
+   4  0.439E-12 -0.000E+00 -0.197E-31  0.237E-22 -0.385E-32 -0.380E-14 -0.335E-11 -0.341E-15
+ ---------------------------------------------------------------
+ Vortex Lattice Output -- Total Forces
+
+ Configuration: KAI T-50 Golden Eagle — Multi-Section Traced Geometry (MIT
+     # Surfaces =   5
+     # Strips   =  98
+     # Vortices =1008
+
+  Sref =  23.690       Cref =  2.7500       Bref =  9.4500    
+  Xref =  6.5000       Yref =  0.0000       Zref =  0.0000    
+
+ Standard axis orientation,  X fwd, Z down         
+
+ Run case: Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+
+  Alpha =   1.77900     pb/2V =   0.00000     p'b/2V =   0.00000
+  Beta  =   0.00000     qc/2V =  -0.00000
+  Mach  =     0.450     rb/2V =   0.00000     r'b/2V =   0.00000
+
+  CXtot =  -0.05399     Cltot =   0.00000     Cl'tot =   0.00000
+  CYtot =   0.00000     Cmtot =  -0.00000
+  CZtot =  -0.48331     Cntot =   0.00000     Cn'tot =   0.00000
+
+  CLtot =   0.48140
+  CDtot =   0.06896
+  CDvis =   0.02100     CDind = 0.0479637
+  CLff  =   0.47975     CDff  = 0.0483590    | Trefftz
+  CYff  =  -0.00000         e =    0.4019    | Plane  
+
+   aileron         =  -0.00000
+   elevator        = -21.16654
+   rudder          =   0.00000
+
+ ---------------------------------------------------------------
+
+ Operation of run case 1/1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+ ==========================================================
+
+  variable          constraint              
+  ------------      ------------------------
+  A lpha        ->  CL          =  0.4814         
+  B eta         ->  beta        =   0.000         
+  R oll  rate   ->  pb/2V       =   0.000         
+  P itch rate   ->  qc/2V       =   0.000         
+  Y aw   rate   ->  rb/2V       =   0.000         
+  D1  aileron   ->  Cl roll mom =   0.000         
+  D2  elevator  ->  Cm pitchmom =   0.000         
+  D3  rudder    ->  Cn yaw  mom =   0.000         
+  ------------      ------------------------
+
+  C1  set level or banked  horizontal flight constraints
+  C2  set steady pitch rate (looping) flight constraints
+  M odify parameters                                    
+
+ "#" select  run case          L ist defined run cases   
+  +  add new run case          S ave run cases to file   
+  -  delete  run case          F etch run cases from file
+  N ame current run case       W rite forces to file     
+
+ eX ecute run case             I nitialize variables     
+
+  G eometry plot               T refftz Plane plot       
+
+  ST  stability derivatives    FT  total   forces        
+  SB  body-axis derivatives    FN  surface forces        
+  RE  reference quantities     FS  strip   forces (FSB bodyaxes)
+  DE  design changes           FE  element forces        
+  O ptions                     FB  body forces           
+                               HM  hinge moments         
+  OB offbody flow survey       VM  strip shear,moment    
+  MRF  machine-readable format CPOM OML surface pressures
+
+ .OPER (case 1/1)   c>  
+Enter filename, or <return> for screen output   s>  
+ Operation of run case 1/1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+ ==========================================================
+
+  variable          constraint              
+  ------------      ------------------------
+  A lpha        ->  CL          =  0.4814         
+  B eta         ->  beta        =   0.000         
+  R oll  rate   ->  pb/2V       =   0.000         
+  P itch rate   ->  qc/2V       =   0.000         
+  Y aw   rate   ->  rb/2V       =   0.000         
+  D1  aileron   ->  Cl roll mom =   0.000         
+  D2  elevator  ->  Cm pitchmom =   0.000         
+  D3  rudder    ->  Cn yaw  mom =   0.000         
+  ------------      ------------------------
+
+  C1  set level or banked  horizontal flight constraints
+  C2  set steady pitch rate (looping) flight constraints
+  M odify parameters                                    
+
+ "#" select  run case          L ist defined run cases   
+  +  add new run case          S ave run cases to file   
+  -  delete  run case          F etch run cases from file
+  N ame current run case       W rite forces to file     
+
+ eX ecute run case             I nitialize variables     
+
+  G eometry plot               T refftz Plane plot       
+
+  ST  stability derivatives    FT  total   forces        
+  SB  body-axis derivatives    FN  surface forces        
+  RE  reference quantities     FS  strip   forces (FSB bodyaxes)
+  DE  design changes           FE  element forces        
+  O ptions                     FB  body forces           
+                               HM  hinge moments         
+  OB offbody flow survey       VM  strip shear,moment    
+  MRF  machine-readable format CPOM OML surface pressures
+
+ .OPER (case 1/1)   c>  
+Enter filename, or <return> for screen output   s>  
+ Operation of run case 1/1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+ ==========================================================
+
+  variable          constraint              
+  ------------      ------------------------
+  A lpha        ->  CL          =  0.4814         
+  B eta         ->  beta        =   0.000         
+  R oll  rate   ->  pb/2V       =   0.000         
+  P itch rate   ->  qc/2V       =   0.000         
+  Y aw   rate   ->  rb/2V       =   0.000         
+  D1  aileron   ->  Cl roll mom =   0.000         
+  D2  elevator  ->  Cm pitchmom =   0.000         
+  D3  rudder    ->  Cn yaw  mom =   0.000         
+  ------------      ------------------------
+
+  C1  set level or banked  horizontal flight constraints
+  C2  set steady pitch rate (looping) flight constraints
+  M odify parameters                                    
+
+ "#" select  run case          L ist defined run cases   
+  +  add new run case          S ave run cases to file   
+  -  delete  run case          F etch run cases from file
+  N ame current run case       W rite forces to file     
+
+ eX ecute run case             I nitialize variables     
+
+  G eometry plot               T refftz Plane plot       
+
+  ST  stability derivatives    FT  total   forces        
+  SB  body-axis derivatives    FN  surface forces        
+  RE  reference quantities     FS  strip   forces (FSB bodyaxes)
+  DE  design changes           FE  element forces        
+  O ptions                     FB  body forces           
+                               HM  hinge moments         
+  OB offbody flow survey       VM  strip shear,moment    
+  MRF  machine-readable format CPOM OML surface pressures
+
+ .OPER (case 1/1)   c>  
+ =========================================
+  K eystroke mode       V iewpoint        
+  A nnotate plot        O ptions          
+  H ardcopy plot        S elect surfaces  
+  Z oom                 U nzoom           
+ eX pand on cursor      N ormal size      
+
+  CH ordline    T       CA amber        F
+  CN tlpoint    F       TR ailing legs  F
+  BO ound leg   T       NO rmal vector  F
+  LO ading      F       AX es, xyz ref. T
+  OB off-body   F
+
+ Geometry plot command: 
+  Enter viewpoint azimuth,elevation angles:   -45.0    20.0
+
+ =========================================
+  K eystroke mode       V iewpoint        
+  A nnotate plot        O ptions          
+  H ardcopy plot        S elect surfaces  
+  Z oom                 U nzoom           
+ eX pand on cursor      N ormal size      
+
+  CH ordline    T       CA amber        F
+  CN tlpoint    F       TR ailing legs  F
+  BO ound leg   T       NO rmal vector  F
+  LO ading      F       AX es, xyz ref. T
+  OB off-body   F
+
+ Geometry plot command:  Writing   PostScript to file  plot.ps ...
+
+ =========================================
+  K eystroke mode       V iewpoint        
+  A nnotate plot        O ptions          
+  H ardcopy plot        S elect surfaces  
+  Z oom                 U nzoom           
+ eX pand on cursor      N ormal size      
+
+  CH ordline    T       CA amber        F
+  CN tlpoint    F       TR ailing legs  F
+  BO ound leg   T       NO rmal vector  F
+  LO ading      F       AX es, xyz ref. T
+  OB off-body   F
+
+ Geometry plot command: 
+ Operation of run case 1/1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+ ==========================================================
+
+  variable          constraint              
+  ------------      ------------------------
+  A lpha        ->  CL          =  0.4814         
+  B eta         ->  beta        =   0.000         
+  R oll  rate   ->  pb/2V       =   0.000         
+  P itch rate   ->  qc/2V       =   0.000         
+  Y aw   rate   ->  rb/2V       =   0.000         
+  D1  aileron   ->  Cl roll mom =   0.000         
+  D2  elevator  ->  Cm pitchmom =   0.000         
+  D3  rudder    ->  Cn yaw  mom =   0.000         
+  ------------      ------------------------
+
+  C1  set level or banked  horizontal flight constraints
+  C2  set steady pitch rate (looping) flight constraints
+  M odify parameters                                    
+
+ "#" select  run case          L ist defined run cases   
+  +  add new run case          S ave run cases to file   
+  -  delete  run case          F etch run cases from file
+  N ame current run case       W rite forces to file     
+
+ eX ecute run case             I nitialize variables     
+
+  G eometry plot               T refftz Plane plot       
+
+  ST  stability derivatives    FT  total   forces        
+  SB  body-axis derivatives    FN  surface forces        
+  RE  reference quantities     FS  strip   forces (FSB bodyaxes)
+  DE  design changes           FE  element forces        
+  O ptions                     FB  body forces           
+                               HM  hinge moments         
+  OB offbody flow survey       VM  strip shear,moment    
+  MRF  machine-readable format CPOM OML surface pressures
+
+ .OPER (case 1/1)   c>  
+ AVL   c>             3 Ixx         kg-m^2                          
+
+  Run-case parameters for eigenmode analyses ... 
+  
+   run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
+         deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
+ >  1    1.78      0.00     0.481     0.210E-01  0.00      144.     0.736      0.00      0.00      6.50      0.00     0.890E+04 0.105E+05 0.540E+05 0.620E+05
+ ==========================================================
+
+ "#" select run case for eigenmode analysis (0 = all)
+
+  M odify parameters
+
+  N ew eigenmode calculation
+
+  P lot root locus
+  B lowup window
+  R eset to normal size
+ eX amine selected eigenmode
+
+  A nnotate current plot
+  H ardcopy current plot
+  T ime-integration parameters
+  G enerate hardcopy movie toggle  F
+
+  S ystem matrix output
+  W rite eigenvalues to file
+  D ata file overlay toggle
+
+  Z oom
+  U nzoom
+
+ .MODE   c>  
+ iter d(alpha)   d(beta)    d(pb/2V)   d(qc/2V)   d(rb/2V)   aileron    elevator   rudder     
+   1  0.437E-15 -0.000E+00  0.903E-33 -0.733E-34  0.160E-32  0.785E-15 -0.533E-14 -0.147E-14
+
+
+ Run case  1:  Subsonic WVR Trim (Alt=5000 m, M=0.45)  
+
+  mode 1: -0.138682       1.97175    
+ u  :    -0.0000    -0.0000      v  :    -5.7781     1.1815      x  :  0.1313E-16  0.2877E-16
+ w  :    -0.0000     0.0000      p  :    -0.1705     0.2473      y  :  0.2251      0.1845    
+ q  :     0.0000     0.0000      r  :    -0.0106    -0.0667      z  : -0.1537E-15  0.6206E-15
+ the:     0.0000    -0.0000      phi:    -0.1309    -0.0773      psi:  0.3328E-01 -0.7695E-02
+
+  mode 2: -0.138682      -1.97175    
+ u  :    -0.0000     0.0000      v  :    -5.7781    -1.1815      x  :  0.1313E-16 -0.2877E-16
+ w  :    -0.0000    -0.0000      p  :    -0.1705    -0.2473      y  :  0.2251     -0.1845    
+ q  :     0.0000    -0.0000      r  :    -0.0106     0.0667      z  : -0.1537E-15 -0.6206E-15
+ the:     0.0000     0.0000      phi:    -0.1309     0.0773      psi:  0.3328E-01  0.7695E-02
+
+  mode 3:  -1.90353       0.00000    
+ u  :     0.0000     0.0000      v  :    -0.5036     0.0000      x  : -0.9288E-18   0.000    
+ w  :    -0.0000     0.0000      p  :     1.1401     0.0000      y  :   1.633       0.000    
+ q  :    -0.0000     0.0000      r  :     0.0010     0.0000      z  :  0.1195E-15   0.000    
+ the:     0.0000     0.0000      phi:     0.5989     0.0000      psi:  0.5239E-03   0.000    
+
+  mode 4: -0.147002E-01   0.00000    
+ u  :     0.0000     0.0000      v  :    -0.6177     0.0000      x  : -0.4972E-13   0.000    
+ w  :    -0.0000     0.0000      p  :    -0.0122     0.0000      y  : -0.3763E+05   0.000    
+ q  :    -0.0000     0.0000      r  :     0.0561     0.0000      z  :  0.2444E-14   0.000    
+ the:     0.0000     0.0000      phi:    -0.8326     0.0000      psi:   3.816       0.000    
+
+  mode 5: -0.576906       2.11811    
+ u  :    -1.0973     2.5525      v  :     0.0000     0.0000      x  : -0.1898E-01 -0.7821    
+ w  :   108.8996   -34.7258      p  :     0.0000     0.0000      y  :  0.1181E-13 -0.1461E-13
+ q  :    -0.6569    -1.5842      r  :    -0.0000     0.0000      z  :   12.66      -12.84    
+ the:    -0.6176     0.4784      phi:    -0.0000     0.0000      psi: -0.3608E-15 -0.8571E-15
+
+  mode 6: -0.576906      -2.11811    
+ u  :    -1.0973    -2.5525      v  :     0.0000    -0.0000      x  : -0.1898E-01  0.7821    
+ w  :   108.8996    34.7258      p  :     0.0000    -0.0000      y  :  0.1181E-13  0.1461E-13
+ q  :    -0.6569     1.5842      r  :    -0.0000    -0.0000      z  :   12.66       12.84    
+ the:    -0.6176    -0.4784      phi:    -0.0000    -0.0000      psi: -0.3608E-15  0.8571E-15
+
+  mode 7: -0.982065E-02  0.933697E-01
+ u  :  1103.5930   798.9661      v  :     0.0000    -0.0000      x  :   6664.     -0.1283E+05
+ w  :    24.2539    13.1390      p  :    -0.0000    -0.0000      y  : -0.3735E-10  0.9746E-10
+ q  :    -0.9936    -0.7182      r  :    -0.0000     0.0000      z  :  0.1845E+05   7835.    
+ the:    -6.5010    11.3250      phi:     0.0000    -0.0000      psi: -0.5955E-13 -0.3305E-13
+
+  mode 8: -0.982065E-02 -0.933697E-01
+ u  :  1103.5930  -798.9661      v  :     0.0000     0.0000      x  :   6664.      0.1283E+05
+ w  :    24.2539   -13.1390      p  :    -0.0000     0.0000      y  : -0.3735E-10 -0.9746E-10
+ q  :    -0.9936     0.7182      r  :    -0.0000    -0.0000      z  :  0.1845E+05  -7835.    
+ the:    -6.5010   -11.3250      phi:     0.0000     0.0000      psi: -0.5955E-13  0.3305E-13
+
+  Run-case parameters for eigenmode analyses ... 
+  
+   run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
+         deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
+ >  1    1.78      0.00     0.481     0.210E-01  0.00      144.     0.736      0.00      0.00      6.50      0.00     0.890E+04 0.105E+05 0.540E+05 0.620E+05
+ ==========================================================
+
+ "#" select run case for eigenmode analysis (0 = all)
+
+  M odify parameters
+
+  N ew eigenmode calculation
+
+  P lot root locus
+  B lowup window
+  R eset to normal size
+ eX amine selected eigenmode
+
+  A nnotate current plot
+  H ardcopy current plot
+  T ime-integration parameters
+  G enerate hardcopy movie toggle  F
+
+  S ystem matrix output
+  W rite eigenvalues to file
+  D ata file overlay toggle
+
+  Z oom
+  U nzoom
+
+ .MODE   c>   Enter eigenvalue save filename: fighter_t50.eig
+
+  Run-case parameters for eigenmode analyses ... 
+  
+   run   alpha     beta      CL        CDo       bank      velocity  density   turn_rad. load_fac. X_cg      Z_cg      mass      Ixx       Iyy       Izz      
+         deg       deg                           deg       m/s       kg/m^3    m                   Lunit     Lunit     kg        kg-m^2    kg-m^2    kg-m^2   
+ >  1    1.78      0.00     0.481     0.210E-01  0.00      144.     0.736      0.00      0.00      6.50      0.00     0.890E+04 0.105E+05 0.540E+05 0.620E+05
+ ==========================================================
+
+ "#" select run case for eigenmode analysis (0 = all)
+
+  M odify parameters
+
+  N ew eigenmode calculation
+
+  P lot root locus
+  B lowup window
+  R eset to normal size
+ eX amine selected eigenmode
+
+  A nnotate current plot
+  H ardcopy current plot
+  T ime-integration parameters
+  G enerate hardcopy movie toggle  F
+
+  S ystem matrix output
+  W rite eigenvalues to file
+  D ata file overlay toggle
+
+  Z oom
+  U nzoom
+
+ .MODE   c>  
+ AVL   c>  
+--- STDERR ---

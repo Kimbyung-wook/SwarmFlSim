@@ -1,0 +1,75 @@
+{
+  "id": "fighter_fa18",
+  "name": "F/A-18C Hornet",
+  "length_m": 17.07,
+  "b_ref_m": 11.406,
+  "source_photo": "Profane_11_flight_WA(DT)13_Atsugi (Wikimedia Commons)",
+  "planform_features": [
+    "Long S-curved Leading Edge Extension (LEX) forward to cockpit (x/L=0.22..0.47, 3 stations)",
+    "Moderate 20 deg LE sweep straight-tapered main wing w/ wingfold kink (3 wing stations)",
+    "Outward-canted (20 deg) twin vertical tails mounted forward of nozzles",
+    "Aft-mounted all-moving horizontal stabilators with slight anhedral"
+  ],
+  "wing_stations": [
+    {
+      "label": "lex_forward_apex",
+      "x_le": 3.85,
+      "y": 0.72,
+      "z": 0.06,
+      "chord": 8.05,
+      "x_le_over_L": 0.2255,
+      "y_over_half_b": 0.1262,
+      "chord_over_L": 0.4716
+    },
+    {
+      "label": "lex_mid_curve",
+      "x_le": 5.3,
+      "y": 1.18,
+      "z": 0.05,
+      "chord": 6.65,
+      "x_le_over_L": 0.3105,
+      "y_over_half_b": 0.2069,
+      "chord_over_L": 0.3896
+    },
+    {
+      "label": "lex_wing_junction",
+      "x_le": 7.95,
+      "y": 1.65,
+      "z": 0.02,
+      "chord": 4.1,
+      "x_le_over_L": 0.4657,
+      "y_over_half_b": 0.2893,
+      "chord_over_L": 0.2402
+    },
+    {
+      "label": "inboard_flap_fold",
+      "x_le": 8.65,
+      "y": 3.45,
+      "z": -0.04,
+      "chord": 2.95,
+      "x_le_over_L": 0.5067,
+      "y_over_half_b": 0.6049,
+      "chord_over_L": 0.1728
+    },
+    {
+      "label": "outboard_aileron",
+      "x_le": 9.15,
+      "y": 4.7,
+      "z": -0.08,
+      "chord": 2.25,
+      "x_le_over_L": 0.536,
+      "y_over_half_b": 0.8241,
+      "chord_over_L": 0.1318
+    },
+    {
+      "label": "wingtip_launcher",
+      "x_le": 9.55,
+      "y": 5.703,
+      "z": -0.1,
+      "chord": 1.65,
+      "x_le_over_L": 0.5595,
+      "y_over_half_b": 1.0,
+      "chord_over_L": 0.0967
+    }
+  ]
+}

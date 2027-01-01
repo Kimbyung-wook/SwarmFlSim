@@ -1,0 +1,580 @@
+{
+  "fighter_f16": {
+    "id": "fighter_f16",
+    "name": "F-16C Fighting Falcon",
+    "tier": "Tier A Baseline Cross-Validation (NASA TP-1538 / JSBSim)",
+    "returncode": 0,
+    "geometry": {
+      "length_m": 15.06,
+      "b_ref": 9.144,
+      "s_ref": 27.871,
+      "c_ref": 3.4503,
+      "aspect_ratio": 3.0,
+      "x_cg": 7.3
+    },
+    "mass_propulsion": {
+      "mass_kg": 9298.6,
+      "ixx": 12874.8,
+      "iyy": 75673.6,
+      "izz": 85552.1,
+      "ixz": 1331.4,
+      "thrust_max_n": 129450.0
+    },
+    "trim_condition": {
+      "alt_m": 5000.0,
+      "mach": 0.45,
+      "va_mps": 144.2,
+      "cl_trim": 0.4275
+    },
+    "avl_derivatives": {
+      "alpha_deg": 1.27506,
+      "CLtot": 0.4275,
+      "CDtot": 0.05889,
+      "CDind": 0.0398947,
+      "CDvis": 0.019,
+      "e_oswald": 0.4641,
+      "CLa": 4.956676,
+      "CYb": -0.670425,
+      "Clb": -0.130365,
+      "Cma": 0.133505,
+      "Cnb": 0.167985,
+      "CLq": 6.887527,
+      "Cmq": -3.853202,
+      "Clp": -0.310932,
+      "Clr": 0.231005,
+      "Cnp": 0.070511,
+      "Cnr": -0.474721,
+      "Clda_deg": -0.004033,
+      "Cmde_deg": -0.011328,
+      "Cndr_deg": 0.004198,
+      "CLde_deg": 0.007721,
+      "CYdr_deg": -0.006229,
+      "x_np": 7.207069,
+      "Clda": -0.23107,
+      "Cmde": -0.64905,
+      "Cndr": 0.24053,
+      "CLde": 0.44238,
+      "CYdr": -0.3569
+    },
+    "derived_6dof": {
+      "CD0": 0.019,
+      "e_oswald_raw": 0.4641,
+      "e_oswald_eff": 0.55,
+      "k_induced": 0.1929,
+      "ld_max": 8.26,
+      "x_np": 7.207069,
+      "static_margin_pct": -2.69
+    },
+    "cross_validation_vs_baseline": {
+      "CLa": {
+        "baseline": 4.35,
+        "avl": 4.9567,
+        "rel_err_pct": 13.9
+      },
+      "Cma": {
+        "baseline": 0.08,
+        "avl": 0.1335,
+        "rel_err_pct": 66.9
+      },
+      "Cmde": {
+        "baseline": -1.15,
+        "avl": -0.6491,
+        "rel_err_pct": 43.6
+      },
+      "Cmq": {
+        "baseline": -9.5,
+        "avl": -3.8532,
+        "rel_err_pct": 59.4
+      },
+      "CYb": {
+        "baseline": -0.98,
+        "avl": -0.6704,
+        "rel_err_pct": 31.6
+      },
+      "Clb": {
+        "baseline": -0.095,
+        "avl": -0.1304,
+        "rel_err_pct": -37.2
+      },
+      "Clda": {
+        "baseline": 0.145,
+        "avl": -0.2311,
+        "rel_err_pct": -259.4
+      },
+      "Clp": {
+        "baseline": -0.42,
+        "avl": -0.3109,
+        "rel_err_pct": 26.0
+      },
+      "Cnb": {
+        "baseline": 0.18,
+        "avl": 0.168,
+        "rel_err_pct": -6.7
+      },
+      "Cndr": {
+        "baseline": -0.095,
+        "avl": 0.2405,
+        "rel_err_pct": 353.2
+      },
+      "Cnr": {
+        "baseline": -0.38,
+        "avl": -0.4747,
+        "rel_err_pct": -24.9
+      },
+      "ld_max": {
+        "baseline": 9.53,
+        "avl": 8.26,
+        "rel_err_pct": -13.3
+      }
+    },
+    "artifacts": {
+      "avl": "experiments/fighter_aero/fighter_f16/fighter_f16.avl",
+      "body": "experiments/fighter_aero/fighter_f16/fighter_f16_body.dat",
+      "mass": "experiments/fighter_aero/fighter_f16/fighter_f16.mass",
+      "run": "experiments/fighter_aero/fighter_f16/fighter_f16.run",
+      "traced_keypoints": "experiments/fighter_aero/fighter_f16/traced_keypoints.json",
+      "st_derivs": "experiments/fighter_aero/fighter_f16/st_derivs.txt",
+      "sb_derivs": "experiments/fighter_aero/fighter_f16/sb_derivs.txt",
+      "eigenmodes": "experiments/fighter_aero/fighter_f16/eigenmodes.txt",
+      "geom_iso_ps": "experiments/fighter_aero/fighter_f16/avl_geom_iso.ps"
+    }
+  },
+  "fighter_fa18": {
+    "id": "fighter_fa18",
+    "name": "F/A-18C Hornet",
+    "tier": "Tier A- Baseline Cross-Validation (NASA TM-110216 HARV)",
+    "returncode": 0,
+    "geometry": {
+      "length_m": 17.07,
+      "b_ref": 11.406,
+      "s_ref": 37.161,
+      "c_ref": 3.5113,
+      "aspect_ratio": 3.501,
+      "x_cg": 8.58
+    },
+    "mass_propulsion": {
+      "mass_kg": 15059.3,
+      "ixx": 31180.0,
+      "iyy": 168900.0,
+      "izz": 189800.0,
+      "ixz": -4020.0,
+      "thrust_max_n": 157400.0
+    },
+    "trim_condition": {
+      "alt_m": 5000.0,
+      "mach": 0.45,
+      "va_mps": 144.2,
+      "cl_trim": 0.5193
+    },
+    "avl_derivatives": {
+      "alpha_deg": 1.77129,
+      "CLtot": 0.5193,
+      "CDtot": 0.07026,
+      "CDind": 0.0472581,
+      "CDvis": 0.023,
+      "e_oswald": 0.4944,
+      "CLa": 5.108388,
+      "CYb": -0.709972,
+      "Clb": -0.118475,
+      "Cma": -0.275443,
+      "Cnb": 0.114197,
+      "CLq": 7.118786,
+      "Cmq": -4.358349,
+      "Clp": -0.33298,
+      "Clr": 0.213943,
+      "Cnp": 0.034122,
+      "Cnr": -0.282213,
+      "Clda_deg": -0.002968,
+      "Cmde_deg": -0.01183,
+      "Cndr_deg": 0.004839,
+      "CLde_deg": 0.00733,
+      "CYdr_deg": -0.009601,
+      "x_np": 8.769328,
+      "Clda": -0.17005,
+      "Cmde": -0.67781,
+      "Cndr": 0.27725,
+      "CLde": 0.41998,
+      "CYdr": -0.5501
+    },
+    "derived_6dof": {
+      "CD0": 0.023,
+      "e_oswald_raw": 0.4944,
+      "e_oswald_eff": 0.55,
+      "k_induced": 0.1653,
+      "ld_max": 8.11,
+      "x_np": 8.769328,
+      "static_margin_pct": 5.39
+    },
+    "cross_validation_vs_baseline": {
+      "CLa": {
+        "baseline": 4.2,
+        "avl": 5.1084,
+        "rel_err_pct": 21.6
+      },
+      "Cma": {
+        "baseline": -0.22,
+        "avl": -0.2754,
+        "rel_err_pct": -25.2
+      },
+      "Cmde": {
+        "baseline": -1.3,
+        "avl": -0.6778,
+        "rel_err_pct": 47.9
+      },
+      "Cmq": {
+        "baseline": -11.0,
+        "avl": -4.3583,
+        "rel_err_pct": 60.4
+      },
+      "CYb": {
+        "baseline": -1.05,
+        "avl": -0.71,
+        "rel_err_pct": 32.4
+      },
+      "Clb": {
+        "baseline": -0.11,
+        "avl": -0.1185,
+        "rel_err_pct": -7.7
+      },
+      "Clda": {
+        "baseline": 0.155,
+        "avl": -0.1701,
+        "rel_err_pct": -209.7
+      },
+      "Clp": {
+        "baseline": -0.46,
+        "avl": -0.333,
+        "rel_err_pct": 27.6
+      },
+      "Cnb": {
+        "baseline": 0.21,
+        "avl": 0.1142,
+        "rel_err_pct": -45.6
+      },
+      "Cndr": {
+        "baseline": -0.115,
+        "avl": 0.2772,
+        "rel_err_pct": 341.1
+      },
+      "Cnr": {
+        "baseline": -0.42,
+        "avl": -0.2822,
+        "rel_err_pct": 32.8
+      },
+      "ld_max": {
+        "baseline": 9.33,
+        "avl": 8.11,
+        "rel_err_pct": -13.1
+      }
+    },
+    "artifacts": {
+      "avl": "experiments/fighter_aero/fighter_fa18/fighter_fa18.avl",
+      "body": "experiments/fighter_aero/fighter_fa18/fighter_fa18_body.dat",
+      "mass": "experiments/fighter_aero/fighter_fa18/fighter_fa18.mass",
+      "run": "experiments/fighter_aero/fighter_fa18/fighter_fa18.run",
+      "traced_keypoints": "experiments/fighter_aero/fighter_fa18/traced_keypoints.json",
+      "st_derivs": "experiments/fighter_aero/fighter_fa18/st_derivs.txt",
+      "sb_derivs": "experiments/fighter_aero/fighter_fa18/sb_derivs.txt",
+      "eigenmodes": "experiments/fighter_aero/fighter_fa18/eigenmodes.txt",
+      "geom_iso_ps": "experiments/fighter_aero/fighter_fa18/avl_geom_iso.ps"
+    }
+  },
+  "fighter_f15": {
+    "id": "fighter_f15",
+    "name": "F-15C Eagle",
+    "tier": "Tier B Baseline Cross-Validation (JSBSim f15.xml / NASA TM-104252)",
+    "returncode": 0,
+    "geometry": {
+      "length_m": 19.43,
+      "b_ref": 13.055,
+      "s_ref": 56.485,
+      "c_ref": 4.8616,
+      "aspect_ratio": 3.017,
+      "x_cg": 9.45
+    },
+    "mass_propulsion": {
+      "mass_kg": 16556.0,
+      "ixx": 38900.0,
+      "iyy": 223700.0,
+      "izz": 250800.0,
+      "ixz": -1200.0,
+      "thrust_max_n": 209000.0
+    },
+    "trim_condition": {
+      "alt_m": 5000.0,
+      "mach": 0.45,
+      "va_mps": 144.2,
+      "cl_trim": 0.3756
+    },
+    "avl_derivatives": {
+      "alpha_deg": 1.67647,
+      "CLtot": 0.3756,
+      "CDtot": 0.06774,
+      "CDind": 0.0477392,
+      "CDvis": 0.02,
+      "e_oswald": 0.3217,
+      "CLa": 4.714832,
+      "CYb": -0.671003,
+      "Clb": -0.141464,
+      "Cma": -0.4007,
+      "Cnb": 0.130093,
+      "CLq": 6.707916,
+      "Cmq": -3.496286,
+      "Clp": -0.293218,
+      "Clr": 0.187663,
+      "Cnp": 0.017584,
+      "Cnr": -0.311183,
+      "Clda_deg": -0.002623,
+      "Cmde_deg": -0.010144,
+      "Cndr_deg": 0.00474,
+      "CLde_deg": 0.008261,
+      "CYdr_deg": -0.008455,
+      "x_np": 9.863173,
+      "Clda": -0.15029,
+      "Cmde": -0.58121,
+      "Cndr": 0.27158,
+      "CLde": 0.47332,
+      "CYdr": -0.48444
+    },
+    "derived_6dof": {
+      "CD0": 0.02,
+      "e_oswald_raw": 0.3217,
+      "e_oswald_eff": 0.55,
+      "k_induced": 0.1918,
+      "ld_max": 8.07,
+      "x_np": 9.863173,
+      "static_margin_pct": 8.5
+    },
+    "cross_validation_vs_baseline": {
+      "CLa": {
+        "baseline": 4.05,
+        "avl": 4.7148,
+        "rel_err_pct": 16.4
+      },
+      "Cma": {
+        "baseline": -0.35,
+        "avl": -0.4007,
+        "rel_err_pct": -14.5
+      },
+      "Cmde": {
+        "baseline": -1.1,
+        "avl": -0.5812,
+        "rel_err_pct": 47.2
+      },
+      "Cmq": {
+        "baseline": -10.5,
+        "avl": -3.4963,
+        "rel_err_pct": 66.7
+      },
+      "CYb": {
+        "baseline": -0.95,
+        "avl": -0.671,
+        "rel_err_pct": 29.4
+      },
+      "Clb": {
+        "baseline": -0.09,
+        "avl": -0.1415,
+        "rel_err_pct": -57.2
+      },
+      "Clda": {
+        "baseline": 0.135,
+        "avl": -0.1503,
+        "rel_err_pct": -211.3
+      },
+      "Clp": {
+        "baseline": -0.44,
+        "avl": -0.2932,
+        "rel_err_pct": 33.4
+      },
+      "Cnb": {
+        "baseline": 0.22,
+        "avl": 0.1301,
+        "rel_err_pct": -40.9
+      },
+      "Cndr": {
+        "baseline": -0.105,
+        "avl": 0.2716,
+        "rel_err_pct": 358.6
+      },
+      "Cnr": {
+        "baseline": -0.4,
+        "avl": -0.3112,
+        "rel_err_pct": 22.2
+      },
+      "ld_max": {
+        "baseline": 9.45,
+        "avl": 8.07,
+        "rel_err_pct": -14.6
+      }
+    },
+    "artifacts": {
+      "avl": "experiments/fighter_aero/fighter_f15/fighter_f15.avl",
+      "body": "experiments/fighter_aero/fighter_f15/fighter_f15_body.dat",
+      "mass": "experiments/fighter_aero/fighter_f15/fighter_f15.mass",
+      "run": "experiments/fighter_aero/fighter_f15/fighter_f15.run",
+      "traced_keypoints": "experiments/fighter_aero/fighter_f15/traced_keypoints.json",
+      "st_derivs": "experiments/fighter_aero/fighter_f15/st_derivs.txt",
+      "sb_derivs": "experiments/fighter_aero/fighter_f15/sb_derivs.txt",
+      "eigenmodes": "experiments/fighter_aero/fighter_f15/eigenmodes.txt",
+      "geom_iso_ps": "experiments/fighter_aero/fighter_f15/avl_geom_iso.ps"
+    }
+  },
+  "fighter_t50": {
+    "id": "fighter_t50",
+    "name": "KAI T-50 Golden Eagle",
+    "tier": "Public-Spec AVL/VSPAERO Estimation Tier (Distribution A)",
+    "returncode": 0,
+    "geometry": {
+      "length_m": 13.14,
+      "b_ref": 9.45,
+      "s_ref": 23.69,
+      "c_ref": 2.75,
+      "aspect_ratio": 3.77,
+      "x_cg": 6.5
+    },
+    "mass_propulsion": {
+      "mass_kg": 8900.0,
+      "ixx": 10500.0,
+      "iyy": 54000.0,
+      "izz": 62000.0,
+      "ixz": 950.0,
+      "thrust_max_n": 78700.0
+    },
+    "trim_condition": {
+      "alt_m": 5000.0,
+      "mach": 0.45,
+      "va_mps": 144.2,
+      "cl_trim": 0.4814
+    },
+    "avl_derivatives": {
+      "alpha_deg": 1.779,
+      "CLtot": 0.4814,
+      "CDtot": 0.06896,
+      "CDind": 0.0479637,
+      "CDvis": 0.021,
+      "e_oswald": 0.4019,
+      "CLa": 5.304943,
+      "CYb": -0.603685,
+      "Clb": -0.117485,
+      "Cma": -0.525891,
+      "Cnb": 0.132888,
+      "CLq": 7.997598,
+      "Cmq": -4.783671,
+      "Clp": -0.344316,
+      "Clr": 0.208446,
+      "Cnp": 0.023025,
+      "Cnr": -0.319883,
+      "Clda_deg": -0.00506,
+      "Cmde_deg": -0.011809,
+      "Cndr_deg": 0.00337,
+      "CLde_deg": 0.007592,
+      "CYdr_deg": -0.005978,
+      "x_np": 6.772614,
+      "Clda": -0.28992,
+      "Cmde": -0.67661,
+      "Cndr": 0.19309,
+      "CLde": 0.43499,
+      "CYdr": -0.34251
+    },
+    "derived_6dof": {
+      "CD0": 0.021,
+      "e_oswald_raw": 0.4019,
+      "e_oswald_eff": 0.55,
+      "k_induced": 0.1535,
+      "ld_max": 8.81,
+      "x_np": 6.772614,
+      "static_margin_pct": 9.91
+    },
+    "cross_validation_vs_baseline": {},
+    "artifacts": {
+      "avl": "experiments/fighter_aero/fighter_t50/fighter_t50.avl",
+      "body": "experiments/fighter_aero/fighter_t50/fighter_t50_body.dat",
+      "mass": "experiments/fighter_aero/fighter_t50/fighter_t50.mass",
+      "run": "experiments/fighter_aero/fighter_t50/fighter_t50.run",
+      "traced_keypoints": "experiments/fighter_aero/fighter_t50/traced_keypoints.json",
+      "st_derivs": "experiments/fighter_aero/fighter_t50/st_derivs.txt",
+      "sb_derivs": "experiments/fighter_aero/fighter_t50/sb_derivs.txt",
+      "eigenmodes": "experiments/fighter_aero/fighter_t50/eigenmodes.txt",
+      "geom_iso_ps": "experiments/fighter_aero/fighter_t50/avl_geom_iso.ps"
+    }
+  },
+  "fighter_kf21": {
+    "id": "fighter_kf21",
+    "name": "KAI KF-21 Boramae",
+    "tier": "Public-Spec AVL/VSPAERO Estimation Tier (Distribution A)",
+    "returncode": 0,
+    "geometry": {
+      "length_m": 16.9,
+      "b_ref": 11.2,
+      "s_ref": 46.5,
+      "c_ref": 4.45,
+      "aspect_ratio": 2.698,
+      "x_cg": 8.4
+    },
+    "mass_propulsion": {
+      "mass_kg": 17200.0,
+      "ixx": 36500.0,
+      "iyy": 192000.0,
+      "izz": 218000.0,
+      "ixz": -1800.0,
+      "thrust_max_n": 195800.0
+    },
+    "trim_condition": {
+      "alt_m": 5000.0,
+      "mach": 0.45,
+      "va_mps": 144.2,
+      "cl_trim": 0.474
+    },
+    "avl_derivatives": {
+      "alpha_deg": 2.61259,
+      "CLtot": 0.474,
+      "CDtot": 0.07168,
+      "CDind": 0.0531849,
+      "CDvis": 0.0185,
+      "e_oswald": 0.4972,
+      "CLa": 4.623758,
+      "CYb": -0.614085,
+      "Clb": -0.156029,
+      "Cma": 0.032363,
+      "Cnb": 0.082838,
+      "CLq": 6.253635,
+      "Cmq": -3.228454,
+      "Clp": -0.280929,
+      "Clr": 0.214665,
+      "Cnp": 0.036007,
+      "Cnr": -0.263583,
+      "Clda_deg": -0.002697,
+      "Cmde_deg": -0.008411,
+      "Cndr_deg": 0.004464,
+      "CLde_deg": 0.006858,
+      "CYdr_deg": -0.008133,
+      "x_np": 8.368853,
+      "Clda": -0.15453,
+      "Cmde": -0.48191,
+      "Cndr": 0.25577,
+      "CLde": 0.39293,
+      "CYdr": -0.46599
+    },
+    "derived_6dof": {
+      "CD0": 0.0185,
+      "e_oswald_raw": 0.4972,
+      "e_oswald_eff": 0.55,
+      "k_induced": 0.2145,
+      "ld_max": 7.94,
+      "x_np": 8.368853,
+      "static_margin_pct": -0.7
+    },
+    "cross_validation_vs_baseline": {},
+    "artifacts": {
+      "avl": "experiments/fighter_aero/fighter_kf21/fighter_kf21.avl",
+      "body": "experiments/fighter_aero/fighter_kf21/fighter_kf21_body.dat",
+      "mass": "experiments/fighter_aero/fighter_kf21/fighter_kf21.mass",
+      "run": "experiments/fighter_aero/fighter_kf21/fighter_kf21.run",
+      "traced_keypoints": "experiments/fighter_aero/fighter_kf21/traced_keypoints.json",
+      "st_derivs": "experiments/fighter_aero/fighter_kf21/st_derivs.txt",
+      "sb_derivs": "experiments/fighter_aero/fighter_kf21/sb_derivs.txt",
+      "eigenmodes": "experiments/fighter_aero/fighter_kf21/eigenmodes.txt",
+      "geom_iso_ps": "experiments/fighter_aero/fighter_kf21/avl_geom_iso.ps"
+    }
+  }
+}

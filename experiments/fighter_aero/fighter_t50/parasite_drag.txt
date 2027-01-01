@@ -1,0 +1,22 @@
+PARASITE DRAG BUILD UP DATA 
+
+Mach, Altitude (ft), Vinf (m/s), S_ref (m^2)
+0.449876, 16404.000000, 144.200000, 23.690000 
+
+Temp (F), Pressure (lbf/ft^2), Density (slug/ft^3), Wall Temp (F) 
+0.500711, 1128.238260, 0.001428, 17.078452 
+
+Lam Cf Eqn, Turb Cf Eqn, Cf Compressibility 
+Laminar Blasius, Schlichting, None 
+
+Component Name,S_wet (m^2),L_ref (m),t/c or l/d,FF,FF Eqn Type,Re,% Lam,Cf,Q (Interference Factor),f (m^2),Cd,% Total 
+Fuselage,45.969966, 13.140000, 8.788247,1.110369, Schemensky/DATCOM/RAND Fuselage,85667437.571867, 0.000000,0.002175, 1.000000,0.111027, 0.004687, 32.574602 
+MainWing,43.248518, 3.550665, 0.044574,1.207493, DATCOM,23148888.889013, 0.000000,0.002635, 1.000000,0.137605, 0.005809, 40.372148 
+HStabilator,10.899810, 1.553516, 0.045743,1.136174, Jenkinson Tail,10128290.211735, 0.000000,0.002998, 1.200000,0.044547, 0.001880, 13.069724 
+VTail,12.491309, 2.275000, 0.045846,1.126664, Jenkinson Tail,14832071.573516, 0.000000,0.002822, 1.200000,0.047662, 0.002012, 13.983526 
+
+Excrescences, Type, Input
+
+ , , , , , , , , , Geometry Sub-Total:, 0.340840, 0.014388, 100.000000 
+ , , , , , , , , , Excrescence Sub-Total:, 0.000000, 0.000000, 0.000000 
+ , , , , , , , , , Totals:, 0.340840, 0.014388, 100.000000 

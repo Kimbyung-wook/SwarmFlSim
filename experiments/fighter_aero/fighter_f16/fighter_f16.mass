@@ -1,0 +1,10 @@
+# F-16C Fighting Falcon — Mass & Inertia File (SI: kg, m, s)
+Lunit = 1.0 m
+Munit = 1.0 kg
+Tunit = 1.0 s
+
+g   = 9.80665
+rho = 0.7361
+
+#  mass       x          y       z       Ixx        Iyy        Izz        Ixy  Ixz       Iyz
+9298.6   7.300  0.000   0.000   12874.8   75673.6   85552.1   0.0  1331.4  0.0

@@ -1,0 +1,2 @@
+Warning: Geom ID TQVUSHPOJJnot included in Parasite Drag calculation
+Warning: Geom ID XWUJLJCGKRnot included in Parasite Drag calculation

@@ -1,0 +1,23 @@
+# VSPGEOM v3 Tag Key File
+C:/Users/user/Documents/claude_space/swarm_flight/experiments/cca_openvsp/cca_yfq44a/cca_yfq44a.vspgeom
+7
+
+# part#,geom#,surf#,gname,gid,thick,plate,copy#,geomcopy#
+1,3,0,cca_yfq44a_Chined_Fuselage_V,BQPXWIVFBM,0,1,1,4
+2,3,0,cca_yfq44a_Chined_Fuselage_H,BQPXWIVFBM,0,2,1,4
+3,0,0,Main_Wing_MultiSec_C,TVUNEBYWER,0,3,1,1
+4,0,1,Main_Wing_MultiSec_C,TVUNEBYWER,0,3,2,1
+5,1,0,Horiz_Stab_3Sec_C,MWIWGZIVFW,0,3,1,2
+6,1,1,Horiz_Stab_3Sec_C,MWIWGZIVFW,0,3,2,2
+7,2,0,Vert_Fin_3Sec_C,JYSXZMVHUS,0,3,1,3
+
+7
+
+# tag#,part#,ssname1,ssname2,...,ssid1,ssid2,...
+1,1
+2,2
+3,3
+4,4
+5,5
+6,6
+7,7

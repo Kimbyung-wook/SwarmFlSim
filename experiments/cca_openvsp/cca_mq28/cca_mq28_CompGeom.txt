@@ -1,0 +1,29 @@
+...Comp Geom...
+5 Num Comps
+14 Total Num Meshes
+24080 Total Num Tris
+
+Theo_Area   Wet_Area   Theo_Vol    Wet_Vol  Name
+   28.401     26.330      5.314      4.915  cca_mq28_Chined_Fuselage
+   32.223     24.449      2.597      1.966  Main_Wing_MultiSec
+    3.442      3.442      0.109      0.108  Canted_VTail_3Sec
+    3.442      3.442      0.109      0.108  Canted_VTail_3Sec
+   67.508      0.000      8.128      0.000  MeshGeom       
+   54.221      0.000      6.989      0.000  MeshGeom       
+    3.442      0.000      0.109      0.000  MeshGeom       
+-------------------------------------------------
+  192.679     57.663     23.353      7.098  Totals         
+
+Tag_Theo_Area   Tag_Wet_Area    Tag_Name
+       28.401         26.330    cca_mq28_Chined_Fuselage_S_Surf0
+       16.111         12.225    Main_Wing_MultiSec_S_Surf0
+       16.111         12.225    Main_Wing_MultiSec_S_Surf1
+        3.442          3.442    Canted_VTail_3Sec_S_Surf0
+        3.442          3.442    Canted_VTail_3Sec_S_Surf1
+       47.954          0.000    MeshGeom_S_Surf0
+       19.553          0.000    MeshGeom_S_Surf1
+       54.221          0.000    MeshGeom_S_Surf0
+        3.442          0.000    MeshGeom_S_Surf1
+WARNING: 2 open meshes merged
+     Merged: Main_Wing_MultiSec
+     Merged: MeshGeom

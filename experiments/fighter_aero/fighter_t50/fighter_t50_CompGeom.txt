@@ -1,0 +1,27 @@
+...Comp Geom...
+5 Num Comps
+12 Total Num Meshes
+11456 Total Num Tris
+
+Theo_Area   Wet_Area   Theo_Vol    Wet_Vol  Name
+   47.808     45.970     14.574     14.190  Fuselage       
+   57.319     43.249      3.057      2.335  MainWing       
+    5.450      5.450      0.131      0.131  HStabilator    
+    5.450      5.450      0.131      0.131  HStabilator    
+   13.160     12.491      0.469      0.451  VTail          
+  129.188      0.000     18.363      0.000  MeshGeom       
+-------------------------------------------------
+  258.375    112.610     36.726     17.239  Totals         
+
+Tag_Theo_Area   Tag_Wet_Area    Tag_Name
+       47.808         45.970    Fuselage_S_Surf0
+       28.660         21.624    MainWing_S_Surf0
+       28.660         21.624    MainWing_S_Surf1
+        5.450          5.450    HStabilator_S_Surf0
+        5.450          5.450    HStabilator_S_Surf1
+       13.160         12.491    VTail_S_Surf0  
+       95.078          0.000    MeshGeom_S_Surf0
+       34.109          0.000    MeshGeom_S_Surf1
+WARNING: 2 open meshes merged
+     Merged: MainWing
+     Merged: MeshGeom

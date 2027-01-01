@@ -1,0 +1,248 @@
+{
+  "cca_id": "cca_yfq44a",
+  "name": "Anduril YFQ-44A Fury (Fighter Nose + Blended LERX Strake + Trapezoidal Wing + Single Fin)",
+  "L_m": 6.1,
+  "b_m": 5.2,
+  "S_ref_m2": 9.2,
+  "c_ref_m": 1.88,
+  "x_cg_m": 2.9,
+  "primary_photo": "ref_views/iso_front_hangar.jpg",
+  "secondary_photo": "ref_views/iso_front_paris.jpg",
+  "silhouette_profile": {
+    "aspect_h_over_l": 0.4229,
+    "x_norm": [
+      0.0,
+      0.062,
+      0.125,
+      0.188,
+      0.25,
+      0.312,
+      0.375,
+      0.438,
+      0.5,
+      0.562,
+      0.625,
+      0.688,
+      0.75,
+      0.812,
+      0.875,
+      0.938,
+      1.0
+    ],
+    "z_top_norm": [
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.1443,
+      0.1548,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115,
+      0.2115
+    ],
+    "z_bot_norm": [
+      -0.172,
+      -0.1314,
+      -0.123,
+      -0.1258,
+      -0.1199,
+      -0.2115,
+      -0.2115,
+      -0.2115,
+      -0.2115,
+      -0.2115,
+      -0.2115,
+      -0.2104,
+      -0.204,
+      -0.2079,
+      -0.2115,
+      -0.1361,
+      -0.1643
+    ]
+  },
+  "wing_sections_traced": [
+    {
+      "label": "Root_Centerline",
+      "x_le_over_L": 0.2213,
+      "y_over_b2": 0.0,
+      "c_over_L": 0.5164,
+      "x_le_m": 1.35,
+      "y_m": 0.0,
+      "z_m": 0.0,
+      "c_m": 3.15,
+      "t_c": 0.08,
+      "twist_deg": 0.3
+    },
+    {
+      "label": "Blended_LERX",
+      "x_le_over_L": 0.2984,
+      "y_over_b2": 0.2,
+      "c_over_L": 0.418,
+      "x_le_m": 1.82,
+      "y_m": 0.52,
+      "z_m": 0.0,
+      "c_m": 2.55,
+      "t_c": 0.08,
+      "twist_deg": 0.1
+    },
+    {
+      "label": "Wing_LERX_Break",
+      "x_le_over_L": 0.3902,
+      "y_over_b2": 0.3654,
+      "c_over_L": 0.3246,
+      "x_le_m": 2.38,
+      "y_m": 0.95,
+      "z_m": 0.0,
+      "c_m": 1.98,
+      "t_c": 0.07,
+      "twist_deg": 0.0
+    },
+    {
+      "label": "Mid_Trapezoid",
+      "x_le_over_L": 0.5,
+      "y_over_b2": 0.7115,
+      "c_over_L": 0.2164,
+      "x_le_m": 3.05,
+      "y_m": 1.85,
+      "z_m": 0.0,
+      "c_m": 1.32,
+      "t_c": 0.06,
+      "twist_deg": -0.3
+    },
+    {
+      "label": "Outboard_Wing",
+      "x_le_over_L": 0.5656,
+      "y_over_b2": 0.9154,
+      "c_over_L": 0.1508,
+      "x_le_m": 3.45,
+      "y_m": 2.38,
+      "z_m": 0.0,
+      "c_m": 0.92,
+      "t_c": 0.06,
+      "twist_deg": -0.5
+    },
+    {
+      "label": "Fighter_Wingtip",
+      "x_le_over_L": 0.5984,
+      "y_over_b2": 1.0,
+      "c_over_L": 0.1115,
+      "x_le_m": 3.65,
+      "y_m": 2.6,
+      "z_m": 0.0,
+      "c_m": 0.68,
+      "t_c": 0.05,
+      "twist_deg": -0.6
+    }
+  ],
+  "fuselage_stations_traced": [
+    {
+      "x": 0.0,
+      "w": 0.02,
+      "h": 0.02,
+      "zc": -0.04,
+      "note": "Fighter radome nose"
+    },
+    {
+      "x": 0.85,
+      "w": 0.54,
+      "h": 0.4,
+      "zc": 0.0,
+      "note": "Forward fuselage chine"
+    },
+    {
+      "x": 1.65,
+      "w": 0.76,
+      "h": 0.68,
+      "zc": -0.06,
+      "note": "Chin intake lip underbody"
+    },
+    {
+      "x": 2.95,
+      "w": 0.84,
+      "h": 0.7,
+      "zc": -0.02,
+      "note": "Blended centerbody & bay"
+    },
+    {
+      "x": 4.45,
+      "w": 0.74,
+      "h": 0.58,
+      "zc": 0.02,
+      "note": "Aft engine section"
+    },
+    {
+      "x": 5.45,
+      "w": 0.54,
+      "h": 0.46,
+      "zc": 0.02,
+      "note": "Nozzle fairing"
+    },
+    {
+      "x": 6.1,
+      "w": 0.34,
+      "h": 0.34,
+      "zc": 0.02,
+      "note": "Exhaust exit"
+    }
+  ],
+  "htail_sections_traced": [
+    {
+      "label": "HTail_Root",
+      "x_le": 4.62,
+      "y": 0.3,
+      "z": -0.02,
+      "c": 1.08,
+      "t_c": 0.06
+    },
+    {
+      "label": "HTail_Mid",
+      "x_le": 4.98,
+      "y": 0.92,
+      "z": -0.02,
+      "c": 0.72,
+      "t_c": 0.05
+    },
+    {
+      "label": "HTail_Tip",
+      "x_le": 5.28,
+      "y": 1.45,
+      "z": -0.02,
+      "c": 0.42,
+      "t_c": 0.05
+    }
+  ],
+  "vtail_sections_traced": [
+    {
+      "label": "VFin_Root",
+      "x_le": 4.58,
+      "y": 0.0,
+      "z": 0.26,
+      "c": 1.42,
+      "t_c": 0.06
+    },
+    {
+      "label": "VFin_Mid",
+      "x_le": 4.95,
+      "y": 0.0,
+      "z": 0.95,
+      "c": 0.94,
+      "t_c": 0.06
+    },
+    {
+      "label": "VFin_Tip",
+      "x_le": 5.32,
+      "y": 0.0,
+      "z": 1.68,
+      "c": 0.52,
+      "t_c": 0.05
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+KAI KF-21 Boramae — Multi-Section Traced Geometry (MIT AVL 3.52)
+0.45                     # Mach
+0     0     0.0          # iYsym  iZsym  Zsym
+46.500  4.450   11.200   # Sref   Cref   Bref
+8.400   0.000   0.000    # Xref   Yref   Zref
+0.0185                   # CDp (Raymer stealth clean-config CD0 estimate)
+
+#====================================================================
+SURFACE
+Diamond/Trapezoidal Main Wing + Chine Blend (5-Section)
+12  1.0  30  -1.1
+YDUPLICATE
+0.0
+ANGLE
+0.0
+
+# 0. Centerline fuselage carry-through (wing-box root)
+SECTION
+5.95   0.00   0.05   6.65   0.0   4  1.0
+NACA
+6404
+
+# 1. Forebody stealth chine / intake blend
+SECTION
+4.85   0.92   0.06   7.85   0.0   4  1.0
+NACA
+6404
+
+# 2. Intake-to-wing root (42 deg LE sweep, forward TE sweep onset)
+SECTION
+6.15   1.48   0.05   6.45   0.0   6  1.0
+NACA
+6404
+
+# 3. Inboard trapezoidal wing
+SECTION
+7.65   2.95   0.03   4.65   0.0   8  1.0
+NACA
+6404
+CONTROL
+aileron  1.0  0.74  0. 1. 0.  -1.0
+
+# 4. Outboard trapezoidal wing (forward TE sweep keeps TE moving forward!)
+SECTION
+9.15   4.35   0.01   2.90   0.0   8  1.0
+NACA
+6404
+CONTROL
+aileron  1.0  0.74  0. 1. 0.  -1.0
+
+# 5. Clipped stealth wingtip (b/2 = 5.60 m, TE at x=11.83 vs root TE x=12.60 -> forward TE sweep!)
+SECTION
+10.45  5.60   0.00   1.38   0.0   1  1.0
+NACA
+6404
+CONTROL
+aileron  1.0  0.74  0. 1. 0.  -1.0
+
+#====================================================================
+SURFACE
+Planform-Aligned Horizontal Stabilator (3-Section)
+8  1.0  14  -1.1
+YDUPLICATE
+0.0
+ANGLE
+0.0
+
+SECTION
+13.05  1.25  -0.04   3.00   0.0   6  1.0
+NACA
+0005
+CONTROL
+elevator  1.0  0.25  0. 1. 0.  1.0
+
+SECTION
+14.10  2.45  -0.05   2.05   0.0   6  1.0
+NACA
+0005
+CONTROL
+elevator  1.0  0.25  0. 1. 0.  1.0
+
+SECTION
+15.10  3.65  -0.05   1.02   0.0   1  1.0
+NACA
+0005
+CONTROL
+elevator  1.0  0.25  0. 1. 0.  1.0
+
+#====================================================================
+SURFACE
+Canted Twin Vertical Tails (25 deg outward cant, 3-Section)
+8  1.0  14  1.0
+YDUPLICATE
+0.0
+ANGLE
+0.0
+
+SECTION
+11.45  1.15   0.52   3.85   0.0   6  1.0
+NACA
+0005
+CONTROL
+rudder   1.0  0.70  0. 0.423 0.906  -1.0
+
+SECTION
+12.85  1.88   2.05   2.60   0.0   6  1.0
+NACA
+0005
+CONTROL
+rudder   1.0  0.70  0. 0.423 0.906  -1.0
+
+SECTION
+14.20  2.60   3.60   1.35   0.0   1  1.0
+NACA
+0005
+CONTROL
+rudder   1.0  0.70  0. 0.423 0.906  -1.0
+
+#====================================================================
+BODY
+KF-21 Axisymmetric Equivalent Fuselage
+16  1.0
+BFILE
+fighter_kf21_body.dat

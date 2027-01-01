@@ -1,0 +1,66 @@
+{
+  "id": "fighter_f16",
+  "name": "F-16C Fighting Falcon",
+  "length_m": 15.06,
+  "b_ref_m": 9.144,
+  "source_photo": "F-16_June_2008.jpg (USAF Public Domain)",
+  "planform_features": [
+    "Blended forebody LERX strake (x/L=0.22..0.41)",
+    "40 deg LE sweep clipped-delta main wing (5 spanwise stations)",
+    "Anhedral all-moving horizontal stabilator (3 spanwise stations)",
+    "Single tall swept vertical tail + dorsal spine fairing",
+    "Twin canted ventral strake fins beneath aft fuselage"
+  ],
+  "wing_stations": [
+    {
+      "label": "forebody_strake_apex",
+      "x_le": 3.35,
+      "y": 0.62,
+      "z": 0.02,
+      "chord": 7.45,
+      "x_le_over_L": 0.2224,
+      "y_over_half_b": 0.1356,
+      "chord_over_L": 0.4947
+    },
+    {
+      "label": "strake_mid_curve",
+      "x_le": 4.55,
+      "y": 1.02,
+      "z": 0.01,
+      "chord": 6.2,
+      "x_le_over_L": 0.3021,
+      "y_over_half_b": 0.2231,
+      "chord_over_L": 0.4117
+    },
+    {
+      "label": "strake_wing_kink",
+      "x_le": 6.05,
+      "y": 1.48,
+      "z": 0.0,
+      "chord": 4.65,
+      "x_le_over_L": 0.4017,
+      "y_over_half_b": 0.3237,
+      "chord_over_L": 0.3088
+    },
+    {
+      "label": "mid_wing_flaperon",
+      "x_le": 7.35,
+      "y": 3.03,
+      "z": 0.0,
+      "chord": 2.95,
+      "x_le_over_L": 0.488,
+      "y_over_half_b": 0.6627,
+      "chord_over_L": 0.1959
+    },
+    {
+      "label": "wingtip_rail",
+      "x_le": 8.65,
+      "y": 4.572,
+      "z": 0.0,
+      "chord": 1.22,
+      "x_le_over_L": 0.5744,
+      "y_over_half_b": 1.0,
+      "chord_over_L": 0.081
+    }
+  ]
+}

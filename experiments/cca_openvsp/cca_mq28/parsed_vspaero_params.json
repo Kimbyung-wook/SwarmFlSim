@@ -1,0 +1,169 @@
+{
+  "cca_id": "cca_mq28",
+  "name": "Boeing MQ-28 Ghost Bat (Long Sensor Nose + Cranked Lambda Wing + 50° Canted Twin Tail)",
+  "openvsp_version": "3.58.0",
+  "num_wing_sections": 6,
+  "geometry_refs": {
+    "s_ref": 14.2,
+    "c_ref": 2.08,
+    "b_ref": 7.3,
+    "x_cg": 5.55,
+    "mach": 0.78
+  },
+  "parasite_drag": {
+    "cd0_total": 0.01091,
+    "swet_total_m2": null
+  },
+  "cd0_raymer_avl": 0.0195,
+  "vspaero_stab": {
+    "CL_base": 0.2256838,
+    "CL_alpha": 4.3201773,
+    "CL_beta": -0.0067498,
+    "CL_p": 0.0105944,
+    "CL_q": 10.8382669,
+    "CL_r": -0.1294111,
+    "CD_base": 0.0175469,
+    "CD_alpha": 0.0457835,
+    "CD_beta": -0.1878983,
+    "CD_p": -0.1250191,
+    "CD_q": -0.5251746,
+    "CD_r": -0.0873382,
+    "CMl_base": -0.0178528,
+    "CMl_alpha": 1.0284753,
+    "CMl_beta": 1.3999081,
+    "CMl_p": 0.5728811,
+    "CMl_q": 4.1440043,
+    "CMl_r": 0.909866,
+    "CMm_base": -0.0121011,
+    "CMm_alpha": -1.5067645,
+    "CMm_beta": -1.3621809,
+    "CMm_p": -1.5353379,
+    "CMm_q": -12.0974989,
+    "CMm_r": -1.305837,
+    "CMn_base": 0.0087816,
+    "CMn_alpha": -1.6517842,
+    "CMn_beta": -1.7266123,
+    "CMn_p": -1.9688584,
+    "CMn_q": -7.7471897,
+    "CMn_r": -2.1010569,
+    "SM": 0.3487738,
+    "X_np": 6.2754494
+  },
+  "vspaero_summary": {
+    "CLa": 4.3265,
+    "Cma": -0.1689,
+    "Clb": 1.3999,
+    "Cnb": -1.7266,
+    "Xnp": 5.6312,
+    "SM_pct": 3.9,
+    "cd0_parasite_drag": 0.01091,
+    "ld_max_with_pd_cd0": 15.88,
+    "ld_max_with_raymer_cd0": 12.13,
+    "CLa_stab_raw": 4.3202,
+    "Xnp_stab_raw": 6.2754
+  },
+  "polar_sweep": [
+    {
+      "AoA": -4.0,
+      "CL": -0.22689,
+      "CDi": 0.00678,
+      "CDtot_vspaero": 0.01882,
+      "CMm": 0.03682
+    },
+    {
+      "AoA": -2.0,
+      "CL": -0.07634,
+      "CDi": 0.00258,
+      "CDtot_vspaero": 0.01436,
+      "CMm": 0.01387
+    },
+    {
+      "AoA": 0.0,
+      "CL": 0.07474,
+      "CDi": 0.00216,
+      "CDtot_vspaero": 0.01392,
+      "CMm": -0.00257
+    },
+    {
+      "AoA": 2.0,
+      "CL": 0.22569,
+      "CDi": 0.00554,
+      "CDtot_vspaero": 0.01753,
+      "CMm": -0.01233
+    },
+    {
+      "AoA": 4.0,
+      "CL": 0.37679,
+      "CDi": 0.01282,
+      "CDtot_vspaero": 0.02529,
+      "CMm": -0.01436
+    },
+    {
+      "AoA": 6.0,
+      "CL": 0.52624,
+      "CDi": 0.02387,
+      "CDtot_vspaero": 0.03705,
+      "CMm": -0.00882
+    },
+    {
+      "AoA": 8.0,
+      "CL": 0.67501,
+      "CDi": 0.03874,
+      "CDtot_vspaero": 0.05286,
+      "CMm": 0.00363
+    },
+    {
+      "AoA": 10.0,
+      "CL": 0.82217,
+      "CDi": 0.05735,
+      "CDtot_vspaero": 0.07264,
+      "CMm": 0.02447
+    },
+    {
+      "AoA": 12.0,
+      "CL": 0.96752,
+      "CDi": 0.0797,
+      "CDtot_vspaero": 0.09636,
+      "CMm": 0.0535
+    },
+    {
+      "AoA": 14.0,
+      "CL": 1.11017,
+      "CDi": 0.10555,
+      "CDtot_vspaero": 0.12375,
+      "CMm": 0.09114
+    }
+  ],
+  "avl_comparison": {
+    "alpha_deg": -0.03063,
+    "CL_trim": 0.1372,
+    "CD_trim": 0.02254,
+    "CD_ind": 0.003039,
+    "e_oswald": 0.5006,
+    "Xnp": 5.809618,
+    "CLa": 5.476638,
+    "CYb": -0.458206,
+    "Clb": -0.150853,
+    "Cma": -0.683573,
+    "Cnb": 0.147647,
+    "CLq": 8.343655,
+    "Cmq": -6.863445,
+    "CYp": -0.093845,
+    "CYr": 0.37297,
+    "Clp": -0.357026,
+    "Clr": 0.195716,
+    "Cnp": 0.055328,
+    "Cnr": -0.375827,
+    "cl_trim_cmd": 0.1372,
+    "static_margin_pct": 12.48,
+    "aspect_ratio": 3.753,
+    "k_induced": 0.1305,
+    "ld_max_viscous": 9.91
+  },
+  "vspaero_polar_slope": {
+    "CLa": 4.3265,
+    "Cma": -0.1689,
+    "Xnp": 5.6312,
+    "SM_pct": 3.9
+  }
+}

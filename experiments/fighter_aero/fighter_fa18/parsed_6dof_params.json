@@ -1,0 +1,140 @@
+{
+  "id": "fighter_fa18",
+  "name": "F/A-18C Hornet",
+  "tier": "Tier A- Baseline Cross-Validation (NASA TM-110216 HARV)",
+  "returncode": 0,
+  "geometry": {
+    "length_m": 17.07,
+    "b_ref": 11.406,
+    "s_ref": 37.161,
+    "c_ref": 3.5113,
+    "aspect_ratio": 3.501,
+    "x_cg": 8.58
+  },
+  "mass_propulsion": {
+    "mass_kg": 15059.3,
+    "ixx": 31180.0,
+    "iyy": 168900.0,
+    "izz": 189800.0,
+    "ixz": -4020.0,
+    "thrust_max_n": 157400.0
+  },
+  "trim_condition": {
+    "alt_m": 5000.0,
+    "mach": 0.45,
+    "va_mps": 144.2,
+    "cl_trim": 0.5193
+  },
+  "avl_derivatives": {
+    "alpha_deg": 1.77129,
+    "CLtot": 0.5193,
+    "CDtot": 0.07026,
+    "CDind": 0.0472581,
+    "CDvis": 0.023,
+    "e_oswald": 0.4944,
+    "CLa": 5.108388,
+    "CYb": -0.709972,
+    "Clb": -0.118475,
+    "Cma": -0.275443,
+    "Cnb": 0.114197,
+    "CLq": 7.118786,
+    "Cmq": -4.358349,
+    "Clp": -0.33298,
+    "Clr": 0.213943,
+    "Cnp": 0.034122,
+    "Cnr": -0.282213,
+    "Clda_deg": -0.002968,
+    "Cmde_deg": -0.01183,
+    "Cndr_deg": 0.004839,
+    "CLde_deg": 0.00733,
+    "CYdr_deg": -0.009601,
+    "x_np": 8.769328,
+    "Clda": -0.17005,
+    "Cmde": -0.67781,
+    "Cndr": 0.27725,
+    "CLde": 0.41998,
+    "CYdr": -0.5501
+  },
+  "derived_6dof": {
+    "CD0": 0.023,
+    "e_oswald_raw": 0.4944,
+    "e_oswald_eff": 0.55,
+    "k_induced": 0.1653,
+    "ld_max": 8.11,
+    "x_np": 8.769328,
+    "static_margin_pct": 5.39
+  },
+  "cross_validation_vs_baseline": {
+    "CLa": {
+      "baseline": 4.2,
+      "avl": 5.1084,
+      "rel_err_pct": 21.6
+    },
+    "Cma": {
+      "baseline": -0.22,
+      "avl": -0.2754,
+      "rel_err_pct": -25.2
+    },
+    "Cmde": {
+      "baseline": -1.3,
+      "avl": -0.6778,
+      "rel_err_pct": 47.9
+    },
+    "Cmq": {
+      "baseline": -11.0,
+      "avl": -4.3583,
+      "rel_err_pct": 60.4
+    },
+    "CYb": {
+      "baseline": -1.05,
+      "avl": -0.71,
+      "rel_err_pct": 32.4
+    },
+    "Clb": {
+      "baseline": -0.11,
+      "avl": -0.1185,
+      "rel_err_pct": -7.7
+    },
+    "Clda": {
+      "baseline": 0.155,
+      "avl": -0.1701,
+      "rel_err_pct": -209.7
+    },
+    "Clp": {
+      "baseline": -0.46,
+      "avl": -0.333,
+      "rel_err_pct": 27.6
+    },
+    "Cnb": {
+      "baseline": 0.21,
+      "avl": 0.1142,
+      "rel_err_pct": -45.6
+    },
+    "Cndr": {
+      "baseline": -0.115,
+      "avl": 0.2772,
+      "rel_err_pct": 341.1
+    },
+    "Cnr": {
+      "baseline": -0.42,
+      "avl": -0.2822,
+      "rel_err_pct": 32.8
+    },
+    "ld_max": {
+      "baseline": 9.33,
+      "avl": 8.11,
+      "rel_err_pct": -13.1
+    }
+  },
+  "artifacts": {
+    "avl": "experiments/fighter_aero/fighter_fa18/fighter_fa18.avl",
+    "body": "experiments/fighter_aero/fighter_fa18/fighter_fa18_body.dat",
+    "mass": "experiments/fighter_aero/fighter_fa18/fighter_fa18.mass",
+    "run": "experiments/fighter_aero/fighter_fa18/fighter_fa18.run",
+    "traced_keypoints": "experiments/fighter_aero/fighter_fa18/traced_keypoints.json",
+    "st_derivs": "experiments/fighter_aero/fighter_fa18/st_derivs.txt",
+    "sb_derivs": "experiments/fighter_aero/fighter_fa18/sb_derivs.txt",
+    "eigenmodes": "experiments/fighter_aero/fighter_fa18/eigenmodes.txt",
+    "geom_iso_ps": "experiments/fighter_aero/fighter_fa18/avl_geom_iso.ps"
+  }
+}

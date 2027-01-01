@@ -1,0 +1,169 @@
+{
+  "cca_id": "cca_yfq44a",
+  "name": "Anduril YFQ-44A Fury (Fighter Nose + Blended LERX Strake + Trapezoidal Wing + Single Fin)",
+  "openvsp_version": "3.58.0",
+  "num_wing_sections": 6,
+  "geometry_refs": {
+    "s_ref": 9.2,
+    "c_ref": 1.88,
+    "b_ref": 5.2,
+    "x_cg": 2.9,
+    "mach": 0.8
+  },
+  "parasite_drag": {
+    "cd0_total": 0.00977,
+    "swet_total_m2": null
+  },
+  "cd0_raymer_avl": 0.021,
+  "vspaero_stab": {
+    "CL_base": 0.1572582,
+    "CL_alpha": 3.1302146,
+    "CL_beta": -1.2941179,
+    "CL_p": -1.9991307,
+    "CL_q": 1.6926408,
+    "CL_r": -2.0598136,
+    "CD_base": 0.019,
+    "CD_alpha": -1.2703261,
+    "CD_beta": -1.4551221,
+    "CD_p": -2.3234724,
+    "CD_q": -6.5608968,
+    "CD_r": -2.2594834,
+    "CMl_base": -0.008691,
+    "CMl_alpha": -19.7327307,
+    "CMl_beta": -18.5744612,
+    "CMl_p": -31.8183026,
+    "CMl_q": -87.8743523,
+    "CMl_r": -31.5903712,
+    "CMm_base": 0.0965454,
+    "CMm_alpha": 114.261369,
+    "CMm_beta": 112.5936997,
+    "CMm_p": 189.2011766,
+    "CMm_q": 519.0630509,
+    "CMm_r": 189.1191639,
+    "CMn_base": 0.0877751,
+    "CMn_alpha": -2.8887884,
+    "CMn_beta": -0.8384377,
+    "CMn_p": -1.7692941,
+    "CMn_q": -8.7231338,
+    "CMn_r": -2.0260543,
+    "SM": -36.5027276,
+    "X_np": -65.7251279
+  },
+  "vspaero_summary": {
+    "CLa": 4.3476,
+    "Cma": 2.0765,
+    "Clb": -18.5745,
+    "Cnb": -0.8384,
+    "Xnp": 2.0021,
+    "SM_pct": -47.76,
+    "cd0_parasite_drag": 0.00977,
+    "ld_max_with_pd_cd0": 13.98,
+    "ld_max_with_raymer_cd0": 10.43,
+    "CLa_stab_raw": 3.1302,
+    "Xnp_stab_raw": -65.7251
+  },
+  "polar_sweep": [
+    {
+      "AoA": -4.0,
+      "CL": -0.2841,
+      "CDi": 0.01324,
+      "CDtot_vspaero": 0.02632,
+      "CMm": -0.01922
+    },
+    {
+      "AoA": -2.0,
+      "CL": -0.14157,
+      "CDi": 0.00566,
+      "CDtot_vspaero": 0.01834,
+      "CMm": -0.04392
+    },
+    {
+      "AoA": 0.0,
+      "CL": 0.00988,
+      "CDi": 0.00605,
+      "CDtot_vspaero": 0.01871,
+      "CMm": -0.03088
+    },
+    {
+      "AoA": 2.0,
+      "CL": 0.15705,
+      "CDi": 0.00603,
+      "CDtot_vspaero": 0.01876,
+      "CMm": 0.11602
+    },
+    {
+      "AoA": 4.0,
+      "CL": 0.3134,
+      "CDi": 0.01482,
+      "CDtot_vspaero": 0.02809,
+      "CMm": 0.11409
+    },
+    {
+      "AoA": 6.0,
+      "CL": 0.46086,
+      "CDi": 0.0232,
+      "CDtot_vspaero": 0.03707,
+      "CMm": 0.01868
+    },
+    {
+      "AoA": 8.0,
+      "CL": 0.60633,
+      "CDi": 0.04048,
+      "CDtot_vspaero": 0.05536,
+      "CMm": 0.05687
+    },
+    {
+      "AoA": 10.0,
+      "CL": 0.74817,
+      "CDi": 0.05791,
+      "CDtot_vspaero": 0.07387,
+      "CMm": 0.18798
+    },
+    {
+      "AoA": 12.0,
+      "CL": 0.8894,
+      "CDi": 0.07903,
+      "CDtot_vspaero": 0.09631,
+      "CMm": 0.46919
+    },
+    {
+      "AoA": 14.0,
+      "CL": 1.04829,
+      "CDi": 0.0969,
+      "CDtot_vspaero": 0.11544,
+      "CMm": 0.60305
+    }
+  ],
+  "avl_comparison": {
+    "alpha_deg": 0.5691,
+    "CL_trim": 0.0959,
+    "CD_trim": 0.02197,
+    "CD_ind": 0.0009711,
+    "e_oswald": 0.9798,
+    "Xnp": 2.800228,
+    "CLa": 4.49517,
+    "CYb": -0.389775,
+    "Clb": -0.066135,
+    "Cma": 0.238559,
+    "Cnb": 0.069867,
+    "CLq": 5.676776,
+    "Cmq": -2.568215,
+    "CYp": -0.02254,
+    "CYr": 0.229364,
+    "Clp": -0.286169,
+    "Clr": 0.072074,
+    "Cnp": 0.012411,
+    "Cnr": -0.155261,
+    "cl_trim_cmd": 0.0959,
+    "static_margin_pct": -5.31,
+    "aspect_ratio": 2.939,
+    "k_induced": 0.114,
+    "ld_max_viscous": 10.22
+  },
+  "vspaero_polar_slope": {
+    "CLa": 4.3476,
+    "Cma": 2.0765,
+    "Xnp": 2.0021,
+    "SM_pct": -47.76
+  }
+}

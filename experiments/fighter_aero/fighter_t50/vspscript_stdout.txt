@@ -1,0 +1,4 @@
+Warning: Geom ID WIIMEXJVJTnot included in Parasite Drag calculation
+ PARASITE_CD0=0.014388 
+
+--- STDERR ---

@@ -1,0 +1,64 @@
+Results_Name,Parasite_Drag
+Results_Timestamp,1798846443
+Results_Date,1,2,2027
+Results_Time,8,34,3
+Alt_Label,Altitude (m)
+Analysis_Duration_Sec,1.627999999999999892e+00
+CfCompName,None
+Comp_CD,1.059306832707302380e-02
+Comp_Cf,3.874217891577159002e-03
+Comp_FFEqn,3
+Comp_FFEqnName,Hoerner
+Comp_FFIn,1.000000000000000000e+00
+Comp_FFOut,1.207098170070504350e+00
+Comp_FineRat,1.004898675682669301e-01
+Comp_ID,ANDIOWMNQJ
+Comp_Label,Main_Wing_MultiSec
+Comp_Lref,6.428029386136095980e-01
+Comp_PercLam,0.000000000000000000e+00
+Comp_PercTotalCD,1.000000000000000000e+00
+Comp_Q,1.000000000000000000e+00
+Comp_Re,2.200257678342669271e+06
+Comp_Roughness,0.000000000000000000e+00
+Comp_SurfNum,0
+Comp_Swet,1.744158162557618574e+00
+Comp_f,8.156662611846228483e-03
+Excres_Amount
+Excres_CD_Total,0.000000000000000000e+00
+Excres_Input
+Excres_Label
+Excres_PercTotalCD
+Excres_Perc_Total,0.000000000000000000e+00
+Excres_Type
+Excres_f
+Excres_f_Total,0.000000000000000000e+00
+FC_Alt,0.000000000000000000e+00
+FC_Mach,1.469304630217209140e-01
+FC_Pres,2.116216194749999886e+03
+FC_Rho,1.224978126206651252e+00
+FC_Sref,7.700000000000000178e-01
+FC_Temp,5.899999999999994316e+01
+FC_Vinf,5.000000000000000000e+01
+FC_WallTemp,6.099312632688469193e+01
+FC_dTemp,0.000000000000000000e+00
+FreestreamPropChoice,0
+Geom_CD_Total,1.059306832707302380e-02
+Geom_Perc_Total,1.000000000000000000e+00
+Geom_f_Total,8.156662611846228483e-03
+LamCfEqnName,Laminar Blasius
+Lref_Label,L_ref (m)
+Num_Comp,1
+Num_Excres,0
+Pres_Label,Pressure (lbf/ft^2)
+Re_L,3.422911667280427646e+06
+Rho_Label,Density (kg/m^3)
+SpecificHeatRatio,1.399999999999999911e+00
+Sref_Label,S_ref (m^2)
+Swet_Label,S_wet (m^2)
+Temp_Label,Temp (F)
+Total_CD_Total,1.059306832707302380e-02
+Total_Perc_Total,1.000000000000000000e+00
+Total_f_Total,8.156662611846228483e-03
+TurbCfEqnName,Schlichting
+Vinf_Label,Vinf (m/s)
+f_Label,f (m^2)

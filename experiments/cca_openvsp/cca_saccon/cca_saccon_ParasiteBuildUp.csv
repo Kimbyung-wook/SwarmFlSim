@@ -1,0 +1,19 @@
+PARASITE DRAG BUILD UP DATA 
+
+Mach, Altitude (m), Vinf (m/s), S_ref (m^2)
+0.146930, 0.000000, 50.000000, 0.770000 
+
+Temp (F), Pressure (lbf/ft^2), Density (kg/m^3), Wall Temp (F) 
+59.000000, 2116.216195, 1.224978, 60.993126 
+
+Lam Cf Eqn, Turb Cf Eqn, Cf Compressibility 
+Laminar Blasius, Schlichting, None 
+
+Component Name,S_wet (m^2),L_ref (m),t/c or l/d,FF,FF Eqn Type,Re,% Lam,Cf,Q (Interference Factor),f (m^2),Cd,% Total 
+Main_Wing_MultiSec,1.744158, 0.642803, 0.100490,1.207098, Hoerner,2200257.678343, 0.000000,0.003874, 1.000000,0.008157, 0.010593, 100.000000 
+
+Excrescences, Type, Input
+
+ , , , , , , , , , Geometry Sub-Total:, 0.008157, 0.010593, 100.000000 
+ , , , , , , , , , Excrescence Sub-Total:, 0.000000, 0.000000, 0.000000 
+ , , , , , , , , , Totals:, 0.008157, 0.010593, 100.000000 

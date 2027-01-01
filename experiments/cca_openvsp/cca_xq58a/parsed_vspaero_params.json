@@ -1,0 +1,169 @@
+{
+  "cca_id": "cca_xq58a",
+  "name": "Kratos XQ-58A Valkyrie (Chined Stealth + Dorsal S-Duct + Multi-Section Wing + 40° V-Tail)",
+  "openvsp_version": "3.58.0",
+  "num_wing_sections": 6,
+  "geometry_refs": {
+    "s_ref": 11.4,
+    "c_ref": 1.48,
+    "b_ref": 8.2,
+    "x_cg": 4.55,
+    "mach": 0.72
+  },
+  "parasite_drag": {
+    "cd0_total": 0.01092,
+    "swet_total_m2": null
+  },
+  "cd0_raymer_avl": 0.0175,
+  "vspaero_stab": {
+    "CL_base": 0.2816811,
+    "CL_alpha": 5.1660289,
+    "CL_beta": 0.003127,
+    "CL_p": 0.0114843,
+    "CL_q": 16.947081,
+    "CL_r": -0.0472732,
+    "CD_base": 0.0177126,
+    "CD_alpha": 0.217212,
+    "CD_beta": -0.0382669,
+    "CD_p": 0.0034962,
+    "CD_q": 0.2559211,
+    "CD_r": 0.0629769,
+    "CMl_base": -0.0072079,
+    "CMl_alpha": -0.2210401,
+    "CMl_beta": 0.3046664,
+    "CMl_p": -0.5693865,
+    "CMl_q": 0.2868401,
+    "CMl_r": -0.0062171,
+    "CMm_base": 0.0190655,
+    "CMm_alpha": 0.3483497,
+    "CMm_beta": -0.0772093,
+    "CMm_p": -0.0341412,
+    "CMm_q": -9.9224649,
+    "CMm_r": -0.0644061,
+    "CMn_base": 0.0004644,
+    "CMn_alpha": 0.0593208,
+    "CMn_beta": -0.0112717,
+    "CMn_p": 0.0070703,
+    "CMn_q": -0.0687398,
+    "CMn_r": -0.041143,
+    "SM": -0.0674308,
+    "X_np": 4.4502024
+  },
+  "vspaero_summary": {
+    "CLa": 5.208,
+    "Cma": -0.1402,
+    "Clb": 0.3047,
+    "Cnb": -0.0113,
+    "Xnp": 4.5899,
+    "SM_pct": 2.69,
+    "cd0_parasite_drag": 0.01092,
+    "ld_max_with_pd_cd0": 20.0,
+    "ld_max_with_raymer_cd0": 15.78,
+    "CLa_stab_raw": 5.166,
+    "Xnp_stab_raw": 4.4502
+  },
+  "polar_sweep": [
+    {
+      "AoA": -4.0,
+      "CL": -0.26381,
+      "CDi": 0.00534,
+      "CDtot_vspaero": 0.0181,
+      "CMm": 0.03199
+    },
+    {
+      "AoA": -2.0,
+      "CL": -0.08237,
+      "CDi": 0.00146,
+      "CDtot_vspaero": 0.01387,
+      "CMm": 0.02817
+    },
+    {
+      "AoA": 0.0,
+      "CL": 0.09966,
+      "CDi": 0.0013,
+      "CDtot_vspaero": 0.01374,
+      "CMm": 0.02378
+    },
+    {
+      "AoA": 2.0,
+      "CL": 0.28168,
+      "CDi": 0.0049,
+      "CDtot_vspaero": 0.01771,
+      "CMm": 0.01906
+    },
+    {
+      "AoA": 4.0,
+      "CL": 0.46325,
+      "CDi": 0.01224,
+      "CDtot_vspaero": 0.02579,
+      "CMm": 0.01399
+    },
+    {
+      "AoA": 6.0,
+      "CL": 0.64411,
+      "CDi": 0.02331,
+      "CDtot_vspaero": 0.03793,
+      "CMm": 0.00847
+    },
+    {
+      "AoA": 8.0,
+      "CL": 0.82355,
+      "CDi": 0.03807,
+      "CDtot_vspaero": 0.0541,
+      "CMm": 0.00283
+    },
+    {
+      "AoA": 10.0,
+      "CL": 1.00118,
+      "CDi": 0.05647,
+      "CDtot_vspaero": 0.07423,
+      "CMm": -0.00287
+    },
+    {
+      "AoA": 12.0,
+      "CL": 1.1764,
+      "CDi": 0.0784,
+      "CDtot_vspaero": 0.09817,
+      "CMm": -0.00811
+    },
+    {
+      "AoA": 14.0,
+      "CL": 1.34846,
+      "CDi": 0.1038,
+      "CDtot_vspaero": 0.12585,
+      "CMm": -0.01244
+    }
+  ],
+  "avl_comparison": {
+    "alpha_deg": -1.26509,
+    "CL_trim": 0.1103,
+    "CD_trim": 0.01908,
+    "CD_ind": 0.0015784,
+    "e_oswald": 0.399,
+    "Xnp": 4.592586,
+    "CLa": 6.288557,
+    "CYb": -0.296735,
+    "Clb": -0.10348,
+    "Cma": -0.180947,
+    "Cnb": 0.049116,
+    "CLq": 8.068183,
+    "Cmq": -7.978429,
+    "CYp": -0.099856,
+    "CYr": 0.134222,
+    "Clp": -0.447494,
+    "Clr": 0.078674,
+    "Cnp": 0.016671,
+    "Cnr": -0.110752,
+    "cl_trim_cmd": 0.1103,
+    "static_margin_pct": 2.88,
+    "aspect_ratio": 5.898,
+    "k_induced": 0.083,
+    "ld_max_viscous": 13.12
+  },
+  "vspaero_polar_slope": {
+    "CLa": 5.208,
+    "Cma": -0.1402,
+    "Xnp": 4.5899,
+    "SM_pct": 2.69
+  }
+}

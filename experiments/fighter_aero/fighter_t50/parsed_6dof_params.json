@@ -1,0 +1,79 @@
+{
+  "id": "fighter_t50",
+  "name": "KAI T-50 Golden Eagle",
+  "tier": "Public-Spec AVL/VSPAERO Estimation Tier (Distribution A)",
+  "returncode": 0,
+  "geometry": {
+    "length_m": 13.14,
+    "b_ref": 9.45,
+    "s_ref": 23.69,
+    "c_ref": 2.75,
+    "aspect_ratio": 3.77,
+    "x_cg": 6.5
+  },
+  "mass_propulsion": {
+    "mass_kg": 8900.0,
+    "ixx": 10500.0,
+    "iyy": 54000.0,
+    "izz": 62000.0,
+    "ixz": 950.0,
+    "thrust_max_n": 78700.0
+  },
+  "trim_condition": {
+    "alt_m": 5000.0,
+    "mach": 0.45,
+    "va_mps": 144.2,
+    "cl_trim": 0.4814
+  },
+  "avl_derivatives": {
+    "alpha_deg": 1.779,
+    "CLtot": 0.4814,
+    "CDtot": 0.06896,
+    "CDind": 0.0479637,
+    "CDvis": 0.021,
+    "e_oswald": 0.4019,
+    "CLa": 5.304943,
+    "CYb": -0.603685,
+    "Clb": -0.117485,
+    "Cma": -0.525891,
+    "Cnb": 0.132888,
+    "CLq": 7.997598,
+    "Cmq": -4.783671,
+    "Clp": -0.344316,
+    "Clr": 0.208446,
+    "Cnp": 0.023025,
+    "Cnr": -0.319883,
+    "Clda_deg": -0.00506,
+    "Cmde_deg": -0.011809,
+    "Cndr_deg": 0.00337,
+    "CLde_deg": 0.007592,
+    "CYdr_deg": -0.005978,
+    "x_np": 6.772614,
+    "Clda": -0.28992,
+    "Cmde": -0.67661,
+    "Cndr": 0.19309,
+    "CLde": 0.43499,
+    "CYdr": -0.34251
+  },
+  "derived_6dof": {
+    "CD0": 0.021,
+    "e_oswald_raw": 0.4019,
+    "e_oswald_eff": 0.55,
+    "k_induced": 0.1535,
+    "ld_max": 8.81,
+    "x_np": 6.772614,
+    "static_margin_pct": 9.91
+  },
+  "cross_validation_vs_baseline": {},
+  "artifacts": {
+    "avl": "experiments/fighter_aero/fighter_t50/fighter_t50.avl",
+    "body": "experiments/fighter_aero/fighter_t50/fighter_t50_body.dat",
+    "mass": "experiments/fighter_aero/fighter_t50/fighter_t50.mass",
+    "run": "experiments/fighter_aero/fighter_t50/fighter_t50.run",
+    "traced_keypoints": "experiments/fighter_aero/fighter_t50/traced_keypoints.json",
+    "st_derivs": "experiments/fighter_aero/fighter_t50/st_derivs.txt",
+    "sb_derivs": "experiments/fighter_aero/fighter_t50/sb_derivs.txt",
+    "eigenmodes": "experiments/fighter_aero/fighter_t50/eigenmodes.txt",
+    "geom_iso_ps": "experiments/fighter_aero/fighter_t50/avl_geom_iso.ps"
+  }
+}

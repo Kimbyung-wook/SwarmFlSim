@@ -1,0 +1,65 @@
+{
+  "id": "fighter_f15",
+  "name": "F-15C Eagle",
+  "length_m": 19.43,
+  "b_ref_m": 13.055,
+  "source_photo": "First_production_McDonnell_Douglas_F-15C_in_flight.jpg (USAF Public Domain)",
+  "planform_features": [
+    "Wide rectangular intake shoulder / lifting glove (x/L=0.28..0.38)",
+    "45 deg LE sweep cropped-delta high-area wing w/ raked wingtip (5 spanwise stations)",
+    "Large twin upright vertical tails on wide twin-engine booms",
+    "Large dogtooth/notched all-moving horizontal stabilators (3 spanwise stations)"
+  ],
+  "wing_stations": [
+    {
+      "label": "intake_shoulder_root",
+      "x_le": 5.55,
+      "y": 1.1,
+      "z": 0.16,
+      "chord": 8.45,
+      "x_le_over_L": 0.2856,
+      "y_over_half_b": 0.1685,
+      "chord_over_L": 0.4349
+    },
+    {
+      "label": "intake_wing_kink",
+      "x_le": 7.35,
+      "y": 1.72,
+      "z": 0.15,
+      "chord": 6.65,
+      "x_le_over_L": 0.3783,
+      "y_over_half_b": 0.2635,
+      "chord_over_L": 0.3423
+    },
+    {
+      "label": "mid_wing_flap",
+      "x_le": 9.85,
+      "y": 3.85,
+      "z": 0.1,
+      "chord": 4.3,
+      "x_le_over_L": 0.5069,
+      "y_over_half_b": 0.5898,
+      "chord_over_L": 0.2213
+    },
+    {
+      "label": "outboard_aileron",
+      "x_le": 11.75,
+      "y": 5.65,
+      "z": 0.06,
+      "chord": 2.45,
+      "x_le_over_L": 0.6047,
+      "y_over_half_b": 0.8656,
+      "chord_over_L": 0.1261
+    },
+    {
+      "label": "raked_wingtip",
+      "x_le": 12.75,
+      "y": 6.528,
+      "z": 0.04,
+      "chord": 1.55,
+      "x_le_over_L": 0.6562,
+      "y_over_half_b": 1.0001,
+      "chord_over_L": 0.0798
+    }
+  ]
+}
