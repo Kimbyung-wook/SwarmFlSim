@@ -135,12 +135,13 @@ def _make_1v1_blue_pilot(kind: str, dyn: F16Dof5Dynamics, wez_cfg: GunWezConfig)
     raise ValueError(f"Unknown 1v1 matchup: {kind}")
 
 
-def _run_1v1_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
+def _run_1v1_episode(matchup: str, seed_idx: int, wide_dr: bool = False) -> EpisodeRecord:
     seed = MASTER_SEED + seed_idx * 1009
-    setup = SETUPS[seed_idx % len(SETUPS)]
+    setup = "wide_dr" if wide_dr else SETUPS[seed_idx % len(SETUPS)]
     blue_params = F16Params.jang_2012()
     red_params = F16Params.red_degraded()
     wez_cfg = GunWezConfig.jang_2012()
+    max_time_s = 120.0 if wide_dr else 90.0
 
     blue_dyn = F16Dof5Dynamics(blue_params)
     red_dyn = F16Dof5Dynamics(red_params)
@@ -151,12 +152,13 @@ def _run_1v1_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
         params=blue_params,
         wez_cfg=wez_cfg,
         dt=0.02,
-        max_time_s=90.0,
+        max_time_s=max_time_s,
         red_pilot=red_pilot,
         rta_enabled=True,
         red_params=red_params,
+        domain_rand=wide_dr,
     )
-    env.reset(seed=seed, options={"setup": setup})
+    env.reset(seed=seed, options={"setup": setup, "domain_rand": wide_dr})
 
     # 시드별 동일 초기 교란 적용 (매치업 간 페어드 비교)
     init_rng = np.random.default_rng(seed + 17)
@@ -165,13 +167,16 @@ def _run_1v1_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
     blue_gun = GunWezModel(wez_cfg)
     red_gun = GunWezModel(wez_cfg)
 
-    blue_x = perturb_initial_state(env.blue_x, init_rng)
-    red_x = perturb_initial_state(env.red_x, init_rng)
+    if wide_dr:
+        blue_x = env.blue_x.copy()
+        red_x = env.red_x.copy()
+    else:
+        blue_x = perturb_initial_state(env.blue_x, init_rng)
+        red_x = perturb_initial_state(env.red_x, init_rng)
     blue_health = 1.0
     red_health = 1.0
     blue_wez_time = 0.0
     dt = 0.02
-    max_time_s = 90.0
     sim_time = 0.0
 
     obs_rng = np.random.default_rng(seed + 97)
@@ -280,12 +285,13 @@ def _run_1v1_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
     )
 
 
-def _run_2v2_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
+def _run_2v2_episode(matchup: str, seed_idx: int, wide_dr: bool = False) -> EpisodeRecord:
     seed = MASTER_SEED + seed_idx * 1009
-    setup = SETUPS[seed_idx % len(SETUPS)]
+    setup = "wide_dr" if wide_dr else SETUPS[seed_idx % len(SETUPS)]
     blue_params = F16Params.jang_2012()
     red_params = F16Params.red_degraded()
     wez_cfg = GunWezConfig.jang_2012()
+    max_time_s = 120.0 if wide_dr else 75.0
 
     blue_dyn = F16Dof5Dynamics(blue_params)
     red_dyn = F16Dof5Dynamics(red_params)
@@ -300,12 +306,18 @@ def _run_2v2_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
     red_team = MultiRuleBfmTeam(red_dyn, 2, wez_cfg)
 
     # 초기 배치는 MultiWvrBfmEnv 규약 그대로 생성 후 교란 적용
-    env = MultiWvrBfmEnv(n_blue=2, n_red=2, params=blue_params, wez_cfg=wez_cfg, dt=0.02, max_time_s=75.0, rta_enabled=True)
-    env.reset(seed=seed, options={"setup": setup})
+    env = MultiWvrBfmEnv(
+        n_blue=2, n_red=2, params=blue_params, wez_cfg=wez_cfg, dt=0.02, max_time_s=max_time_s, rta_enabled=True, domain_rand=wide_dr
+    )
+    env.reset(seed=seed, options={"setup": setup, "domain_rand": wide_dr})
 
     init_rng = np.random.default_rng(seed + 17)
-    blue_x = [perturb_initial_state(x, init_rng) for x in env.blue_x]
-    red_x = [perturb_initial_state(x, init_rng) for x in env.red_x]
+    if wide_dr:
+        blue_x = [x.copy() for x in env.blue_x]
+        red_x = [x.copy() for x in env.red_x]
+    else:
+        blue_x = [perturb_initial_state(x, init_rng) for x in env.blue_x]
+        red_x = [perturb_initial_state(x, init_rng) for x in env.red_x]
 
     blue_gnc = [F16GncController(blue_dyn, rta_enabled=True) for _ in range(2)]
     red_gnc = [F16GncController(red_dyn, rta_enabled=True) for _ in range(2)]
@@ -322,7 +334,6 @@ def _run_2v2_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
     red_team.reset()
 
     dt = 0.02
-    max_time_s = 75.0
     sim_time = 0.0
     blue_wez_time = 0.0
     blue_stalls = 0
@@ -519,11 +530,15 @@ def _run_2v2_episode(matchup: str, seed_idx: int) -> EpisodeRecord:
     )
 
 
-def run_single_task(task: tuple[str, int]) -> EpisodeRecord:
-    matchup, seed_idx = task
+def run_single_task(task: tuple[str, int, bool] | tuple[str, int]) -> EpisodeRecord:
+    if len(task) == 3:
+        matchup, seed_idx, wide_dr = task
+    else:
+        matchup, seed_idx = task
+        wide_dr = False
     if matchup.startswith("1v1_"):
-        return _run_1v1_episode(matchup, seed_idx)
-    return _run_2v2_episode(matchup, seed_idx)
+        return _run_1v1_episode(matchup, seed_idx, wide_dr=wide_dr)
+    return _run_2v2_episode(matchup, seed_idx, wide_dr=wide_dr)
 
 
 def summarize_matchup(matchup: str, records: list[EpisodeRecord]) -> dict[str, Any]:
@@ -589,9 +604,15 @@ def main() -> None:
     parser.add_argument("--n", type=int, default=1000, help="Episodes per matchup (default: 1000)")
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 4) - 2), help="Parallel worker processes")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="Output JSON path")
+    parser.add_argument(
+        "--wide-dr",
+        action="store_true",
+        help="광역 DR 조건(거리 1~10 km, 속도 160~320 m/s, 고도 1,500~6,500 m, 방위 0~360°, 롤/피치 ±30°, 항법 잡음 σ_pos=10m/σ_vel=1.0m/s, max_time=120s)",
+    )
+    parser.add_argument("--matchups", type=str, default="", help="쉼표 구분 매치업 필터 (비우면 전체 6매치업)")
     args = parser.parse_args()
 
-    matchups = [
+    all_matchups = [
         "1v1_bfm_rule",
         "1v1_bfm_rl_ppo",
         "1v1_bfm_rl_trpo",
@@ -599,7 +620,8 @@ def main() -> None:
         "2v2_rule_team",
         "2v2_mappo",
     ]
-    tasks = [(m, i) for m in matchups for i in range(args.n)]
+    matchups = [m.strip() for m in args.matchups.split(",") if m.strip()] if args.matchups else all_matchups
+    tasks = [(m, i, bool(args.wide_dr)) for m in matchups for i in range(args.n)]
     t0 = time.perf_counter()
 
     grouped: dict[str, list[EpisodeRecord]] = {m: [] for m in matchups}
@@ -624,22 +646,40 @@ def main() -> None:
     wall_s = time.perf_counter() - t0
     summaries = {m: summarize_matchup(m, grouped[m]) for m in matchups}
 
+    perturbation_meta = (
+        {
+            "mode": "wide_dr",
+            "range_m": [1000.0, 10000.0],
+            "speed_mps": [160.0, 320.0],
+            "alt_m": [1500.0, 6500.0],
+            "azimuth_heading_deg": [0.0, 360.0],
+            "roll_pitch_deg": [-30.0, 30.0],
+            "max_time_s": 120.0,
+            "obs_pos_sigma_m": OBS_POS_NOISE_SIGMA_M,
+            "obs_vel_sigma_mps": OBS_VEL_NOISE_SIGMA_MPS,
+        }
+        if args.wide_dr
+        else {
+            "mode": "standard",
+            "init_pos_xy_m": INIT_POS_JITTER_M,
+            "init_alt_m": INIT_ALT_JITTER_M,
+            "init_hdg_deg": INIT_HDG_JITTER_DEG,
+            "init_speed_mps": INIT_SPEED_JITTER_MPS,
+            "obs_pos_sigma_m": OBS_POS_NOISE_SIGMA_M,
+            "obs_vel_sigma_mps": OBS_VEL_NOISE_SIGMA_MPS,
+        }
+    )
+
     payload = {
         "meta": {
             "master_seed": MASTER_SEED,
+            "wide_dr": bool(args.wide_dr),
             "n_per_matchup": args.n,
             "total_episodes": len(tasks),
             "wall_time_s": round(wall_s, 2),
             "workers": args.workers,
-            "setups_balanced": list(SETUPS),
-            "perturbation": {
-                "init_pos_xy_m": INIT_POS_JITTER_M,
-                "init_alt_m": INIT_ALT_JITTER_M,
-                "init_hdg_deg": INIT_HDG_JITTER_DEG,
-                "init_speed_mps": INIT_SPEED_JITTER_MPS,
-                "obs_pos_sigma_m": OBS_POS_NOISE_SIGMA_M,
-                "obs_vel_sigma_mps": OBS_VEL_NOISE_SIGMA_MPS,
-            },
+            "setups_balanced": ["wide_dr"] if args.wide_dr else list(SETUPS),
+            "perturbation": perturbation_meta,
             "airframes": {
                 "blue": "f16 (jang_2012)",
                 "red": "red_degraded",
@@ -653,8 +693,8 @@ def main() -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"Completed {len(tasks)} episodes in {wall_s:.2f}s (workers={args.workers}) -> {args.out}")
-    print(f"{'Matchup':<18} {'Win%':>6} {'95% Wilson CI':>16} {'Loss%':>6} {'Draw%':>6} {'Surv%':>6} {'WEZ(s)':>13} {'Stall%':>7} {'Dur(s)':>11} {'|dWin%|':>8}")
+    print(f"Completed {len(tasks)} episodes (wide_dr={args.wide_dr}) in {wall_s:.2f}s (workers={args.workers}) -> {args.out}")
+    print(f"{'Matchup':<18} {'Win%':>6} {'95% Wilson CI':>16} {'Loss%':>6} {'Draw%':>6} {'Surv%':>6} {'WEZ(s)':>13} {'Stall%':>7} {'MAC%':>6} {'Dur(s)':>11} {'|dWin%|':>8}")
     for m in matchups:
         s = summaries[m]
         ci = s["win_ci95_wilson_pct"]
@@ -662,7 +702,7 @@ def main() -> None:
             f"{m:<18} {s['win_rate_pct']:6.1f} [{ci[0]:5.1f}, {ci[1]:5.1f}] "
             f"{s['loss_rate_pct']:6.1f} {s['draw_rate_pct']:6.1f} {s['blue_survival_rate_pct']:6.1f} "
             f"{s['wez_time_mean_s']:5.2f}±{s['wez_time_std_s']:<5.2f}  "
-            f"{s['blue_stall_death_rate_pct']:6.1f} {s['duration_mean_s']:5.1f}±{s['duration_std_s']:<4.1f} {s['abs_delta_win_pct']:7.1f}"
+            f"{s['blue_stall_death_rate_pct']:6.1f} {s['mac_episode_rate_pct']:5.1f} {s['duration_mean_s']:5.1f}±{s['duration_std_s']:<4.1f} {s['abs_delta_win_pct']:7.1f}"
         )
 
 

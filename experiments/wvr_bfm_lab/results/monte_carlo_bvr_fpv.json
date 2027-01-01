@@ -1,9 +1,152 @@
 {
   "master_seed": 20261231,
   "n_per_doctrine": 1000,
-  "workers": 12,
-  "elapsed_s": 420.05,
+  "workers": 28,
+  "elapsed_s": 266.44,
   "bvr_aam_doctrine": {
+    "dynamics_model": "5-DoF F-16 Wind-Quaternion (F16Dof5Dynamics + F16GncController, 50 Hz RK4, 5 Hz MA)",
+    "airframes": {
+      "blue": "f16 (jang_2012, skate)",
+      "red": "f16 (jang_2012, banzai)"
+    },
+    "stall_speed_mps": 50.0,
+    "n_trials": 1000,
+    "kill_rate": {
+      "rate": 0.377,
+      "ci95": [
+        0.3560151839089553,
+        0.3984564097222328
+      ]
+    },
+    "blue_survival_rate": {
+      "rate": 0.663,
+      "ci95": [
+        0.6419890809161647,
+        0.6833859616701469
+      ]
+    },
+    "f_pole_m": {
+      "n": 474,
+      "mean": 22786.019436104045,
+      "std": 3800.3566930358306,
+      "ci95_lo": 22443.895641227584,
+      "ci95_hi": 23128.143230980506
+    },
+    "crank_entry_rate": {
+      "rate": 1.0,
+      "ci95": [
+        0.996173241514445,
+        1.0
+      ]
+    },
+    "mar_defend_rate": {
+      "rate": 1.0,
+      "ci95": [
+        0.996173241514445,
+        1.0
+      ]
+    },
+    "wvr_handover_rate": {
+      "rate": 0.242,
+      "ci95": [
+        0.2164742872986182,
+        0.26950032007992825
+      ]
+    },
+    "blue_min_speed_mps": {
+      "n": 1000,
+      "mean": 244.6437855404606,
+      "std": 9.685032315223612,
+      "ci95_lo": 244.04351204879214,
+      "ci95_hi": 245.2440590321291
+    },
+    "blue_energy_loss_m": {
+      "n": 1000,
+      "mean": 1380.6676021701383,
+      "std": 831.5306808542452,
+      "ci95_lo": 1329.1297436499092,
+      "ci95_hi": 1432.2054606903673
+    },
+    "blue_max_g": {
+      "n": 1000,
+      "mean": 5.939469987403355,
+      "std": 0.03944979563662686,
+      "ci95_lo": 5.937024908667254,
+      "ci95_hi": 5.941915066139456
+    },
+    "blue_stall_rate": {
+      "rate": 0.0,
+      "ci95": [
+        2.168404344971009e-19,
+        0.0038267584855551234
+      ]
+    },
+    "blue_hard_deck_rate": {
+      "rate": 0.0,
+      "ci95": [
+        2.168404344971009e-19,
+        0.0038267584855551234
+      ]
+    },
+    "nan_trials": 0,
+    "convergence_first500_vs_second500": {
+      "kill_rate_h1": 0.383,
+      "kill_rate_h2": 0.371,
+      "kill_rate_diff": 0.01200000000000001,
+      "f_pole_h1_m": 22939.78483596536,
+      "f_pole_h2_m": 22618.70642392014,
+      "f_pole_diff_m": 321.07841204522265
+    }
+  },
+  "fpv_swarm_doctrine": {
+    "n_trials_total": 1000,
+    "n_normal": 900,
+    "n_roe_blocked_cases": 100,
+    "delta_tot_s": {
+      "n": 828,
+      "mean": 0.2896135265700485,
+      "std": 0.1409532082885909,
+      "ci95_lo": 0.2800127162827506,
+      "ci95_hi": 0.29921433685734644
+    },
+    "tot_lt_1_5s_rate": {
+      "rate": 1.0,
+      "ci95": [
+        0.9953819820111633,
+        1.0
+      ]
+    },
+    "mothership_survival_rate": {
+      "rate": 1.0,
+      "ci95": [
+        0.9957498532699458,
+        1.0
+      ]
+    },
+    "target_hit_rate": {
+      "rate": 0.9222222222222223,
+      "ci95": [
+        0.9028756089164295,
+        0.9379798227337471
+      ]
+    },
+    "roe_safety_block_rate": {
+      "rate": 1.0,
+      "ci95": [
+        0.9630065017930143,
+        1.0
+      ]
+    },
+    "convergence_first500_vs_second500": {
+      "delta_tot_h1_s": 0.29346246973365636,
+      "delta_tot_h2_s": 0.28578313253012066,
+      "delta_tot_diff_s": 0.007679337203535697,
+      "lt15_rate_h1": 1.0,
+      "lt15_rate_h2": 1.0,
+      "lt15_rate_diff": 0.0
+    }
+  },
+  "bvr_surrogate_3dof_baseline": {
     "n_trials": 1000,
     "kill_rate": {
       "rate": 0.382,
@@ -54,54 +197,6 @@
       "f_pole_h1_m": 23795.118127810234,
       "f_pole_h2_m": 23275.391290695567,
       "f_pole_diff_m": 519.7268371146674
-    }
-  },
-  "fpv_swarm_doctrine": {
-    "n_trials_total": 1000,
-    "n_normal": 900,
-    "n_roe_blocked_cases": 100,
-    "delta_tot_s": {
-      "n": 828,
-      "mean": 0.2896135265700485,
-      "std": 0.1409532082885909,
-      "ci95_lo": 0.2800127162827506,
-      "ci95_hi": 0.29921433685734644
-    },
-    "tot_lt_1_5s_rate": {
-      "rate": 1.0,
-      "ci95": [
-        0.9953819820111633,
-        1.0
-      ]
-    },
-    "mothership_survival_rate": {
-      "rate": 1.0,
-      "ci95": [
-        0.9957498532699458,
-        1.0
-      ]
-    },
-    "target_hit_rate": {
-      "rate": 0.9222222222222223,
-      "ci95": [
-        0.9028756089164295,
-        0.9379798227337471
-      ]
-    },
-    "roe_safety_block_rate": {
-      "rate": 1.0,
-      "ci95": [
-        0.9630065017930143,
-        1.0
-      ]
-    },
-    "convergence_first500_vs_second500": {
-      "delta_tot_h1_s": 0.29346246973365636,
-      "delta_tot_h2_s": 0.28578313253012066,
-      "delta_tot_diff_s": 0.007679337203535697,
-      "lt15_rate_h1": 1.0,
-      "lt15_rate_h2": 1.0,
-      "lt15_rate_diff": 0.0
     }
   }
 }

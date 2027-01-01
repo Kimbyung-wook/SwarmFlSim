@@ -17,7 +17,7 @@ from typing import Any, Protocol
 import numpy as np
 
 from .bfm_pilot import RuleBasedBfmPilot
-from .dof5_f16 import ALT, F16Dof5Dynamics, STATE_SIZE, VA, wind_euler
+from .dof5_f16 import ALT, F16Dof5Dynamics, QW, QZ, STATE_SIZE, VA, X_E, X_N, euler_to_quat, wind_euler
 from .f16_params import F16Params
 from .gnc_5dof import F16GncController, GncCommand
 from .gun_wez import GunWezConfig, GunWezModel, compute_wvr_geometry
@@ -42,6 +42,8 @@ CENTRAL_STATE_DIM = MULTI_OBS_DIM + GLOBAL_EXTRA_DIM  # 44
 
 MAC_DIST_M = 30.0
 MAC_WARN_DIST_M = 140.0
+MAC_AVOID_DIST_M = 250.0
+MAC_ENEMY_AVOID_DIST_M = 175.0
 
 ACM_PATTERNS: tuple[str, ...] = (
     "Drag & Bag",
@@ -419,8 +421,10 @@ def _apply_ally_separation(
     own_states: list[np.ndarray],
     own_alive: np.ndarray,
     cmd: GncCommand,
+    opp_states: list[np.ndarray] | None = None,
+    opp_alive: np.ndarray | None = None,
 ) -> GncCommand:
-    """아군 기체와 140 m 미만 근접 시 반발 가속도를 주입해 공중충돌(MAC < 30 m)을 회피한다."""
+    """아군(< 250 m) 및 적기(< 175 m) 근접 시 반발 가속도를 주입해 공중충돌(MAC < 30 m)을 회피한다."""
     own_x = own_states[agent_idx]
     own_o = dyn.observables(own_x)
     repulse = np.zeros(3, dtype=float)
@@ -431,33 +435,62 @@ def _apply_ally_separation(
         other_o = dyn.observables(own_states[k])
         diff = own_o.pos_ned - other_o.pos_ned
         dist = float(np.linalg.norm(diff))
-        if dist < MAC_WARN_DIST_M:
+        if dist < MAC_AVOID_DIST_M:
             min_dist = min(min_dist, dist)
             away = diff / max(dist, 1.0)
             # 수평·수직 약간의 비대칭을 주어 정면 교착 방지
-            if abs(float(away[2])) < 0.15:
-                away[2] += 0.25 if agent_idx % 2 == 0 else -0.25
+            if abs(float(away[2])) < 0.2:
+                away[2] += 0.30 if agent_idx % 2 == 0 else -0.30
                 away /= max(float(np.linalg.norm(away)), 1e-6)
-            weight = ((MAC_WARN_DIST_M - dist) / MAC_WARN_DIST_M) ** 2
-            repulse += away * (65.0 * weight)
+            weight = ((MAC_AVOID_DIST_M - dist) / MAC_AVOID_DIST_M) ** 2
+            repulse += away * (85.0 * weight)
 
-    if min_dist >= MAC_WARN_DIST_M:
+    if opp_states is not None and opp_alive is not None:
+        for j in range(len(opp_states)):
+            if not opp_alive[j]:
+                continue
+            opp_o = dyn.observables(opp_states[j])
+            diff = own_o.pos_ned - opp_o.pos_ned
+            dist = float(np.linalg.norm(diff))
+            if dist < MAC_ENEMY_AVOID_DIST_M:
+                min_dist = min(min_dist, dist)
+                away = diff / max(dist, 1.0)
+                # 접근속도가 양수(충돌 코스)일 때 수직·횡방향 이탈 가중
+                v_rel = own_o.vel_ned - opp_o.vel_ned
+                closing = -float(np.dot(v_rel, away))
+                close_boost = 1.0 + max(0.0, closing) / 150.0
+                if abs(float(away[2])) < 0.2:
+                    away[2] += 0.35 if agent_idx % 2 == 0 else -0.35
+                    away /= max(float(np.linalg.norm(away)), 1e-6)
+                weight = ((MAC_ENEMY_AVOID_DIST_M - dist) / MAC_ENEMY_AVOID_DIST_M) ** 2
+                repulse += away * (90.0 * weight * close_boost)
+
+    if min_dist >= MAC_AVOID_DIST_M:
         return cmd
 
     v_u = own_o.vel_ned / max(float(np.linalg.norm(own_o.vel_ned)), 1e-6)
     repulse = repulse - float(np.dot(repulse, v_u)) * v_u
     if cmd.mode == "accel" and cmd.acc_cmd_ned is not None:
+        if min_dist < 100.0:
+            # 초근접 충돌 임박 시 추격 가속도 감쇠 후 회피 가속도 우선
+            blend = max(0.15, (min_dist - 35.0) / 65.0)
+            return GncCommand(
+                mode="accel",
+                acc_cmd_ned=blend * cmd.acc_cmd_ned + 1.35 * repulse,
+                speed_mps=cmd.speed_mps,
+                throttle_cmd=cmd.throttle_cmd,
+            )
         return GncCommand(
             mode="accel",
             acc_cmd_ned=cmd.acc_cmd_ned + repulse,
             speed_mps=cmd.speed_mps,
             throttle_cmd=cmd.throttle_cmd,
         )
-    # 비-accel 명령일 때 아주 근접(< 75 m)하면 긴급 회피 accel 모드로 전환
-    if min_dist < 75.0:
+    # 비-accel 명령일 때 근접(< 95 m)하면 긴급 회피 accel 모드로 전환
+    if min_dist < 95.0:
         return GncCommand(
             mode="accel",
-            acc_cmd_ned=repulse * 1.4,
+            acc_cmd_ned=repulse * 1.5,
             speed_mps=max(185.0, float(own_x[VA])),
         )
     return cmd
@@ -656,7 +689,7 @@ class MultiRlBfmPilot:
             cmd, fire = decode_tactical_action(
                 self.dyn, own_states[i], opp_states[tgt_j], action, self.wez_cfg, float(own_ammo[i])
             )
-            cmd = _apply_ally_separation(self.dyn, i, own_states, own_alive, cmd)
+            cmd = _apply_ally_separation(self.dyn, i, own_states, own_alive, cmd, opp_states, opp_alive)
             cmds.append(cmd)
             fires.append(fire)
             targets.append(tgt_j)
@@ -700,6 +733,13 @@ class MultiWvrBfmEnv:
         dt: float = 0.02,
         max_time_s: float = 75.0,
         rta_enabled: bool = True,
+        domain_rand: bool = False,
+        obs_pos_sigma_max_m: float = 12.0,
+        obs_vel_sigma_max_mps: float = 1.2,
+        wide_range_bounds_m: tuple[float, float] = (1000.0, 10000.0),
+        wide_speed_bounds_mps: tuple[float, float] = (160.0, 320.0),
+        wide_alt_bounds_m: tuple[float, float] = (1500.0, 6500.0),
+        wide_att_max_deg: float = 30.0,
     ) -> None:
         self.n_blue = int(n_blue)
         self.n_red = int(n_red)
@@ -709,6 +749,15 @@ class MultiWvrBfmEnv:
         self.dt = dt
         self.max_time_s = max_time_s
         self.rta_enabled = rta_enabled
+        self.domain_rand = bool(domain_rand)
+        self.obs_pos_sigma_max_m = float(obs_pos_sigma_max_m)
+        self.obs_vel_sigma_max_mps = float(obs_vel_sigma_max_mps)
+        self.wide_range_bounds_m = (float(wide_range_bounds_m[0]), float(wide_range_bounds_m[1]))
+        self.wide_speed_bounds_mps = (float(wide_speed_bounds_mps[0]), float(wide_speed_bounds_mps[1]))
+        self.wide_alt_bounds_m = (float(wide_alt_bounds_m[0]), float(wide_alt_bounds_m[1]))
+        self.wide_att_max_deg = float(wide_att_max_deg)
+        self.ep_obs_pos_sigma_m = 0.0
+        self.ep_obs_vel_sigma_mps = 0.0
 
         self.blue_gnc = [F16GncController(self.dyn, rta_enabled=rta_enabled) for _ in range(self.n_blue)]
         self.red_gnc = [F16GncController(self.dyn, rta_enabled=rta_enabled) for _ in range(self.n_red)]
@@ -761,13 +810,55 @@ class MultiWvrBfmEnv:
             offsets.append((dn, de, dalt))
         return offsets
 
-    def _init_states(self, setup: str) -> None:
+    def _init_states(self, setup: str, domain_rand: bool | None = None) -> None:
+        use_dr = self.domain_rand if domain_rand is None else bool(domain_rand)
+        b_offs = self._formation_offsets(self.n_blue)
+        r_offs = self._formation_offsets(self.n_red)
+
+        if use_dr or setup == "wide_dr":
+            self.setup_name = "wide_dr"
+            dist = float(self.rng.uniform(self.wide_range_bounds_m[0], self.wide_range_bounds_m[1]))
+            bearing = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            b_alt = float(self.rng.uniform(self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+            r_alt = float(self.rng.uniform(self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+            b_hdg = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            r_hdg = float(self.rng.uniform(0.0, 2.0 * math.pi))
+            att_rad = self.wide_att_max_deg * DEG2RAD
+
+            r_center = (dist * math.cos(bearing), dist * math.sin(bearing), r_alt)
+            cb, sb = math.cos(b_hdg), math.sin(b_hdg)
+            cr, sr = math.cos(r_hdg), math.sin(r_hdg)
+
+            self.blue_x = []
+            for dn, de, dalt in b_offs:
+                rn = dn * cb - de * sb
+                re = dn * sb + de * cb
+                alt = float(np.clip(b_alt + dalt + float(self.rng.uniform(-120.0, 120.0)), self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+                va = float(self.rng.uniform(self.wide_speed_bounds_mps[0], self.wide_speed_bounds_mps[1]))
+                chi = b_hdg + float(self.rng.uniform(-10.0, 10.0)) * DEG2RAD
+                gamma = float(self.rng.uniform(-att_rad, att_rad))
+                mu = float(self.rng.uniform(-att_rad, att_rad))
+                st = self.dyn.make_state(rn, re, alt, va, chi)
+                st[QW : QZ + 1] = euler_to_quat(chi, gamma, mu)
+                self.blue_x.append(st)
+
+            self.red_x = []
+            for dn, de, dalt in r_offs:
+                rn = dn * cr - de * sr
+                re = dn * sr + de * cr
+                alt = float(np.clip(r_center[2] + dalt + float(self.rng.uniform(-120.0, 120.0)), self.wide_alt_bounds_m[0], self.wide_alt_bounds_m[1]))
+                va = float(self.rng.uniform(self.wide_speed_bounds_mps[0], self.wide_speed_bounds_mps[1]))
+                chi = r_hdg + float(self.rng.uniform(-10.0, 10.0)) * DEG2RAD
+                gamma = float(self.rng.uniform(-att_rad, att_rad))
+                mu = float(self.rng.uniform(-att_rad, att_rad))
+                st = self.dyn.make_state(r_center[0] + rn, r_center[1] + re, alt, va, chi)
+                st[QW : QZ + 1] = euler_to_quat(chi, gamma, mu)
+                self.red_x.append(st)
+            return
+
         if setup == "random":
             setup = str(self.rng.choice(["offensive", "neutral", "defensive", "head_on"]))
         self.setup_name = setup
-
-        b_offs = self._formation_offsets(self.n_blue)
-        r_offs = self._formation_offsets(self.n_red)
 
         if setup == "offensive":
             b_center, b_hdg, b_va = (0.0, 0.0, 3250.0), 0.0, 235.0
@@ -811,6 +902,19 @@ class MultiWvrBfmEnv:
                 )
             )
 
+    def noisy_state(self, x: np.ndarray) -> np.ndarray:
+        """정책 관측 전용 항법 가우시안 잡음 주입 (진리 동역학 무오염)."""
+        if self.ep_obs_pos_sigma_m <= 0.0 and self.ep_obs_vel_sigma_mps <= 0.0:
+            return x
+        out = x.copy()
+        if self.ep_obs_pos_sigma_m > 0.0:
+            out[X_N] += float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m))
+            out[X_E] += float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m))
+            out[ALT] = max(100.0, float(out[ALT]) + float(self.rng.normal(0.0, self.ep_obs_pos_sigma_m)))
+        if self.ep_obs_vel_sigma_mps > 0.0:
+            out[VA] = max(50.0, float(out[VA]) + float(self.rng.normal(0.0, self.ep_obs_vel_sigma_mps)))
+        return out
+
     def reset(
         self,
         *,
@@ -820,7 +924,20 @@ class MultiWvrBfmEnv:
         if seed is not None:
             self.rng = np.random.default_rng(seed)
         setup = "neutral" if options is None else str(options.get("setup", "neutral"))
-        self._init_states(setup)
+        use_dr = self.domain_rand if options is None else bool(options.get("domain_rand", self.domain_rand))
+        self._init_states(setup, domain_rand=use_dr)
+        if use_dr or setup == "wide_dr":
+            if options is not None and "obs_pos_sigma_m" in options:
+                self.ep_obs_pos_sigma_m = float(options["obs_pos_sigma_m"])
+            else:
+                self.ep_obs_pos_sigma_m = float(self.rng.uniform(0.0, self.obs_pos_sigma_max_m))
+            if options is not None and "obs_vel_sigma_mps" in options:
+                self.ep_obs_vel_sigma_mps = float(options["obs_vel_sigma_mps"])
+            else:
+                self.ep_obs_vel_sigma_mps = float(self.rng.uniform(0.0, self.obs_vel_sigma_max_mps))
+        else:
+            self.ep_obs_pos_sigma_m = 0.0 if options is None else float(options.get("obs_pos_sigma_m", 0.0))
+            self.ep_obs_vel_sigma_mps = 0.0 if options is None else float(options.get("obs_vel_sigma_mps", 0.0))
 
         for g in self.blue_gnc + self.red_gnc:
             g.reset()
@@ -867,10 +984,12 @@ class MultiWvrBfmEnv:
         targets: list[int] = []
         ammo = self.get_blue_ammo()
         cap = float(self.wez_cfg.ammo_capacity)
+        b_states = [self.noisy_state(x) for x in self.blue_x] if (self.ep_obs_pos_sigma_m > 0.0 or self.ep_obs_vel_sigma_mps > 0.0) else self.blue_x
+        r_states = [self.noisy_state(x) for x in self.red_x] if (self.ep_obs_pos_sigma_m > 0.0 or self.ep_obs_vel_sigma_mps > 0.0) else self.red_x
         for i in range(self.n_blue):
             o, tgt = extract_multi_agent_obs(
-                self.dyn, i, self.blue_x, self.blue_alive, self.blue_health, ammo,
-                self.red_x, self.red_alive, self.red_health, cap,
+                self.dyn, i, b_states, self.blue_alive, self.blue_health, ammo,
+                r_states, self.red_alive, self.red_health, cap,
             )
             obs_mat[i] = o
             targets.append(tgt)
@@ -1081,8 +1200,8 @@ class MultiWvrBfmEnv:
                     mac_blue_hit.add(i1)
                     mac_blue_hit.add(i2)
                     self.mac_count += 1
-                elif d < 80.0:
-                    pen = -0.3 * (80.0 - d) / 50.0
+                elif d < MAC_AVOID_DIST_M:
+                    pen = -1.2 * ((MAC_AVOID_DIST_M - d) / (MAC_AVOID_DIST_M - MAC_DIST_M)) ** 2
                     blue_rewards[i1] += pen
                     blue_rewards[i2] += pen
 
@@ -1109,12 +1228,14 @@ class MultiWvrBfmEnv:
                     mac_blue_hit.add(i)
                     mac_red_hit.add(j)
                     self.mac_count += 1
+                elif d < 220.0:
+                    blue_rewards[i] -= 1.0 * ((220.0 - d) / (220.0 - MAC_DIST_M)) ** 2
 
         for i in mac_blue_hit:
             self.blue_alive[i] = False
             self.blue_health[i] = 0.0
             self.blue_death_reason[i] = "mac"
-            blue_rewards[i] -= 200.0
+            blue_rewards[i] -= 250.0
         for j in mac_red_hit:
             self.red_alive[j] = False
             self.red_health[j] = 0.0
