@@ -1,9 +1,9 @@
-# Boeing MQ-28 Ghost Bat — MIT AVL 3.52 VLM Model (SI: m)
+# Boeing MQ-28 Ghost Bat — MIT AVL 3.52 VLM + BODY Model (SI: m)
 MQ-28 Ghost Bat CCA
 0.78                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 14.20 2.08  7.30        # Sref   Cref   Bref
-5.90  0.00  0.00        # Xref   Yref   Zref
+5.52  0.00  0.00        # Xref   Yref   Zref
 0.0195                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -62,13 +62,8 @@ CONTROL
 rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-1.00  0.00 -0.35  9.60  0.0
-SECTION
-1.60  0.00  0.40  8.80  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_mq28_avl_body.dat

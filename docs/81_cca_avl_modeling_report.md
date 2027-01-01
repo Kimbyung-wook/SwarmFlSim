@@ -17,43 +17,46 @@
 
 ---
 
-## 2. 공개 근거 사진 vs 동일 시점 MIT AVL 3.52 형상 검증
+## 2. 3/4 Isometric 공개 근거 사진 vs MIT AVL 3.52 내장 `OPER→G` 형상(`avl_geom_iso.ps`) 검증
 
-### 2.1 XQ-58A Valkyrie (좌측면 프로파일, 기수 좌향, `elev=+8°, azim=-98°`)
+- 4기종 모두 **3/4 사선(Isometric / Oblique)** 공개 보도사진을 확보하고, MIT AVL 3.52에 **X축 기준 YZ 평면 원형 단면 `BODY` (`<id>_body.dat`)**를 추가한 뒤 AVL 내장 형상 플롯(`PLOP→G→C`, `OPER→G→V <azim> <elev>→H` → `avl_geom_iso.ps`)을 동일 시점으로 렌더링해 주익 후퇴각·동체 세장비·미익 경사각 일치를 검증함.
+
+### 2.1 XQ-58A Valkyrie (좌후방 3/4 사선 발사, `azim=-125°, elev=+12°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_xq58a_avl/avl_geom_iso.ps))
 ![XQ-58A Photo vs AVL](img/cca_avl/cca_xq58a_avl_photo_vs_avl.png)
 
-### 2.2 MQ-28 Ghost Bat (우전방 3/4 시점, 기수 우향, `elev=+7°, azim=+64°`)
+### 2.2 MQ-28 Ghost Bat (우전방 3/4 사선, `azim=+48°, elev=+10°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_mq28_avl/avl_geom_iso.ps))
 ![MQ-28 Photo vs AVL](img/cca_avl/cca_mq28_avl_photo_vs_avl.png)
 
-### 2.3 YFQ-44A Fury (우측면 상승 프로파일, 기수 우향, `elev=-5°, azim=+82°`)
+### 2.3 YFQ-44A Fury (좌전방 3/4 사선 지상시험, `azim=-48°, elev=+12°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_yfq44a_avl/avl_geom_iso.ps))
 ![YFQ-44A Photo vs AVL](img/cca_avl/cca_yfq44a_avl_photo_vs_avl.png)
 
-### 2.4 NATO AVT-161 SACCON (무미익 람다 UCAV 형상 비교, `elev=-4°, azim=-95°`)
+### 2.4 NATO AVT-161 SACCON (우상방 3/4 항공 사선, `azim=+55°, elev=+22°`, [`avl_geom_iso.ps`](../experiments/cca_avl/cca_saccon_avl/avl_geom_iso.ps))
 ![SACCON Photo vs AVL](img/cca_avl/cca_saccon_avl_photo_vs_avl.png)
 
 ---
 
-## 3. MIT AVL 3.52 원문 실행 결과 및 핵심 공력 미계수 비교
+## 3. MIT AVL 3.52 (`VLM + BODY`) 원문 실행 결과 및 핵심 공력 미계수 비교
 
-- 모든 기체에 대해 `avl/avl352.exe`를 직접 실행하고 입력(`.avl`, `.mass`, `.run`) 및 원문 출력(`st_derivs.txt`, `sb_derivs.txt`, `eigenmodes.txt`, `avl_stdout.txt`, `parsed_6dof_params.json`)을 `experiments/cca_avl/<id>/`에 전량 보존함.
+- 모든 기체에 대해 `avl/avl352.exe`를 직접 실행하고 입력(`.avl`, `_body.dat`, `.mass`, `.run`) 및 원문 출력(`st_derivs.txt`, `sb_derivs.txt`, `eigenmodes.txt`, `avl_geom_iso.ps`, `avl_stdout.txt`, `parsed_6dof_params.json`)을 `experiments/cca_avl/<id>/`에 전량 보존함.
+- **축대칭 동체(`BODY`) 반영 물리 효과**: 포텐셜 세장체(Munk) 효과로 인해 전방 동체에서 양력 기여($C_{L_\alpha}$ `+4~23%`)와 전방 피치/요 불안정 모멘트($X_{np}$ 전방 이동, $C_{n_\beta}$ 감소)가 정량 재현됨.
 
 | 기체 ID | 해석 마하 | $C_{L_\alpha}$ (`/rad`) | $C_{m_\alpha}$ (`/rad`) | $X_{cg} / X_{np}$ (`m`) | **Static Margin** | $C_{l_\beta}$ (`/rad`) | $C_{n_\beta}$ (`/rad`) | $C_{D_0}$ (Raymer) | $L/D_{\max}$ | 원문 링크 |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| **`cca_xq58a_avl`** | `0.72` | `5.190` | `-0.598` | `4.80 / 4.971` | **`+11.5%`** | `-0.114` | `+0.087` | `0.0175` | **`13.1`** | [`st_derivs.txt`](../experiments/cca_avl/cca_xq58a_avl/st_derivs.txt) |
-| **`cca_mq28_avl`** | `0.78` | `4.408` | `-0.473` | `5.90 / 6.123` | **`+10.7%`** | `-0.154` | `+0.217` | `0.0195` | `9.9` | [`st_derivs.txt`](../experiments/cca_avl/cca_mq28_avl/st_derivs.txt) |
-| **`cca_yfq44a_avl`** | `0.80` | `3.864` | `-0.244` | `3.08 / 3.199` | **`+6.3%`** | `-0.049` | `+0.093` | `0.0210` | `10.2` | [`st_derivs.txt`](../experiments/cca_avl/cca_yfq44a_avl/st_derivs.txt) |
-| **`cca_saccon_avl`** | `0.149` | `3.064` | `-0.017` | `0.600 / 0.603` | **`+0.5%`** | `-0.019` | `+0.001` | `0.0150` | `11.7` | [`st_derivs.txt`](../experiments/cca_avl/cca_saccon_avl/st_derivs.txt) |
+| **`cca_xq58a_avl`** | `0.72` | `6.003` | `-0.707` | `4.62 / 4.794` | **`+11.8%`** | `-0.115` | `+0.038` | `0.0175` | **`13.1`** | [`st_derivs.txt`](../experiments/cca_avl/cca_xq58a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_xq58a_avl/cca_xq58a_avl_body.dat) |
+| **`cca_mq28_avl`** | `0.78` | `5.426` | `-0.736` | `5.52 / 5.802` | **`+13.6%`** | `-0.155` | `+0.099` | `0.0195` | `9.9` | [`st_derivs.txt`](../experiments/cca_avl/cca_mq28_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_mq28_avl/cca_mq28_avl_body.dat) |
+| **`cca_yfq44a_avl`** | `0.80` | `4.616` | `-0.382` | `2.86 / 3.016` | **`+8.3%`** | `-0.067` | `+0.066` | `0.0210` | `10.0` | [`st_derivs.txt`](../experiments/cca_avl/cca_yfq44a_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_yfq44a_avl/cca_yfq44a_avl_body.dat) |
+| **`cca_saccon_avl`** | `0.149` | `3.201` | `+0.088` | `0.600 / 0.587` | **`-2.8%`** | `-0.019` | `-0.002` | `0.0150` | `11.4` | [`st_derivs.txt`](../experiments/cca_avl/cca_saccon_avl/st_derivs.txt) · [`body.dat`](../experiments/cca_avl/cca_saccon_avl/cca_saccon_avl_body.dat) |
 
 ---
 
 ## 4. NATO AVT-161 SACCON 실풍동 교차 검증 (MIT AVL 신뢰도 및 한계 규명)
 
-| 지표 | DNW-NWB 실풍동 (Schütte 2012 / Loeser 2010) | MIT AVL 3.52 VLM | 상대 오차 / 판정 | 물리적 해석 (`DEC-093`) |
-| :--- | :---: | :---: | :---: | :--- |
-| **선형 양력 기울기 $C_{L_\alpha}$ ($\alpha \le 10^\circ$)** | `2.86 /rad` | `3.064 /rad` | **`+7.1%`** (우수) | 비점성 VLM의 전형적 경계층 두께 미고려 과대예측 범위(`+5~8%`) 이내 |
-| **중립점 $X_{np}$ (공식 MRP `0.600 m`)** | `~0.60–0.61 m` | **`0.603 m`** | **`0.6% MAC`** (정확) | 저받음각 선형 부착유동 영역에서 공력중심 예측 정밀도 매우 높음 |
-| **방향 안정성 $C_{n_\beta}$** | `+0.018 /rad` | `+0.001 /rad` | 정성 일치 (극소) | 수직미익 없는 무미익 람다익의 구조적 방향 불안정성 정확 포착 |
-| **고받음각 피치브레이크 ($\alpha > 14^\circ$)** | $\alpha_{\text{pb}} \approx 14.5^\circ$ 급격 피치업 | 포착 불가 (선형 외삽) | **VLM 한계 명시** | 비선형 전연 와류 양력·와류 붕괴는 포텐셜 VLM 범위 밖 → 6-DoF 실속/와류 블렌딩 보정 필수 |
+| 지표 | DNW-NWB 실풍동 (Schütte 2012 / Loeser 2010) | AVL Wing-Only | AVL `VLM + BODY` | 상대 오차 / 판정 | 물리적 해석 (`DEC-093`) |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **선형 양력 기울기 $C_{L_\alpha}$ ($\alpha \le 10^\circ$)** | `2.86 /rad` | `3.064 /rad` | `3.201 /rad` | **`+7.1%` / `+11.9%`** | 비점성 VLM 과대예측(`+7.1%`) + 세장체 `BODY` 잠재유동 양력 추가(`+4.8%`) |
+| **중립점 $X_{np}$ (공식 MRP `0.600 m`)** | `~0.60–0.61 m` | `0.603 m` | `0.587 m` | **`+0.6%` / `-2.8% MAC`** | 저받음각 공력중심 정밀 포착; `BODY` 추가 시 전방 Munk 모멘트로 `-1.6 cm` 전진 |
+| **방향 안정성 $C_{n_\beta}$** | `+0.018 /rad` | `+0.001 /rad` | `-0.002 /rad` | 정성 일치 (극소) | 무미익 람다익의 구조적 방향 중립·불안정 특성 정확 포착 |
+| **고받음각 피치브레이크 ($\alpha > 14^\circ$)** | $\alpha_{\text{pb}} \approx 14.5^\circ$ 급격 피치업 | 포착 불가 | 포착 불가 | **VLM 한계 명시** | 비선형 전연 와류 양력·와류 붕괴는 포텐셜 VLM 범위 밖 → 6-DoF 실속/와류 블렌딩 보정 필수 |
 
 ### 4.1 4종 공력 미계수 및 SACCON 실풍동 비교 차트
 ![CCA Aero & SACCON Wind-Tunnel Comparison](img/cca_avl/cca_3aircraft_aero_comparison.png)

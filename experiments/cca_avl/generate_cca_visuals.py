@@ -16,6 +16,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.animation import FuncAnimation, PillowWriter
+from matplotlib.collections import LineCollection
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 import numpy as np
 from PIL import Image
@@ -48,25 +49,103 @@ SHORT_LABELS = {
     "cca_saccon_avl": "NATO AVT-161 SACCON",
 }
 
-# read_file로 실사 직접 검수 후 일치시킨 카메라 시점 (AVL 좌표: +x=후방, +y=우익, +z=상방)
+# read_file로 3/4 Isometric 실사 직접 검수 후 일치시킨 MIT AVL `OPER -> G -> V` 시점
 MATCHED_VIEWS: dict[str, dict[str, Any]] = {
     "cca_xq58a_avl": {
-        "elev": 8.0, "azim": -98.0, "pitch_deg": 0.0,
-        "photo_caption": "USAF Public Domain — XQ-58A Valkyrie First Flight (Left-side profile, nose left)",
+        "azim": -125, "elev": 12,
+        "crop_frac": (0.20, 0.36, 0.62, 0.72),  # (x0, y0, x1, y1) XQ-58A 기체 중심 타이트 크롭
+        "photo_caption": "USAF Public Domain — XQ-58A Valkyrie Launch (Left-Rear 3/4 Isometric, Eglin AFB)",
     },
     "cca_mq28_avl": {
-        "elev": 7.0, "azim": 64.0, "pitch_deg": 0.0,
-        "photo_caption": "Wikimedia CC — Boeing MQ-28 Ghost Bat (Avalon 2023, right-front 3/4, nose right)",
+        "azim": 48, "elev": 10,
+        "crop_frac": (0.04, 0.28, 0.92, 0.88),
+        "photo_caption": "USAF/RAAF Public Domain — Boeing MQ-28 Ghost Bat (Right-Front 3/4 Isometric, Valiant Shield)",
     },
     "cca_yfq44a_avl": {
-        "elev": -5.0, "azim": 82.0, "pitch_deg": 8.0,
-        "photo_caption": "USAF Public Domain — Anduril YFQ-44A Fury (Right-side climbing profile, nose right)",
+        "azim": -48, "elev": 12,
+        "crop_frac": (0.06, 0.44, 0.88, 0.92),
+        "photo_caption": "USAF Public Domain — Anduril YFQ-44A Fury (Left-Front 3/4 Isometric, Ground Test)",
     },
     "cca_saccon_avl": {
-        "elev": -4.0, "azim": -95.0, "pitch_deg": 0.0,
-        "photo_caption": "NASA Public Domain Proxy (X-45A Tailless Lambda UCAV; SACCON 53° WT Geometry)",
+        "azim": 55, "elev": 22,
+        "crop_frac": (0.02, 0.22, 0.98, 0.82),
+        "photo_caption": "NASA/USAF Public Domain Proxy — X-45A Tailless Lambda UCAV (Top-Right 3/4 Isometric)",
     },
 }
+
+
+def _parse_avl_ps(ps_path: Path) -> tuple[list[tuple[list[tuple[float, float]], tuple[float, float, float], float]], tuple[float, float, float, float]]:
+    """MIT AVL 3.52 Xplot11 PostScript(`avl_geom_iso.ps`) 벡터 스트로크를 파싱한다."""
+    text = ps_path.read_text(encoding="utf-8", errors="ignore")
+    # 헤더/매크로 정의부 이후 본문만 파싱
+    idx = text.find("90 rotate")
+    body = text[idx + len("90 rotate"):] if idx >= 0 else text
+
+    tokens = body.split()
+    stack: list[str] = []
+    color: tuple[float, float, float] = (0.05, 0.08, 0.14)
+    lw = 0.8
+    cur_pts: list[tuple[float, float]] = []
+    strokes: list[tuple[list[tuple[float, float]], tuple[float, float, float], float]] = []
+
+    def flush() -> None:
+        nonlocal cur_pts
+        if len(cur_pts) >= 2:
+            strokes.append((cur_pts, color, lw))
+        cur_pts = []
+
+    for tok in tokens:
+        if tok == "M":
+            flush()
+            if len(stack) >= 2:
+                y = float(stack.pop()) / 10.0
+                x = float(stack.pop()) / 10.0
+                cur_pts = [(x, y)]
+        elif tok == "L":
+            if len(stack) >= 2:
+                y = float(stack.pop()) / 10.0
+                x = float(stack.pop()) / 10.0
+                cur_pts.append((x, y))
+        elif tok == "CO":
+            flush()
+            if len(stack) >= 3:
+                b = float(stack.pop()) / 255.0
+                g = float(stack.pop()) / 255.0
+                r = float(stack.pop()) / 255.0
+                # 노란/밝은 선은 흰 배경에서 잘 보이도록 약간 어둡게 보정
+                if r > 0.85 and g > 0.85 and b < 0.3:
+                    r, g, b = 0.80, 0.52, 0.02
+                color = (max(0.0, min(1.0, r)), max(0.0, min(1.0, g)), max(0.0, min(1.0, b)))
+        elif tok == "SG":
+            flush()
+            if stack:
+                g = max(0.0, min(1.0, float(stack.pop())))
+                color = (g, g, g)
+        elif tok == "SL":
+            flush()
+            if stack:
+                lw = max(0.45, float(stack.pop()) * 1.45)
+        elif tok in ("stroke", "NP", "CPSM", "CFS", "showpage", "grestore"):
+            if tok == "CFS" and cur_pts:
+                cur_pts.append(cur_pts[0])
+            flush()
+            stack.clear()
+        elif tok in ("setdash", "setlinejoin", "translate", "rotate"):
+            stack.clear()
+        else:
+            try:
+                float(tok)
+                stack.append(tok)
+            except ValueError:
+                pass
+    flush()
+
+    # 기체 형상 바운딩박스 계산 (하단 AVL 텍스트/범례 제외 가능하되 전체 포함)
+    xs = [p[0] for pts, _, _ in strokes for p in pts]
+    ys = [p[1] for pts, _, _ in strokes for p in pts]
+    if not xs:
+        return strokes, (0.0, 792.0, 0.0, 612.0)
+    return strokes, (min(xs), max(xs), min(ys), max(ys))
 
 
 def parse_avl_surfaces(avl_path: Path) -> list[dict[str, Any]]:
@@ -250,70 +329,62 @@ def _render_4view_geometry(cca_id: str, data: dict[str, Any]) -> None:
 
 
 def _render_photo_vs_avl(cca_id: str, data: dict[str, Any]) -> None:
-    """좌측: 공개 근거 사진 | 우측: 동일 카메라 시점 MIT AVL 3D VLM 형상 비교 PNG."""
+    """좌측: 3/4 Isometric 공개 근거 사진 | 우측: MIT AVL 3.52 내장 `OPER->G` 플롯(`avl_geom_iso.ps`) 비교 PNG."""
     work_dir = CCA_ROOT / cca_id
     photo_path = work_dir / "ref_photo.jpg"
     if not photo_path.exists():
         photo_path = work_dir / "ref_photo.png"
+    ps_path = work_dir / "avl_geom_iso.ps"
     view = MATCHED_VIEWS[cca_id]
 
-    avl_path = work_dir / f"{cca_id}.avl"
-    surfaces = parse_avl_surfaces(avl_path)
-    all_raw = np.vstack([np.array([[s["x"], s["y"], s["z"]] for s in sf["sections"]]) for sf in surfaces])
-    x_mid = float(all_raw[:, 0].mean())
-    quads = _build_avl_quads(surfaces, pitch_deg=view["pitch_deg"], x_pivot=x_mid)
-    all_pts = np.vstack([q[0] for q in quads])
-
-    fig = plt.figure(figsize=(13.5, 5.6), dpi=140)
+    fig = plt.figure(figsize=(13.8, 5.8), dpi=150)
     fig.patch.set_facecolor("white")
     fig.suptitle(
-        f"Matched-Viewpoint Geometry Verification: {data['name']}\n"
-        f"Left: Public Reference Photo  |  Right: MIT AVL 3.52 VLM Model (elev={view['elev']:+.0f}°, azim={view['azim']:+.0f}°)",
-        fontsize=11.5, fontweight="bold", y=0.975,
+        f"Isometric Matched-Viewpoint Verification (VLM + Axisymmetric BODY): {data['name']}\n"
+        f"Left: Public 3/4 Isometric Photo  |  Right: MIT AVL 3.52 Native `OPER->G` Plot (azim={view['azim']:+.0f}°, elev={view['elev']:+.0f}°)",
+        fontsize=11.2, fontweight="bold", y=0.975,
     )
-    fig.subplots_adjust(top=0.84, bottom=0.12, left=0.03, right=0.98, wspace=0.06)
+    fig.subplots_adjust(top=0.84, bottom=0.07, left=0.025, right=0.975, wspace=0.05)
 
-    # 좌측: 공개 실사
+    # 좌측: 3/4 Isometric 공개 실사 (기체 중심 타이트 크롭 적용)
     ax_l = fig.add_subplot(1, 2, 1)
     if photo_path.exists():
         img = Image.open(photo_path).convert("RGB")
-        # 대형 이미지는 1280px 폭으로 다운스케일
+        if "crop_frac" in view:
+            x0, y0, x1, y1 = view["crop_frac"]
+            img = img.crop((int(img.width * x0), int(img.height * y0), int(img.width * x1), int(img.height * y1)))
         if img.width > 1280:
             img = img.resize((1280, int(img.height * 1280 / img.width)), Image.Resampling.LANCZOS)
         ax_l.imshow(img)
     ax_l.set_xticks([]); ax_l.set_yticks([])
-    ax_l.set_title(view["photo_caption"], fontsize=8.8, pad=6)
+    ax_l.set_title(view["photo_caption"], fontsize=8.7, pad=6)
 
-    # 우측: 동일 시점 MIT AVL 3D 모델
-    ax_r = fig.add_subplot(1, 2, 2, projection="3d")
-    ax_r.set_facecolor("#F1F5F9")
-    for pts, col, alp in quads:
-        poly = Poly3DCollection([pts], facecolors=col, edgecolors="#0F172A", linewidths=0.7, alpha=alp)
-        ax_r.add_collection3d(poly)
-    span_max = max(float(np.ptp(all_pts[:, 0])), float(np.ptp(all_pts[:, 1])), float(np.ptp(all_pts[:, 2]))) * 0.52
-    cx, cy, cz = all_pts[:, 0].mean(), all_pts[:, 1].mean(), all_pts[:, 2].mean()
-    ax_r.set_xlim(cx - span_max, cx + span_max)
-    ax_r.set_ylim(cy - span_max, cy + span_max)
-    ax_r.set_zlim(cz - span_max * 0.55, cz + span_max * 0.55)
-    ax_r.view_init(elev=view["elev"], azim=view["azim"])
-    ax_r.set_xlabel("X [m]", fontsize=8); ax_r.set_ylabel("Y [m]", fontsize=8); ax_r.set_zlabel("Z [m]", fontsize=8)
+    # 우측: MIT AVL 3.52 내장 `OPER -> G -> V -> H` (`avl_geom_iso.ps`) 벡터 렌더링
+    ax_r = fig.add_subplot(1, 2, 2)
+    ax_r.set_facecolor("#FFFFFF")
+    strokes, (xmin, xmax, ymin, ymax) = _parse_avl_ps(ps_path)
+    if strokes:
+        segs = [pts for pts, _, _ in strokes]
+        cols = [col for _, col, _ in strokes]
+        lws = [lw for _, _, lw in strokes]
+        lc = LineCollection(segs, colors=cols, linewidths=lws, antialiaseds=True)
+        ax_r.add_collection(lc)
+        pad_x = max(8.0, (xmax - xmin) * 0.04)
+        pad_y = max(8.0, (ymax - ymin) * 0.05)
+        ax_r.set_xlim(xmin - pad_x, xmax + pad_x)
+        ax_r.set_ylim(ymin - pad_y, ymax + pad_y)
+    ax_r.set_aspect("equal", adjustable="box")
+    ax_r.set_xticks([]); ax_r.set_yticks([])
+    for sp in ax_r.spines.values():
+        sp.set_edgecolor("#94A3B8")
+        sp.set_linewidth(0.9)
     d = data["avl_extracted"]
     ax_r.set_title(
-        f"MIT AVL 3.52 VLM (SM={d.get('static_margin_pct',0):+.1f}%, CLa={d.get('CLa',0):.2f}, L/Dmax={d.get('ld_max_viscous',0):.1f})",
-        fontsize=9.0, pad=6,
+        f"MIT AVL 3.52 `avl_geom_iso.ps` (BODY+VLM | SM={d.get('static_margin_pct',0):+.1f}%, CLa={d.get('CLa',0):.2f}, Cnb={d.get('Cnb',0):+.3f})",
+        fontsize=8.7, pad=6,
     )
 
-    from matplotlib.patches import Patch
-    leg_items = [
-        Patch(facecolor="#3B82F6", edgecolor="#1E293B", label="Main Wing"),
-        Patch(facecolor="#10B981", edgecolor="#1E293B", label="Tail (V-Tail / Twin / Fin)"),
-        Patch(facecolor="#64748B", edgecolor="#1E293B", label="Fuselage Eq. Panel"),
-        Patch(facecolor="#2563EB", edgecolor="#1E293B", label="Aileron"),
-        Patch(facecolor="#EF4444", edgecolor="#1E293B", label="Elevator / Ruddervator"),
-        Patch(facecolor="#F59E0B", edgecolor="#1E293B", label="Rudder"),
-    ]
-    fig.legend(handles=leg_items, loc="lower center", bbox_to_anchor=(0.5, 0.015), ncol=6, fontsize=8.2, frameon=True, facecolor="#F8FAFC")
-    fig.savefig(OUT_DIR / f"{cca_id}_photo_vs_avl.png", dpi=140)
+    fig.savefig(OUT_DIR / f"{cca_id}_photo_vs_avl.png", dpi=150)
     plt.close(fig)
 
 
@@ -347,14 +418,15 @@ def _render_aero_and_saccon_comparison(all_data: dict[str, dict[str, Any]]) -> N
     ax = axes[0, 1]
     sms = [all_data[k]["avl_extracted"].get("static_margin_pct", 0.0) for k in CCA_IDS]
     lds = [all_data[k]["avl_extracted"].get("ld_max_viscous", 0.0) for k in CCA_IDS]
+    ax.axhline(0.0, color="#64748B", lw=0.8)
     ax.bar(xs - w / 2, sms, w, color="#059669", label="Static Margin [% MAC]")
     ax.bar(xs + w / 2, lds, w, color="#D97706", label="L/D_max (Raymer Viscous)")
     for i, (v1, v2) in enumerate(zip(sms, lds)):
-        ax.text(i - w / 2, v1 + 0.3, f"{v1:.1f}%", ha="center", fontsize=8)
-        ax.text(i + w / 2, v2 + 0.3, f"{v2:.1f}", ha="center", fontsize=8)
+        ax.text(i - w / 2, v1 - 1.2 if v1 < 0 else v1 + 0.35, f"{v1:+.1f}%", ha="center", fontsize=8)
+        ax.text(i + w / 2, v2 + 0.35, f"{v2:.1f}", ha="center", fontsize=8)
     ax.set_xticks(xs); ax.set_xticklabels(xlabels, fontsize=8.5)
     ax.set_title("(b) Static Margin & Viscous L/D_max", fontsize=10, fontweight="bold")
-    ax.set_ylabel("[% / Ratio]"); ax.set_ylim(0, 16.8); ax.grid(True, axis="y", ls="--", alpha=0.45)
+    ax.set_ylabel("[% / Ratio]"); ax.set_ylim(-4.8, 17.2); ax.grid(True, axis="y", ls="--", alpha=0.45)
     ax.legend(loc="upper right", fontsize=8.2)
 
     # (1,0) Clb & Cnb
@@ -383,7 +455,8 @@ def _render_aero_and_saccon_comparison(all_data: dict[str, dict[str, Any]]) -> N
     # DNW-NWB 공개 실풍동 추세: alpha <= 10 deg 선형(2.86/rad), 10~15 deg 와류양력 증가, >15 deg 피치브레이크/실속 완만화
     cl_wt = wt["CLa_wt"] * aoa_rad + 0.22 * np.maximum(0.0, (aoa_deg - 10.0) / 6.0) ** 1.4
     cl_wt = np.where(aoa_deg > 15.5, cl_wt - 0.045 * np.maximum(0.0, aoa_deg - 15.5) ** 1.5, cl_wt)
-    ax.axvspan(0.0, 10.0, color="#DBEAFE", alpha=0.35, label="Linear VLM Valid Zone (α ≤ 10°, err +7.1%)")
+    err_pct = 100.0 * (cla_avl - wt["CLa_wt"]) / wt["CLa_wt"]
+    ax.axvspan(0.0, 10.0, color="#DBEAFE", alpha=0.35, label=f"Linear VLM Zone (α ≤ 10°, +BODY err {err_pct:+.1f}%)")
     ax.axvline(wt["alpha_pitch_break_deg"], color="#DC2626", ls=":", lw=1.4, label=f"WT Pitch-Break α_pb ≈ {wt['alpha_pitch_break_deg']}°")
     ax.plot(aoa_deg, cl_avl_lin, color="#7C3AED", lw=2.2, ls="--", label=f"MIT AVL 3.52 VLM (CLa={cla_avl:.2f}/rad)")
     ax.plot(aoa_deg, cl_wt, color="#0F172A", lw=2.3, label=f"DNW-NWB Wind Tunnel (CLa={wt['CLa_wt']:.2f}/rad)")

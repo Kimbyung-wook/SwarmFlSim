@@ -47,7 +47,7 @@ CCA_SPECS: dict[str, dict[str, Any]] = {
         "s_ref": 11.40,
         "c_ref": 1.48,
         "b_ref": 8.20,
-        "x_cg": 4.80,
+        "x_cg": 4.62,
         "z_cg": 0.0,
         "mass_kg": 2200.0,
         "ixx": 1350.0,
@@ -67,12 +67,17 @@ CCA_SPECS: dict[str, dict[str, Any]] = {
         "roll_rate_max_dps": 180.0,
         "min_speed_mps": 65.0,
         "tail_type": "v_tail",
-        "avl_body": """# Kratos XQ-58A Valkyrie — MIT AVL 3.52 VLM Model (SI: m)
+        "iso_view": {"azim": -125, "elev": 12},
+        "body_profile": [
+            (8.80, 0.00), (8.30, 0.18), (7.20, 0.30), (5.50, 0.35),
+            (3.60, 0.35), (2.20, 0.30), (1.10, 0.20), (0.35, 0.08), (0.00, 0.00),
+        ],
+        "avl_body": """# Kratos XQ-58A Valkyrie — MIT AVL 3.52 VLM + BODY Model (SI: m)
 XQ-58A Valkyrie CCA
 0.72                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 11.40 1.48  8.20        # Sref   Cref   Bref
-4.80  0.00  0.00        # Xref   Yref   Zref
+4.62  0.00  0.00        # Xref   Yref   Zref
 0.0175                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -131,16 +136,11 @@ CONTROL
 rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-1.00  0.00 -0.25  7.20  0.0
-SECTION
-1.40  0.00  0.30  6.80  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_xq58a_avl_body.dat
 """,
     },
     "cca_mq28_avl": {
@@ -153,7 +153,7 @@ SECTION
         "s_ref": 14.20,
         "c_ref": 2.08,
         "b_ref": 7.30,
-        "x_cg": 5.90,
+        "x_cg": 5.52,
         "z_cg": 0.0,
         "mass_kg": 4000.0,
         "ixx": 3100.0,
@@ -173,12 +173,17 @@ SECTION
         "roll_rate_max_dps": 190.0,
         "min_speed_mps": 70.0,
         "tail_type": "canted_twin_tail",
-        "avl_body": """# Boeing MQ-28 Ghost Bat — MIT AVL 3.52 VLM Model (SI: m)
+        "iso_view": {"azim": 48, "elev": 10},
+        "body_profile": [
+            (11.70, 0.00), (11.00, 0.22), (9.50, 0.40), (7.20, 0.48),
+            (4.60, 0.48), (2.60, 0.40), (1.20, 0.24), (0.40, 0.10), (0.00, 0.00),
+        ],
+        "avl_body": """# Boeing MQ-28 Ghost Bat — MIT AVL 3.52 VLM + BODY Model (SI: m)
 MQ-28 Ghost Bat CCA
 0.78                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 14.20 2.08  7.30        # Sref   Cref   Bref
-5.90  0.00  0.00        # Xref   Yref   Zref
+5.52  0.00  0.00        # Xref   Yref   Zref
 0.0195                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -237,16 +242,11 @@ CONTROL
 rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-1.00  0.00 -0.35  9.60  0.0
-SECTION
-1.60  0.00  0.40  8.80  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_mq28_avl_body.dat
 """,
     },
     "cca_yfq44a_avl": {
@@ -259,7 +259,7 @@ SECTION
         "s_ref": 9.20,
         "c_ref": 1.88,
         "b_ref": 5.20,
-        "x_cg": 3.08,
+        "x_cg": 2.86,
         "z_cg": 0.0,
         "mass_kg": 1900.0,
         "ixx": 950.0,
@@ -279,12 +279,17 @@ SECTION
         "roll_rate_max_dps": 240.0,
         "min_speed_mps": 60.0,
         "tail_type": "conventional_fighter",
-        "avl_body": """# Anduril YFQ-44A Fury — MIT AVL 3.52 VLM Model (SI: m)
+        "iso_view": {"azim": -48, "elev": 12},
+        "body_profile": [
+            (6.10, 0.00), (5.60, 0.19), (4.60, 0.30), (3.20, 0.34),
+            (1.90, 0.32), (1.00, 0.22), (0.35, 0.09), (0.00, 0.00),
+        ],
+        "avl_body": """# Anduril YFQ-44A Fury — MIT AVL 3.52 VLM + BODY Model (SI: m)
 YFQ-44A Fury CCA
 0.80                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 9.20  1.88  5.20        # Sref   Cref   Bref
-3.08  0.00  0.00        # Xref   Yref   Zref
+2.86  0.00  0.00        # Xref   Yref   Zref
 0.0210                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -346,30 +351,25 @@ ANGLE
 0.0
 
 SECTION
-4.45  0.00  0.20  1.25  0.0
+4.40  0.00  0.18  1.38  0.0
 NACA
 0006
 CONTROL
 rudder   1.0  0.60  0.0  0.0  1.0  +1.0
 
 SECTION
-5.20  0.00  1.55  0.50  0.0
+5.25  0.00  1.70  0.58  0.0
 NACA
 0006
 CONTROL
 rudder   1.0  0.60  0.0  0.0  1.0  +1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-0.60  0.00 -0.25  4.80  0.0
-SECTION
-1.00  0.00  0.30  4.40  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_yfq44a_avl_body.dat
 """,
     },
     "cca_saccon_avl": {
@@ -403,6 +403,11 @@ SECTION
         "roll_rate_max_dps": 180.0,
         "min_speed_mps": 25.0,
         "tail_type": "tailless_lambda",
+        "iso_view": {"azim": 55, "elev": 22},
+        "body_profile": [
+            (1.060, 0.000), (0.940, 0.015), (0.760, 0.028), (0.550, 0.032),
+            (0.340, 0.029), (0.160, 0.018), (0.050, 0.007), (0.000, 0.000),
+        ],
         "wind_tunnel_ref": {
             "source": "Schuette et al. (2012) AIAA J. Aircraft 49(6); Loeser et al. (2010) AIAA 2010-4393 (DNW-NWB, M=0.149)",
             "CLa_wt": 2.86,
@@ -460,6 +465,13 @@ NACA
 0008
 CONTROL
 aileron   1.0  0.75  0.0  1.0  0.0  -1.0
+
+#====================================================================
+BODY
+Centerbody Fairing (Axisymmetric YZ Circular Cross-Section)
+14  1.0
+BFILE
+cca_saccon_avl_body.dat
 """,
     },
 }
@@ -513,6 +525,17 @@ def _write_run_file(dst: Path, spec: dict[str, Any], cl_trim: float) -> None:
     dst.write_text(content, encoding="utf-8")
 
 
+def _write_body_file(dst: Path, name: str, profile: list[tuple[float, float]]) -> None:
+    """MIT AVL BFILE 형식: X축을 따른 YZ 원형 단면 반경 프로파일 (tail -> upper -> nose -> lower -> tail)."""
+    lines = [f"{name} Axisymmetric Body Profile"]
+    for x, r in profile:
+        lines.append(f"{x:8.4f}  {r:8.4f}")
+    # 하부 반경(nose 제외하고 역순으로 tail까지 폐곡선)
+    for x, r in reversed(profile[:-1]):
+        lines.append(f"{x:8.4f}  {-r:8.4f}")
+    dst.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
     work_dir = CCA_ROOT / cca_id
     work_dir.mkdir(parents=True, exist_ok=True)
@@ -522,22 +545,35 @@ def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
     cl_trim = (spec["mass_kg"] * 9.80665) / (qbar * spec["s_ref"])
 
     avl_path = work_dir / f"{cca_id}.avl"
+    body_path = work_dir / f"{cca_id}_body.dat"
     mass_path = work_dir / f"{cca_id}.mass"
     run_path = work_dir / f"{cca_id}.run"
     st_path = work_dir / "st_derivs.txt"
     sb_path = work_dir / "sb_derivs.txt"
     eig_path = work_dir / "eigenmodes.txt"
     stdout_path = work_dir / "avl_stdout.txt"
+    ps_src = work_dir / "plot.ps"
+    ps_dst = work_dir / "avl_geom_iso.ps"
 
     avl_path.write_text(spec["avl_body"], encoding="utf-8")
+    _write_body_file(body_path, spec["name"], spec["body_profile"])
     _write_mass_file(mass_path, spec)
     _write_run_file(run_path, spec, cl_trim)
 
-    for p in (st_path, sb_path, eig_path):
+    for p in (st_path, sb_path, eig_path, ps_src, ps_dst):
         p.unlink(missing_ok=True)
 
-    # MIT AVL 3.52 배치 명령: LOAD -> MASS -> MSET -> CASE -> OPER -> X -> ST -> SB -> MODE -> N -> W -> QUIT
+    iso_view = spec.get("iso_view", {"azim": -45, "elev": 20})
+    azim = iso_view["azim"]
+    elev = iso_view["elev"]
+
+    # MIT AVL 3.52 배치 명령:
+    # PLOP(G=off, C=Color PS) -> LOAD -> MASS -> MSET -> CASE -> OPER -> X -> ST -> SB -> G -> V -> H(plot.ps) -> MODE -> QUIT
     cmd_script = "\n".join([
+        "PLOP",
+        "G",
+        "C",
+        "",
         f"LOAD {cca_id}.avl",
         f"MASS {cca_id}.mass",
         "MSET",
@@ -549,6 +585,11 @@ def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
         "st_derivs.txt",
         "SB",
         "sb_derivs.txt",
+        "G",
+        "V",
+        f"{azim} {elev}",
+        "H",
+        "",
         "",
         "MODE",
         "N",
@@ -568,6 +609,8 @@ def _run_avl_for_aircraft(cca_id: str, spec: dict[str, Any]) -> dict[str, Any]:
         timeout=60,
     )
     stdout_path.write_text(proc.stdout + ("\n--- STDERR ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
+    if ps_src.exists():
+        ps_src.replace(ps_dst)
 
     st_txt = st_path.read_text(encoding="utf-8") if st_path.exists() else ""
     sb_txt = sb_path.read_text(encoding="utf-8") if sb_path.exists() else ""

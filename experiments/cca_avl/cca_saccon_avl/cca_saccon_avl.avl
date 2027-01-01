@@ -46,3 +46,10 @@ NACA
 0008
 CONTROL
 aileron   1.0  0.75  0.0  1.0  0.0  -1.0
+
+#====================================================================
+BODY
+Centerbody Fairing (Axisymmetric YZ Circular Cross-Section)
+14  1.0
+BFILE
+cca_saccon_avl_body.dat
