@@ -731,12 +731,12 @@ class MultiWvrBfmEnv:
         params: F16Params | None = None,
         wez_cfg: GunWezConfig | None = None,
         dt: float = 0.02,
-        max_time_s: float = 75.0,
+        max_time_s: float | None = None,
         rta_enabled: bool = True,
         domain_rand: bool = False,
         obs_pos_sigma_max_m: float = 12.0,
         obs_vel_sigma_max_mps: float = 1.2,
-        wide_range_bounds_m: tuple[float, float] = (1000.0, 10000.0),
+        wide_range_bounds_m: tuple[float, float] = (1000.0, 20000.0),
         wide_speed_bounds_mps: tuple[float, float] = (160.0, 320.0),
         wide_alt_bounds_m: tuple[float, float] = (1500.0, 6500.0),
         wide_att_max_deg: float = 30.0,
@@ -747,7 +747,7 @@ class MultiWvrBfmEnv:
         self.dyn = F16Dof5Dynamics(self.params)
         self.wez_cfg = wez_cfg or GunWezConfig.jang_2012()
         self.dt = dt
-        self.max_time_s = max_time_s
+        self.max_time_s = (160.0 if domain_rand else 75.0) if max_time_s is None else float(max_time_s)
         self.rta_enabled = rta_enabled
         self.domain_rand = bool(domain_rand)
         self.obs_pos_sigma_max_m = float(obs_pos_sigma_max_m)

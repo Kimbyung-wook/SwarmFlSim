@@ -1,0 +1,29 @@
+{
+  "algorithm": "FastSAC (SimBa + Distributional C51 + FlashSAC Norm Bound)",
+  "device": "cuda",
+  "dr_dist_range_m": [
+    1000.0,
+    20000.0
+  ],
+  "max_time_s": 160.0,
+  "num_envs": 512,
+  "total_env_iters": 800,
+  "total_rl_steps": 409600,
+  "total_sim_50hz_steps": 2048000,
+  "sim_50hz_sps": 3371.1,
+  "rl_sps": 674.2,
+  "train_wall_s": 611.81,
+  "vram_peak_mb": 110.1,
+  "eval_wide_dr_n": 250,
+  "eval_wide_dr_win_rate_pct": 6.0,
+  "eval_wide_dr_loss_rate_pct": 1.6,
+  "eval_wide_dr_draw_rate_pct": 92.4,
+  "eval_wide_dr_survival_rate_pct": 98.4,
+  "eval_wide_dr_stall_rate_pct": 1.2,
+  "eval_wide_dr_deck_rate_pct": 0.4,
+  "eval_wide_dr_wez_mean_s": 2.305,
+  "nan_detected": false,
+  "last_critic_loss": 7.6914,
+  "last_actor_loss": 15.5851,
+  "checkpoint": "C:\\Users\\user\\Documents\\claude_space\\swarm_flight\\experiments\\wvr_bfm_lab\\checkpoints\\bfm_fastsac_jang2012.npz"
+}

@@ -680,7 +680,7 @@ void tc_012() {
 void tc_013() {
   const auto& lib = ProfileLibrary::builtin();
   const auto types = lib.types();
-  check(types == std::vector<std::string>({"aam_bvr", "aam_short", "agm_short", "camera", "fpv", "gun_20mm", "jammer"}), "builtin types");
+  check(types == std::vector<std::string>({"aam_bvr", "aam_short", "agm_short", "agm_standoff", "camera", "fpv", "gun_20mm", "jammer"}), "builtin types");
   for (const char* p : {"eo_wide", "ea_generic", "agm_generic", "fpv_generic", "aam_generic", "site_generic"}) {
     const bool found = lib.has("camera", p) || lib.has("jammer", p) || lib.has("agm_short", p) ||
                        lib.has("fpv", p) || lib.has("aam_short", p);
@@ -1717,6 +1717,78 @@ void tc_025() {
   check(ps.loadout("f16-b")[0].count() == 3, "aam_bvr deducts 1 missile on launch");
 }
 
+// TC-PAY-026: 장거리 스탠드오프 공대지 미사일(agm_standoff) 프로파일·WEZ·비행·탄착 검증 (IMP-PAY-016)
+void tc_026() {
+  const auto& lib = ProfileLibrary::builtin();
+  check(lib.has("agm_standoff", "agm_standoff_generic"), "agm_standoff_generic profile exists");
+
+  const std::vector<v1::EntitySpec> sp = {
+      spec("sead-1", v1::ENTITY_KIND_UAV, {pay("agm0", "agm_standoff", 2)}),
+      spec("sam-1", v1::ENTITY_KIND_GROUND_TARGET),
+  };
+  PayloadSystem ps(lib, sp, nullptr, nullptr);
+
+  // 1) 고고도(5000 m), 220 m/s에서 동적 WEZ 6대 사거리 단조성 검증
+  Geo hi_origin = kOrigin;
+  hi_origin.alt_m = 5000.0;
+  Ent shooter{"sead-1", v1::ENTITY_KIND_UAV, v1::SIDE_BLUE, hi_origin, {220.0, 0.0, 0.0}, 0.0};
+  const auto st_shooter = to_input(shooter).state;
+  const auto wez = ps.compute_wez("sead-1", "agm0", st_shooter, std::nullopt, 1000, 1);
+  check(wez.has_value(), "agm_standoff compute_wez returns value");
+  if (wez) {
+    check_near(wez->fov_half_angle_rad(), 60.0 * geo::kDegToRad, 1e-9, "agm_standoff fov_half = 60 deg");
+    check(wez->range_max_aero_size() == 5, "agm_standoff WEZ has 5 azimuth samples");
+    const int mid = wez->range_max_aero_size() / 2;
+    const double r_min = wez->range_minimum(mid).range_m();
+    const double r_tr = wez->range_turn_and_run(mid).range_m();
+    const double r_pi = wez->range_prob_intercept(mid).range_m();
+    const double r_opt = wez->range_optimal(mid).range_m();
+    const double r_guid = wez->range_max_guidance(mid).range_m();
+    const double r_aero = wez->range_max_aero(mid).range_m();
+    check(r_min > 0.0 && r_min < r_tr, "agm_standoff R_min < R_tr");
+    check(r_tr <= r_pi && r_pi <= r_opt, "agm_standoff R_tr <= R_pi <= R_opt");
+    check(r_opt <= r_guid && r_guid <= r_aero, "agm_standoff R_opt <= R_guid <= R_aero");
+    check(r_guid <= 25000.0 + 1e-6 && r_aero >= 25000.0, "agm_standoff R_guid capped at 25 km and R_aero >= 25 km");
+  }
+
+  // 2) 최대 사거리 초과(30 km) 거부
+  Geo far_pos = at(hi_origin, 0.0, 30000.0);
+  far_pos.alt_m = 0.0;
+  Ent tgt_far{"sam-1", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, far_pos, {0.0, 0.0, 0.0}, 0.0};
+  {
+    FrameInput in = frame_in(0, {shooter, tgt_far});
+    in.strike_cmds.push_back(strike_target("sead-1", "agm0", "sam-1"));
+    const auto out = ps.step(in);
+    const auto sa = strikes(out, "sead-1");
+    check(sa.size() == 1 && sa[0]->state() == v1::STRIKE_STATE_REJECTED && sa[0]->reason() == "out_of_range",
+          "agm_standoff rejects 30 km target as out_of_range");
+    check(ps.loadout("sead-1")[0].count() == 2, "rejected standoff AGM preserves 2 missiles");
+  }
+
+  // 3) 14 km 스탠드오프 지상 표적 발사 -> PN 비행 -> 탄착·격파
+  ps.reset();
+  Geo tgt_pos = at(hi_origin, 0.0, 14000.0);
+  tgt_pos.alt_m = 0.0;
+  Ent tgt{"sam-1", v1::ENTITY_KIND_GROUND_TARGET, v1::SIDE_RED, tgt_pos, {0.0, 0.0, 0.0}, 0.0};
+  bool launched = false;
+  bool impacted = false;
+  bool killed = false;
+  for (int f = 0; f < 5000; ++f) {
+    FrameInput in = frame_in(static_cast<std::uint64_t>(f), {shooter, tgt});
+    if (f == 0) in.strike_cmds.push_back(strike_target("sead-1", "agm0", "sam-1"));
+    const auto out = ps.step(in);
+    if (!events_of(out, "launch").empty()) launched = true;
+    if (!events_of(out, "impact").empty()) impacted = true;
+    if (!out.killed.empty() && out.killed[0] == "sam-1") {
+      killed = true;
+      break;
+    }
+  }
+  check(launched, "agm_standoff launches within 14 km standoff");
+  check(impacted && killed, "agm_standoff flies PN and destroys 14 km ground SAM target");
+  check(ps.loadout("sead-1")[0].count() == 1, "agm_standoff deducts 1 missile on launch");
+}
+
 struct Case {
   const char* id;
   void (*fn)();
@@ -1733,7 +1805,7 @@ int main(int argc, char** argv) {
                         {"TC-PAY-016", tc_016}, {"TC-PAY-017", tc_017}, {"TC-PAY-018", tc_018},
                         {"TC-PAY-019", tc_019}, {"TC-PAY-020", tc_020}, {"TC-PAY-021", tc_021},
                         {"TC-PAY-022", tc_022}, {"TC-PAY-023", tc_023}, {"TC-PAY-024", tc_024},
-                        {"TC-PAY-025", tc_025}};
+                        {"TC-PAY-025", tc_025}, {"TC-PAY-026", tc_026}};
   int ran = 0;
   for (const auto& c : cases) {
     if (argc > 1 && std::strcmp(argv[1], c.id) != 0) continue;

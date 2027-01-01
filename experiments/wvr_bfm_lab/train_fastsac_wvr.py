@@ -282,15 +282,19 @@ def _clamp_weight_norms(module: nn.Module, max_norm: float = 5.0) -> None:
 
 
 def train_fastsac(
-    num_envs: int = 256,
-    total_env_iters: int = 350,
+    num_envs: int = 512,
+    total_env_iters: int = 900,
     batch_size: int = 1024,
     utd: int = 2,
-    eval_episodes: int = 200,
+    eval_episodes: int = 250,
+    dr_dist_min_m: float = 1000.0,
+    dr_dist_max_m: float = 20000.0,
+    max_time_s: float = 160.0,
     seed: int = 20261231,
     out_ckpt: Path | None = None,
 ) -> dict[str, Any]:
-    """GPU 벡터 5-DoF WVR 환경에서 FastSAC(SimBa+C51+NormBound) 학습 및 광역 DR 평가."""
+    """GPU 벡터 5-DoF WVR 환경(1~20 km 광역 DR)에서 FastSAC(SimBa+C51+NormBound) 장기 학습 및 평가."""
+    torch.set_num_threads(4)
     use_cuda = torch.cuda.is_available()
     device = torch.device("cuda" if use_cuda else "cpu")
     if use_cuda:
@@ -305,7 +309,10 @@ def train_fastsac(
         red_params=F16Params.red_degraded(),
         wez_cfg=GunWezConfig.jang_2012(),
         action_repeat=5,
+        max_time_s=max_time_s,
         wide_dr=True,
+        dr_dist_min_m=dr_dist_min_m,
+        dr_dist_max_m=dr_dist_max_m,
         obs_pos_sigma_max_m=12.0,
         obs_vel_sigma_max_mps=1.2,
         device=device,
@@ -325,7 +332,7 @@ def train_fastsac(
     critic_opt = torch.optim.AdamW(critic.parameters(), lr=3e-4, weight_decay=1e-4)
     alpha_opt = torch.optim.Adam([log_alpha], lr=3e-4)
 
-    buf = GpuReplayBuffer(capacity=200_000, obs_dim=env.obs_dim, act_dim=env.act_dim, device=device)
+    buf = GpuReplayBuffer(capacity=400_000, obs_dim=env.obs_dim, act_dim=env.act_dim, device=device)
     gamma = 0.99
     tau = 0.005
 
@@ -418,19 +425,29 @@ def train_fastsac(
                 last_critic_loss = float(c_loss.item())
                 last_actor_loss = float(a_loss.item())
 
+        if (it + 1) % 100 == 0 or it == 0:
+            print(
+                f"[FastSAC] iter {it + 1}/{total_env_iters} | rl_steps={(it + 1) * num_envs} "
+                f"| dt={time.perf_counter() - t0:.1f}s | wins={train_wins}/{train_dones} "
+                f"| c_loss={last_critic_loss:.3f}",
+                flush=True,
+            )
+
     if use_cuda:
         torch.cuda.synchronize()
     train_wall_s = time.perf_counter() - t0
 
-    # 광역 DR 평가 (결정론적 정책, N = eval_episodes)
+    # 광역 DR 평가 (결정론적 정책, N = eval_episodes, 1~20 km)
     eval_env = VecWvrBfmEnvGpu(
         num_envs=eval_episodes,
         blue_params=F16Params.jang_2012(),
         red_params=F16Params.red_degraded(),
         wez_cfg=GunWezConfig.jang_2012(),
         action_repeat=5,
-        max_time_s=90.0,
+        max_time_s=max_time_s,
         wide_dr=True,
+        dr_dist_min_m=dr_dist_min_m,
+        dr_dist_max_m=dr_dist_max_m,
         obs_pos_sigma_max_m=10.0,
         obs_vel_sigma_max_mps=1.0,
         device=device,
@@ -440,6 +457,8 @@ def train_fastsac(
     finished = torch.zeros(eval_episodes, dtype=torch.bool, device=device)
     e_won = torch.zeros(eval_episodes, dtype=torch.bool, device=device)
     e_lost = torch.zeros(eval_episodes, dtype=torch.bool, device=device)
+    e_stall = torch.zeros(eval_episodes, dtype=torch.bool, device=device)
+    e_deck = torch.zeros(eval_episodes, dtype=torch.bool, device=device)
     e_wez = torch.zeros(eval_episodes, device=device)
     nan_detected = False
 
@@ -453,19 +472,26 @@ def train_fastsac(
             newly = e_info["done"] & (~finished)
             e_won = e_won | (newly & e_info["won"])
             e_lost = e_lost | (newly & e_info["lost"])
+            e_stall = e_stall | (newly & e_info["blue_stall"])
+            e_deck = e_deck | (newly & e_info["blue_deck"])
             e_wez = torch.where(newly, e_info["blue_wez_time"], e_wez)
             finished = finished | newly
 
     n_done = max(1, int(finished.sum().item()))
     win_rate = 100.0 * float(e_won.sum().item()) / n_done
     loss_rate = 100.0 * float(e_lost.sum().item()) / n_done
+    draw_rate = max(0.0, 100.0 - win_rate - loss_rate)
     surv_rate = 100.0 - loss_rate
+    stall_rate = 100.0 * float(e_stall.sum().item()) / n_done
+    deck_rate = 100.0 * float(e_deck.sum().item()) / n_done
     wez_mean = float(e_wez[finished].mean().item()) if int(finished.sum().item()) > 0 else 0.0
     vram_peak_mb = (torch.cuda.max_memory_allocated(device) / (1024 * 1024)) if use_cuda else 0.0
 
     result = {
         "algorithm": "FastSAC (SimBa + Distributional C51 + FlashSAC Norm Bound)",
         "device": str(device),
+        "dr_dist_range_m": [dr_dist_min_m, dr_dist_max_m],
+        "max_time_s": max_time_s,
         "num_envs": num_envs,
         "total_env_iters": total_env_iters,
         "total_rl_steps": total_env_iters * num_envs,
@@ -477,7 +503,10 @@ def train_fastsac(
         "eval_wide_dr_n": n_done,
         "eval_wide_dr_win_rate_pct": round(win_rate, 2),
         "eval_wide_dr_loss_rate_pct": round(loss_rate, 2),
+        "eval_wide_dr_draw_rate_pct": round(draw_rate, 2),
         "eval_wide_dr_survival_rate_pct": round(surv_rate, 2),
+        "eval_wide_dr_stall_rate_pct": round(stall_rate, 2),
+        "eval_wide_dr_deck_rate_pct": round(deck_rate, 2),
         "eval_wide_dr_wez_mean_s": round(wez_mean, 3),
         "nan_detected": nan_detected,
         "last_critic_loss": round(last_critic_loss, 4),
@@ -491,12 +520,15 @@ def train_fastsac(
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Train FastSAC (SimBa+C51) on GPU vectorized 5-DoF WVR.")
-    ap.add_argument("--num-envs", type=int, default=256)
-    ap.add_argument("--iters", type=int, default=350)
+    ap = argparse.ArgumentParser(description="Train FastSAC (SimBa+C51) on GPU vectorized 5-DoF WVR (1~20 km).")
+    ap.add_argument("--num-envs", type=int, default=512)
+    ap.add_argument("--iters", type=int, default=900)
     ap.add_argument("--batch-size", type=int, default=1024)
     ap.add_argument("--utd", type=int, default=2)
-    ap.add_argument("--eval-episodes", type=int, default=200)
+    ap.add_argument("--eval-episodes", type=int, default=250)
+    ap.add_argument("--dr-dist-min-m", type=float, default=1000.0)
+    ap.add_argument("--dr-dist-max-m", type=float, default=20000.0)
+    ap.add_argument("--max-time-s", type=float, default=160.0)
     ap.add_argument("--seed", type=int, default=20261231)
     ap.add_argument("--out-json", type=str, default="")
     args = ap.parse_args()
@@ -507,15 +539,16 @@ def main() -> None:
         batch_size=args.batch_size,
         utd=args.utd,
         eval_episodes=args.eval_episodes,
+        dr_dist_min_m=args.dr_dist_min_m,
+        dr_dist_max_m=args.dr_dist_max_m,
+        max_time_s=args.max_time_s,
         seed=args.seed,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     if args.out_json:
         p = Path(args.out_json)
         p.parent.mkdir(parents=True, exist_ok=True)
-        existing = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
-        existing["fastsac_1v1_wide_dr"] = res
-        p.write_text(json.dumps(existing, indent=2, ensure_ascii=False), encoding="utf-8")
+        p.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 if __name__ == "__main__":
