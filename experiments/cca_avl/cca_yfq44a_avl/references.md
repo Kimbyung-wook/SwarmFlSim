@@ -20,3 +20,7 @@
 - **동체 등가 패널**: 수직 중심면(`x = 0.6..5.5 m`, 높이 `0.55 m`) 근사.
 - **무게중심(CG)**: `x_cg = 2.95 m` (고기동 소형 정적 여유 `SM ≈ 4~8%`, `Ixx=950`, `Iyy=4,800`, `Izz=5,400`, `Ixz=140 kg·m²`).
 - **점성/압축성 보정**: Raymer 습윤면적 유해항력($C_{D_0} \approx 0.0210$), Prandtl-Glauert 마하 보정, 고받음각 블렌딩($\alpha_{\text{stall}}=24^\circ$, $C_{L,\max}=1.65$, $n_{z,\max}=9.0g$).
+
+## Isometric(3/4 사선) 근거 사진 및 AVL BODY 갱신 이력
+- **근거 사진 (`ref_photo.jpg`)**: USAF Public Domain — *Anduril YFQ-44A Fury Ground Test* (`https://upload.wikimedia.org/wikipedia/commons/d/da/YFQ-44_ground_test.jpg`, 좌전방 3/4 사선)
+- **AVL `BODY` & 내장 플롯**: `cca_yfq44a_avl_body.dat` (X축 0~6.10 m, YZ 원형 단면 최대반경 0.34 m), `avl_geom_iso.ps` (`OPER->G->V -48 12 -> H`)

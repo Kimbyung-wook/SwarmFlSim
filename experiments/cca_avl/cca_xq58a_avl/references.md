@@ -20,3 +20,7 @@
 - **동체 등가 패널**: 수직 중심면 등가 핀(`x = 0.8..8.5 m`, 높이 `0.55 m`)으로 측력/요 안정성 기여 근사.
 - **무게중심(CG)**: `x_cg = 4.35 m` (정적 여유 `SM ≈ 8~12%` 목표, `Ixx=1,350`, `Iyy=9,200`, `Izz=10,100`, `Ixz=210 kg·m²`).
 - **점성/압축성 보정**: Raymer 습윤면적 평판 마찰항력($C_{D_0} \approx 0.0175$, 아음속 스텔스 매끈한 형상), Prandtl-Glauert 압축성 보정, 고받음각 실속 블렌딩($\alpha_{\text{stall}}=18^\circ$, $C_{L,\max}=1.35$, $n_{z,\max}=6.0g$).
+
+## Isometric(3/4 사선) 근거 사진 및 AVL BODY 갱신 이력
+- **근거 사진 (`ref_photo.jpg`)**: USAF Public Domain — *Kratos XQ-58 Valkyrie launches at Eglin AFB, 22 Aug 2023* (`https://upload.wikimedia.org/wikipedia/commons/b/b3/Kratos_XQ-58_Valkyrie_launches_at_Eglin_Air_Force_Base%2C_Florida_%28USA%29%2C_22_August_2023_%28230907-F-GE108-0201%29.JPG`, 좌후방 3/4 사선)
+- **AVL `BODY` & 내장 플롯**: `cca_xq58a_avl_body.dat` (X축 0~8.80 m, YZ 원형 단면 최대반경 0.35 m), `avl_geom_iso.ps` (`OPER->G->V -125 12 -> H`)

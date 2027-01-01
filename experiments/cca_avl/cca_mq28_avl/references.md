@@ -20,3 +20,7 @@
 - **동체 등가 패널**: 장동체 수직 등가면(`x = 1.0..10.8 m`, 높이 `0.75 m`)으로 측력/요 안정성 반영.
 - **무게중심(CG)**: `x_cg = 5.45 m` (정적 여유 `SM ≈ 8~14%`, `Ixx=3,100`, `Iyy=26,500`, `Izz=28,400`, `Ixz=450 kg·m²`).
 - **점성/압축성 보정**: Raymer 습윤면적 유해항력($C_{D_0} \approx 0.0195$), Prandtl-Glauert 마하 보정, 고받음각 블렌딩($\alpha_{\text{stall}}=20^\circ$, $C_{L,\max}=1.45$, $n_{z,\max}=7.0g$).
+
+## Isometric(3/4 사선) 근거 사진 및 AVL BODY 갱신 이력
+- **근거 사진 (`ref_photo.jpg`)**: USAF/RAAF Public Domain — *MQ-28 Ghost Bat taxi test during Exercise Valiant Shield 2026* (`https://upload.wikimedia.org/wikipedia/commons/9/9a/MQ-28_Ghost_Bat_prepares_to_conduct_a_taxi_test_during_Exercise_Valiant_Shield_2026_at_Rota.jpg`, 우전방 3/4 사선)
+- **AVL `BODY` & 내장 플롯**: `cca_mq28_avl_body.dat` (X축 0~11.70 m, YZ 원형 단면 최대반경 0.48 m), `avl_geom_iso.ps` (`OPER->G->V 48 10 -> H`)

@@ -24,3 +24,7 @@
 - **최소 유해항력 ($C_{D_0}$)**: 실풍동 $\approx 0.015$ (천이 고정 기준).
 - **횡·방향 미계수**: 상반각 효과 $C_{l_\beta} \approx -0.06 \sim -0.10\text{ rad}^{-1}$ (후퇴각 유도), 무미익 특성상 방향 안정성 $C_{n_\beta} \approx +0.01 \sim +0.03\text{ rad}^{-1}$ (매우 작음 → 추력편향/스플릿 드래그 러더 필수).
 - **VLM 한계 명시 (`DEC-093`)**: MIT AVL 3.52는 포텐셜 유동 기반 선형 와류격자법(VLM)이므로 **부착유동 선형 영역($\alpha \le 10^\circ$)**에서는 $C_{L_\alpha}, C_{m_\alpha}, X_{np}$를 높은 정밀도로 예측하지만, **$\alpha > 14^\circ$의 비선형 전연 와류 양력(Vortex Lift) 및 피치브레이크**는 포착할 수 없으므로 6-DoF 모델에서 실속/와류 블렌딩 보정이 필수적이다.
+
+## Isometric(3/4 사선) 근거 사진 및 AVL BODY 갱신 이력
+- **근거 사진 (`ref_photo.jpg`)**: NASA/USAF Public Domain Proxy — *Boeing X-45A UCAV in flight* (`https://upload.wikimedia.org/wikipedia/commons/b/b1/Boeing_X-45A_UCAV.jpg`, 우상방 3/4 항공 사선, SACCON 53° 무미익 람다 UCAV 형상 대조용)
+- **AVL `BODY` & 내장 플롯**: `cca_saccon_avl_body.dat` (X축 0~1.06 m 풍동 스케일, YZ 원형 단면 최대반경 0.032 m), `avl_geom_iso.ps` (`OPER->G->V 55 22 -> H`)

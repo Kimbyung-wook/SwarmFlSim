@@ -1,9 +1,9 @@
-# Kratos XQ-58A Valkyrie — MIT AVL 3.52 VLM Model (SI: m)
+# Kratos XQ-58A Valkyrie — MIT AVL 3.52 VLM + BODY Model (SI: m)
 XQ-58A Valkyrie CCA
 0.72                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 11.40 1.48  8.20        # Sref   Cref   Bref
-4.80  0.00  0.00        # Xref   Yref   Zref
+4.62  0.00  0.00        # Xref   Yref   Zref
 0.0175                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -62,13 +62,8 @@ CONTROL
 rudder    1.0  0.60  0.0  1.0  0.0  -1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-1.00  0.00 -0.25  7.20  0.0
-SECTION
-1.40  0.00  0.30  6.80  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_xq58a_avl_body.dat

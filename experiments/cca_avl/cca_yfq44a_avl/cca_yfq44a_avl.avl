@@ -1,9 +1,9 @@
-# Anduril YFQ-44A Fury — MIT AVL 3.52 VLM Model (SI: m)
+# Anduril YFQ-44A Fury — MIT AVL 3.52 VLM + BODY Model (SI: m)
 YFQ-44A Fury CCA
 0.80                    # Mach
 0     0     0.0         # iYsym  iZsym  Zsym
 9.20  1.88  5.20        # Sref   Cref   Bref
-3.08  0.00  0.00        # Xref   Yref   Zref
+2.86  0.00  0.00        # Xref   Yref   Zref
 0.0210                  # CDp (Raymer wetted-area parasitic drag)
 
 #====================================================================
@@ -65,27 +65,22 @@ ANGLE
 0.0
 
 SECTION
-4.45  0.00  0.20  1.25  0.0
+4.40  0.00  0.18  1.38  0.0
 NACA
 0006
 CONTROL
 rudder   1.0  0.60  0.0  0.0  1.0  +1.0
 
 SECTION
-5.20  0.00  1.55  0.50  0.0
+5.25  0.00  1.70  0.58  0.0
 NACA
 0006
 CONTROL
 rudder   1.0  0.60  0.0  0.0  1.0  +1.0
 
 #====================================================================
-SURFACE
-Fuselage Equivalent Vertical Panel
-8   1.0  4   1.0
-ANGLE
-0.0
-
-SECTION
-0.60  0.00 -0.25  4.80  0.0
-SECTION
-1.00  0.00  0.30  4.40  0.0
+BODY
+Fuselage (Axisymmetric YZ Circular Cross-Section)
+16  1.0
+BFILE
+cca_yfq44a_avl_body.dat
