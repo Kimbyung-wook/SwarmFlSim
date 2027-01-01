@@ -1,0 +1,48 @@
+# NATO RTO AVT-161 SACCON — MIT AVL 3.52 VLM Wind-Tunnel Benchmark (SI: m)
+NATO AVT-161 SACCON UCAV
+0.149                   # Mach (DNW-NWB V=50 m/s)
+0     0     0.0         # iYsym  iZsym  Zsym
+0.770 0.479 1.538       # Sref   Cref   Bref
+0.600 0.000 0.000       # Xref (MRP=0.60 m) Yref Zref
+0.0150                  # CDp (DNW-NWB wind-tunnel CD0)
+
+#====================================================================
+SURFACE
+SACCON 53-deg Lambda Wing
+12  1.0  26  -2.0
+YDUPLICATE
+0.0
+ANGLE
+0.0
+
+# Root (Apex x=0.0, c=1.06 m)
+SECTION
+0.000  0.000  0.000  1.060  0.0
+NACA
+0012
+
+# Inner-Wing Crank (y=0.22 m, LE sweep 53 deg -> x=0.292 m, TE crank)
+SECTION
+0.292  0.220  0.000  0.640  0.0
+NACA
+0010
+CONTROL
+elevator  1.0  0.75  0.0  1.0  0.0  +1.0
+
+# Mid-Wing (y=0.52 m, LE sweep 53 deg -> x=0.690 m, washout -2.5 deg)
+SECTION
+0.690  0.520  0.000  0.410  -2.5
+NACA
+0009
+CONTROL
+elevator  1.0  0.75  0.0  1.0  0.0  +1.0
+CONTROL
+aileron   1.0  0.75  0.0  1.0  0.0  -1.0
+
+# Wingtip (y=0.769 m, LE sweep 53 deg -> x=1.020 m, washout -5.0 deg)
+SECTION
+1.020  0.769  0.000  0.200  -5.0
+NACA
+0008
+CONTROL
+aileron   1.0  0.75  0.0  1.0  0.0  -1.0

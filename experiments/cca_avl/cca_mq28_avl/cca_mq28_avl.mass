@@ -1,0 +1,10 @@
+# Boeing MQ-28 Ghost Bat (Canted Twin-Tail Escort CCA) — Mass & Inertia File (SI: kg, m, s)
+Lunit = 1.0 m
+Munit = 1.0 kg
+Tunit = 1.0 s
+
+g   = 9.80665
+rho = 0.6601
+
+#  mass       x          y       z       Ixx        Iyy        Izz        Ixy  Ixz       Iyz
+4000.0   5.900  0.000   0.000   3100.0   26500.0   28400.0   0.0  450.0  0.0

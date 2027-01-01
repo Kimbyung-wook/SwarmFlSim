@@ -1,0 +1,10 @@
+# NATO RTO AVT-161 SACCON (53-deg Tailless Lambda UCAV Wind-Tunnel Benchmark) — Mass & Inertia File (SI: kg, m, s)
+Lunit = 1.0 m
+Munit = 1.0 kg
+Tunit = 1.0 s
+
+g   = 9.80665
+rho = 0.6601
+
+#  mass       x          y       z       Ixx        Iyy        Izz        Ixy  Ixz       Iyz
+18.0   0.600  0.000   0.000   1.2   2.4   3.5   0.0  0.1  0.0
