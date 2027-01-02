@@ -11,9 +11,9 @@ import pytest
 from swarm_scenario import validate
 from swarm_scenario.cli import main
 
-ROOT = Path(__file__).resolve().parents[2]
-EXAMPLE = ROOT / "scenario" / "examples" / "p5_payload_demo_5.json"
-PROFILES = ROOT / "payload" / "profiles"
+ROOT = Path(__file__).resolve().parents[3]
+EXAMPLE = ROOT / "simulator" / "scenario" / "examples" / "p5_payload_demo_5.json"
+PROFILES = ROOT / "simulator" / "payload" / "profiles"
 ID_MAX = 25  # 무장 ID wpn-<id>-NN이 32자를 넘지 않게 한다 (OPN-040)
 
 

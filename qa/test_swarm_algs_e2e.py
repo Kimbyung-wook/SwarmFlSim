@@ -35,7 +35,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from swarm_env import load_swarm_env, resolve_build_dir, zenoh_lib_dirs
 
-DEMO_PATH = ROOT / "scenario" / "examples" / "swarm_cbba_hybrid_demo.json"
+DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "swarm_cbba_hybrid_demo.json"
 M_PER_DEG_LAT = 111_320.0
 COLLISION_RADIUS_M = 12.0
 

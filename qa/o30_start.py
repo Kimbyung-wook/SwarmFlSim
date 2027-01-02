@@ -37,7 +37,7 @@ def start_full(st_: "h.Stack", out: Path, base_port: int, extra: list) -> None:
     ext_dir = out / "ext"
     (ext_dir / "cmd").mkdir(parents=True, exist_ok=True)
     extra.append(p0.Proc("calsrv", [str(gi.GW_PY), "-m", "swarm_gateway.lacal_server", "--config",
-                                    str(QA / "scenarios" / "gw_lacal_server.yaml")], st_.out, cwd=ROOT / "gateway"))
+                                    str(QA / "scenarios" / "gw_lacal_server.yaml")], st_.out, cwd=ROOT / "interfaces" / "gateway"))
     assert gi.wait_port(18765, timeout=120.0), "CAL Server 기동 실패"
     for n in ("logger", "datalink", "agent", "bridge"):
         st_.start_one(n)

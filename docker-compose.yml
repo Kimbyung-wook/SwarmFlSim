@@ -68,13 +68,13 @@ services:
       - agent
       - bridge
     environment:
-      SWARM_SCENARIO: ${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}
+      SWARM_SCENARIO: ${SWARM_SCENARIO:-simulator/scenario/examples/p0_demo_20.json}
     command:
       - /bin/bash
       - -lc
       - >
         sleep 2 &&
-        uv run --no-sync swarm-scenario export "${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}" --out /tmp/scenario.pb &&
+        uv run --no-sync swarm-scenario export "${SWARM_SCENARIO:-simulator/scenario/examples/p0_demo_20.json}" --out /tmp/scenario.pb &&
         exec /app/build/linux-dds/core/swarm_core
         --scenario /tmp/scenario.pb
         --autostart
@@ -227,7 +227,7 @@ services:
       - dist-node3
       - dist-node4
     environment:
-      SWARM_SCENARIO: ${SWARM_SCENARIO:-scenario/examples/p0_demo_20.json}
+      SWARM_SCENARIO: ${SWARM_SCENARIO:-simulator/scenario/examples/p0_demo_20.json}
       SWARM_SCENARIO_PB: ${SWARM_SCENARIO_PB:-}
       SWARM_RUN_MODE: ${SWARM_RUN_MODE:-lockstep}
       SWARM_RATE: ${SWARM_RATE:-}

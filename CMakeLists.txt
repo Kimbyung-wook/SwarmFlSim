@@ -31,14 +31,25 @@ if(SWARM_BUILD_TESTS)
   enable_testing()
 endif()
 
-# WP0 계약
-add_subdirectory(proto)
-add_subdirectory(api/cpp)
-add_subdirectory(bus)
+# WP0 계약 (DEC-148 도메인 중심 소스 배치, binary_dir 하위 호환 유지)
+add_subdirectory(interfaces/proto proto)
+add_subdirectory(interfaces/api/cpp api/cpp)
+add_subdirectory(simulator/bus bus)
 
-# WP별 C++ 모듈. 각 WP 세션이 디렉터리를 만들면 자동으로 포함된다 (DEC-021)
-foreach(wp_dir core dynamics datalink logger payload agent)
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${wp_dir}/CMakeLists.txt")
-    add_subdirectory(${wp_dir})
+# WP별 C++ 모듈 (DEC-021, DEC-148)
+set(_SWARM_CPP_MODULES
+  "simulator/core=core"
+  "simulator/dynamics=dynamics"
+  "simulator/datalink=datalink"
+  "simulator/logger=logger"
+  "simulator/payload=payload"
+  "mission_autonomy/agent=agent"
+)
+foreach(_pair IN LISTS _SWARM_CPP_MODULES)
+  string(REPLACE "=" ";" _parts "${_pair}")
+  list(GET _parts 0 _src_dir)
+  list(GET _parts 1 _bin_dir)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_src_dir}/CMakeLists.txt")
+    add_subdirectory("${_src_dir}" "${_bin_dir}")
   endif()
 endforeach()

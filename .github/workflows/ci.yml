@@ -40,7 +40,7 @@ jobs:
         run: uv run python scripts/gen_proto.py
 
       - name: Run workspace unit tests
-        run: uv run pytest --ignore=gateway/tests --tb=short -ra
+        run: uv run pytest --ignore=interfaces/gateway/tests --tb=short -ra
 
       - name: Run conformance tool unit tests
         run: uv run pytest qa/conformance/tests --tb=short -ra
@@ -70,7 +70,7 @@ jobs:
           uv run python scripts/gen_proto.py
 
       - name: Run gateway unit tests
-        run: uv run pytest gateway/tests
+        run: uv run pytest interfaces/gateway/tests
 
   ui-test:
     name: UI & Traffic Monitor Tests
@@ -181,8 +181,8 @@ jobs:
           ln -sfn "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)" "$HOME/.local/cyclonedds/lib"
           export CYCLONEDDS_HOME="$HOME/.local/cyclonedds"
           uv sync
-          uv pip install -e "api/python[dds]"
+          uv pip install -e "interfaces/api/python[dds]"
           uv run python scripts/gen_proto.py
 
       - name: Run Python DDS bus tests
-        run: uv run pytest api/python/tests/test_open_bus.py api/python/tests/test_dds_bus.py -v
+        run: uv run pytest interfaces/api/python/tests/test_open_bus.py interfaces/api/python/tests/test_dds_bus.py -v

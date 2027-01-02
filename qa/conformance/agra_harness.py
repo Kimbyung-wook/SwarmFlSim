@@ -280,7 +280,7 @@ def start_gateway(port: int, work: Path) -> tuple[subprocess.Popen, Path, list[s
     log = work / "gateway.log"
     fh = open(log, "wb")  # noqa: SIM115
     flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
-    p = subprocess.Popen([str(GW_PY), "-m", "swarm_gateway", *args], cwd=ROOT / "gateway", stdout=fh,
+    p = subprocess.Popen([str(GW_PY), "-m", "swarm_gateway", *args], cwd=ROOT / "interfaces" / "gateway", stdout=fh,
                          stderr=subprocess.STDOUT, creationflags=flags)
     end = time.monotonic() + 90
     while "gateway: ready at" not in log.read_text(encoding="utf-8", errors="replace"):
@@ -322,7 +322,7 @@ class GatewaySut:
         return last_counters(self.log.read_text(encoding="utf-8", errors="replace"))
 
 
-ONE_VEHICLE_SRC = ROOT / "scenario" / "examples" / "p5_payload_demo_5.json"
+ONE_VEHICLE_SRC = ROOT / "simulator" / "scenario" / "examples" / "p5_payload_demo_5.json"
 HVEHICLE = "uav-001"
 
 

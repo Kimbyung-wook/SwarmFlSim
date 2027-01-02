@@ -31,7 +31,7 @@ SwarmFlSim은 **공중 기체 자율(MA/FA) ↔ 불완전 데이터링크·공�
 |---|---|---|---|
 | **상단 · 공중 계층**<br/>(Airborne UAV & Sim) | **MA 임무자율** (`Python`)<br/>**FA 비행자율** (`Python`) | 행동결정·군집·경로·협동교전·WVR BFM/MAPPO(MA), 2/3/5/6-DoF 및 PX4/ArduPilot SITL 어댑터(`px4_sitl`/`ardupilot_sitl`, `DEC-145`) 유도·제어(FA). `C2`/`VI`/`MS`/`MP`/`MD`/`P2P` L1 포트로만 통신하며 `truth/**`·`sim/ctrl/**` 접근 차단 (`DEC-013`) | **A-GRA 6.0a L1 경계 구조 준용**<br/>(기본 Zenoh + 선택적 Cyclone DDS 전송 백엔드 지원(DDS-Ready, `DEC-142`), 공식 L1 전면 준수는 P7 보류) |
 | **상단 · 공중 물리 모사**<br/>(Sim Core · WP8) | **Sim Core · Dynamics** (`C++20`)<br/>**Payload & Sensors** (`C++20`) | 2/3/5/6-DoF(다기종 Wind-Quaternion 5-DoF·6-DoF Aerosonde) 적분, 외부 물리 수용(`DYNAMICS_KIND_EXTERNAL`/`ExternalState`, `DEC-145`), `energy_frac`·`nav_noise`, DEM 지형, lockstep 시간엔진, EO/IR·재머·WEZ·AAM/AGM/FPV·`gun_20mm` 판정. `onboard/**`, `truth/**`, `sim/**` 발행 | 시뮬레이터 내부 엔진 (`SIM`) |
-| **중간 · 통신/버스 계층**<br/>(RF Datalink & Bus) | **Datalink Emulator** (`C++20`)<br/>**Zenoh / L1 DDS 공용 버스** (`open_bus`)<br/>**Logger & Replay** (`C++20`) | `swarm/**/tx → rx` 링크·재밍·1 Hz 집계·멀티홉 P2P 모의(`DEC-028`/`143`), Protobuf `0.31.0` 공용 버스(Zenoh 기본 + L1 선택적 Cyclone DDS, `DEC-002`/`026`/`142`), MCAP 전 채널 압축 기록·시간축 Seek 재생(`MD`) | **AMS-GRA v14.0 개념 차용**<br/>(공용 버스 추상화 적용성 추적, 준수 미주장) |
+| **중간 · 통신/버스 계층**<br/>(RF Datalink & Bus) | **Datalink Emulator** (`C++20`)<br/>**Zenoh / L1 DDS 공용 버스** (`open_bus`)<br/>**Logger & Replay** (`C++20`) | `swarm/**/tx → rx` 링크·재밍·1 Hz 집계·멀티홉 P2P 모의(`DEC-028`/`143`), Protobuf `0.32.0` 공용 버스(Zenoh 기본 + L1 선택적 Cyclone DDS, `DEC-002`/`026`/`142`), MCAP 전 채널 압축 기록·시간축 Seek 재생(`MD`) | **AMS-GRA v14.0 개념 차용**<br/>(공용 버스 추상화 적용성 추적, 준수 미주장) |
 | **하단 · 지상국 계층**<br/>(Ground Station) | **GCS / 3D UI · Monitor** (`TS`, `ui/shared/`)<br/>**WebSocket Bridge** (`Python`) | CesiumJS 3D 지도·임무 통제·GUI 시나리오 편집기 및 Traffic Monitor(300기 `LinkStatsAggregate` 집계 뷰). 브리지 프로토콜 v2(v1 하위 호환, `DEC-143`)·4종 역할 RBAC(`DEC-020`)·`get` 조회 프록시(`DEC-109`/`141`), 브라우저는 WebSocket 브리지로만 접속 (`DEC-027`) | 내부 운용 C2 / 관측 계층 (`STD`/`EXT`) |
 | **하단 · 외부 C2 경계**<br/>(External Interop) | **A-GRA Gateway** (`Python`)<br/>**외부 C2 / LA-CAL** (`agra_lacal`) | GCS 수신 상태(VI·C2·P2P·MS·MP) ⇄ UCI 2.5 변환, 공개 XSD 검증, 외부 `MA_Task`/`MA_TaskPlan`/`MA_MissionPlan`·`MA_TaskCommand` 3단 작업 흐름, 양방향 `MA_PlanModificationRequest`/`Status`, `MA_OperatorRole`/`MA_Authorization` RBAC, `MA_CommErrorReport` (`DEC-068`/`111`/`130`/`139`~`141`) | **OMS 2.5 (LA-CAL) · UCI 2.5 · 공개 A-GRA 6.0a XSD 준수** |
 
@@ -104,25 +104,27 @@ uv run python scripts/run_p0_demo.py live --monitor
 
 ---
 
-## 4. 저장소 구조 (WP 디렉터리 지도)
+## 4. 저장소 구조 (도메인 중심 · WP 디렉터리 지도)
 
-모노레포는 작업 패키지(WP)별 디렉터리로 분리되어 있습니다 (`DEC-021`).
+모노레포는 도메인 중심 최상위 그룹(`interfaces/`, `simulator/`, `mission_autonomy/`, `ui/`, `qa/`, `research/`, `tools/`, `docs/`) 아래 작업 패키지(WP)별 디렉터리로 분리되어 있습니다 (`DEC-021`, `DEC-148`).
 
 | 디렉터리 | WP | 역할 | 주요 진입점 |
 |---|---|---|---|
-| `proto/`, `api/`, `bus/`, `scripts/` | WP0 | Protobuf 스키마(`swarm.v1`), 키 체계, 플러그인 API, `open_bus` 공용 버스, 실행·생성 스크립트 | `gen_proto.py`, `run_p0_demo.py` |
-| `core/` | WP1 | 프레임 스케줄러, 엔티티 저장소, `lockstep` 시간 동기, 외부 물리(`ExternalState`) 수용, `energy_frac`·`nav_noise` | `swarm_core` |
-| `dynamics/` | WP2 | 2/3/5/6-DoF 동역학 모델(12상태 Wind-Quaternion 5-DoF 다기종·17상태 쿼터니언 6-DoF 전투기 F-16/F/A-18/F-15·6-DoF Aerosonde), RK45/RK4 적분기, 한반도 DEM 지형 | (`core` 링크) |
-| `agent/`, `algorithms/` | WP3 | 다기체 Agent 런타임, L1 포트, MA 21종+(`bfm_rule`/`bfm_rl` MAPPO·`L1CbfSafetyFilter`·`bvr_aam_doctrine`·`fpv_swarm_doctrine`·`sead_package_doctrine` 포함)·FA(`dof6_*`/`dof5_f16`/`px4_sitl`/`ardupilot_sitl`) | `swarm-agent` |
-| `datalink/` | WP4 | RF 링크·재밍·대역폭 모델, 1 Hz 집계(`LinkStatsAggregate`), 멀티홉 P2P, 전달·손실 사유 태깅 | `swarm_datalink` |
-| `bridge/`, `ui/`, `ui/shared/` | WP5 | WebSocket 브리지(프로토콜 v2·RBAC·`get` 프록시), CesiumJS 2D/3D GCS UI, `@swarm/shared` 공용 패키지(`OPN-032`) | `swarm-bridge`, `ui` (`:5173`) |
+| `interfaces/proto/`, `interfaces/api/`, `simulator/bus/`, `scripts/` | WP0 | Protobuf 스키마(`swarm.v1`), 키 체계, 플러그인 API, `open_bus` 공용 버스, 실행·생성 스크립트 | `scripts/gen_proto.py`, `scripts/run_p0_demo.py` |
+| `simulator/core/` | WP1 | 프레임 스케줄러, 엔티티 저장소, `lockstep` 시간 동기, 외부 물리(`ExternalState`) 수용, `energy_frac`·`nav_noise` | `swarm_core` |
+| `simulator/dynamics/` | WP2 | 2/3/5/6-DoF 동역학 모델(12상태 Wind-Quaternion 5-DoF 다기종·17상태 쿼터니언 6-DoF 전투기 F-16/F/A-18/F-15·6-DoF Aerosonde), RK45/RK4 적분기, 한반도 DEM 지형 | (`core` 링크) |
+| `mission_autonomy/agent/`, `mission_autonomy/algorithms/` | WP3 | 다기체 Agent 런타임, L1 포트, MA 21종+(`bfm_rule`/`bfm_rl` MAPPO·`L1CbfSafetyFilter`·`bvr_aam_doctrine`·`fpv_swarm_doctrine`·`sead_package_doctrine` 포함)·FA(`dof6_*`/`dof5_f16`/`px4_sitl`/`ardupilot_sitl`) | `swarm-agent` |
+| `simulator/datalink/` | WP4 | RF 링크·재밍·대역폭 모델, 1 Hz 집계(`LinkStatsAggregate`), 멀티홉 P2P, 전달·손실 사유 태깅 | `swarm_datalink` |
+| `interfaces/bridge/`, `ui/`, `ui/shared/` | WP5 | WebSocket 브리지(프로토콜 v2·RBAC·`get` 프록시), CesiumJS 2D/3D GCS UI, `@swarm/shared` 공용 패키지(`OPN-032`) | `swarm-bridge`, `ui` (`:5173`) |
 | `ui/monitor/` | WP6 | 실시간·재생 트래픽 분석용 Traffic Monitor(300기 히트맵·드릴다운) | `ui/monitor` (`:5174`) |
-| `scenario/`, `logger/` | WP7 | 시나리오 JSON Schema 검증·예제, MCAP LZ4/ZSTD 압축 기록·시간축 Seek 재생 | `swarm-scenario`, `swarm_logger` |
-| `payload/` | WP8 | EO/IR 센서·재머·동적 WEZ·유도 무장(AAM 단거리/`aam_bvr` 중거리·AGM/`agm_standoff` 25 km·FPV)·M61A1 20mm(`gun_20mm`) 판정 라이브러리 | (`core` 링크) |
-| `gateway/`, `third_party/agra_lacal` | WP9 | A-GRA Gateway(UCI 2.5 / XSD 변환) 및 LA-CAL 서브모듈(수정 금지) | `python -m swarm_gateway` |
+| `simulator/scenario/`, `simulator/logger/` | WP7 | 시나리오 JSON Schema 검증·예제, MCAP LZ4/ZSTD 압축 기록·시간축 Seek 재생 | `swarm-scenario`, `swarm_logger` |
+| `simulator/payload/` | WP8 | EO/IR 센서·재머·동적 WEZ·유도 무장(AAM 단거리/`aam_bvr` 중거리·AGM/`agm_standoff` 25 km·FPV)·M61A1 20mm(`gun_20mm`) 판정 라이브러리 | (`core` 링크) |
+| `interfaces/gateway/`, `third_party/agra_lacal` | WP9 | A-GRA Gateway(UCI 2.5 / XSD 변환) 및 LA-CAL 서브모듈(수정 금지) | `python -m swarm_gateway` |
 | `qa/` | QA | 실스택 E2E 하니스, 고장 주입, 결정성·표준 적합성 자동 점검 | `qa/run_qa.py` |
-| `examples/plugins/` | — | 독립 플러그인 예제 패키지 (MA 3종, FA 1종, `DEC-070`) | — |
-| `docs/` | — | 제안서, 계약, 등록부, 매뉴얼(국문·영문), 표준 적합성 보고서 | [docs/10_architecture/40_overview.md](docs/10_architecture/40_overview.md) |
+| `mission_autonomy/examples/plugins/` | — | 독립 플러그인 예제 패키지 (MA 3종, FA 1종, `DEC-070`) | — |
+| `research/` | — | WVR/BVR/MARL 연구 실험(`experiments/`) 및 사례 연구(`case_study/`) | — |
+| `tools/` | — | 공력 해석(MIT AVL, NASA OpenVSP) 및 참고 문헌(`ref/`) | — |
+| `docs/` | — | 제안서·계약(`00_core/`), 아키텍처(`10_architecture/`), 매뉴얼(`20_manuals/`), 연구(`30_research/`), 보고서(`40_reports/`) | [docs/10_architecture/40_overview.md](docs/10_architecture/40_overview.md) |
 
 ---
 
@@ -142,5 +144,5 @@ uv run python scripts/run_p0_demo.py live --monitor
 ## 6. 개발 및 보안 규칙 요약
 
 - **추적성**: 모든 구현은 `REQ` 또는 `DEC`에 연결하고 `IMP-*`·`TC-*` ID를 부여해 [추적 매트릭스](docs/00_core/03_traceability.md)를 갱신합니다 ([ID 규칙](docs/00_core/01_id_convention.md)).
-- **계약 변경**: `proto/`, `api/`, `bus/`, `docs/00_core/10_contracts.md` 변경은 WP0 절차를 거칩니다.
+- **계약 변경**: `interfaces/proto/`, `interfaces/api/`, `simulator/bus/`, `docs/00_core/10_contracts.md` 변경은 WP0 절차를 거칩니다.
 - **표준 배포 제한 준수**: A-GRA 인터페이스 문서 중 배포 제한(**Distribution D**) 표기 내용은 본 저장소에 옮기지 않습니다. 외부 연동 스키마와 메시지명은 공개(**Distribution A**) XSD만 사용합니다.

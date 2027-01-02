@@ -416,7 +416,7 @@ def static_inputs(work: Path) -> dict:
         | {u for p in gwd["proto"] for u in p.get("uci_also", []) if u}
         | extra_ucis
     )
-    trace = static.trace_ids((ROOT / "gateway" / "TRACE.md").read_text(encoding="utf-8"), names)
+    trace = static.trace_ids((ROOT / "interfaces" / "gateway" / "TRACE.md").read_text(encoding="utf-8"), names)
     return {"gwd": gwd, "xsd": static.xsd_top_elements(), "registry": reg, "trace": trace}
 
 

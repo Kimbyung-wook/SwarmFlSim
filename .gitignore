@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 # scripts/gen_proto.py 생성물
 api/python/src/swarm/
+interfaces/api/python/src/swarm/
 
 # Node
 node_modules/

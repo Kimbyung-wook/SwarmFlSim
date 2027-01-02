@@ -11,8 +11,8 @@ import grpc_tools
 from grpc_tools import protoc
 
 ROOT = Path(__file__).resolve().parents[1]
-PROTO_DIR = ROOT / "proto"
-OUT_DIR = ROOT / "api" / "python" / "src"
+PROTO_DIR = ROOT / "interfaces" / "proto"
+OUT_DIR = ROOT / "interfaces" / "api" / "python" / "src"
 
 
 def main() -> int:

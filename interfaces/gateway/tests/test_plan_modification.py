@@ -10,7 +10,7 @@ from swarm_api import InMemoryBus, keys
 from swarm_gateway.gateway import Gateway, GatewayConfig
 import samples as S
 
-SCHEMA_PATH = Path(__file__).resolve().parents[2] / "third_party" / "agra_lacal" / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
+SCHEMA_PATH = Path(__file__).resolve().parents[3] / "third_party" / "agra_lacal" / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
 
 
 def _independent_xsd() -> etree.XMLSchema:

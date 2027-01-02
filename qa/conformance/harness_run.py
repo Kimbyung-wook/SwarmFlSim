@@ -370,7 +370,7 @@ def negatives() -> list[dict]:
 
 def cal_config(out: Path, envelope: bool = True) -> Path:
     name = "lacal_server.yaml" if envelope else "lacal_server_raw.yaml"
-    src = (ROOT / "gateway" / "config" / name).read_text(encoding="utf-8")
+    src = (ROOT / "interfaces" / "gateway" / "config" / name).read_text(encoding="utf-8")
     txt = re.sub(r"^server_id: .*$", "server_id: calsrv-swarm-qa29", src, count=1, flags=re.M)
     txt = txt.replace("port: 8765}", f"port: {CAL_PORT}}}").replace("port: 8766}", f"port: {ADMIN_PORT}}}")
     assert f"port: {CAL_PORT}" in txt and f"port: {ADMIN_PORT}" in txt, "CAL 설정 포트 치환 실패"
@@ -627,7 +627,7 @@ def run(out: Path, base_port: int = BASE_PORT, log=print, envelope: bool = True,
 
     try:
         cal = p0.Proc("calsrv", [str(GW_PY), "-m", "swarm_gateway.lacal_server", "--config", str(cfg)], st.out,
-                      cwd=ROOT / "gateway")
+                      cwd=ROOT / "interfaces" / "gateway")
         extra.append(cal)
         assert gi.wait_port(CAL_PORT), "CAL Server 기동 실패"
         st.start_one("logger")

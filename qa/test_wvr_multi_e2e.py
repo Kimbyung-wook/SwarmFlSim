@@ -30,8 +30,8 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from swarm_env import load_swarm_env, resolve_build_dir, zenoh_lib_dirs
 
-MAPPO_2V2_DEMO = ROOT / "scenario" / "examples" / "wvr_f16_2v2_mappo_demo.json"
-HETERO_2V2_DEMO = ROOT / "scenario" / "examples" / "wvr_hetero_f16_fa18_f15_demo.json"
+MAPPO_2V2_DEMO = ROOT / "simulator" / "scenario" / "examples" / "wvr_f16_2v2_mappo_demo.json"
+HETERO_2V2_DEMO = ROOT / "simulator" / "scenario" / "examples" / "wvr_hetero_f16_fa18_f15_demo.json"
 HARD_DECK_M = 304.8
 STALL_SPEED_MPS = 50.0
 

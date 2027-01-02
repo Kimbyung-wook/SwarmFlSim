@@ -88,7 +88,7 @@ def main() -> None:
     clock: list[tuple[float, float]] = []
     try:
         cal = p0.Proc("calsrv", [str(GW_PY), "-m", "swarm_gateway.lacal_server", "--config",
-                                 str(QA / "scenarios" / "gw_lacal_server_28.yaml")], st.out, cwd=ROOT / "gateway")
+                                 str(QA / "scenarios" / "gw_lacal_server_28.yaml")], st.out, cwd=ROOT / "interfaces" / "gateway")
         extra.append(cal)
         assert gi.wait_port(18765), "CAL Server 기동 실패"
         st.start_one("datalink")

@@ -21,7 +21,7 @@ def lacal_root() -> Path:
         root = Path(env)
     else:
         # gateway/src/swarm_gateway/lacal.py → 저장소 루트/third_party/agra_lacal
-        root = Path(__file__).resolve().parents[3] / "third_party" / "agra_lacal"
+        root = Path(__file__).resolve().parents[4] / "third_party" / "agra_lacal"
     if not (root / "server" / "omsjson.py").is_file():
         raise RuntimeError(
             f"agra_lacal not found at {root}. Run: git submodule update --init third_party/agra_lacal")

@@ -11,7 +11,7 @@ import numpy as np
 
 from swarm_api import geo, racetrack
 
-ROOT = pathlib.Path(__file__).resolve().parents[3]
+ROOT = pathlib.Path(__file__).resolve().parents[4]
 
 
 def test_geo_scalar_and_array_agree():

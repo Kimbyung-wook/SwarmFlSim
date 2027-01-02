@@ -14,7 +14,7 @@ from swarm_agent import AgentRuntime, PluginRegistry, RuntimeConfig
 from swarm_agent.cli import parse_args, read_scenario
 from swarm_agent.testing import FastInMemoryBus, Harness, load_command, make_scenario, put_sim_command, send_c2
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 
 
 class Spy(MissionAutonomy):
@@ -306,7 +306,7 @@ def test_tc_agt_012_cli_and_scenario_files(tmp_path):
     assert read_scenario(str(tmp_path / "s.pb")) == sc
     assert read_scenario(str(tmp_path / "s.json")) == sc
     # 시나리오 JSON(swarm_scenario): 예제 20대를 flocking_basic으로 모두 맡는다
-    ex = read_scenario(str(ROOT / "scenario/examples/korea_east_strike_20.json"))
+    ex = read_scenario(str(ROOT / "simulator/scenario/examples/korea_east_strike_20.json"))
     bus = FastInMemoryBus()
     rt = AgentRuntime(bus, RuntimeConfig())
     rt.load(ex)

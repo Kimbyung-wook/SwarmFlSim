@@ -8,7 +8,15 @@ package = false
 
 # Python 패키지를 만드는 WP는 여기에 디렉터리를 추가한다 (DEC-021, DEC-125)
 [tool.uv.workspace]
-members = ["api/python", "scenario", "bridge", "agent", "algorithms", "examples/plugins", "gateway"]
+members = [
+    "interfaces/api/python",
+    "simulator/scenario",
+    "interfaces/bridge",
+    "mission_autonomy/agent",
+    "mission_autonomy/algorithms",
+    "mission_autonomy/examples/plugins",
+    "interfaces/gateway",
+]
 
 [tool.uv.sources]
 swarm-api = { workspace = true }
@@ -35,6 +43,14 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-testpaths = ["api/python/tests", "scenario/tests", "bridge/tests", "agent/tests", "algorithms/tests", "examples/plugins/tests", "gateway/tests"]
+testpaths = [
+    "interfaces/api/python/tests",
+    "simulator/scenario/tests",
+    "interfaces/bridge/tests",
+    "mission_autonomy/agent/tests",
+    "mission_autonomy/algorithms/tests",
+    "mission_autonomy/examples/plugins/tests",
+    "interfaces/gateway/tests",
+]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"

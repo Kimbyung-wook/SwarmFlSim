@@ -400,7 +400,7 @@ class Fighter6DofParams:
             raise ValueError(f"Unknown 6-DoF fighter preset: {name}") from exc
 
 
-AIRFRAMES_DIR = Path(__file__).resolve().parents[2] / "dynamics" / "data" / "airframes"
+AIRFRAMES_DIR = Path(__file__).resolve().parents[3] / "simulator" / "dynamics" / "data" / "airframes"
 
 
 def list_airframe_jsons(airframes_dir: Path | None = None) -> list[str]:

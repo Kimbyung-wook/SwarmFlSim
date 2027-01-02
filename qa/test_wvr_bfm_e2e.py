@@ -31,7 +31,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from swarm_env import load_swarm_env, resolve_build_dir, zenoh_lib_dirs
 
-DEMO_PATH = ROOT / "scenario" / "examples" / "wvr_f16_bfm_demo.json"
+DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "wvr_f16_bfm_demo.json"
 HARD_DECK_M = 304.8
 
 

@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[4]
 SCRIPTS_DIR = ROOT / "scripts"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -309,8 +309,8 @@ def test_no_hardcoded_absolute_paths_regression():
 
 
 def test_portable_setup_doc_links_exist():
-    """docs/61_portable_setup.md 내 모든 상대 파일 링크가 실제 저장소 파일로 해석된다."""
-    doc = ROOT / "docs" / "61_portable_setup.md"
+    """docs/10_architecture/61_portable_setup.md 내 모든 상대 파일 링크가 실제 저장소 파일로 해석된다."""
+    doc = ROOT / "docs" / "10_architecture" / "61_portable_setup.md"
     assert doc.is_file()
     text = doc.read_text(encoding="utf-8")
     for m in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", text):
