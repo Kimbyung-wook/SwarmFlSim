@@ -274,7 +274,7 @@ def _route_points(md: dict) -> list[tuple[float, float, float]]:
 # ------------------------------------------------------------------------------------------------- C4
 
 def c4_inputs(r: Run, proto: list[dict]) -> dict:
-    contract = (ROOT / "docs" / "10_contracts.md").read_text(encoding="utf-8")
+    contract = (ROOT / "docs" / "00_core" / "10_contracts.md").read_text(encoding="utf-8")
     allowed = J.agent_allowed(J.parse_contract_keys(contract))
     mcap = r.d / "stack" / "rec.mcap"
     topics = mcap_lite.read(mcap).topics if mcap.exists() else None
@@ -404,7 +404,7 @@ def c6_negative_flows(r: Run) -> set[str]:
 
 def static_inputs(work: Path) -> dict:
     gwd = static.gateway_dump(work / "gateway_dump.json")
-    reg = static.registry_rows((ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
+    reg = static.registry_rows((ROOT / "docs" / "00_core" / "02_registry.md").read_text(encoding="utf-8"))
     extra_ucis = set(gwd.get("task_cache_ucis", []))
     extra_ucis.update(gwd.get("rbac_cache_ucis", []))
     extra_ucis.update(gwd.get("query_ucis", []))

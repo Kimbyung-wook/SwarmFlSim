@@ -1,6 +1,6 @@
 # 6-DoF GNC 명세서 LaTeX 소스 (`docs/gnc/`)
 
-[53_dof6_gnc_design.md](../53_dof6_gnc_design.md)의 출판용 PDF 명세서(`dof6_gnc_spec.tex`)와 TikZ/PGFPlots 그림 원본(`fig1`–`fig7`)을 보관한다.
+[53_dof6_gnc_design.md](../10_architecture/53_dof6_gnc_design.md)의 출판용 PDF 명세서(`dof6_gnc_spec.tex`)와 TikZ/PGFPlots 그림 원본(`fig1`–`fig7`)을 보관한다.
 저장소에는 `.tex` 원본만 추적하며 빌드 산출물(`.pdf`, `.png`)은 `.gitignore`로 제외한다.
 
 ## 사전 요구 도구

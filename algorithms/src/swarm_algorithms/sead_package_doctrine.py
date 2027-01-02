@@ -36,11 +36,17 @@ from swarm_api.geo import ned_offset_s, wrap_pi_s
 
 from .common import (
     CommandIds,
+    bearing_dist_m as _bearing_dist,
     engagement_reason,
     every,
     first_payload,
+    make_hsa_cmd,
+    now_us as _now_us,
+    p2p_decode_json,
+    p2p_encode_json,
     peer_status,
     send_plan_modification_request,
+    wez_front_range_m as _wez_range_m,
 )
 
 _B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
@@ -63,11 +69,6 @@ class _GroundTrack:
     sim_time_us: int
 
 
-def _bearing_dist(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
-    dn, de = ned_offset_s(lat1, lon1, lat2, lon2)
-    return math.hypot(dn, de), math.atan2(de, dn)
-
-
 def _orbit_heading(
     own_lat: float, own_lon: float, ctr_lat: float, ctr_lon: float, radius_m: float, cw: bool = True
 ) -> float:
@@ -82,19 +83,6 @@ def _orbit_heading(
     err = dist - radius_m
     corr = math.atan2(err, max(radius_m * 0.5, 500.0))
     return wrap_pi_s(tangent - sign * corr)
-
-
-def _now_us(ctx: AgentContext) -> int:
-    if hasattr(ctx, "sim_time_s"):
-        return int(round(float(ctx.sim_time_s) * 1e6))
-    return int(getattr(ctx, "sim_time_us", 0))
-
-
-def _wez_range_m(samples) -> float:
-    if not samples:
-        return 0.0
-    best = min(samples, key=lambda s: abs(float(s.azimuth_rad)))
-    return float(best.range_m)
 
 
 class SeadPackageDoctrine(MissionAutonomy):
@@ -196,25 +184,18 @@ class SeadPackageDoctrine(MissionAutonomy):
         return 0
 
     def _send_hsa(self, ctx: AgentContext, heading_rad: float, speed_mps: float, alt_m: float) -> None:
-        cmd = vi_pb2.FlightCommand(
+        cmd = make_hsa_cmd(
+            heading_rad,
+            max(40.0, min(400.0, speed_mps)),
+            max(300.0, min(15000.0, alt_m)),
             command_id=f"{ctx.entity_id}-sead-hsa",
-            hsa=vi_pb2.HsaCommand(
-                heading_deg=(heading_rad * _RAD2DEG) % 360.0,
-                speed_mps=max(40.0, min(400.0, speed_mps)),
-                altitude_m=max(300.0, min(15000.0, alt_m)),
-            ),
         )
         ctx.ports.vi.command(cmd)
 
     def _send_p2p_algo(self, ctx: AgentContext, topic: str, payload_obj: dict) -> None:
         if not hasattr(ctx.ports.p2p, "send"):
             return
-        ctx.ports.p2p.send(
-            p2p_pb2.PeerAlgorithmMessage(
-                topic=topic,
-                payload=json.dumps(payload_obj, separators=(",", ":")).encode("utf-8"),
-            )
-        )
+        ctx.ports.p2p.send(p2p_encode_json(topic, payload_obj))
 
     def _ingest_l1_inputs(self, ctx: AgentContext, now_s: float) -> None:
         """L1 MS detections + P2P inbox(TrackShare, PeerAlgorithmMessage) 수신 처리."""
@@ -251,9 +232,8 @@ class SeadPackageDoctrine(MissionAutonomy):
                     sim_time_us=now_us,
                 )
             elif isinstance(msg, p2p_pb2.PeerAlgorithmMessage):
-                try:
-                    data = json.loads(msg.payload.decode("utf-8"))
-                except Exception:
+                data = p2p_decode_json(msg)
+                if data is None:
                     continue
                 if msg.topic == SEAD_JAM_TOPIC and bool(data.get("active", False)):
                     self._jam_window_active = True

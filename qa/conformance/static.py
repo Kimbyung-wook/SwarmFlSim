@@ -138,7 +138,7 @@ def bus_open_scan() -> tuple[list[str], dict[str, bool]]:
 
 
 # ---------------------------------------------------------------------------- C7 적용성 표 (docs/46, DEC-093)
-AMSGRA_DOC = ROOT / "docs" / "46_amsgra_applicability.md"
+AMSGRA_DOC = ROOT / "docs" / "10_architecture" / "46_amsgra_applicability.md"
 FILE_EXT = r"(?:py|md|yaml|yml|json|lock|toml|txt|cmake|proto|xsd|ts|tsx|cpp|hpp|h)"
 PATH_TOKEN = re.compile(rf"`([\w./-]+\.{FILE_EXT})`")
 DEC_TOKEN = re.compile(r"\bDEC-\d{3}\b")
@@ -193,7 +193,7 @@ def conformance_limits(md: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------- C1 범위 구분 (DEC-094)
-CONTRACT_DOC = ROOT / "docs" / "10_contracts.md"
+CONTRACT_DOC = ROOT / "docs" / "00_core" / "10_contracts.md"
 PROTO_DIR = ROOT / "proto" / "swarm" / "v1"
 SCALARS = {"double", "float", "int32", "int64", "uint32", "uint64", "sint32", "sint64", "fixed32", "fixed64",
            "sfixed32", "sfixed64", "bool", "string", "bytes"}

@@ -22,7 +22,7 @@ from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import G_MPS2, ned_offset_s, wrap_pi_s
 
 from .cbf_rta import L1CbfConfig, L1CbfSafetyFilter, L1TrackState
-from .common import CommandIds, first_payload
+from .common import CommandIds, first_payload, make_hsa_cmd, now_us as _common_now_us
 
 _B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
 DEG2RAD = math.pi / 180.0
@@ -223,8 +223,7 @@ class _BfmBaseMA(MissionAutonomy):
 
     @staticmethod
     def _now_us(ctx: AgentContext) -> int:
-        v = getattr(ctx, "sim_time_us", None)
-        return int(v) if v is not None else round(float(ctx.sim_time_s) * 1_000_000)
+        return _common_now_us(ctx)
 
     def _broadcast_p2p_state(self, ctx: AgentContext, nav: vi_pb2.NavigationReport) -> None:
         """5 Hz 주기로 아군 P2P PeerStatus 및 최근 탐지 TrackShare를 송신한다."""
@@ -368,13 +367,9 @@ class _BfmBaseMA(MissionAutonomy):
             self._sensor_target = ""
 
     def _send_hsa(self, ctx: AgentContext, heading_rad: float, speed_mps: float, alt_m: float, hard_deck_m: float) -> None:
-        hdg_deg = (heading_rad * RAD2DEG) % 360.0
         safe_alt = max(hard_deck_m + 150.0, min(18000.0, alt_m))
         safe_spd = max(70.0, min(650.0, speed_mps))
-        cmd = vi_pb2.FlightCommand(
-            command_id=f"{ctx.entity_id}-bfm-hsa",
-            hsa=vi_pb2.HsaCommand(heading_deg=hdg_deg, speed_mps=safe_spd, altitude_m=safe_alt),
-        )
+        cmd = make_hsa_cmd(heading_rad, safe_spd, safe_alt, command_id=f"{ctx.entity_id}-bfm-hsa")
         ctx.ports.vi.command(cmd)
 
     def _maybe_fire_gun(

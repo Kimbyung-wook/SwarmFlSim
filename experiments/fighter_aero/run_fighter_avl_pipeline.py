@@ -31,8 +31,13 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import sys
 REPO_ROOT = Path(__file__).resolve().parents[2]
-AVL_EXE = REPO_ROOT / "avl" / "avl352.exe"
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+from experiments.aero_tools.binary_paths import find_avl_exe
+
+AVL_EXE = find_avl_exe(REPO_ROOT)
 OUT_ROOT = Path(__file__).resolve().parent
 
 BASELINE_6DOF: dict[str, dict[str, Any]] = {

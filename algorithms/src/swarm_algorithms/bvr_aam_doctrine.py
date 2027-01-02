@@ -33,7 +33,17 @@ from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import ned_offset_s, wrap_pi_s
 
 from .bfm_wvr import BfmRuleMA
-from .common import CommandIds, engagement_reason, every, first_payload, peer_status
+from .common import (
+    CommandIds,
+    bearing_dist_m as _bearing_rad,
+    engagement_reason,
+    every,
+    first_payload,
+    p2p_decode_json,
+    p2p_encode_json,
+    peer_status,
+    wez_front_range_m as _wez_range_m,
+)
 
 _B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
 _DEG2RAD = math.pi / 180.0
@@ -83,20 +93,6 @@ class _SortClaim:
     target_id: str
     score: float
     sim_time_s: float
-
-
-def _wez_range_m(samples) -> float:
-    """MA_WEZ repeated WezRangeSample에서 정면(최소 |azimuth_rad|) 사거리 [m]를 추출한다."""
-    if not samples:
-        return 0.0
-    best = min(samples, key=lambda s: abs(float(s.azimuth_rad)))
-    return float(best.range_m)
-
-
-def _bearing_rad(lat1: float, lon1: float, lat2: float, lon2: float) -> tuple[float, float]:
-    """수평 거리 [m]와 방위각 [rad, 북=0 시계방향]을 반환한다."""
-    dn, de = ned_offset_s(lat1, lon1, lat2, lon2)
-    return math.hypot(dn, de), math.atan2(de, dn)
 
 
 def _friendly_in_safety_cone(
@@ -338,16 +334,14 @@ class BvrAamDoctrine(MissionAutonomy):
                 src = m.header.source
                 if not src or src == ctx.entity_id:
                     continue
-                try:
-                    data = json.loads(m.payload.decode("utf-8"))
+                data = p2p_decode_json(m, BVR_SORT_TOPIC)
+                if data is not None:
                     self.sort_claims[src] = _SortClaim(
                         peer_id=src,
                         target_id=str(data.get("target_id", "")),
                         score=float(data.get("score", 0.0)),
                         sim_time_s=float(data.get("t_s", ctx.sim_time_s)),
                     )
-                except (ValueError, UnicodeDecodeError):
-                    pass
 
         # 오래된 트랙 제거 (15초 초과)
         stale = [k for k, tr in self.tracks.items() if now_us - tr.sim_time_us > 15_000_000]

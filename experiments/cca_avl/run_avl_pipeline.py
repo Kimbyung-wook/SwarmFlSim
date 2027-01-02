@@ -26,9 +26,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from experiments.aero_tools.binary_paths import find_avl_exe
 from experiments.wvr_bfm_lab.dof6_fighter import Fighter6DofParams
 
-AVL_EXE = ROOT / "avl" / "avl352.exe"
+AVL_EXE = find_avl_exe(ROOT)
 CCA_ROOT = Path(__file__).resolve().parent
 DEG2RAD = math.pi / 180.0
 

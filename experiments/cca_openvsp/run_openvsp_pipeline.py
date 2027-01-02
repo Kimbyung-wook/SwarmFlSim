@@ -18,8 +18,14 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import sys
 ROOT = Path(__file__).resolve().parents[2]
-OPENVSP_DIR = ROOT / "openvsp" / "OpenVSP-3.58.0-win64"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from experiments.aero_tools.binary_paths import find_openvsp_dir
+
+OPENVSP_DIR = find_openvsp_dir(ROOT)
 VSPSCRIPT_EXE = OPENVSP_DIR / "vspscript.exe"
 VSPAERO_EXE = OPENVSP_DIR / "vspaero.exe"
 OUT_ROOT = Path(__file__).resolve().parent

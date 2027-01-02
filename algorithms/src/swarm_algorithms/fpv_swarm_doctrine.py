@@ -37,7 +37,14 @@ from swarm.v1 import c2_pb2, common_pb2, entity_pb2, ms_pb2, p2p_pb2, vi_pb2
 from swarm_api import AgentContext, MissionAutonomy, ParamDef, ParamLayer
 from swarm_api.geo import ned_offset_s, offset_geo, wrap_pi_s
 
-from .common import CommandIds, engagement_reason, every, first_payload, peer_status
+from .common import (
+    CommandIds,
+    engagement_reason,
+    every,
+    first_payload,
+    p2p_decode_json,
+    peer_status,
+)
 
 _B, _D, _G = ParamLayer.BEHAVIOR, ParamLayer.DECISION, ParamLayer.GUIDANCE
 _RAD2DEG = 180.0 / math.pi
@@ -255,8 +262,8 @@ class FpvSwarmDoctrine(MissionAutonomy):
             elif isinstance(m, p2p_pb2.PeerAlgorithmMessage):
                 src = m.header.source
                 if m.topic == SWARM_CTRL_TOPIC:
-                    try:
-                        data = json.loads(m.payload.decode("utf-8"))
+                    data = p2p_decode_json(m, SWARM_CTRL_TOPIC)
+                    if data is not None:
                         tid = str(data.get("target_id", ""))
                         if tid:
                             if data.get("approved"):
@@ -269,11 +276,9 @@ class FpvSwarmDoctrine(MissionAutonomy):
                                     target_id=tid, lat_deg=lat, lon_deg=lon, alt_m=alt,
                                     side=entity_pb2.SIDE_RED, sim_time_s=now_s,
                                 )
-                    except (ValueError, UnicodeDecodeError):
-                        pass
                 elif m.topic == SWARM_TOT_TOPIC and src and src != ctx.entity_id:
-                    try:
-                        data = json.loads(m.payload.decode("utf-8"))
+                    data = p2p_decode_json(m, SWARM_TOT_TOPIC)
+                    if data is not None:
                         self.tot_peers[src] = _TotPeer(
                             peer_id=src,
                             target_id=str(data.get("target_id", "")),
@@ -281,8 +286,6 @@ class FpvSwarmDoctrine(MissionAutonomy):
                             tot_s=float(data.get("tot_s", 0.0)),
                             sim_time_s=now_s,
                         )
-                    except (ValueError, UnicodeDecodeError):
-                        pass
 
     # ---- 비행 명령 헬퍼 ----
 

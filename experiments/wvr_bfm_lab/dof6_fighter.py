@@ -27,8 +27,10 @@ C++20 `dynamics/src/dof6_fighter.cpp` 1:1 포팅 호환 설계.
 
 from __future__ import annotations
 
+import json
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -385,13 +387,45 @@ class Fighter6DofParams:
     @classmethod
     def from_name(cls, name: str) -> Fighter6DofParams:
         k = name.strip().lower()
-        if k in ("f16", "f16c", "f16_dof6"):
+        if k in ("f16", "f16c", "f16_dof6", "f16_6dof"):
             return cls.f16()
-        if k in ("fa18", "fa18c", "f18", "fa18_dof6"):
+        if k in ("fa18", "fa18c", "f18", "fa18_dof6", "fa18_6dof"):
             return cls.fa18()
-        if k in ("f15", "f15c", "f15_dof6"):
+        if k in ("f15", "f15c", "f15_dof6", "f15_6dof"):
             return cls.f15()
-        raise ValueError(f"Unknown 6-DoF fighter preset: {name}")
+        # dynamics/data/airframes/<name>.json SSOT 폴백 로드
+        try:
+            return load_airframe_json(k)
+        except FileNotFoundError as exc:
+            raise ValueError(f"Unknown 6-DoF fighter preset: {name}") from exc
+
+
+AIRFRAMES_DIR = Path(__file__).resolve().parents[2] / "dynamics" / "data" / "airframes"
+
+
+def list_airframe_jsons(airframes_dir: Path | None = None) -> list[str]:
+    """`dynamics/data/airframes/`에 등록된 표준 6-DoF 기체 ID 목록을 반환한다."""
+    base = airframes_dir or AIRFRAMES_DIR
+    if not base.exists():
+        return []
+    return sorted(p.stem for p in base.glob("*.json"))
+
+
+def load_airframe_json(name: str, airframes_dir: Path | None = None) -> Fighter6DofParams:
+    """`dynamics/data/airframes/<name>.json` SSOT에서 `Fighter6DofParams`를 로드한다."""
+    base = airframes_dir or AIRFRAMES_DIR
+    stem = name.strip().lower()
+    if stem.endswith(".json"):
+        stem = stem[:-5]
+    candidates = [base / f"{stem}.json", base / f"{stem}_6dof.json"]
+    path = next((p for p in candidates if p.exists()), None)
+    if path is None:
+        raise FileNotFoundError(f"Airframe JSON not found for '{name}' in {base}")
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    params_map = raw.get("fighter_6dof_params", raw)
+    valid_keys = {f.name for f in fields(Fighter6DofParams)}
+    filtered = {k: v for k, v in params_map.items() if k in valid_keys}
+    return Fighter6DofParams(**filtered)
 
 
 @dataclass(frozen=True)

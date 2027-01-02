@@ -22,8 +22,8 @@ GW_PY = _ROOT_PY if _ROOT_PY.exists() else (_LEGACY_GW_PY if _LEGACY_GW_PY.exist
 LACAL = ROOT / "third_party" / "agra_lacal"
 XSD = LACAL / "schema" / "A-GRA_MessageDefinitions_v6_0_a.xsd"
 LACAL_CFG = ROOT / "gateway" / "config" / "lacal_server.yaml"
-CONFORMANCE_DOC = ROOT / "docs" / "44_standards_conformance.md"
-REPORT_DOC = ROOT / "docs" / "45_standards_report.md"
+CONFORMANCE_DOC = ROOT / "docs" / "10_architecture" / "44_standards_conformance.md"
+REPORT_DOC = ROOT / "docs" / "10_architecture" / "45_standards_report.md"
 
 PASS, FAIL, INFO = "통과", "실패", "정보"
 
@@ -70,7 +70,7 @@ def versions() -> dict:
     import re
     init = (ROOT / "api" / "python" / "src" / "swarm_api" / "__init__.py").read_text(encoding="utf-8")
     m = re.search(r'CONTRACT_VERSION\s*=\s*"([^"]+)"', init)
-    return {"commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", ".", ":!docs/45_standards_report.md")),
+    return {"commit": git("rev-parse", "--short", "HEAD"), "dirty": bool(git("status", "--porcelain", "--", ".", ":!docs/10_architecture/45_standards_report.md")),
             "contract": m.group(1) if m else "",
             "agra_lacal": git("rev-parse", "--short", "HEAD", cwd=LACAL)}
 

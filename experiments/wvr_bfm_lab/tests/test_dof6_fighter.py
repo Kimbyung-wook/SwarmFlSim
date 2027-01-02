@@ -225,3 +225,33 @@ def test_5dof_vs_6dof_turn_rate_similarity() -> None:
     rel_err = abs(omega_6dof - omega_5dof) / max(omega_5dof, 1e-3)
     assert omega_6dof > 0.10 and omega_5dof > 0.10
     assert rel_err < 0.20, f"5-DoF={omega_5dof*RAD2DEG:.2f} deg/s vs 6-DoF={omega_6dof*RAD2DEG:.2f} deg/s (err={rel_err*100:.1f}%)"
+
+
+def test_load_all_9_airframe_ssot_jsons() -> None:
+    """dynamics/data/airframes/ 9기종 표준 6-DoF JSON 전량 로드 및 1스텝 시뮬레이션 검증."""
+    from experiments.wvr_bfm_lab.dof6_fighter import list_airframe_jsons, load_airframe_json
+
+    expected = {
+        "f16_6dof",
+        "fa18_6dof",
+        "f15_6dof",
+        "cca_xq58a_avl",
+        "cca_mq28_avl",
+        "cca_yfq44a_avl",
+        "cca_saccon_avl",
+        "fighter_t50_avl",
+        "fighter_kf21_avl",
+    }
+    found = set(list_airframe_jsons())
+    assert expected.issubset(found), f"Missing airframe JSONs: {expected - found}"
+
+    for name in sorted(expected):
+        params = load_airframe_json(name)
+        assert isinstance(params, Fighter6DofParams)
+        assert params.mass_kg > 0.0 and params.wing_area_m2 > 0.0 and params.cl_alpha > 0.0
+        dyn = Fighter6DofDynamics(params)
+        v_init = 50.0 if "saccon" in name else 200.0
+        x0 = dyn.make_state(0.0, 0.0, 3000.0, v_init, 0.0)
+        x1 = dyn.step_rk4(x0, np.array([0.0, 0.0, 0.0, 0.5]), 0.01)
+        assert np.all(np.isfinite(x1)), f"NaN/Inf detected for {name}"
+
