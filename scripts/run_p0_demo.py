@@ -32,7 +32,7 @@ from swarm_env import load_swarm_env, resolve_build_dir
 load_swarm_env(ROOT)
 WIN = os.name == "nt"
 EXE = ".exe" if WIN else ""
-DEFAULT_SCENARIO = ROOT / "scenario" / "examples" / "p0_demo_20.json"
+DEFAULT_SCENARIO = ROOT / "simulator" / "scenario" / "examples" / "p0_demo_20.json"
 GCS = "gcs-01"
 
 

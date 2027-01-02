@@ -388,7 +388,7 @@ def send_inject_fault(bus: Bus, fault_cmd: sim_pb2.InjectFault, seq: int = 1) ->
 def make_cal_config(out_dir: Path, cal_port: int, admin_port: int, *, envelope: bool = True) -> Path:
     """`gateway/config/lacal_server*.yaml`에서 포트·server_id만 치환한 임시 CAL 설정을 만든다."""
     name = "lacal_server.yaml" if envelope else "lacal_server_raw.yaml"
-    src = (ROOT / "gateway" / "config" / name).read_text(encoding="utf-8")
+    src = (ROOT / "interfaces" / "gateway" / "config" / name).read_text(encoding="utf-8")
     txt = re.sub(r"^server_id: .*$", f"server_id: calsrv-ops-e2e-{cal_port}", src, count=1, flags=re.M)
     txt = txt.replace("port: 8765}", f"port: {cal_port}}}").replace("port: 8766}", f"port: {admin_port}}}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -755,7 +755,7 @@ class OpsStack:
                 _spawn(
                     "calsrv",
                     [sys.executable, "-m", "swarm_gateway.lacal_server", "--config", str(cal_cfg)],
-                    cwd=ROOT / "gateway",
+                    cwd=ROOT / "interfaces" / "gateway",
                 )
                 if not wait_tcp_port(p_cal, timeout=30.0):
                     raise RuntimeError(f"CAL Server 기동 실패 (port={p_cal})")

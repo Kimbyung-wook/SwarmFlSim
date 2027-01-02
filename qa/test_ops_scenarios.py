@@ -21,8 +21,8 @@ from swarm_scenario.cli import main as scenario_cli_main
 
 ROOT = Path(__file__).resolve().parent.parent
 OPS_DIR = ROOT / "qa" / "scenarios"
-EXAMPLES_DIR = ROOT / "scenario" / "examples"
-PROFILES_DIR = ROOT / "payload" / "profiles"
+EXAMPLES_DIR = ROOT / "simulator" / "scenario" / "examples"
+PROFILES_DIR = ROOT / "simulator" / "payload" / "profiles"
 
 EXPECTED_OPS = (
     "ops_s1_recon.json",

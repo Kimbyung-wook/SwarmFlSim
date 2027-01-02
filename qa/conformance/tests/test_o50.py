@@ -37,7 +37,7 @@ def test_tc_qa_187_subscriber_cell_key_read():
 
 def test_tc_qa_188_real_contract_covers_agent_subs_without_supplement():
     """실제 계약 §3.2만으로 Agent 런타임의 구독 키 표현식이 모두 허용되고 보충 키는 없다"""
-    pats = _allowed((confcommon.ROOT / "docs" / "10_contracts.md").read_text(encoding="utf-8"))
+    pats = _allowed((confcommon.ROOT / "docs" / "00_core" / "10_contracts.md").read_text(encoding="utf-8"))
     assert J.SUPPLEMENT_SUB == []
     for k in ("swarm/*/rx/**", "sim/ctrl/cmd", "sim/clock/done/*", "sim/clock/tick", "sim/ctrl/scenario"):
         assert any(J.keyexpr_includes(p, k) for p in pats), k

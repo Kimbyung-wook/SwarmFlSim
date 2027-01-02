@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "api" / "python" / "src"))
+sys.path.insert(0, str(ROOT / "interfaces" / "api" / "python" / "src"))
 
 from swarm_api.bus import BusConfig, ZenohBus  # noqa: E402
 

@@ -27,7 +27,7 @@ from swarm_api.geo import offset_geo
 from swarm_scenario import from_dict, to_proto
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO_PATH = ROOT / "scenario" / "examples" / "weapon_engage_demo.json"
+DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "weapon_engage_demo.json"
 
 S = common_pb2
 REJ, DONE = S.COMMAND_STATE_REJECTED, S.COMMAND_STATE_COMPLETED

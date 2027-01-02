@@ -11,6 +11,7 @@ __pycache__/
 .pytest_cache/
 # scripts/gen_proto.py 생성물
 api/python/src/swarm/
+interfaces/api/python/src/swarm/
 
 # Node
 node_modules/
@@ -58,3 +59,8 @@ avl/avl3.52/
 
 # NASA OpenVSP + VSPAERO 로컬 포터블 바이너리 (대용량 비추적)
 openvsp/
+
+# 로컬 도구·참고자료 통합 디렉터리 (Wave 1 통합, 대용량 비추적)
+tools/
+!tools/reference/
+!tools/reference/racetrack_vectorfield.m

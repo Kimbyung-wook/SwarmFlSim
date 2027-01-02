@@ -301,7 +301,7 @@ def main() -> None:
 
     try:
         cal = p0.Proc("calsrv", [str(GW_PY), "-m", "swarm_gateway.lacal_server", "--config",
-                                 str(QA / "scenarios" / "gw_lacal_server.yaml")], st.out, cwd=ROOT / "gateway")
+                                 str(QA / "scenarios" / "gw_lacal_server.yaml")], st.out, cwd=ROOT / "interfaces" / "gateway")
         extra.append(cal)
         assert wait_port(18765), "CAL Server 기동 실패"
         st.start_one("logger")
@@ -675,7 +675,7 @@ def lockstep_det(base: Path, base_port: int, n_runs: int, names: list[str]) -> N
                     os.environ["GW_PROBE_OUT"] = str(out / "gw1.json")
                     extra.append(p0.Proc("calsrv", [str(GW_PY), "-m", "swarm_gateway.lacal_server", "--config",
                                                     str(QA / "scenarios" / "gw_lacal_server.yaml")], st.out,
-                                         cwd=ROOT / "gateway"))
+                                         cwd=ROOT / "interfaces" / "gateway"))
                     assert wait_port(18765), "CAL Server 기동 실패"
                 st.start_one("datalink")
                 st.start_one("agent")

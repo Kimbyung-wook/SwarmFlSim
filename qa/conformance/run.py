@@ -30,7 +30,7 @@ import report  # noqa: E402
 import static  # noqa: E402
 from confcommon import CONFORMANCE_DOC, REPORT_DOC, ROOT, read_json, versions, write_json  # noqa: E402
 
-DET_TEXT = ("docs/21_qa_report.md §28(20차, TC-QA-106~113): 같은 시드 lockstep 반복에서 truth 궤적·LinkOutcome·GCS 수신이 "
+DET_TEXT = ("docs/40_reports/21_qa_report.md §28(20차, TC-QA-106~113): 같은 시드 lockstep 반복에서 truth 궤적·LinkOutcome·GCS 수신이 "
             "같았다(손실 없음·있음, 고장 주입, 임무장비, 50기, Gateway 포함 외부 입력 없는 구성). §31(23차 회귀)에서 다시 같았다")
 
 
@@ -145,7 +145,7 @@ def main() -> int:  # noqa: PLR0915
     loadout = [f"{x['uci']} ({x['internal']}, {x['dir']}, {x['status']})" for x in res["C1"]["rows"]
                if x["l1"] == "MS" and x["uci"] in ("StoreLoadoutConfiguration", "StrikeActivity")]
     app = static.amsgra_applicability(static.AMSGRA_DOC.read_text(encoding="utf-8"))
-    decs = static.registry_decs((ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
+    decs = static.registry_decs((ROOT / "docs" / "00_core" / "02_registry.md").read_text(encoding="utf-8"))
     appc = J.check_applicability(app, static.repo_files(), decs)
     appc["summary_head"], appc["summary"] = app["head"], app["summary"]
     res["C7"] = J.judge_c7(direct, entries, A.ms_services(gwd["proto"]), loadout, {"text": DET_TEXT}, appc)

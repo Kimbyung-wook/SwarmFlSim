@@ -92,7 +92,7 @@ ENV SWARM_BUILD_DIR=/app/build/linux-dds \
 
 RUN uv python install 3.12 \
     && uv sync --python 3.12 \
-    && CYCLONEDDS_HOME=/opt/cyclonedds uv pip install --python .venv/bin/python -e "api/python[dds]" \
+    && CYCLONEDDS_HOME=/opt/cyclonedds uv pip install --python .venv/bin/python -e "interfaces/api/python[dds]" \
     && uv run --no-sync python scripts/gen_proto.py
 
 CMD ["bash"]

@@ -74,7 +74,7 @@ def trace_ids(md: str, names: list[str]) -> dict[str, dict]:
     return {k: {"imp": sorted(set(v["imp"])), "tc": sorted(set(v["tc"]))} for k, v in out.items()}
 
 
-def ma_imports(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms") -> list[dict]:
+def ma_imports(src: Path = ROOT / "mission_autonomy" / "algorithms" / "src" / "swarm_algorithms") -> list[dict]:
     rows = []
     for f in sorted(src.glob("*.py")):
         tree = ast.parse(f.read_text(encoding="utf-8"))
@@ -93,7 +93,7 @@ def ma_imports(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms") -> 
     return rows
 
 
-def ma_key_literals(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms") -> list[str]:
+def ma_key_literals(src: Path = ROOT / "mission_autonomy" / "algorithms" / "src" / "swarm_algorithms") -> list[str]:
     """MA 소스의 문자열에 버스 키 접두어가 있는지 (truth/, sim/ctrl/, link/, swarm/, onboard/, onboard_batch/)"""
     hits = []
     for f in sorted(src.glob("*.py")):
@@ -104,12 +104,12 @@ def ma_key_literals(src: Path = ROOT / "algorithms" / "src" / "swarm_algorithms"
     return hits
 
 
-SKIP_DIRS = ("third_party", ".venv", "node_modules", "build", "out", ".git", "vcpkg_installed", "__pycache__")
-BUS_IMPL = ("api/python/src/swarm_api/bus.py", "bus/")
+SKIP_DIRS = ("third_party", ".venv", "node_modules", "build", "out", "tools", ".git", "vcpkg_installed", "__pycache__")
+BUS_IMPL = ("interfaces/api/python/src/swarm_api/bus.py", "simulator/bus/")
 ENTRY_POINTS = {
-    "Sim Core": "core/src/main.cpp", "Datalink": "datalink/src/main.cpp", "Logger": "logger/src/main.cpp",
-    "Agent": "agent/src/swarm_agent/cli.py", "Bridge": "bridge/src/swarm_bridge/cli.py",
-    "Gateway": "gateway/src/swarm_gateway/__main__.py",
+    "Sim Core": "simulator/core/src/main.cpp", "Datalink": "simulator/datalink/src/main.cpp", "Logger": "simulator/logger/src/main.cpp",
+    "Agent": "mission_autonomy/agent/src/swarm_agent/cli.py", "Bridge": "interfaces/bridge/src/swarm_bridge/cli.py",
+    "Gateway": "interfaces/gateway/src/swarm_gateway/__main__.py",
 }
 PY_DIRECT = re.compile(r"^\s*(import zenoh|from zenoh\b)|zenoh\.open\(", re.M)
 CPP_DIRECT = re.compile(r"zenoh::Session::open|\bz_open\s*\(|zenoh::Session\s*\(")
@@ -138,7 +138,7 @@ def bus_open_scan() -> tuple[list[str], dict[str, bool]]:
 
 
 # ---------------------------------------------------------------------------- C7 적용성 표 (docs/46, DEC-093)
-AMSGRA_DOC = ROOT / "docs" / "46_amsgra_applicability.md"
+AMSGRA_DOC = ROOT / "docs" / "10_architecture" / "46_amsgra_applicability.md"
 FILE_EXT = r"(?:py|md|yaml|yml|json|lock|toml|txt|cmake|proto|xsd|ts|tsx|cpp|hpp|h)"
 PATH_TOKEN = re.compile(rf"`([\w./-]+\.{FILE_EXT})`")
 DEC_TOKEN = re.compile(r"\bDEC-\d{3}\b")
@@ -193,8 +193,8 @@ def conformance_limits(md: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------- C1 범위 구분 (DEC-094)
-CONTRACT_DOC = ROOT / "docs" / "10_contracts.md"
-PROTO_DIR = ROOT / "proto" / "swarm" / "v1"
+CONTRACT_DOC = ROOT / "docs" / "00_core" / "10_contracts.md"
+PROTO_DIR = ROOT / "interfaces" / "proto" / "swarm" / "v1"
 SCALARS = {"double", "float", "int32", "int64", "uint32", "uint64", "sint32", "sint64", "fixed32", "fixed64",
            "sfixed32", "sfixed64", "bool", "string", "bytes"}
 

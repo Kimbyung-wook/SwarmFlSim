@@ -36,7 +36,7 @@ from strike_burst import M_LAT, SCN, BurstStack, at  # noqa: E402
 p0 = h.p0
 QA = Path(__file__).resolve().parent
 ROOT = QA.parent
-GW_PY = ROOT / "gateway" / ".venv" / "Scripts" / "python.exe"
+GW_PY = ROOT / "interfaces" / "gateway" / ".venv" / "Scripts" / "python.exe"
 CAL_URL, CAL_ADMIN = "ws://127.0.0.1:18765", "127.0.0.1:18766"
 NOLOSS = {"p_gb": 0.0, "p_bg": 1.0, "loss_good": 0.0, "loss_bad": 0.0}
 GCS = "gcs-01"
@@ -258,7 +258,7 @@ def main() -> None:
 
     try:
         cal = p0.Proc("calsrv", [str(GW_PY), "-m", "swarm_gateway.lacal_server", "--config",
-                                 str(QA / "scenarios" / "gw_lacal_server.yaml")], st.out, cwd=ROOT / "gateway")
+                                 str(QA / "scenarios" / "gw_lacal_server.yaml")], st.out, cwd=ROOT / "interfaces" / "gateway")
         extra.append(cal)
         assert wait_port(18765), "CAL Server 기동 실패"
         st.start_one("datalink")

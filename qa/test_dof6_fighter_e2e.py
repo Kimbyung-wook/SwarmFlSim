@@ -33,7 +33,7 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from swarm_env import load_swarm_env, resolve_build_dir, zenoh_lib_dirs
 
-SCENARIO_PATH = ROOT / "scenario" / "examples" / "dof6_fighter_wvr_1v1.json"
+SCENARIO_PATH = ROOT / "simulator" / "scenario" / "examples" / "dof6_fighter_wvr_1v1.json"
 
 
 def _find_build_dir() -> Path | None:

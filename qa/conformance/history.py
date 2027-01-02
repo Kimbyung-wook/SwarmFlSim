@@ -20,10 +20,12 @@ sys.path.insert(0, str(HERE))
 from confcommon import CONFORMANCE_DOC, ROOT, git, read_json  # noqa: E402
 
 HISTORY = HERE / "history.jsonl"
-HISTORY_DOC = ROOT / "docs" / "47_conformance_history.md"
+HISTORY_DOC = ROOT / "docs" / "10_architecture" / "47_conformance_history.md"
 ITEMS = ("C1", "C2", "C3", "C4", "C5", "C6", "C7")
 UNKNOWN = "미확인"
-CRITERIA_PATH = CONFORMANCE_DOC.relative_to(ROOT).as_posix()      # docs/44_standards_conformance.md
+CRITERIA_PATH = CONFORMANCE_DOC.relative_to(ROOT).as_posix()      # docs/10_architecture/44_standards_conformance.md
+LEGACY_CRITERIA_PATH = "docs/44_standards_conformance.md"
+CRITERIA_PATHS = (CRITERIA_PATH, LEGACY_CRITERIA_PATH)
 TOOL_PATH = HERE.relative_to(ROOT).as_posix()                       # qa/conformance
 # 도구 커밋에서 뺀다: 이력 파일은 실행마다 늘어나 도구 변경이 아니다
 TOOL_EXCLUDE = f":!{TOOL_PATH}/history.jsonl"
@@ -59,7 +61,7 @@ def make_entry(R: dict, *, repeat: int, mode: str = "run", rev: str = "HEAD", de
         "dirty": v.get("dirty", UNKNOWN),
         "contract": v.get("contract") or UNKNOWN,
         "agra_lacal": v.get("agra_lacal") or UNKNOWN,
-        "criteria_commit": last_commit([CRITERIA_PATH], rev),
+        "criteria_commit": last_commit(list(CRITERIA_PATHS), rev),
         "tool_commit": last_commit([TOOL_PATH, TOOL_EXCLUDE], rev),
         "seed": (R.get("run") or {}).get("seed", UNKNOWN),
         "repeat": repeat,
@@ -122,7 +124,7 @@ def backfill(out_dir: Path) -> dict:
 def condition_changes() -> list[dict]:
     """docs/44와 qa/conformance(이력 파일 제외)를 바꾼 커밋. 병합 커밋은 뺀다(같은 변경이 두 번 나오지 않게)"""
     fmt = "%h%x1f%ad%x1f%s%x1f%b%x1e"
-    raw = git("log", "--no-merges", "--date=short", f"--format={fmt}", "--", CRITERIA_PATH, TOOL_PATH, TOOL_EXCLUDE)
+    raw = git("log", "--no-merges", "--date=short", f"--format={fmt}", "--", *CRITERIA_PATHS, TOOL_PATH, TOOL_EXCLUDE)
     out = []
     for rec in raw.split("\x1e"):
         rec = rec.strip("\n")
@@ -131,7 +133,7 @@ def condition_changes() -> list[dict]:
         h, d, subj, body = (rec.split("\x1f") + ["", "", "", ""])[:4]
         files = git("show", "--name-only", "--format=", h).splitlines()
         what = []
-        if any(f == CRITERIA_PATH for f in files):
+        if any(f in CRITERIA_PATHS for f in files):
             what.append("기준(docs/44)")
         if any(f.startswith(TOOL_PATH + "/") and not f.endswith("history.jsonl") for f in files):
             what.append("도구(qa/conformance)")
@@ -146,9 +148,9 @@ def changes_between(a: str, b: str) -> list[str] | str:
     if UNKNOWN in (a, b) or not a or not b:
         return UNKNOWN
     out = []
-    for h in git("log", "--no-merges", "--format=%h", f"{a}..{b}", "--", CRITERIA_PATH, TOOL_PATH, TOOL_EXCLUDE).split():
+    for h in git("log", "--no-merges", "--format=%h", f"{a}..{b}", "--", *CRITERIA_PATHS, TOOL_PATH, TOOL_EXCLUDE).split():
         files = git("show", "--name-only", "--format=", h).splitlines()
-        what = (["기준"] if CRITERIA_PATH in files else []) + (
+        what = (["기준"] if any(f in CRITERIA_PATHS for f in files) else []) + (
             ["도구"] if any(f.startswith(TOOL_PATH + "/") and not f.endswith("history.jsonl") for f in files) else [])
         decs = sorted(set(DEC_RE.findall(git("show", "-s", "--format=%s%n%b", h)))) if "기준" in what else []
         out.append(f"`{h}` {'·'.join(what)}" + (f"({', '.join(decs)})" if decs else ""))

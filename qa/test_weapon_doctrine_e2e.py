@@ -37,8 +37,8 @@ if str(ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts"))
 from swarm_env import load_swarm_env, resolve_build_dir, zenoh_lib_dirs
 
-BVR_DEMO_PATH = ROOT / "scenario" / "examples" / "bvr_2v2_aam.json"
-FPV_DEMO_PATH = ROOT / "scenario" / "examples" / "fpv_swarm_saturation.json"
+BVR_DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "bvr_2v2_aam.json"
+FPV_DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "fpv_swarm_saturation.json"
 
 
 def _find_build_dir() -> Path | None:

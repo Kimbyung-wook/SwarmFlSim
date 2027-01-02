@@ -30,7 +30,7 @@ from swarm_api.geo import offset_geo
 from swarm_scenario import from_dict, to_proto
 
 ROOT = Path(__file__).resolve().parents[1]
-DEMO_PATH = ROOT / "scenario" / "examples" / "dof6_swarm_strike_demo.json"
+DEMO_PATH = ROOT / "simulator" / "scenario" / "examples" / "dof6_swarm_strike_demo.json"
 
 
 def _find_build_dir() -> Path | None:

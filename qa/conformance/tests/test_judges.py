@@ -88,7 +88,7 @@ def test_c1_converter_on_non_std_fails():
 def test_c1_xsd_and_registry_readers():
     xsd = static.xsd_top_elements()
     assert "MA_TaskCommand" in xsd and len(xsd) > 500
-    reg = static.registry_rows((confcommon.ROOT / "docs" / "02_registry.md").read_text(encoding="utf-8"))
+    reg = static.registry_rows((confcommon.ROOT / "docs" / "00_core" / "02_registry.md").read_text(encoding="utf-8"))
     assert reg and all({"l1", "interaction", "candidates", "cls"} <= set(r) for r in reg)
     # 7열 §5 표에서 proto 내부 메시지 이름이 UCI candidates로 오추출되지 않아야 한다
     all_cands = {c for r in reg for c in r["candidates"]}
@@ -407,7 +407,7 @@ def test_c4_sim_message_on_port_fails():
 
 
 def test_c4_contract_parse_has_agent_rows():
-    rows = J.parse_contract_keys((confcommon.ROOT / "docs" / "10_contracts.md").read_text(encoding="utf-8"))
+    rows = J.parse_contract_keys((confcommon.ROOT / "docs" / "00_core" / "10_contracts.md").read_text(encoding="utf-8"))
     al = J.agent_allowed(rows)
     pats = {a["pattern"] for a in al["pub"]}
     assert any(p.startswith("swarm/*/tx") for p in pats)
@@ -591,7 +591,7 @@ def test_c7_real_applicability_and_limits_parse():
     md = static.AMSGRA_DOC.read_text(encoding="utf-8")
     app = static.amsgra_applicability(md)
     assert len(app["rows"]) == int(next(s for s in app["summary"] if s[0] == "계")[2])
-    lim = static.conformance_limits((confcommon.ROOT / "docs" / "44_standards_conformance.md").read_text(encoding="utf-8"))
+    lim = static.conformance_limits((confcommon.ROOT / "docs" / "10_architecture" / "44_standards_conformance.md").read_text(encoding="utf-8"))
     assert any("자체 점검" in t for t in lim) and any("AMS-GRA에는 시험 도구가 없다" in t for t in lim)
 
 

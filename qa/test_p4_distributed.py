@@ -17,7 +17,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import run_distributed as rd  # noqa: E402
 
-EXAMPLE_MANIFEST = ROOT / "scenario" / "cluster_4node.example.json"
+EXAMPLE_MANIFEST = ROOT / "simulator" / "scenario" / "cluster_4node.example.json"
 
 
 def test_example_manifest_valid_and_plan_deterministic():
